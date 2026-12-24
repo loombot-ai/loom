@@ -25,6 +25,7 @@ import {
   assertStringIncludes,
   assertThrows,
 } from "@std/assert";
+import { El as Shared } from "./fixtures/loombot_page.ts";
 import { AUTH, authedFetch, opened } from "./authed.ts";
 // THE EDGE'S OWN PATTERN, imported rather than copied: a relayed page may reach what the relay's worker
 // CARRIES and nothing else, and a rig with its own copy of the regex would go on passing after the edge
@@ -1498,46 +1499,6 @@ Deno.test("viewer server: a Close is never refused, and it ENDS the viewer", asy
   });
 });
 
-interface El {
-  id: string;
-  classes: Set<string>;
-  attrs: Record<string, string>;
-  textContent: string;
-  innerHTML: string;
-  className: string;
-  title: string;
-  style: Record<string, string>;
-  children: El[];
-  onclick: null | (() => void);
-  /** A menu item that cannot act is DISABLED rather than absent (`paint` in app.js, theme.ts `.loom-menu`). */
-  disabled: boolean;
-  /** HOW FAR DOWN THE READER IS (`theScroll` in app.js): a real element has one; the rig records it. */
-  scrollTop: number;
-
-  classList: {
-    add(c: string): void;
-    remove(c: string): void;
-    toggle(c: string, on?: boolean): void;
-    contains(c: string): boolean;
-  };
-  setAttribute(k: string, v: string): void;
-  getAttribute(k: string): string | null;
-  appendChild(c: El): void;
-  /** The listeners the page registered ON this element (the crumb's delegated click), by event name. */
-  listeners: Record<string, (e?: Frame) => void>;
-  addEventListener(name: string, fn: (e?: Frame) => void): void;
-  /** What `appendChild` sets: a click is resolved by walking UP, so a node has to know its parent. */
-  parent: El | null;
-  /** This node or the nearest ancestor `sel` names — how a click inside a link finds the link. */
-  closest(sel: string): El | null;
-  /**
-   * WHAT A HEADING FOUND IN THE RENDERING ANSWERS TO (`#view.querySelector`, app.js `jumpTo`): recorded,
-   * not a real scroll. Absent on the page's own chrome, which is one reason the lookup is scoped to #view.
-   */
-  scrollIntoView?: () => void;
-  /** Ids are looked up INSIDE this element's own html: see `anchors` in `runPage`. */
-  querySelector?: (sel: string) => El | null;
-}
 /**
  * THE SELECTOR SHAPES THE PAGE ASKS FOR, and no more: app.js resolves a click with
  * `closest("a[data-href]")`. A rig that answered yes to any selector would pass a page that asked for the
@@ -1553,60 +1514,58 @@ function wants(n: El, sel: string): boolean {
   return true;
 }
 
-function fakeEl(id: string): El {
-  const classes = new Set<string>();
-  let text = "";
-  const el: El = {
-    id,
-    classes,
-    attrs: {},
-    get textContent() {
-      return text;
-    },
-    set textContent(v: string) {
-      text = v;
-      el.children = [];
-    },
-    innerHTML: "",
-    className: "",
-    title: "",
-    type: "",
-    style: {},
-    children: [],
-    onclick: null,
-    disabled: false,
-    scrollTop: 0,
-
-    classList: {
-      add: (c) => void classes.add(c),
-      remove: (c) => void classes.delete(c),
-      toggle: (c, on) => void ((on ?? !classes.has(c)) ? classes.add(c) : classes.delete(c)),
-      contains: (c) => classes.has(c),
-    },
-    setAttribute: (k, v) => void (el.attrs[k] = v),
-    getAttribute: (k: string) => el.attrs[k] ?? null,
-    parent: null,
-    closest: (sel: string): El | null => {
-      for (let n: El | null = el; n; n = n.parent) if (wants(n, sel)) return n;
-      return null;
-    },
-    appendChild: (c) => {
-      c.parent = el;
-      el.children.push(c);
-    },
-    listeners: {},
-    addEventListener: (name: string, fn: (e?: Frame) => void) => void (el.listeners[name] = fn),
-    // A DOWNLOAD'S ANCHOR IS PRESSED AND THEN DROPPED (`page/app.js` `handToBrowser`): a fake element that
-    // threw here would make a correct page look broken. WHAT the press saved is the Blob, not the click.
-    click: () => {},
-    remove: () => {
-      const was = el.parent;
-      if (was) was.children = was.children.filter((c) => c !== el);
-      el.parent = null;
-    },
-  } as El;
-  return el;
+/**
+ * The suite's shared element (`tests/fixtures/loombot_page.ts`), named the way this file asks for one: `id` is the
+ * page's id, `<tag>` for a made element, or `body`.
+ */
+class El extends Shared {
+  declare children: El[];
+  declare parentNode: El | null;
+  declare onclick?: () => void;
+  /** HOW FAR DOWN THE READER IS (`theScroll` in app.js): a real element has one; the rig records it. */
+  scrollTop = 0;
+  innerHTML = "";
+  type = "";
+  /** Every attribute the page set, by name, which `wants` matches a selector's `[attr]` against. */
+  attrs: Record<string, string> = {};
+  /**
+   * WHAT A HEADING FOUND IN THE RENDERING ANSWERS TO (`#view.querySelector`, app.js `jumpTo`): recorded,
+   * not a real scroll. Absent on the page's own chrome, which is one reason the lookup is scoped to #view.
+   */
+  scrollIntoView?: () => void;
+  /** Ids are looked up INSIDE this element's own html: see `anchors` in `runPage`. */
+  querySelector?: (sel: string) => El | null;
+  constructor(id: string) {
+    super(id);
+    this.id = id;
+  }
+  get classes(): Set<string> {
+    return new Set(this.className.split(/\s+/).filter((c) => c !== ""));
+  }
+  get parent(): El | null {
+    return this.parentNode;
+  }
+  /** The listeners the page registered ON this element (the crumb's delegated click), by event name. */
+  get listeners(): Record<string, (e?: Frame) => void> {
+    return Object.fromEntries(this.elListeners);
+  }
+  override setAttribute(k: string, v: string): void {
+    super.setAttribute(k, v);
+    this.attrs[k] = v;
+  }
+  /** This node or the nearest ancestor `sel` names — how a click inside a link finds the link. */
+  closest(sel: string): El | null {
+    if (wants(this, sel)) return this;
+    return this.parentNode ? this.parentNode.closest(sel) : null;
+  }
+  // A DOWNLOAD'S ANCHOR IS PRESSED AND THEN DROPPED (`page/app.js` `handToBrowser`): WHAT the press saved is the
+  // Blob, not the click.
+  click(): void {}
+  remove(): void {
+    this.parentNode?.removeChild(this);
+  }
 }
+const fakeEl = (id: string): El => new El(id);
 
 interface FakeEditor {
   path: string;
