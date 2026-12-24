@@ -199,7 +199,7 @@ was removed were retired to `~/.loom/library/_removed/`.
 - **`the-relay-ships-generated-assets`** — it says three files are build output with one build id
   (`relay/worker/assets/index.html`, `relay/worker/assets/__loom/sw.js`, `relay/peer/page.js`) and that
   `tests/relay_subresources_test.ts` guards them. All three files are gone; that test was deleted
-  2026-10-17; `relay/peer/build.ts` is now 55 lines exporting `denoBundle()` only, and `tools/client_build.ts`
+  2026-10-17; `relay/peer/build.ts` exports `denoBundle()` only, and `tools/client_build.ts`
   is its one caller.
 - **`a-json-channel-cannot-carry-a-file-body`** — fixed 2026-10-18, and the code says so in its own comment:
   `relay/peer/client.ts` `call(method, target, body?: Uint8Array | null, headers?)` takes BYTES and the

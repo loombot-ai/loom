@@ -6,8 +6,9 @@
   the next message arrived.
 - **loombot pushes on change; the 250 ms timer is gone.** Every frame, panel row and state frame is sent once per
   microtask turn in which something changed in this process. The panel's order within each group is the last
-  message (a finished turn moves its row up; opening, clicking, viewing and stopping move nothing), and every
-  `sessions` frame and `/open` answer carries the list's `order`, so the page draws the server's order.
+  message (a finished turn moves its row up; opening, clicking and viewing move nothing; an agent starting or
+  stopping moves it to the other group), and every `sessions` frame and `/open` answer carries the list's
+  `order`, so the page draws the server's order.
 - **`LOOM_EXTRA_LIBRARY` is removed**; `LOOM_SYSTEM_LIBRARY` still replaces the system library.
 - **A user message in the panel starts where a reply's text does.** The `»` marker now hangs in the
   lane's left padding instead of sitting in the line behind a 1.2em hanging indent that was wider than the

@@ -92,11 +92,10 @@ export const SESSION_CACHE_BOUND = 16;
 /**
  * One open connection, as this end uses it. The caller owns the socket underneath.
  *
- * **`send` ANSWERS WHETHER THE WRITE HAPPENED, AND IT DOES NOT THROW** (2026-11-11). It used to answer
- * nothing, and a socket that threw on the way out took the process with it: the caller that matters runs on a
- * 250 ms interval (`loombot/routes.ts` `stateTick`), and an uncaught throw inside a `setInterval` callback
- * exits Deno — measured. An implementation therefore reports the write it could not make as `false`, which is
- * the transport saying the socket is not open any more; `loombot/relay.ts` `connectionFor` is the one place a
+ * **`send` ANSWERS WHETHER THE WRITE HAPPENED, AND IT DOES NOT THROW** (2026-11-11). A throw on the way out lands
+ * in its caller, every push that moves a session's state (`loombot/routes.ts` `nudge` → `stateTick`), and
+ * abandons the rest of that push. An implementation therefore reports the write it could not make as `false`,
+ * which is the transport saying the socket is not open any more; `loombot/relay.ts` `connectionFor` is the one place a
  * real WebSocket is translated into that answer. What `false` MEANS to the link — death, and not a retry — is
  * `write`'s, below.
  */

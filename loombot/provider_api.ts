@@ -567,10 +567,7 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
   async function save(req: Request): Promise<Response> {
     const body = await jsonBody(req);
     if (!body) {
-      return bad(
-        "expected a JSON object: { protocol, model, name?, baseUrl?, keyEntry?, maxContext?, " +
-          "maxTokens?, region?, profile? }",
-      );
+      return bad("expected a JSON object with the fields " + [...SAVE_FIELDS].join(", "));
     }
     // **A FIELD THIS ROUTE DOES NOT TAKE IS REFUSED, NOT IGNORED.** Ignoring one would save an entry that
     // does not say what the request said - with protocol `openai`, an endpoint under any other name is a
