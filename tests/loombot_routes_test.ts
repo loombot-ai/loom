@@ -32,22 +32,16 @@ import { Session } from "../loom/session.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
- * The token this file's servers run with, presented as the cookie a logged-in browser would send.
+ * The token this file's servers run with, presented as the cookie a logged-in browser would send. There
+ * is no unauthenticated mode (`serveRegistry` throws on an empty token), so every request carries the
+ * cookie `POST /login` plants; the login flow itself is `tests/loombot_pairing_test.ts`.
  *
- * There is no unauthenticated mode — `serveRegistry` throws on an empty token — so every request here
- * carries the cookie that `POST /login` plants. The login flow itself is `tests/loombot_pairing_test.ts`; this
- * file is about the routes behind it.
- */
-/**
- * MINTED, not spelled (2026-09-22): the cookie is a signature over a timestamp keyed by the token, so it is
- * built by the same code the server builds it with.
- *
- * **SET PER SERVER, not once for the file** (2026-09-23): the cookie's NAME now carries a hash of the
- * instance's scope (loombot/auth.ts `cookieName`) and `withServer` gives every test a fresh temp scope, so one
- * value for the file would be a cookie addressed to a server that no longer exists — a 401 everywhere. It is
- * safe as file-level state because `withServer` is the only thing here that starts a server and the tests in
- * one file run one at a time: `deno test --parallel` parallelises FILES. This file already depends on that,
- * since `withServer` sets the process-global HOME.
+ * MINTED, not spelled: the cookie is a signature over a timestamp keyed by the token, built by the same
+ * code the server uses. SET PER SERVER: the cookie's NAME carries a hash of the instance's scope
+ * (loombot/auth.ts `cookieName`) and `withServer` gives every test a fresh temp scope. File-level state
+ * is safe because `withServer` is the only thing here that starts a server and the tests in one file run
+ * one at a time (`deno test --parallel` parallelises FILES), which this file already relies on, since
+ * `withServer` sets the process-global HOME.
  */
 let HEAD = { cookie: "" };
 
@@ -76,8 +70,8 @@ async function withServer(
   );
   const reg = new Registry({
     home,
-    // THE LOOMBOT WORKDIR: what every session this registry adopts works in, and the boundary the picker
-    // used to be confined to. Handed here rather than by a path on the wire, which is the change.
+    // THE LOOMBOT WORKDIR: what every session this registry adopts works in, handed here rather than by a
+    // path on the wire.
     workdir: home,
     // As `serve.ts` spells it: no `sessionFile`, and a `workdir` the registry is expected to override.
     sessionOptions: () => ({
@@ -100,8 +94,8 @@ async function withServer(
       reg,
       home,
       root,
-      // Under HOME, because that is where a session's directory can be: the picker and POST /apis/sessions are confined
-      // to home (Xiaohu, 2026-09-22), so a fixture outside it would be testing a path the product refuses.
+      // Under HOME, because the picker and POST /apis/sessions are confined to home, so a fixture outside it
+      // would be testing a path the product refuses.
       mkws: async (rel: string) => {
         const p = join(home, rel);
         await Deno.mkdir(p, { recursive: true });
@@ -163,12 +157,12 @@ const convo = (dir: string, id: string) => join(dir, ".loom", "sessions", id, "c
 
 Deno.test("routes: GET /apis/sessions is the panel and POST creates a NEW row each time, named by its request and delivering nothing", async () => {
   // The two calls the page makes on every load and on start. **POST TAKES NO PATH AND IS NOT IDEMPOTENT**: a
-  // session comes into existence in the loombot WORKDIR, and it has a conversation file of its own — so a
+  // session comes into existence in the loombot WORKDIR, and it has a conversation file of its own -- so a
   // second request is a second session, and there is no directory for the body to name.
   //
   // **AND IT DELIVERS NOTHING**: the row is created and named from this text, and the text reaches the agent
-  // through the ORDINARY send, made by the page that can make it. That is what lets a first message carry a
-  // picture: an upload needs the session's id. So what is pinned here is a ROW WITH A NAME AND NO TURN.
+  // through the ORDINARY send, made by the page. That is what lets a first message carry a picture: an
+  // upload needs the session's id. So what is pinned here is a ROW WITH A NAME AND NO TURN.
   //
   // WOULD BREAK: an id derived from a path (there is no path), a blank request accepted (a session with
   // nothing in it is exactly what lazy creation refuses), a refusal with no reason (the page could only say
@@ -238,9 +232,9 @@ Deno.test("routes: GET /apis/sessions is the panel and POST creates a NEW row ea
       "no row for a refusal",
     );
 
-    // **AND THE CONTRACT BEFORE 2026-10-22 STILL STANDS**, because a page that was open across the deploy sends
-    // this and means it: with no `hold` in the body the machine opens the session and delivers the text exactly
-    // as it always did. Deploying loombot under a live tab must not swallow its first message.
+    // AND WITH NO `hold` IN THE BODY the machine opens the session and delivers the text itself, because a
+    // page older than the machine sends this and means it: deploying loombot under a live tab must not
+    // swallow its first message.
     const legacy = await post(c.base, "/apis/sessions", { text: "the old way of asking" });
     assertEquals(legacy.status, 200, JSON.stringify(legacy.json));
     const legacyRow = ((await get(c.base, "/apis/sessions")).json as Array<Record<string, unknown>>)
@@ -415,20 +409,18 @@ Deno.test("delete: a RUNNING agent is STOPPED, and the session's history is arch
 });
 
 Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answered where it is", async () => {
-  // THE PRESS THAT STARTS A SESSION WITHOUT LOADING ANYTHING (card t20261024-035214-0959).
+  // THE PRESS THAT STARTS A SESSION WITHOUT LOADING ANYTHING. `GET /session/<id>` starts a session and so
+  // does its socket, but a page that SWITCHES to another session inside itself (`client/conversation.js`
+  // `switchTo`, the only kind of switch on the relay home) has neither, so the press asks with this call.
   //
-  // `GET /session/<id>` starts a session and so does its socket, and both of those need a document or a socket to
-  // arrive. A page that SWITCHES to another session inside itself has neither — `client/conversation.js`
-  // `switchTo`, which on the relay home is the only kind of switch there is — so a closed row pressed there
-  // started nothing and sat under the divider still labelled `closed` while its conversation was on screen.
+  // AND THE DELICATE HALF IS THE SECOND PRESS: pressing a RUNNING agent must not move its row. The order
+  // is the work in a session (`registry.ts` `lastUsed`), which a press does not write, so a second press
+  // is answered with the row it already is, in the place it already was.
   //
-  // AND THE DELICATE HALF IS THE SECOND PRESS. Xiaohu (2026-09-25): pressing a RUNNING agent must not move
-  // its row. The order is the work in a session (`registry.ts` `lastUsed`), which a press does not write,
-  // so a second press is answered with the row it already is, in the place it already was.
-  //
-  // WOULD BREAK: an open that touches the order (the row jumps on a press that should not move it), a 500 for an id this registry does not hold (a stale row reads as loombot failing), a row
-  // in the answer that is not the panel's own shape (the page would draw nothing), or a second call that
-  // answers differently from the first (the page cannot tell "started" from "already there").
+  // WOULD BREAK: an open that touches the order (the row jumps on a press that should not move it), a 500
+  // for an id this registry does not hold (a stale row reads as loombot failing), a row in the answer that
+  // is not the panel's own shape (the page would draw nothing), or a second call that answers differently
+  // from the first (the page cannot tell "started" from "already there").
   await withServer(async (c) => {
     // THREE ROWS, CREATED AND NOT STARTED (`hold`: the row and its name, and the first send is the page's).
     // A plain `{text}` would open each session as it created it, which is the one thing this test has to
@@ -506,13 +498,12 @@ Deno.test("open: a CLOSED row is started by one POST, and a RUNNING one is answe
 });
 
 Deno.test("routes: /session/<id>/app/<name> serves the app in THAT session", async () => {
-  // An app belongs to ONE session — and two sessions may each hold an app called `chess`, which with one
-  // loombot workdir is the ordinary case rather than a contrived one. WOULD BREAK: one app store for the whole
-  // server, and opening chess in one session serves the other session's board.
+  // An app belongs to ONE session, and two sessions may each hold an app called `chess`, the ordinary case
+  // with one loombot workdir. WOULD BREAK: one app store for the whole server, and opening chess in one
+  // session serves the other session's board.
   //
-  // The fixture is a REGISTRATION, the way an MCP server makes one (`loombot/registered.ts`,
-  // `tracking:apps-register-themselves`): an app exists because it registered, not because a directory
-  // appeared. The route is the same route either way.
+  // The fixture is a REGISTRATION, the way an MCP server makes one (`loombot/registered.ts`): an app exists
+  // because it registered, not because a directory appeared.
   await withServer(async (c) => {
     const one = String((await post(c.base, "/apis/sessions", { text: "one" })).json.id);
     const two = String((await post(c.base, "/apis/sessions", { text: "two" })).json.id);
@@ -534,10 +525,10 @@ Deno.test("routes: /session/<id>/app/<name> serves the app in THAT session", asy
     // `loom/app-changed`, `loombot/routes.ts` `appPageSnippet`), and the app's own bytes are all still there.
     const pageText = await first.text();
     assertStringIncludes(pageText, "<h1>ONE-BOARD</h1>");
-    // **AND THE CHANGE EVENT CARRIES THE APP'S NAMES AND ITS NUMBER** (card t20261024-061052-2740):
-    // `detail.parts` says WHAT changed and `detail.rev` says WHETHER the page has already handled it. It is
-    // dispatched as a `CustomEvent` — still an `Event`, so every page that listens with a plain function is
-    // unaffected — and each field is validated on the way in, at `null` when the app said nothing.
+    // AND THE CHANGE EVENT CARRIES THE APP'S NAMES AND ITS NUMBER: `detail.parts` says WHAT changed and
+    // `detail.rev` says WHETHER the page has already handled it. It is dispatched as a `CustomEvent` (still
+    // an `Event`, so a page that listens with a plain function is unaffected), and each field is validated
+    // on the way in, at `null` when the app said nothing.
     assertStringIncludes(
       pageText,
       "new CustomEvent('loom/app-changed', { detail: { parts: parts, rev: rev } })",
@@ -624,23 +615,22 @@ Deno.test("routes: the browser's OWN /favicon.ico request is answered, not refus
 });
 
 Deno.test("routes: `/` is the page a session STARTS from — one composer, one list", async () => {
-  // THE FLOW, not the wording (Xiaohu, 2026-09-23): somewhere to type, the list beside it, no second door,
-  // and the composer's own machinery. `/` is the SESSION document, the one a conversation uses and the one
-  // the relay client serves at `/client/`.
+  // THE FLOW: somewhere to type, the list beside it, no second door, and the composer's own machinery.
+  // `/` is the SESSION document, the one a conversation uses and the one the relay client serves at
+  // `/client/`.
   await withServer(async (c) => {
     await c.mkws("work/api");
 
     const home = await page(c.base, "/");
     assertEquals(home.status, 200);
-    // THE BOX AND THE BUTTON: starting IS sending, so there is one place to type and one control to press.
+    // THE BOX: starting IS sending, so there is one place to type.
     assertStringIncludes(home.body, 'id="in"', "there is somewhere to type the first request");
-    // AND NO BUTTON: a session's composer has none, so this box has none either — Enter starts, on the same
-    // rule the composer uses (Xiaohu, 2026-10-01). The box is the one control at the bottom of the page.
+    // AND NO BUTTON: a session's composer has none, so this box has none either -- Enter starts, on the same
+    // rule the composer uses. The box is the one control at the bottom of the page.
     assert(!home.body.includes('id="start"'), "and no button beside it, as a composer has none");
     // AND THE BOX SITS WHERE A SESSION'S BOX SITS: the same #bar/#row a composer uses, below the page's
-    // content rather than in a row under the heading. The home page's input and a session's composer are
-    // the same thing to type into, so they are in the same place on screen (Xiaohu, 2026-10-01, from the
-    // two pages photographed side by side). Pinned here because the placement is the whole change.
+    // content rather than in a row under the heading, because the home page's input and a session's
+    // composer are the same thing to type into.
     const barAt = home.body.indexOf('<div id="bar">');
     const bar = home.body.slice(barAt, home.body.indexOf('<div id="scrim">'));
     assert(barAt > home.body.indexOf("</main>"), "the bar is after the content, as a composer is");
@@ -655,17 +645,15 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     assertStringIncludes(home.body, 'id="chips"', "the picker can attach a picture");
     // THE DRAWER'S ROWS ARE THE PAGE'S REAL ADDRESSES, AND A FRAGMENT IS NOT ONE: the markup draws the
     // `#settings` FRAGMENT - the same attribute `client/panel.js` sets at load - so this regex (`[^"#]+`, real
-    // addresses only) does not see it. What is left is the new-session door, drawn on `/` where it points
-    // (Xiaohu, 2026-10-11: a vanishing row is confusing, so it stays: not a live door that would throw away a
-    // half-typed first message).
+    // addresses only) does not see it. What is left is the new-session door, drawn on `/` where it points:
+    // the row stays rather than vanishing, and it is not a live door that would throw away a half-typed
+    // first message.
     const homeLinks = [
       ...new Set([...home.body.matchAll(/<a\b[^>]*?\shref="([^"#]+)"/g)].map((m) => m[1])),
     ];
-    // **AND THE ORDER IS THE SIDEBAR'S ORDER, WHICH IS THE OWNER'S (2026-11-24)**: remote access FIRST, then
-    // `Settings`, then the private-info page it opens onto, then the new-session door, and the traces link the
-    // sheet's consent section carries. The account row moved above the list - it is the app's only entry point
-    // into an account, so it must not be buried between a model chip and the rows - and the door after it is the
-    // sheet's.
+    // AND THE ORDER IS THE SIDEBAR'S ORDER: remote access FIRST, then `Settings`, then the private-info page
+    // it opens onto, then the new-session door, and the traces link the sheet's consent section carries.
+    // The account row sits above the list, because it is the app's only entry point into an account.
     assertEquals(
       homeLinks,
       [
@@ -681,7 +669,7 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
     );
     // AND THE NEW-SESSION DOOR IS THE LIVE ONE HERE, not a greyed copy: `/` is the same document every page
     // is, so a press on it is a refresh of what you are already looking at, and one markup serves both.
-    // THE ROW RESERVES NO CELL (the owner, twice): nothing but the new-session link's own words is in it.
+    // THE ROW RESERVES NO CELL: nothing but the new-session link's own words is in it.
     assertStringIncludes(
       home.body,
       '<a id="newsession" class="open" href="/"><span class="rowtext"><svg class="rowicon"',
@@ -708,18 +696,14 @@ Deno.test("routes: `/` is the page a session STARTS from — one composer, one l
   });
 });
 Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, and several", async () => {
-  // **THE ASSERTION THAT STOPS A TIDY-UP** (card t20261022-t20261023-012413-c951). Xiaohu, 2026-10-22: "The
-  // home page and the new-session page should be the same, shouldn't they? Clicking new session should go to
-  // the home page, and it should show the welcome message whether or not there are other sessions."
-  //
-  // SO THE WELCOME IS NOT AN EMPTY STATE, and the way it turns into one is a well-meant edit -- `if (rows.length
-  // === 0)` around it, because "with sessions you want the list" reads as reasonable. It is read at BOTH
-  // counts, in the bytes a browser is served, so that edit fails HERE rather than on somebody's phone.
+  // THE WELCOME IS NOT AN EMPTY STATE: the new-session page is the home page, and it shows the welcome
+  // whether or not there are other sessions. An `if (rows.length === 0)` around it reads as reasonable,
+  // so it is read at BOTH counts, in the bytes a browser is served.
   //
   // WHAT IS ASSERTED IS THE GREETING'S PIECES: the mark, the h1 and the lede. The document is ONE document
-  // (`/` and `/server/<id>/...` are the same bytes), so the greeting
-  // is in the markup either way -- WHAT MAKES IT THE PICKER'S IS THE PATH, and `client/conversation.js` is the
-  // one line that reads it (`welcome.hidden = HERE !== "new"`), asserted by tests/web_conversation_test.ts.
+  // (`/` and `/server/<id>/...` are the same bytes), so the greeting is in the markup either way; WHAT
+  // MAKES IT THE PICKER'S IS THE PATH, and `client/conversation.js` is the one line that reads it
+  // (`welcome.hidden = HERE !== "new"`), asserted by tests/web_conversation_test.ts.
   const greeting = (html: string, how: string): void => {
     const at = html.indexOf('<div id="welcome"');
     assert(at >= 0, how + ": the document carries the greeting");
@@ -745,10 +729,9 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
       !block.includes("<svg"),
       how + ": nor the drawing: navMark() is the script's, so the document carries no painted mark",
     );
-    // **THE TWO SLOTS, AND NOT THEIR WORDS** (the owner, 2026-11-24). Copy changes — it changed three times
-    // the day this was written — and an assertion holding a sentence VERBATIM then fights the next change
-    // instead of protecting anything. What this document owes is the SHAPE: where everything else is, then
-    // what to do, in that order, in two paragraphs the page script can find by id. The second one is the only
+    // THE TWO SLOTS, AND NOT THEIR WORDS: copy changes, and an assertion holding a sentence VERBATIM fights
+    // the next change instead of protecting anything. What this document owes is the SHAPE: where everything
+    // else is, then what to do, in two paragraphs the page script can find by id. The second is the only
     // one the script may rewrite, and tests/loombot_panel_test.ts asserts exactly that.
     assertStringIncludes(block, '<p id="welcomewhere">', how + ": where everything else is");
     assertStringIncludes(block, '<p id="welcomewhat">', how + ": and what to do");
@@ -756,17 +739,17 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
       block.indexOf('id="welcomewhere"') < block.indexOf('id="welcomewhat"'),
       how + ": where everything else is FIRST, then what to do",
     );
-    // AND THE ROOM FOR THE SESSIONS (card t20261123-213253-de24), EMPTY IN THE MARKUP: the rows are the
-    // page's to write (`client/panel.js` `drawWelcome`), from the rows this same document already carries
-    // (`panelBootLine`). A document that shipped them would be a second projection of the list.
+    // AND THE ROOM FOR THE SESSIONS, EMPTY IN THE MARKUP: the rows are the page's to write (`client/panel.js`
+    // `drawWelcome`), from the rows this same document already carries (`panelBootLine`). A document that
+    // shipped them would be a second projection of the list.
     assertStringIncludes(
       block,
       '<div id="welcomelist"></div>',
       how + ": with the room for the sessions",
     );
-    // **TWO CARDS, AND THE SECOND IS NOT THERE UNTIL IT HAS SOMETHING IN IT** (the owner, 2026-11-24): the
-    // greeting is one card, the list is another, and a machine nobody has used gets no empty box at all — so
-    // the card ships hidden and the page script shows it with the first row.
+    // TWO CARDS, AND THE SECOND IS NOT THERE UNTIL IT HAS SOMETHING IN IT: the greeting is one card, the list
+    // another, and a machine nobody has used gets no empty box, so the card ships hidden and the page script
+    // shows it with the first row.
     assertEquals(
       block.split('class="welcome"').length - 1,
       2,
@@ -810,18 +793,14 @@ Deno.test("routes: the welcome is on the picker ALWAYS — no session at all, an
 });
 
 Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real URL", async () => {
-  // **THE TWO CLIENTS' SETTINGS VIEWS ARE ONE, AND THE MACHINE'S IS THE SHEET** (card
-  // t20261022-t20261023-024629-d583). Xiaohu: unify DOWN, the sheet wins everywhere.
+  // THE TWO CLIENTS' SETTINGS VIEWS ARE ONE, AND THE MACHINE'S IS THE SHEET. The section ids, the form's
+  // controls and the two paragraphs about revoking are in the served bytes, inside the sheet, because a
+  // person whose script never runs still has to read what pressing revoke does. A LOCATION AND NOT A
+  // DIALOG: /settings can be pasted, reloaded, bookmarked and reached by Back, and the client opens the
+  // sheet on it (`client/panel.js` `settingsWanted`).
   //
-  // The section ids, the form's controls and the two paragraphs about revoking are in the served bytes,
-  // inside the sheet, because a person whose script never runs still has to read what pressing revoke does.
-  // A LOCATION AND NOT A DIALOG: /settings can be
-  // pasted, reloaded, bookmarked and reached by Back - it is an ADDRESS, and the client opens the sheet on it
-  // (`client/panel.js` `settingsWanted`).
-  //
-  // WOULD BREAK: the three settings addresses ceasing to be the same bytes as `/` (the whole change); and the
-  // form's ids leaving the served bytes (a sheet that needs script to have a form is one that shows nothing
-  // when the script does not run).
+  // WOULD BREAK: the three settings addresses ceasing to be the same bytes as `/`; and the form's ids
+  // leaving the served bytes (a sheet that needs script to have a form shows nothing when it does not run).
   await withServer(async (c) => {
     // THE SESSION EXISTS BEFORE ANY COMPARISON: every document embeds the registry's rows, so a session
     // created halfway through would make two documents differ for a reason this test is not about.
@@ -834,10 +813,10 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
     // the page is showing or not, and the model block is inside it.
     assertStringIncludes(one.body, 'id="settingspage"', "the settings page is in the document");
     assertStringIncludes(one.body, 'id="settingsmodel"', "and the model block is inside it");
-    // **AND IT SHIPS SHUT, WITH THE EMPTY STATE SAID ON THE DRAWER'S OWN LINE** (requirement 3, restated by the
-    // owner on 2026-11-24): a page that opened ITSELF because nothing is configured would be a page nobody asked
-    // for. What the machine with no model says in its bytes is the settings page's own model block, whose empty
-    // state is a sentence under the block's label - one press in, beside the form that fixes it.
+    // AND IT SHIPS SHUT, WITH THE EMPTY STATE SAID ON THE DRAWER'S OWN LINE: a page that opened ITSELF because
+    // nothing is configured would be a page nobody asked for. What the machine with no model says in its
+    // bytes is the settings page's own model block, whose empty state is a sentence under the block's label
+    // - one press in, beside the form that fixes it.
     assertStringIncludes(
       one.body,
       '<div id="settingspage" class="settingspage" hidden>',
@@ -884,10 +863,9 @@ Deno.test("routes: /settings is the SAME DOCUMENT as / — the sheet, at a real 
     ) {
       assertStringIncludes(one.body, id, "the settings sheet carries " + id);
     }
-    // AND THE MODEL'S LABELS ARE THE CONFIG FILE'S OWN FIELDS, lowercase, one short line each (Xiaohu,
-    // 2026-10-05): the only vocabulary a person has to learn is the one the file uses. The key's row says
-    // "key" - its field in the file is `keyEntry`, which is now a PII ENTRY NAME and a
-    // word nobody outside the file has to know.
+    // AND THE MODEL'S LABELS ARE THE CONFIG FILE'S OWN FIELDS, lowercase, one short line each: the only
+    // vocabulary a person has to learn is the one the file uses. The key's row says "key"; its field in the
+    // file is `keyEntry`, a PII ENTRY NAME nobody outside the file has to know.
     for (
       const key of ["name", "protocol", "model", "baseUrl", "key", "maxContext", "maxTokens"]
     ) {
@@ -980,8 +958,8 @@ Deno.test("routes: `/` and `/session/<id>` are ONE page — the same top row, th
         html.indexOf("<script", html.indexOf('<div id="panel">')),
       )
         .replace(/\s+/g, " ").trim();
-    // THE OPENER IS PRESENT ON BOTH PAGES (Xiaohu, 2026-10-11: a door that vanishes is confusing, because
-    // the sidebar is where the eye looks for "where am I"), and the two panels are byte-identical.
+    // THE OPENER IS PRESENT ON BOTH PAGES, because the sidebar is where the eye looks for "where am I", and
+    // the two panels are byte-identical.
     assertEquals(
       panelOf(home),
       panelOf(conv),
@@ -1078,10 +1056,9 @@ Deno.test("routes: GET /session/<id>/shown/<name> serves a reply's snapshot to t
     await other.body?.cancel();
     assertEquals(other.status, 404, "a snapshot belongs to ITS session");
 
-    // DELETE KEEPS THE PICTURES ON DISK (C2, tracking:on-disk-layout): the archived conversation still
-    // names this snapshot, so the bytes have to outlive the row — an archive you cannot read is not an
-    // archive. What goes away is the ROUTE, because a snapshot is resolved through a session id and a deleted
-    // session has none.
+    // DELETE KEEPS THE PICTURES ON DISK: the archived conversation still names this snapshot, so the bytes
+    // have to outlive the row. What goes away is the ROUTE, because a snapshot is resolved through a session
+    // id and a deleted session has none.
     assertEquals((await post(c.base, "/session/" + id + "/delete")).status, 200);
     assertEquals(
       existsSync(join(convoFile, "..", "shown", name)),
@@ -1097,14 +1074,10 @@ Deno.test("routes: GET /session/<id>/shown/<name> serves a reply's snapshot to t
 });
 
 /**
- * **AN UPLOAD THE MACHINE CANNOT STORE IS A REFUSAL WITH A REASON, NOT A BARE 500** (2026-10-25, card
- * t20261025-064420-a7dd). A run dir that cannot take the staged file threw PAST this route, and the
- * server's default 500 answered in text; the page read no JSON in it and could only say "the machine
- * would not take <file>" — no reason, about a refusal the machine never worded. Measured against a real
- * loombot with a file standing where `<run>/uploads` would be: 500, body `Internal Server Error`, content
- * type none.
- *
- * MUTANT: the try/catch removed from the upload route — this answers 500 with a body no JSON parser takes.
+ * AN UPLOAD THE MACHINE CANNOT STORE IS A REFUSAL WITH A REASON, NOT A BARE 500. A run dir that cannot
+ * take the staged file (a file standing where `<run>/uploads` would be) must be answered in JSON with
+ * the machine's own words, not with the server's default text 500 the page cannot quote.
+ * MUTANT: the try/catch removed from the upload route -- this answers 500 with a body no JSON parser takes.
  */
 Deno.test("routes: an upload the machine cannot store is the machine's own JSON refusal, with the reason word", async () => {
   await withServer(async (c) => {
@@ -1150,13 +1123,13 @@ const PNG = Uint8Array.from(
 );
 
 /**
- * PASTE, end to end through the real routes: the upload, the send frame, and the request the MODEL gets
- * (tracking:images-attach-in-markdown-out, build step 3). The provider is a real OpenAI-compatible client
- * pointed at a local server that records each request body, so the assertion is on what actually left.
+ * PASTE, end to end through the real routes: the upload, the send frame, and the request the MODEL gets.
+ * The provider is a real OpenAI-compatible client pointed at a local server that records each request
+ * body, so the assertion is on what actually left.
  *
- * MUTANTS, each measured failing here: `session.send(input.text)` (the blocks dropped) — no image_url in
- * the request; `pastedInput` passing `cap + 1` — the fifth image is sent; the upload route skipping its
- * sniff (`const img = "image/png"`) — the text file is accepted.
+ * MUTANTS, each measured failing here: `session.send(input.text)` (the blocks dropped) -- no image_url in
+ * the request; `pastedInput` passing `cap + 1` -- the fifth image is sent; the upload route skipping its
+ * sniff (`const img = "image/png"`) -- the text file is accepted.
  */
 Deno.test("routes: a pasted PNG reaches the model IN the message it was sent with; a text file, a huge file and a 5th image are refused", async () => {
   // deno-lint-ignore no-explicit-any
@@ -1474,11 +1447,10 @@ Deno.test("routes: a paste before the session's root exists gets the session's p
 });
 
 Deno.test("routes: a paste with NO content-length is refused at the cap, not buffered whole first", async () => {
-  // Found in the loombot review (2026-09-25): the size check read `content-length`, which a chunked body does
-  // not send, so `declared` was 0 and the body was read whole with `arrayBuffer()` before `saveUpload`
-  // refused it. Measured: a 200 MiB chunked POST pulled all 200 MiB to be told it was over 4.5 MB.
+  // The size check counts the bytes it reads: a chunked body sends no `content-length`, so a check on the
+  // header alone would read a 200 MiB body whole before refusing it as over 4.5 MB.
   //
-  // MUTANT: `const total = (await req.arrayBuffer()).byteLength` in place of the counted read — every
+  // MUTANT: `const total = (await req.arrayBuffer()).byteLength` in place of the counted read -- every
   // chunk is pulled. Fails here.
   await withServer(async (c) => {
     // THE SESSION, WITHOUT A TURN OF ITS OWN: this test drives the socket and the upload routes
@@ -1512,8 +1484,8 @@ Deno.test("routes: a paste with NO content-length is refused at the cap, not buf
 });
 
 Deno.test("routes: a path with a malformed percent-escape is a 400, not a URIError 500", async () => {
-  // Found in the loombot review (2026-09-25): every route that took an id ran `decodeURIComponent` on it
-  // unguarded, so `/session/%E0/stop` and its siblings answered 500 and printed a URIError stack to loombot's log.
+  // An id that will not decode (`/session/%E0/stop` and its siblings) is a 4xx, not a 500 with a URIError
+  // stack in loombot's log.
   //
   // MUTANT: drop the one decode check at the top of the handler. Fails here (500s).
   await withServer(async (c) => {
@@ -1684,13 +1656,13 @@ async function serverOver(reg: Registry, scope: string) {
 }
 
 Deno.test("stable ids: the id is a STAMP, it survives a restart, and a deleted one is never reissued", async () => {
-  // **AN ID NAMES A SESSION, AND IT IS A COMPACT TIMESTAMP.** Nothing derives it from a path, and one loombot
-  // works in one directory — so two sessions there are told apart by the stamp rather than by a suffix on a
+  // AN ID NAMES A SESSION, AND IT IS A COMPACT TIMESTAMP. Nothing derives it from a path, and one loombot
+  // works in one directory, so two sessions there are told apart by the stamp rather than by a suffix on a
   // directory's name.
   //
-  // **THE ID IS WRITTEN DOWN TWICE, AND BOTH ARE LOAD-BEARING** (2026-11-08): the FOLDER's name is the id a
-  // restart reads, and the workdir's `retired.json` is the one thing that says an id is dead. Within one
-  // second every minted stamp is the same base, so the second session of that second takes `-2`.
+  // THE ID IS WRITTEN DOWN TWICE, AND BOTH ARE LOAD-BEARING: the FOLDER's name is the id a restart reads,
+  // and the workdir's `retired.json` is the one thing that says an id is dead. Within one second every
+  // minted stamp is the same base, so the second session of that second takes `-2`.
   //
   // WOULD BREAK: an id derived from the path (two sessions in the workdir collide), a retired set that is not
   // read back from the workdir (a restart reissues the id of a deleted session), or a folder list that is not
@@ -1761,16 +1733,14 @@ Deno.test("stable ids: the folders ARE the rows, and the retired file is read ra
 });
 
 Deno.test("stable ids: the retired file's ONE spelling is read, and anything else is REFUSED by name", async () => {
-  // IT WAS TOLERATED ONCE (2026-10-05), and that tolerance is DELETED (2026-11-04): a bare array, a file
-  // spelling its rows `workspaces`, or one that would not parse came back as NO retired ids — which, for an id
-  // a browser tab holds, means an id handed out twice. There is one spelling now,
-  // `{"retired":["<id>", ...]}`, and the read THROWS naming the file and the shape it wants, so `Registry`
-  // never exists and nothing serves a list it invented.
+  // ONE SPELLING, `{"retired":["<id>", ...]}`: a bare array, a file spelling its rows `workspaces`, or one
+  // that will not parse must not read as NO retired ids, which for an id a browser tab holds means an id
+  // handed out twice. The read THROWS naming the file and the shape it wants, so `Registry` never exists
+  // and nothing serves a list it invented.
   //
-  // THE LAST CASE IS THE `path` RULE: a retired row naming a directory that is not this workdir is REFUSED by
-  // name rather than imported or ignored. Nothing can write one any more — the file is per-workdir and `create`
-  // refuses a directory that is not it — and both silent answers are wrong: imported, it retires an id this
-  // directory never issued; ignored, an id it did issue could be handed out again.
+  // THE LAST CASE IS THE `path` RULE: a retired row naming a directory that is not this workdir is REFUSED
+  // by name rather than imported or ignored. Imported, it would retire an id this directory never issued;
+  // ignored, an id it did issue could be handed out again.
   const f = await idFixture();
   try {
     const file = join(f.home, ".loom", "sessions", "retired.json");
@@ -1799,7 +1769,7 @@ Deno.test("stable ids: the retired file's ONE spelling is read, and anything els
     await write(JSON.stringify({ sessions: [{ id: "api", path: f.home }] }));
     assertStringIncludes(refusal("the index's shape").message, 'no "retired" array');
 
-    // 3. AND A FILE THAT IS NOT JSON AT ALL: it used to read as an empty panel.
+    // 3. AND A FILE THAT IS NOT JSON AT ALL: refused, not read as an empty panel.
     await write("{ not json");
     assertStringIncludes(refusal("not JSON").message, "not JSON");
 
@@ -1853,10 +1823,9 @@ Deno.test("stable ids: a plain GET of a live socket path is a 426 and starts NOT
 });
 
 Deno.test("stable ids: DELETE closes the sockets open on that session with 4404, and only those", async () => {
-  // A tab open on a session that another tab deletes used to stay "connected" to it — to a row that was no
-  // longer on the panel — until its socket next dropped for some other reason. The close carries 4404 and
-  // says the session is gone, which the page reads without having to ask. WOULD BREAK: a delete route that
-  // took the row out and left the socket open, and this waits out its timeout on the first assertion.
+  // A tab open on a session that another tab deletes is closed with 4404, which says the session is gone
+  // without the page having to ask. WOULD BREAK: a delete route that took the row out and left the socket
+  // open, and this waits out its timeout on the first assertion.
   const f = await idFixture();
   try {
     const reg = f.fresh();
@@ -1947,9 +1916,9 @@ async function framedSocket(base: string, id: string, home: string) {
 }
 
 Deno.test("delete: the tabs on it are closed AT the delete, not after its agent has finished closing", async () => {
-  // The route closed the sockets after `await registry.delete()`, which awaits the agent's close - bounded,
-  // but seconds with a turn in flight. For all of that the tab read connected to a row already gone from
-  // the panel, and anything typed into it went to a session that no longer existed.
+  // The route closes the sockets before `await registry.delete()`, which awaits the agent's close (bounded,
+  // but seconds with a turn in flight); otherwise the tab reads connected to a row already gone from the
+  // panel, and anything typed goes to a session that does not exist.
   const fx = await idFixture();
   const { reg, release } = gatedRegistry(fx);
   const s = await serverOver(reg, fx.home);
@@ -1976,11 +1945,11 @@ Deno.test("delete: the tabs on it are closed AT the delete, not after its agent 
 });
 
 Deno.test("a send to a session that cannot be opened comes BACK to the tab, never dropped in silence", async () => {
-  // The socket's message handler re-opens the session per message, and its catch-all swallowed any throw
-  // as "a malformed frame", so the words were simply gone. Reached here by a delete whose close is still
-  // running (the id is out of the registry, the socket not yet closed); any failing open is the same path.
-  // Since 2026-10-21 this frame is also what the page needs to HAVE the words: it holds its composer until
-  // `sent` arrives, and a `refused` is the answer that leaves them there (client/conversation.js).
+  // The socket's message handler re-opens the session per message, and a throw there is refused with the
+  // words, not swallowed as "a malformed frame". Reached here by a delete whose close is still running
+  // (the id is out of the registry, the socket not yet closed); any failing open is the same path. The
+  // page needs this frame to HAVE the words: it holds its composer until `sent` arrives, and a `refused`
+  // is the answer that leaves them there (client/conversation.js).
 
   const fx = await idFixture();
   const { reg, release } = gatedRegistry(fx);
