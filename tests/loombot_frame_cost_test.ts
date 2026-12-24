@@ -17,6 +17,8 @@ import { appendSession } from "../loom/sessions.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH } from "./authed.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
+import { until } from "./poll.ts";
+import { STATE_KIND } from "../relay/protocol.ts";
 
 const MARK = "frame-cost-mark";
 const RELAYED: Record<string, string> = { [VIA_RELAY_HEADER]: MARK };
@@ -97,7 +99,10 @@ async function withLoombot(
   }
 }
 
-/** One page's socket, and everything it was sent: the frames as they ARRIVED, text and bytes apart. */
+/**
+ * One page's socket, and everything it was sent: the frames as they ARRIVED, text and bytes apart. `snaps`:
+ * state frames; a relayed socket hears one on open and one answering `watch`, so 2 means the watch took effect.
+ */
 async function openPage(
   base: string,
   id: string,
@@ -107,42 +112,37 @@ async function openPage(
     headers: RELAYED,
   });
   sock.binaryType = "arraybuffer";
-  const at: { text: string[]; bytes: number; blobs: ArrayBuffer[] } = {
+  const at: { text: string[]; blobs: ArrayBuffer[]; snaps: number } = {
     text: [],
-    bytes: 0,
     blobs: [],
+    snaps: 0,
   };
   const states: string[] = [];
   sock.onmessage = (ev) => {
     if (typeof ev.data === "string") {
       at.text.push(ev.data);
-      if (Array.isArray(JSON.parse(ev.data).items)) states.push(ev.data);
+      const frame = JSON.parse(ev.data);
+      if (Array.isArray(frame.items)) states.push(ev.data);
+      if (frame.peer === STATE_KIND) at.snaps++;
       return;
     }
-    at.bytes += ev.data.byteLength;
     at.blobs.push(ev.data);
   };
   await new Promise((resolve, reject) => {
     sock.onopen = resolve;
     sock.onerror = () => reject(new Error("the page's socket was refused"));
-    setTimeout(() => reject(new Error("the page's socket never opened")), 8000);
   });
   if (opts.watch) {
     sock.send(JSON.stringify(opts.inflate ? { type: "watch", inflate: true } : { type: "watch" }));
+    await until("the answer to the page's watch", () => at.snaps >= 2, () => at.text.join("\n"));
   }
   return { sock, at, states };
 }
 
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
-/** The first STATE frame this socket was sent, or a failure that says what it saw instead. */
-async function firstState(states: string[], ms = 3000): Promise<string> {
-  const until = Date.now() + ms;
-  while (Date.now() < until) {
-    if (states.length > 0) return states[0];
-    await sleep(20);
-  }
-  throw new Error("no state frame arrived within " + ms + "ms");
+/** The first STATE frame this socket was sent. */
+async function firstState(states: string[]): Promise<string> {
+  await until("a state frame", () => states.length > 0);
+  return states[0];
 }
 
 /** gzip, as the page's own decoder unwinds it (`client/conversation.js` `inflateFrame`). */
@@ -151,16 +151,18 @@ async function inflate(bytes: ArrayBuffer): Promise<string> {
   return await new Response(stream).text();
 }
 
-Deno.test("frame cost: an idle page is projected ZERO times", async () => {
+Deno.test("frame cost: a push that finds nothing changed projects ZERO times", async () => {
   await withLoombot(async (c) => {
     const page = await openPage(c.base, c.one);
     const frame = JSON.parse(await firstState(page.states));
     assertEquals(frame.items.length > 40, true, "a conversation worth projecting");
-    // THE TICKS IT WOULD HAVE PROJECTED ON. Two seconds is eight of them, and the old loop did the whole
-    // 60-message projection on every one.
-    await sleep(300);
+    // EIGHT PUSHES with nothing changed: a push is one microtask after `onChange`, so each has run by the
+    // timer after it, and each finds the frame's key unmoved.
     const before = c.items();
-    await sleep(2000);
+    for (let n = 0; n < 8; n++) {
+      c.reg.onChange();
+      await new Promise((r) => setTimeout(r, 0));
+    }
     assertEquals(c.items() - before, 0, "nothing changed, so nothing was projected");
     page.sock.close();
   });
@@ -177,10 +179,11 @@ Deno.test("frame cost: the pages of ONE session share one projection per push", 
     const root = c.reg.sessions.get(c.one)!.agent!.rollout.root!;
     const before = c.items();
     root.pushMessage({ role: "assistant", from: "agent", content: "a new line", at: Date.now() });
-    await sleep(600);
+    // ONE PUSH SENDS TO BOTH PAGES, so once both have the line every projection that push made is counted.
+    const has = (p: { states: string[] }) => p.states.at(-1)?.includes("a new line") === true;
+    await until("both pages to be sent the change", () => has(a) && has(b));
     const spent = c.items() - before;
-    assert(spent >= 1, "the change was projected");
-    assert(spent <= 2, "and TWO pages on it cost one projection, not one each: " + spent);
+    assertEquals(spent, 1, "TWO pages on one change cost one projection, not one each");
     a.sock.close();
     b.sock.close();
   });
@@ -194,10 +197,9 @@ Deno.test("frame cost: a page that connects while the frame is held still gets i
     // SEVERAL: what must not happen is a first frame waiting for a change; the socket's open pushes it.
     for (let n = 0; n < 3; n++) {
       const page = await openPage(c.base, n % 2 === 0 ? c.one : c.two);
-      const frame = JSON.parse(await firstState(page.states, 2000));
+      const frame = JSON.parse(await firstState(page.states));
       assert(frame.items.length > 40, "and it is the whole state, not a placeholder");
       page.sock.close();
-      await sleep(120);
     }
     first.sock.close();
   });
@@ -211,14 +213,13 @@ Deno.test("frame cost: a peer that never announced `inflate` receives JSON, exac
     await firstState(page.states);
     const root = c.reg.sessions.get(c.one)!.agent!.rollout.root!;
     root.pushMessage({ role: "assistant", from: "agent", content: "a reply", at: Date.now() });
-    await sleep(700);
-    assertEquals(page.at.blobs.length, 0, "not one binary frame");
-    const last = JSON.parse(page.states.at(-1)!) as { items: { blocks?: unknown[] }[] };
-    assertEquals(
-      JSON.stringify(last).includes("a reply"),
-      true,
-      "and the change arrived as JSON, as it always did",
+    // The push that carries the change is the one that would have carried bytes, so once the change has
+    // arrived the format of that push is settled.
+    await until(
+      "the change to arrive",
+      () => page.states.at(-1)?.includes("a reply") === true || page.at.blobs.length > 0,
     );
+    assertEquals(page.at.blobs.length, 0, "not one binary frame");
     page.sock.close();
   });
 });
@@ -230,8 +231,7 @@ Deno.test("frame cost: a peer that can inflate gets ONE binary frame, smaller, s
     // THE PAGE THAT CAN: it says so in the frame it already sends on every open.
     const able = await openPage(c.base, c.one, { watch: true, inflate: true });
     await firstState(able.states);
-    await sleep(400);
-    const textsBefore = plain.at.text.length;
+    const statesBefore = plain.states.length;
     const bytesBefore = able.at.blobs.length;
 
     const root = c.reg.sessions.get(c.one)!.agent!.rollout.root!;
@@ -241,14 +241,18 @@ Deno.test("frame cost: a peer that can inflate gets ONE binary frame, smaller, s
       content: "the same words to both",
       at: Date.now(),
     });
-    await sleep(900);
+    await until(
+      "both peers to be sent the change",
+      () => plain.states.length > statesBefore && able.at.blobs.length > bytesBefore,
+    );
 
     // THE MESSAGE COUNT IS UNCHANGED AT ONE, and that is asserted rather than assumed: a state frame is one
     // wire frame (MAX_PAYLOAD_BYTES, relay/protocol.ts), so compression saves BYTES and no request at all.
-    assertEquals(plain.at.text.length - textsBefore, 1, "one JSON frame");
+    assertEquals(plain.states.length - statesBefore, 1, "one JSON frame");
     assertEquals(able.at.blobs.length - bytesBefore, 1, "one binary frame");
-    const json = plain.at.text.at(-1)!;
+    const json = plain.states.at(-1)!;
     const gz = able.at.blobs.at(-1)!;
+    assert(json.includes("the same words to both"), "and it is the change");
     assert(
       gz.byteLength < json.length * 0.9,
       "smaller: " + gz.byteLength + " bytes, not " + json.length,
@@ -263,9 +267,9 @@ Deno.test("frame cost: a peer that can inflate gets ONE binary frame, smaller, s
 
 /**
  * A FRAME THAT CHANGED WHILE ITS BYTES WERE BEING MADE IS NOT SENT LATE. The compressed form is started when
- * the frame is built and finished on a later microtask, so two changes inside that window are the one way a
- * capable page could be handed an OLDER state after a newer one. Checked by the END STATE rather than by
- * timing: whatever the two sockets saw in between, the capable one finishes where the plain one finishes.
+ * the frame is built and finished on a later microtask, so a second change inside that window is the one way a
+ * capable page could be handed an OLDER state after a newer one. The first change is pushed (and its
+ * compression started) before the second lands; the capable peer must get ONE frame, and it is the last state.
  */
 Deno.test("frame cost: two changes in quick succession leave the capable peer on the LAST state", async () => {
   await withLoombot(async (c) => {
@@ -273,22 +277,21 @@ Deno.test("frame cost: two changes in quick succession leave the capable peer on
     await firstState(plain.states);
     const able = await openPage(c.base, c.one, { watch: true, inflate: true });
     await firstState(able.states);
-    await sleep(400);
     const root = c.reg.sessions.get(c.one)!.agent!.rollout.root!;
-    const said = plain.at.text.length;
     const bytes = able.at.blobs.length;
     root.pushMessage({ role: "assistant", from: "agent", content: "first", at: Date.now() });
+    await Promise.resolve(); // the first change's push runs, and starts compressing "first"
     root.pushMessage({ role: "assistant", from: "agent", content: "second", at: Date.now() + 1 });
-    await sleep(1200);
-    assert(able.at.blobs.length > bytes, "the capable peer was sent the change");
-    const last = await inflate(able.at.blobs.at(-1)!);
+    await until(
+      "both peers to be sent the second change",
+      () => plain.states.at(-1)?.includes("second") === true && able.at.blobs.length > bytes,
+    );
+    assertEquals(able.at.blobs.length - bytes, 1, "one frame, the last");
     assertEquals(
-      last,
-      plain.at.text.at(-1),
+      await inflate(able.at.blobs.at(-1)!),
+      plain.states.at(-1),
       "both sockets end on one state, and it is the last one",
     );
-    assertEquals(last.includes("second"), true, "which is the newer of the two changes");
-    assert(plain.at.text.length > said, "and the plain peer moved too");
     plain.sock.close();
     able.sock.close();
   });
