@@ -1937,6 +1937,10 @@ export class AgentWorker extends Worker {
         // A turn that ANSWERED ends any refusal: it describes the last call, not the conversation.
         this.#refusal = undefined;
       } catch (e) {
+        // The call is over, and both ways on from here that keep the worker park in `read()`: a parked
+        // worker has no clock to show, so the progress signal stops HERE rather than in the `finally`, which
+        // runs only once `read()` returns.
+        if (ticker !== undefined) clearInterval(ticker);
         this.#inFlight = undefined;
         this.#inFlightSince = undefined;
         // Whatever this call ended in is the one `refusal` describes — set again below if it is one.
@@ -2013,7 +2017,7 @@ export class AgentWorker extends Worker {
       } finally {
         // ALWAYS, including on a throw: a pending interval keeps the process alive, which would make a
         // short run hang after its work was done — the same trap `withTurnDeadline` documents
-        // for its timer. Two hand-placed clears in divergent branches is the shape that leaks one.
+        // for its timer. The catch clears it sooner, before it parks; this covers every other way out.
         if (ticker !== undefined) clearInterval(ticker);
       }
       const shown = turn.text ? this.init.shownFor?.(turn.text) : undefined;

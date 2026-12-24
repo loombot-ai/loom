@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **An interrupted or failed turn stops the once-a-second progress signal when it parks**, where it went on until
+  the next message arrived.
 - **loombot pushes on change; the 250 ms timer is gone.** Every frame, panel row and state frame is sent once per
   microtask turn in which something changed in this process. The panel's order within each group is the last
   message (a finished turn moves its row up; opening, clicking, viewing and stopping move nothing), and every
