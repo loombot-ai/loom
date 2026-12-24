@@ -351,7 +351,7 @@ export async function openTui(
       await Deno.remove(dir, { recursive: true }).catch(() => {});
     },
   };
-  t.exited = chat(session, "", {
+  t.exited = chat(session, {
     // deno-lint-ignore no-explicit-any
     stdout: stdout as any,
     // deno-lint-ignore no-explicit-any

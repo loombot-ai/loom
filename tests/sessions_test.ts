@@ -866,18 +866,17 @@ Deno.test({
     const ws = await scratchDir("loom-cli-session-");
     const script = join(ws, "script.json");
     await Deno.writeTextFile(script, JSON.stringify([{ final: "ANSWERED-OK" }]));
-    // At a terminal (`loom` is a conversation at one): the first message, its answer, then Ctrl-D.
+    // At a terminal (`loom` is a conversation at one): a typed message, its answer, then Ctrl-D.
     const run = (...extra: string[]) =>
       atTerminal(ws, [
         Deno.execPath(),
         "run",
         "-A",
         new URL("../loom/main.ts", import.meta.url).pathname,
-        "say something",
         "--provider",
         `scripted:${script}`,
         ...extra,
-      ], { converse: "ANSWERED-OK" });
+      ], { type: "say something", converse: "ANSWERED-OK" });
 
     // AN ID THAT DOES NOT EXIST YET STARTS that session, and says so — this is the line that makes the typo
     // visible, since the alternative reading of a silent success is "my history is gone".

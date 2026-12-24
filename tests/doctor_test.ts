@@ -1034,7 +1034,11 @@ Deno.test("loom --doctor on a terminal: `y` kills what it named, and says what e
 
     // A SECOND RUN REPORTS NONE: the finding is gone, so nothing is offered and nothing is named.
     const again = await doctorCmd([]);
-    assertEquals(again.out.includes(String(pid)), false, "a killed finding must be gone: " + pid);
+    assertEquals(
+      new RegExp("^ +" + pid + " ", "m").test(again.out),
+      false,
+      "a killed finding must be gone: " + again.out.slice(-600),
+    );
     assertEquals(again.out.includes("[y/N]"), false, "and a clean report must not ask anything");
   } finally {
     await reapTree(pid);

@@ -398,12 +398,11 @@ export abstract class Worker {
   }
 
   /**
-   * Seconds since I stopped producing — how long-idle a worker is, for eviction.
-   * Read off the last handoff, because emitting one IS the moment I went quiet;
-   * a separate timestamp would just be a second copy of `lastHandoff.at`.
+   * Seconds since I stopped producing, read off the last handoff, because emitting one IS the moment I went
+   * quiet; a separate timestamp would just be a second copy of `lastHandoff.at`.
    *
-   * `undefined` ONLY before the first handoff, where "how long quiet" has no meaning yet. Eviction reads this, so a worker still on its first turn must
-   * not look evictable.
+   * `undefined` ONLY before the first handoff, where "how long quiet" has no meaning yet, so a worker on its
+   * first turn never counts as parked (`countParkedSlots`). The eviction notice reports it.
    */
   get quietForSec(): number | undefined {
     if (!this.#handedOff || !this.lastHandoff) return undefined;

@@ -3,7 +3,6 @@
 // front end replaces one file instead of refactoring loom.
 //
 //   loom                         a conversation in the current directory
-//   loom "message"               the same conversation, with "message" sent as if typed first
 //
 // Exit code: 0 when the conversation ends, 2 is BAD USAGE (the command was wrong: an unknown flag, a
 // refused value), 1 is everything else that stops a run: a harness fault (a crashed root
@@ -42,11 +41,10 @@ import { ReplUnavailableError } from "./deno_cli.ts";
 // Every default below is INTERPOLATED, never retyped. Each used to appear twice — once as the real
 // value and once as a number in this text — with nothing keeping them equal, and a `--help` that
 // misstates a default is worse than one that omits it.
-const USAGE = `usage: loom [message] [options]
+const USAGE = `usage: loom [options]
 
 A conversation at this terminal - a line you type is a message, Ctrl-D
-finishes. A MESSAGE argument is sent first, as if you had typed it; with
---resume it continues that conversation.
+finishes.
 
   --add-dir DIR        another package the agent may READ AND WRITE, beyond the
                        workdir; repeatable
@@ -135,8 +133,7 @@ interface OpenCtx {
  *
  * Every knob a flag decides is in `agentOptions` (`loom/flags.ts`), which `loombot` spreads too — so a new
  * flag is added once and both doors have it. What is left here is the invocation: where the agent works,
- * which file the conversation lives in, and the display it drives. The first message is not one of them:
- * the TUI sends it as if typed (`cli/tui.tsx` `chat`).
+ * which file the conversation lives in, and the display it drives.
  */
 export function sessionOptions(
   args: Args,
@@ -194,35 +191,21 @@ async function main(): Promise<number> {
   // a machine with nothing configured needs, and that is exactly the machine where resolving a provider
   // would fail first and print something else.
   //
-  // EXACTLY the one word, with nothing after it but `--help` (the report IS this command's help). There are
-  // NO SUBCOMMANDS, deliberately: the wizard a bare `loom` runs is how an entry gets
-  // created, so this stays the thing that TELLS you what a machine would run. `providers` is ALSO a legal
-  // first MESSAGE, so the word is reserved as narrowly as it can be: `loom providers do a thing` still
-  // reaches the conversation rather than becoming a command that silently ignored what it was given.
-  if (
-    Deno.args[0] === "providers" &&
-    (Deno.args.length === 1 || (Deno.args.length === 2 && (Deno.args[1] === "--help" ||
-      Deno.args[1] === "-h")))
-  ) {
+  // NO SUBCOMMANDS, deliberately: the wizard a bare `loom` runs is how an entry gets created, so this stays
+  // the thing that TELLS you what a machine would run (`providersCommand` refuses anything but `--help`).
+  if (Deno.args[0] === "providers") {
     const { providersCommand } = await import("./providers/config.ts");
     return await providersCommand(Deno.args.slice(1));
   }
   // `loom pii add <name> <literal>` — REGISTER A VALUE THAT MUST NOT LEAVE THE MACHINE (`pii.ts`).
   // Answered here, before the parse and before a provider is resolved, for `--version`'s reason: it is a
   // question about a FILE, and the machine that needs it most is one with no model configured at all.
-  //
-  // RESERVED AS NARROWLY AS IT CAN BE, the way `providers` is: `pii` is a verb only when the word after it
-  // is `add`, or when it stands alone (which prints the verb's own help). `loom pii is a topic` is still a
-  // first MESSAGE, and the narrow spelling costs only a message that literally begins "pii add …", which `addPii`'s own refusals then answer.
-  if (
-    Deno.args[0] === "pii" &&
-    (Deno.args.length === 1 || ["add", "--help", "-h"].includes(Deno.args[1]))
-  ) {
+  if (Deno.args[0] === "pii") {
     const { piiCommand } = await import("./pii.ts");
     return piiCommand(Deno.args.slice(1));
   }
   // `loom acp`: the Agent Client Protocol on stdio (`acp/mod.ts`). Dispatched before the parse, like
-  // `providers`, because its argv has no message and its stdout is the protocol. Loaded lazily: a
+  // `providers`, because its stdout is the protocol. Loaded lazily: a
   // conversation never resolves it.
   if (Deno.args[0] === "acp") {
     const { acpCommand } = await import("./acp/mod.ts");
@@ -233,8 +216,11 @@ async function main(): Promise<number> {
     console.log(USAGE);
     return 0;
   }
-  // The message a person would have typed first; sent by the TUI once it is up (`chat`).
-  const firstMessage = (args._[0] as string | undefined) ?? "";
+  if (args._.length) {
+    throw new UsageError(
+      `loom takes no positional arguments: type your message in the conversation. Run 'loom --help' for usage.`,
+    );
+  }
 
   // WHERE THE PROVIDER COMES FROM, in the one order that is a rule (`providers/config.ts` `resolveSpec`):
   // `--provider` if given, else the config file's `default`, else a message that teaches BOTH ways. Checked
@@ -372,9 +358,6 @@ async function main(): Promise<number> {
   // No try: `sessionPath` cannot fail. Every spelling resolves to a path — a name that exists is resumed,
   // a name that does not is started, and an absent flag means a new conversation.
   let sessionFile = sessionPath(args.resume, workdir);
-  // Resolved once, not per session: it cannot change under a running process, and it is a
-  // subprocess — so it is skipped entirely when commands are not permitted.
-  let first = true;
   // THE SESSION THIS RUN ENDS IN, set on the one exit that ends an INTERACTIVE run, and reported after the
   // loop below. The loop rather than the exit because a `/new` changes the session mid-run: what belongs on
   // the way out is where you ended, which is the session the next `--resume` would need.
@@ -398,9 +381,6 @@ async function main(): Promise<number> {
     // "not found" read as bad usage.
     const opts = sessionOptions(args, { workdir, sessionFile, obs }, chosen.choice.entry);
     const session = await Session.open(opts);
-    // The first message belongs to the invocation, not to every session a `/new` or `/resume` opens after it.
-    const typed = first ? firstMessage : "";
-    first = false;
     notes.toRunLog(join(rootAgentDir(session.runDir), AGENT_LOG));
 
     // Say when a resume happened. It restores the model's context, not the terminal's
@@ -451,7 +431,7 @@ async function main(): Promise<number> {
     try {
       // The UI owns the screen until it exits (Ctrl-D, or a session switch); ending the
       // conversation is ours, so the last turn is flushed and MCP servers are torn down.
-      const outcome = await ui.chat(session, typed);
+      const outcome = await ui.chat(session);
       // Still said on stderr, but no longer for Ctrl-D at the keyboard: the UI declines that while a
       // turn is in flight and says so IN the conversation, where you are looking (`tui.tsx`). What
       // reaches here is the exit that cannot be declined — stdin closing on a pipe, or a session

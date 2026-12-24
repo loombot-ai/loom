@@ -39,8 +39,9 @@ const PRELOADS: Record<string, string> = {
 };
 
 /**
- * `loom <args>` at a terminal (`atTerminal`). `converse`: the screen text to wait for (the welcome, or an
- * answer) before Ctrl-D ends the conversation; absent, loom is expected to exit on its own before any UI.
+ * `loom <args>` at a terminal (`atTerminal`), "task" typed at its prompt. `converse`: the screen text to wait for
+ * (the welcome, or an answer) before Ctrl-D ends the conversation; absent, loom is expected to exit on its own
+ * before any UI.
  */
 async function loom(
   args: string[],
@@ -71,7 +72,7 @@ async function loom(
       "--provider",
       provider ?? "scripted:" + script,
       ...args,
-    ], { converse });
+    ], { type: "task", converse });
   } finally {
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
@@ -80,31 +81,40 @@ async function loom(
 const withPty = (name: string, fn: () => Promise<void>) =>
   Deno.test({ name, ignore: missing !== null, sanitizeResources: false, fn });
 
-Deno.test("exit codes: a usage error thrown from the parser is 2, printed as one line", async () => {
-  // The parser runs before the terminal is asked for, so a pipe is enough here.
+/** `loom <args>` with stdin a pipe, for a refusal that comes before the terminal is asked for. */
+async function piped(args: string[], cwd?: string) {
   const out = await new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      join(root, "loom", "main.ts"),
-      "--provider",
-      "scripted:x.json",
-      "--no-such-flag",
-    ],
+    args: ["run", "-A", join(root, "loom", "main.ts"), "--provider", "scripted:x.json", ...args],
+    cwd,
     stdin: "null",
     stdout: "piped",
     stderr: "piped",
   }).output();
-  const err = new TextDecoder().decode(out.stderr);
-  assertEquals(out.code, 2, err);
+  return { code: out.code, err: new TextDecoder().decode(out.stderr) };
+}
+
+Deno.test("exit codes: a usage error thrown from the parser is 2, printed as one line", async () => {
+  const { code, err } = await piped(["--no-such-flag"]);
+  assertEquals(code, 2, err);
   assertStringIncludes(err, "unknown option --no-such-flag");
   assertEquals(err.includes("harness fault"), false, err);
+});
+
+Deno.test("exit codes: a positional argument is a usage error, 2, and no conversation is written", async () => {
+  const dir = await scratchDir("loom-exit-words-");
+  await Deno.writeTextFile(join(dir, "x.json"), JSON.stringify([{ final: "DONE" }])); // a provider that would open
+  const { code, err } = await piped(["x"], dir);
+  assertEquals(code, 2, err);
+  assertStringIncludes(err, "type your message in the conversation");
+  assertEquals(err.includes("harness fault"), false, err);
+  const sessions = await Deno.stat(join(dir, ".loom", "sessions")).then(() => true, () => false);
+  assertEquals(sessions, false, "no session was opened");
 });
 
 withPty(
   "exit codes: the control — a conversation ended with Ctrl-D, nothing injected, exits 0",
   async () => {
-    const r = await loom(["task"], { converse: "DONE" });
+    const r = await loom([], { converse: "DONE" });
     assertEquals(r.code, 0, r.err);
   },
 );
@@ -112,7 +122,7 @@ withPty(
 withPty(
   "exit codes: a fault in close() is 1, even after a conversation that went well",
   async () => {
-    const r = await loom(["task"], { fault: "close", converse: "DONE" });
+    const r = await loom([], { fault: "close", converse: "DONE" });
     assertEquals(r.code, 1, r.err);
     assertStringIncludes(r.err, "[loom] harness fault");
     assertStringIncludes(r.err, "INJECTED close fault");
@@ -142,7 +152,7 @@ withPty(
     ];
     // In PARALLEL: each is its own process and pty, and they share nothing, so five spawns cost one.
     const runs = await Promise.all(
-      [...resolved, ...factory].map((spec) => loom(["task"], { provider: spec })),
+      [...resolved, ...factory].map((spec) => loom([], { provider: spec })),
     );
     [...resolved, ...factory].forEach((spec, k) => {
       const r = runs[k];
@@ -166,7 +176,7 @@ withPty(
 withPty(
   'exit codes: a fault in Session.open is 1 even when its message says "not found"',
   async () => {
-    const r = await loom(["task"], { fault: "open" });
+    const r = await loom([], { fault: "open" });
     assertEquals(r.code, 1, r.err);
     assertStringIncludes(r.err, "[loom] harness fault");
     assertStringIncludes(r.err, "INJECTED open fault");
@@ -180,7 +190,7 @@ withPty(
   "exit codes: an old-format conversation is 2, one line naming the file and what it is",
   async () => {
     let file = "";
-    const r = await loom(["--resume", "old", "task"], {
+    const r = await loom(["--resume", "old"], {
       setup: async (workdir) => {
         await Deno.mkdir(join(workdir, ".loom", "sessions", "old"), { recursive: true });
         file = join(workdir, ".loom", "sessions", "old", "conversation.jsonl");

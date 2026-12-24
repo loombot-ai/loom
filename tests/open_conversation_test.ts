@@ -59,6 +59,35 @@ Deno.test("openConversation: a complete file is resumed as it is; open calls are
   assertStrictEquals(callResult(trimmed.history, "k3"), "no-result");
 });
 
+Deno.test("openConversation: a stored notice whose about.kind loom does not know opens, and reaches the trajectory", async () => {
+  // `about.kind` is not a closed set on disk (`provenance.ts` `About`): `isAuthored` asks only that `about` is there.
+  const dir = await scratchDir("loom-open-unknown-kind-");
+  const script = join(dir, "script.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ final: "ok" }]));
+  const notice = {
+    role: "user",
+    from: "loom",
+    about: { kind: "not-a-kind" },
+    content: "[loom] a notice from some other loom",
+  } as unknown as ChatMessage;
+  const file = join(dir, ".loom", "sessions", "one", "conversation.jsonl");
+  writeSession(file, [...COMPLETE, notice]);
+  const opened = openConversation(file);
+  assertEquals([opened.state, opened.history], ["resumed", [...COMPLETE, notice]]);
+  const session = await Session.open({
+    maxContext: DEFAULT_MAX_CONTEXT,
+    workdir: dir,
+    provider: "scripted:" + script,
+    sessionFile: file,
+  });
+  await session.close(await oneTask(session, "next"));
+  const traj = await buildLoomTrajectory(session.runDir, { version: "test" });
+  const step = traj.steps.find((s: { extra?: { loom?: { about?: unknown } } }) =>
+    (s.extra?.loom?.about as { kind?: string } | undefined)?.kind === "not-a-kind"
+  );
+  assertEquals(step?.source, "system", "projected as a plain harness notice");
+});
+
 Deno.test("the entry state reaches run.json and the trajectory", async () => {
   const dir = await scratchDir("loom-open-trajectory-");
   const script = join(dir, "script.json");

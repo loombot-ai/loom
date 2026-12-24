@@ -65,7 +65,7 @@ const cliTest = (name: string, fn: () => Promise<void>) =>
   Deno.test({ name, ignore: noPty !== null, sanitizeResources: false, fn });
 
 /**
- * `loom <args>` at a terminal, its first message "go". `converse`: what to wait for on screen before Ctrl-D (an
+ * `loom <args>` at a terminal, "go" typed at its prompt. `converse`: what to wait for on screen before Ctrl-D (an
  * answer, or the provider error the conversation shows and stays open on); absent, loom exits before any UI.
  * `said` is the screen and stderr together. Wide, so a one-line notice is one row.
  */
@@ -73,7 +73,7 @@ async function loom(args: string[], home: string, converse?: string) {
   const r = await atTerminal(
     await scratchDir("front-end-wd-"),
     [Deno.execPath(), "run", "-A", join(repo, "loom/main.ts"), ...args],
-    { env: { HOME: home }, converse, cols: 400 },
+    { env: { HOME: home }, type: "go", converse, cols: 400 },
   );
   return { code: r.code, said: r.screen.join("\n") + "\n" + r.err };
 }
@@ -147,7 +147,7 @@ cliTest(
   async () => {
     const home = await brokenHome();
     const s = await scriptFile([{ final: "ONE-OFF-OK" }]);
-    const r = await loom(["go", "--provider", "scripted:" + s], home, "ONE-OFF-OK");
+    const r = await loom(["--provider", "scripted:" + s], home, "ONE-OFF-OK");
     assertEquals(r.code, 0, r.said);
     assert(!r.said.includes("not json"), "the config file was never read: " + r.said);
   },
@@ -231,7 +231,7 @@ cliTest("key: an entry's named keyEntry is sent", async () => {
   const llm = stub();
   try {
     await loom(
-      ["go"],
+      [],
       await entryHome({ baseUrl: llm.url, keyEntry: KEY }, { [KEY]: "sk-named-0123456789" }),
       "provider error",
     );
@@ -249,7 +249,7 @@ cliTest("key: --provider-key NAME picks a one-off's key", async () => {
       OPENAI_API_KEY: "sk-default-x",
     });
     await loom(
-      ["go", "--provider", `openai:m@${llm.url}`, "--provider-key", "MY_KEY"],
+      ["--provider", `openai:m@${llm.url}`, "--provider-key", "MY_KEY"],
       home,
       "provider error",
     );
@@ -263,7 +263,7 @@ cliTest("key: no keyEntry, the protocol's default name in pii: that key is sent"
   const llm = stub();
   try {
     await loom(
-      ["go"],
+      [],
       await entryHome({ baseUrl: llm.url }, { OPENAI_API_KEY: "sk-default-0123456789" }),
       "provider error",
     );
@@ -280,7 +280,7 @@ cliTest(
       const llm = stub();
       try {
         const r = await loom(
-          ["go"],
+          [],
           await entryHome({ baseUrl: llm.url, ...entry }),
           "provider error",
         );
@@ -303,7 +303,7 @@ cliTest(
     const llm = stub(401);
     try {
       const plain = await loom(
-        ["go"],
+        [],
         await entryHome({ baseUrl: llm.url }),
         "rejected the request",
       );
@@ -315,7 +315,7 @@ cliTest(
         ),
       );
       const named = await loom(
-        ["go"],
+        [],
         await entryHome({ baseUrl: llm.url, keyEntry: KEY }),
         "rejected the request",
       );
@@ -325,7 +325,7 @@ cliTest(
         "a named key never falls back to the default, so the default is not offered",
       );
       const keyed = await loom(
-        ["go"],
+        [],
         await entryHome({ baseUrl: llm.url, keyEntry: KEY }, { [KEY]: "sk-wrong-0123456789" }),
         "rejected the request",
       );
@@ -339,7 +339,7 @@ cliTest(
       );
       assert(!keyed.said.includes("sk-wrong-0123456789"), "never its value");
       const oneOff = await loom(
-        ["go", "--provider", `openai:m@${llm.url}`],
+        ["--provider", `openai:m@${llm.url}`],
         await scratchDir("front-end-home-"),
         "rejected the request",
       );
@@ -421,7 +421,7 @@ cliTest(
     const llm = stub();
     try {
       const r = await loom(
-        ["go", "--provider", "e", "--provider-key", "MY_KEY"],
+        ["--provider", "e", "--provider-key", "MY_KEY"],
         await entryHome({ baseUrl: llm.url }),
       );
       assertEquals(r.code, 2, r.said);

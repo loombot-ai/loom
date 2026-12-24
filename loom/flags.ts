@@ -91,7 +91,7 @@ export function parseFlags(argv: string[]) {
      * No per-name hint: `--help` lists what exists.
      */
     unknown: (arg: string) => {
-      if (!arg.startsWith("-")) return true; // a positional: the first message
+      if (!arg.startsWith("-")) return true; // a positional: refused by `main`
       throw new UsageError(`unknown option ${arg}. Run 'loom --help' for the list.`);
     },
   });

@@ -931,14 +931,16 @@ export type TerminalRun = { code: number; err: string; screen: string[] };
 /**
  * ONE `argv` AT A TERMINAL, for a test that needs loom's EXIT CODE and STDERR as well as a pty on stdin
  * (`loom` refuses to run without one). The child's stderr goes to a file and its exit status is echoed into
- * another, so neither has to be read off the screen. `converse`: screen text to wait for (the welcome, an
- * answer) before Ctrl-D ends the conversation; absent, the child is expected to exit on its own.
+ * another, so neither has to be read off the screen. `type`: a message typed once the input prompt is drawn
+ * (skipped if the child exits first). `converse`: screen text to wait for (the welcome, an answer) before
+ * Ctrl-D ends the conversation; absent, the child is expected to exit on its own.
  */
 export async function atTerminal(
   cwd: string,
   argv: string[],
-  { env = {}, converse, cols = 120, rows = 30 }: {
+  { env = {}, type, converse, cols = 120, rows = 30 }: {
     env?: Record<string, string>;
+    type?: string;
     converse?: string;
     cols?: number;
     rows?: number;
@@ -960,6 +962,14 @@ export async function atTerminal(
     env: { TERM: "xterm-256color", NO_COLOR: "1", CI: "true", ...env },
   });
   try {
+    if (type !== undefined) {
+      const up = async () => (await pty.look()).prompts.length > 0;
+      await pty.waitFor(async () => await up() || await exists(codeFile), 60, "the input prompt");
+      if (await up()) {
+        await pty.waitRaw(60);
+        await pty.write(type + "\r");
+      }
+    }
     if (converse) {
       await pty.waitFor(() => pty.someRow((row) => row.includes(converse)), 60, converse);
       await pty.settle();
