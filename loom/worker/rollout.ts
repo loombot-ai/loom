@@ -264,7 +264,7 @@ export interface RolloutResult {
   /**
    * How the run ENDED, as a category an eval can count — `meta.json`'s `outcome`:
    *
-   *     completed   the root ended on its own; right or wrong is the verifier's business   exit 0
+   *     completed   the root did not fail; right or wrong is the verifier's business      exit 0
    *     failed      a harness fault: the root's loop crashed                             exit 1
    *     cancelled   a signal or `session/cancel` ended it (`Session.#close`, never `result()`) — the signal's own
    *                 status, or the client's

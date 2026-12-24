@@ -1,8 +1,7 @@
 // THE START-TIME CLEANUP, measured from the outside: `loom`, `loom acp` and `loombot` sweep the temp dirs of
 // runs that are over (`loom/tmpdir.ts`), and a start now WAITS for that sweep up to `START_SWEEP_BUDGET_MS` (C4 in
-// `tracking:on-disk-layout`). Fired and not awaited, it never finished in a task run: a dead
-// run's dir survived three task starts in a row (P5). And a sweep that FAILS says why, once, on stderr and in
-// the run's log, where it used to be a bare `failed++`.
+// `tracking:on-disk-layout`). Unawaited, a short run exits before it finishes: a dead run's dir survived three
+// short starts in a row (P5). And a sweep that FAILS says why, once, on stderr and in the run's log.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { START_SWEEP_BUDGET_MS, sweepStaleRunDirsAtStart, writeOwner } from "../loom/tmpdir.ts";
@@ -79,18 +78,16 @@ Deno.test("start sweep: the start's sweep removes a marked dead dir, and spares 
   // through THE SAME CALL `main.ts` makes, with the SHIPPED budget and a REAL `ps` snapshot, in a root
   // of this test's own, and AWAITED at the end.
   //
-  // NOT a child process any more, and the reason is measured rather than preferred. The old version ran
-  // a real task run and asserted the dir was gone BEFORE the run exited, which is true only when the
-  // sweep fits in `START_SWEEP_BUDGET_MS`. The sweep's cost is `ps` and almost nothing else: measured
-  // 2026-10-06, `snapshot()` is 135-148 ms idle and 338-459 ms with the suite running — the whole sweep
-  // of ONE dead dir was 274-289 ms idle against a 300 ms budget, and the removal itself is 1 ms. So that
-  // assertion was a measurement of `ps` on this machine, and it reported "the dead run's temp dir
-  // survived a task start" whenever the machine was busy, which is always while an agent works.
+  // NOT a child process, and the reason is measured: "the dir is gone BEFORE the run exits" holds only when
+  // the sweep fits in `START_SWEEP_BUDGET_MS`, and the sweep's cost is `ps` and almost nothing else —
+  // measured 2026-10-06, `snapshot()` is 135-148 ms idle and 338-459 ms with the suite running, the whole
+  // sweep of ONE dead dir 274-289 ms idle against a 300 ms budget, the removal itself 1 ms. Asserted through
+  // a child, it would measure `ps` on a busy machine, which is every machine an agent works on.
   //
   // What the start LEAVES BEHIND when the budget defeats it is the sweep's own promise, and this awaits
   // it — which is what `sweepStaleRunDirsAtStart` returns it for. The bounded WAIT is a separate claim
   // and has its own test below ("holds the start for the budget"); the child-process wiring has one too
-  // ("a task run says a cleanup it cannot get past").
+  // ("`loom acp` sweeps at its start, and says a cleanup it cannot get past once, on stderr").
   const root = await scratchDir("loom-startsweep-root-");
   try {
     const dead = await deadRunDir(root, "loom-run-deadbeef", await deadPid());
@@ -565,5 +562,5 @@ Deno.test("start notes: with no UI attached a note is stderr (loom acp, loombot)
   assertEquals(stderr, ["[loom] start-time cleanup could not remove X: denied"]);
 });
 
-// The fixture workdirs `taskRun()` makes go with this file (`fixtures/scratch.ts`).
+// The fixture workdirs `scratchDir()` makes go with this file (`fixtures/scratch.ts`).
 removeScratchAtEnd();
