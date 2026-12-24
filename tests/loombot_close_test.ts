@@ -26,7 +26,7 @@
 //   - THE DAEMON THIS FILE CLOSES MUST BE ONE IT SPAWNED. A close that reached the runner would take the
 //     suite with it, silently — hence the pid check below and the `finally` that kills the whole tree.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
-import { El, textOf } from "./fixtures/loombot_page.ts";
+import { El } from "./fixtures/loombot_page.ts";
 import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { enrollDeviceAt, signIn } from "./authed.ts";
 import { existsSync } from "@std/fs";
@@ -464,19 +464,14 @@ Deno.test("close: in prod there is NO route and NO control — the release keeps
 /**
  * ENOUGH DOM for the panel: the suite's shared element (`tests/fixtures/loombot_page.ts` `El`), a document that
  * makes them, and the page's one card found from <body>. `document` is not global in Deno, and what is being
- * observed is what the script BUILT.
+ * observed is what the script BUILT. The shared `El` has no `parentNode` and no `select()`, which this file's
+ * confirm card does not reach.
  */
+/** A press, as the shared `El`'s `onclick` takes one. */
+const PRESS = { preventDefault() {} };
+
 function fakeDom() {
-  const make = (tag: string): El => {
-    const el = new El(tag) as El & {
-      dataset: Record<string, string>;
-      getBoundingClientRect: () => DOMRectInit;
-    };
-    el.dataset = {};
-    // NO LAYOUT: every box is zero, which makes the press-aimed-past-the-sheet guard a no-op.
-    el.getBoundingClientRect = () => ({ x: 0, y: 0, width: 0, height: 0 });
-    return el;
-  };
+  const make = (tag: string) => new El(tag);
   const byId = new Map<string, El>();
   const document = {
     createElement: make,
@@ -487,7 +482,7 @@ function fakeDom() {
       return n;
     },
     getElementById: (id: string) => byId.get(id) ?? null,
-    body: make("body"),
+    body: Object.assign(make("body"), { dataset: {} as Record<string, string> }),
     addEventListener: () => {},
   };
   /** THE PAGE'S ONE CARD, found from <body>: `client/panel.js` `dialogBuild` makes its elements. */
@@ -507,11 +502,9 @@ function fakeDom() {
   return { document, byId, make, card };
 }
 
-Deno.test("close: the item is in the SETTINGS sheet on every page, and the session sheet lost it", async () => {
-  // **MOVED 2026-10-02 (Xiaohu), AND THIS TEST MOVED WITH IT.** It used to be the ⋯ menu of ONE session's
-  // row, which was a coincidence of layout rather than a design: loombot serves EVERY session, so the thing
-  // that ends loombot does not belong under one of them. It now sits in the daemon-level settings surface --
-  // which the panel markup carries on EVERY page, so it is reachable from '/' as well as from '/session/<id>'.
+Deno.test("close: the item is in the SETTINGS sheet on every page, and not in a session's sheet", async () => {
+  // loombot serves EVERY session, so the thing that ends loombot sits in the daemon-level settings surface,
+  // which the panel markup carries on every page.
   //
   // WHAT IS STILL PINNED, and why each one is here rather than left to the browser: it ASKS FIRST (a button
   // that kills the server which served it is otherwise a mystery), a REFUSED confirmation sends NOTHING, an
@@ -682,7 +675,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   // out of the served string (the words are internal, and `tests/loombot_page_assets_test.ts` reads the bytes).
   const close = item()!;
   assertEquals(asked, [], "nothing is asked before the press");
-  close.onclick!({ preventDefault() {} });
+  close.onclick!(PRESS);
   const ask = card();
   assert(ask.shown, "the press opens the page's card");
   assertEquals(ask.title!.textContent, "stop loom", "the card asks the question in its title");
@@ -701,7 +694,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(calls, [], "an UNANSWERED card sends nothing: " + JSON.stringify(calls));
   // AND CANCEL IS A WAY OUT THAT SENDS NOTHING: the card's own word for it, and the same promise a refusal makes.
-  ask.no!.onclick!({ preventDefault() {} });
+  ask.no!.onclick!(PRESS);
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(calls, [], "a CANCELLED card sends nothing: " + JSON.stringify(calls));
   assertEquals(card().shown, false, "and the card is away again");
@@ -709,8 +702,8 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and the sessi
 
   // AND ACCEPTED, it is ONE POST to /apis/close -- not a per-session verb, and not a route of the panel's own.
   // The answer here is a 500, so the card keeps itself up with the refusal in it: `dialogConfirm`'s contract.
-  close.onclick!({ preventDefault() {} });
-  card().go!.onclick!({ preventDefault() {} });
+  close.onclick!(PRESS);
+  card().go!.onclick!(PRESS);
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(
     calls,
