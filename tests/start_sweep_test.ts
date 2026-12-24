@@ -1,7 +1,7 @@
 // THE START-TIME CLEANUP, measured from the outside: `loom`, `loom acp` and `loombot` sweep the temp dirs of
-// runs that are over (`loom/tmpdir.ts`), and a start now WAITS for that sweep up to `START_SWEEP_BUDGET_MS` (C4 in
-// `tracking:on-disk-layout`). Unawaited, a short run exits before it finishes: a dead run's dir survived three
-// short starts in a row (P5). And a sweep that FAILS says why, once, on stderr and in the run's log.
+// runs that are over (`loom/tmpdir.ts`), and a start WAITS for that sweep up to `START_SWEEP_BUDGET_MS`.
+// Unawaited, a short run exits before it finishes: a dead run's dir survived three short starts in a row. And a
+// sweep that FAILS says why, once, on stderr and in the run's log.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { START_SWEEP_BUDGET_MS, sweepStaleRunDirsAtStart, writeOwner } from "../loom/tmpdir.ts";
@@ -78,11 +78,8 @@ Deno.test("start sweep: the start's sweep removes a marked dead dir, and spares 
   // through THE SAME CALL `main.ts` makes, with the SHIPPED budget and a REAL `ps` snapshot, in a root
   // of this test's own, and AWAITED at the end.
   //
-  // NOT a child process, and the reason is measured: "the dir is gone BEFORE the run exits" holds only when
-  // the sweep fits in `START_SWEEP_BUDGET_MS`, and the sweep's cost is `ps` and almost nothing else —
-  // measured 2026-10-06, `snapshot()` is 135-148 ms idle and 338-459 ms with the suite running, the whole
-  // sweep of ONE dead dir 274-289 ms idle against a 300 ms budget, the removal itself 1 ms. Asserted through
-  // a child, it would measure `ps` on a busy machine, which is every machine an agent works on.
+  // Not a child process: the sweep is one `ps` (135-459 ms, measured 2026-10-06) against a 300 ms budget, so
+  // asserting through a child measures `ps` under load.
   //
   // What the start LEAVES BEHIND when the budget defeats it is the sweep's own promise, and this awaits
   // it — which is what `sweepStaleRunDirsAtStart` returns it for. The bounded WAIT is a separate claim
