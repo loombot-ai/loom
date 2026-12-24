@@ -2,8 +2,9 @@
  * A WRITE THAT FAILS MUST TEACH THE LINK SOMETHING (2026-11-11).
  *
  * THE DEFECT THIS FILE IS ABOUT, measured: `connectionFor(ws).send` called `ws.send` with no guard, and
- * `sayState` is called from every push (`loombot/routes.ts` `nudge` → `stateTick`). An uncaught throw there
- * EXITS THE DENO PROCESS, so one socket that would not take a frame was one dead daemon,
+ * `sayState` runs inside every push that moves a session's state (`loombot/routes.ts` `nudge` → `stateTick` →
+ * `sendState`), where a throw abandons the rest of that push. Measured under the 250 ms interval that called it
+ * then, an uncaught throw exited the Deno process: one socket that would not take a frame was one dead daemon,
  * with every agent on it — the frame was small, the loss was everything.
  *
  * THE FIX IS AT THE SEAM AND NOT IN THE TICK, because the tick is not where the fact is known: only the
@@ -295,8 +296,8 @@ Deno.test("relay: a write that fails concludes the socket is dead — dropped, r
  *
  * WOULD BREAK: dropping the `readyState` check (a CLOSED socket answers `true`, and the bytes go to a runtime
  * that discards them in silence — the write "succeeds" and the frame is lost with nobody told), or dropping the
- * try/catch (the `InvalidStateError` of a CONNECTING socket escapes to its caller, and `sayState` is called
- * on every push).
+ * try/catch (the `InvalidStateError` of a CONNECTING socket escapes to its caller, and `sayState` runs
+ * inside every push that moves a session's state).
  */
 Deno.test("the transport seam: a closed socket, and a socket that throws, are an answer and never a throw", () => {
   const socket = new StubSocket();

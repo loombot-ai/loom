@@ -111,8 +111,8 @@ export function relayConfigOf(
  *   · the readyState is ASKED rather than assumed - anything but OPEN did not write, whatever the runtime does
  *     with the bytes;
  *   · and the throw is caught, because a runtime that chooses to throw (or throws for a reason this list has
- *     not met yet) must not reach the relay's tick interval that calls `sayState`, where an uncaught throw exits the
- *     process.
+ *     not met yet) must not reach the push that calls `sayState` (`routes.ts` `nudge`), where it abandons the rest of
+ *     that push.
  *
  * Exported because the seam's contract - an answer instead of a throw - is what a test has to be able to hold,
  * and the alternative is a test that rebuilds this wrapper and then asserts about its own copy.
