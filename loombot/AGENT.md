@@ -20,7 +20,8 @@ processes at once is unsupported, and its result is the user's risk; nothing in 
 panel row and state frame is pushed when something changes in this process (`routes.ts` `nudge`); a write by another
 process (the CLI, a config edit) is drawn at the next change here. The elapsed clock is a timer: while a provider
 call is open, the agent signals progress once a second (`loom/worker/agent.ts` `PROGRESS_TICK_MS`), because the
-passing of time sends no event and the waiting row's seconds would otherwise stand still.
+passing of time sends no event and the waiting row's seconds would otherwise stand still
+(`tests/rollout_surface_test.ts` "progress: the once-a-second signal stops when the turn ends in …").
 
 ## The page sources are in `client/` and `shared/`, and the built bytes are here
 

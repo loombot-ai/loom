@@ -1,11 +1,9 @@
 /**
  * A WRITE THAT FAILS MUST TEACH THE LINK SOMETHING (2026-11-11).
  *
- * THE DEFECT THIS FILE IS ABOUT, measured: `connectionFor(ws).send` called `ws.send` with no guard, and
- * `sayState` runs inside every push that moves a session's state (`loombot/routes.ts` `nudge` → `stateTick` →
- * `sendState`), where a throw abandons the rest of that push. Measured under the 250 ms interval that called it
- * then, an uncaught throw exited the Deno process: one socket that would not take a frame was one dead daemon,
- * with every agent on it — the frame was small, the loss was everything.
+ * THE DEFECT, measured 2026-11-11: an unguarded `ws.send` that threw exited the daemon, with every agent on it.
+ * `sayState` runs inside every push (`loombot/routes.ts` `nudge` → `stateTick` → `sendState`), where a
+ * throw abandons the rest of that push.
  *
  * THE FIX IS AT THE SEAM AND NOT IN THE TICK, because the tick is not where the fact is known: only the
  * transport can say whether the bytes went out. So `RelayConnection.send` ANSWERS, `connectionFor` is what

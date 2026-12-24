@@ -16,7 +16,6 @@ import { addPii, editPii, piiPath } from "../loom/pii.ts";
 import { clearProviderRegistry, loadConfig } from "../loom/providers/config.ts";
 
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
-import { FakeTime } from "@std/testing/time";
 import { AgentWorker, render, toolSchemas } from "../loom/worker/agent.ts";
 // THE VERB LIST IS DERIVED IN EVERY TEST BELOW, never retyped: a hard-coded copy of the list is what
 // would not notice a verb leaving it. The loops that pinned "every verb answers help", "every documented
@@ -2824,45 +2823,6 @@ Deno.test("rollout: totals() sums the tree and takes the MAX context", async () 
   const per = [...rollout.workers.values()].map((w) => w.usage).filter(Boolean);
   assertEquals(t.turns, per.reduce((n, u) => n + u!.turns, 0), "turns is a sum");
   assertEquals(t.lastInput, Math.max(...per.map((u) => u!.lastInput)), "context is a max");
-});
-
-Deno.test("progress: an open provider call signals once a second", async () => {
-  // The elapsed clock on a waiting row: nothing else changes while a call is open, so nothing else would
-  // redraw it (`agent.ts` `PROGRESS_TICK_MS`).
-  let open = false;
-  let calls = 0;
-  const provider: Provider = {
-    attachmentLimits: TEST_LIMITS,
-    generate: (_t, _s, opts) => {
-      calls++;
-      open = true;
-      return new Promise((_res, rej) => {
-        opts?.signal?.addEventListener("abort", () => (open = false, rej(opts.signal!.reason)));
-      });
-    },
-  };
-  const workdir = await scratchDir("loom-progress-");
-  let ticks = 0;
-  const time = new FakeTime();
-  const rollout = new Rollout({
-    maxContext: DEFAULT_MAX_CONTEXT,
-    workdir,
-    provider,
-    onProgress: () => ticks++,
-  });
-  try {
-    const root = rollout.start();
-    root.send("something slow");
-    while (calls === 0) await time.tickAsync(0);
-    const before = ticks;
-    await time.tickAsync(3000);
-    assertEquals(ticks - before, 3, "one signal per second of an open call");
-    root.interrupt();
-    while (open) await time.tickAsync(0);
-  } finally {
-    time.restore();
-    await rollout.close();
-  }
 });
 
 Deno.test("interrupt: Esc aborts the turn in flight and the session survives", async () => {
