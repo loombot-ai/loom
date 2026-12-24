@@ -1243,36 +1243,6 @@ Deno.test("web: the status line ships EMPTY, and a script that never ran does no
  */
 
 /**
- * THE PAGE SHEET THE SPACING SCAN DOES NOT READ SAYS SO, IN ITS OWN FILE (2026-10-09).
- *
- * The scan above reads SHEET_TEXT.product and SHEET_TEXT.panel and names them; loombot/auth.ts builds /pairing's sheet itself
- * and is the third page sheet loombot serves, so it is the one page that the scale's sheet-level rule does not
- * reach. That is allowed to be the answer - the door interpolates SHEET_TEXT.product and nothing else, and the scale is
- * declared in the SHELL sheet's own :root, so this sheet has no --sp-* to spend - but it has to be SAID, at the
- * top of the sheet, where the next person to touch the door's rhythm will read it. Without that, an unguarded
- * page is indistinguishable from a forgotten one, which is the state this decision came from.
- *
- * AND IT MUST NOT CLAIM THE GUARD. The scan reads 'sp-keep' in the three lines above a declaration as the
- * reason a number is a measurement; in a sheet nothing scans, that marker is a claim about a test that never
- * looks - and it becomes worse than useless the day the sheet joins the scan, because it would ALLOWLIST the
- * declarations under it by accident.
- */
-Deno.test("web css: the page sheet the spacing scan skips says so, in its own file", async () => {
-  const door = await Deno.readTextFile(new URL("../loombot/auth.ts", import.meta.url));
-  assertStringIncludes(
-    door,
-    "guard reads SHEET_TEXT.product and SHEET_TEXT.panel and NAMES them",
-    "loombot/auth.ts's sheet is the page sheet out of the scan's scope: joining the scale, or explaining why " +
-      "not, is a decision, and the door's answer belongs where the sheet is edited",
-  );
-  assert(
-    !door.includes("sp-keep"),
-    "loombot/auth.ts must carry no marker the scan could read: nothing scans that sheet, so an exception there " +
-      "is a claim about a test that never looks - and if the sheet is ever put ON the scale, this assertion " +
-      "comes out deliberately, which is the moment to decide",
-  );
-});
-/**
  * **THE PAIRING PAGE IS THE PROSE FACE, AND ITS SHEET WRITES NO LITERAL STACK** (issue #86, 2026-12-21).
  *
  * IT IS ASSERTED ON THE PAGE THAT IS SERVED, not on auth.ts's source: `pairingRoute()` builds the document

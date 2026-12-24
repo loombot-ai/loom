@@ -125,8 +125,8 @@ it had been told; it was wrong to treat one report as a fact.
 - **`leave()` IS REACHABLE ONLY FROM A PERSON'S PRESS.** Its one call site is inside `pressDoor`, the
   `{href, label, press}` a plan carries; `client/panel.js` `drawDoor` binds `press` to the anchor and KEEPS the
   href, so the address is still copyable and still opens in another tab. The four 403s joined this rule on
-  2026-10-24 (`99439e3`) and the claim refusal with them. `tests/client_redirect_test.ts` counts the textual
-  `leave(` sites (two: the declaration and the press) and presses a door twice to require ONE navigation.
+  2026-10-24 (`99439e3`) and the claim refusal with them. `tests/client_redirect_test.ts` presses a door
+  twice to require ONE navigation, and drives each refusal to show it says its sentence and navigates nowhere.
 - **A FAILURE'S DOOR IS THE RELAY'S FRONT PAGE, NOT THE ACCOUNT'S** (2026-11-12, the owner: "连不上的时候loombot还是提示
   跳到账户页 … relay主页是不是更合理"). He is right, and the sentence had gone STALE rather than wrong: 0.3.7 took the
   machine list off `/account` (profile, subscription, session backup, sign-out, one link to the servers), so a failure

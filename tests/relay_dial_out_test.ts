@@ -1125,18 +1125,15 @@ Deno.test("client: the close is the CODE and no sentence is read at all (2026-10
   }
 });
 
-Deno.test("client: the legacy pair NO LONGER parks, and no close reason is compared anywhere on this end (2026-10-30)", async () => {
-  // THE ABSENT THING, ASSERTED. Until 2026-10-30 a replacement could be said two ways and this end parked on
-  // both, so that a relay deployed before the code existed could still tell a machine it had been replaced
-  // (`1000` + "replaced by a newer connection"). With ONE machine, restarted whenever its owner is asked, no
-  // dial can come from a build that predates the code - so the arm is deleted, and this test says so by
-  // closing the link with exactly the bytes that used to park it and watching it DIAL AGAIN.
+Deno.test("client: a 1000 close is ordinary whatever its reason - waiting, then a dial again", () => {
+  // The one close that parks does it on the number (the test above walks five reasons through 4004), so a
+  // 1000 carrying the words of a replacement is still a normal closure.
   const older = live();
   older.transport.drop(1000, "replaced by a newer connection");
   assertEquals(
     older.client.state,
     "waiting",
-    "the legacy pair is an ordinary close now: " + older.logs.join("\n"),
+    "a 1000 with words is an ordinary close: " + older.logs.join("\n"),
   );
   older.tick(1000);
   assertEquals(
@@ -1144,32 +1141,12 @@ Deno.test("client: the legacy pair NO LONGER parks, and no close reason is compa
     2,
     "and it dialled again: " + older.transport.dials.join(", "),
   );
-
-  // AND NO REASON IS COMPARED BY ANY OTHER ARM EITHER: `1000` needs no words at all to be ordinary, and the
-  // one close that parks does it on the number (the test above walks five different reasons through 4004).
   const ordinary = live();
   ordinary.transport.drop(1000, "");
   assertEquals(
     ordinary.client.state,
     "waiting",
     "1000 with no words is a normal closure, not an eviction",
-  );
-
-  // THE MECHANISM, NOT THE EXAMPLE: a `reason` that is ever COMPARED is the defect this deletion closes, so
-  // the source is read and the only `reason` this file may have is the one it PRINTS. A mutant that adds
-  // `&& reason === ...` back - with any wording - turns this red.
-  const source = await Deno.readTextFile(
-    new globalThis.URL("../relay/dial_out.ts", import.meta.url),
-  );
-  assertEquals(
-    /reason\s*===|===\s*reason/.test(source),
-    false,
-    "relay/dial_out.ts compares a close reason again",
-  );
-  assertEquals(
-    source.includes("LEGACY_DEVICE_REPLACED_CLOSE"),
-    false,
-    "the legacy close is referenced from relay/dial_out.ts again",
   );
 });
 

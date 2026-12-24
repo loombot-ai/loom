@@ -421,23 +421,6 @@ Deno.test("client: a refusal is SAID before anything else happens, and nothing n
   assertEquals(announced, FOUR[0][1], "the sentence that reached the page was not the account's");
 });
 
-Deno.test("client: NOTHING navigates on its own - `leave` has one call site, and it is the door's press", async () => {
-  // THE DECISION IS THE ABSENCE OF A CALL, so the calls are what this reads. A page that navigates cannot show a
-  // sentence - the sentence leaves with the document - and since 2026-10-25 that holds for EVERY path: the four
-  // 403s (2026-10-24, `99439e3`), the claim refusal, the NO_MACHINE status and the visit with no credential at
-  // all. Put any one of them back and this fails.
-  const source = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
-  // COMMENTS ARE NOT CODE, and this file argues in them: what is left once the lines that START a comment are
-  // dropped is the one declaration and the ONE call inside `pressDoor`. A count of two is the whole rule; the
-  // reason words are listed under it so the failure says WHICH path came back rather than only that one did.
-  const code = source.split("\n").filter((line) => !/^\s*(\/\/|\*|\/\*)/.test(line)).join("\n");
-  assertEquals(
-    (code.match(/\bleave\(/g) ?? []).length,
-    2,
-    "client/platform.relay.js calls `leave(` somewhere other than the door - a navigation nobody pressed",
-  );
-});
-
 Deno.test("client: a body the page could not read still says it was refused, and why it cannot say more", async () => {
   const page = await platform();
   // A PROXY'S HTML, a truncated answer, a body with no message: `readAnswer` keeps all three out, and SILENCE

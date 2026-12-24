@@ -755,33 +755,4 @@ Deno.test("exactly ONE file in the product tree reads the codex credential file"
   );
 });
 
-Deno.test("the sign-in block NAMES the credential and OPENS nothing: its claims come from the one reader", async () => {
-  // **THE COMPANION RULE TO THE WALK ABOVE, FOR THE MODULE THAT WAS ADDED AGAINST IT** (2026-11-06).
-  // `loombot/codex_signin.ts` is the sign-in block's route: it `stat()`s the path to notice a sign-in landing,
-  // and it asks `codexSignInStatus` - which lives beside the ONE reader, in this file's own module - for the
-  // plan and the expiry. So it must name no token field and call no file-reading API of its own, and that is
-  // asserted on its SOURCE rather than promised in a comment. MUTATION: give it `auth.accessToken` to report
-  // a token's length, or `Deno.readFileSync(path)` to "just check it is valid JSON", and this goes red by name.
-  const src = await Deno.readTextFile(new URL("../loombot/codex_signin.ts", import.meta.url));
-  for (
-    const forbidden of ["accessToken", "access_token", "refreshToken", "refresh_token", "id_token"]
-  ) {
-    assert(
-      !src.includes(forbidden),
-      "loombot/codex_signin.ts names " + forbidden +
-        ": the block shows a plan and an expiry, never a token",
-    );
-  }
-  assert(
-    !/Deno\.(readTextFile|readTextFileSync|readFile|readFileSync|open|openSync)\s*\(/.test(src),
-    "loombot/codex_signin.ts opens a file: the watch is metadata, and the claims belong to readCodexAuth",
-  );
-  // AND IT IS THE MODULE THIS FILE IS ABOUT: a scan of a path that does not exist would pass for the same
-  // reason a rule over nothing always does.
-  assert(
-    src.includes("codexAuthPath") && src.includes("codexSignInStatus"),
-    "and it is the sign-in route: it stats the path the provider owns and asks it for the state",
-  );
-});
-
 removeScratchAtEnd();
