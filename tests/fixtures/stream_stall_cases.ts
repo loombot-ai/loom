@@ -407,8 +407,8 @@ export function streamCases(k: Kind, test: Register): void {
                 widest <= GAP,
                 `${widest} fake ms between two events: the driver outran GAP (${GAP})`,
               );
-              // The property: the first-event timer was pending on this same clock, and the stream outlived it
-              // twice over without it firing.
+              // The property: the stream lasts over 2 * FIRST in all with no gap reaching SILENCE, and nothing
+              // fires: a stall is silence, not total time.
               assert(
                 took > 2 * FIRST,
                 `took ${took} fake ms, which does not outlast the ${FIRST}ms first-event bound`,

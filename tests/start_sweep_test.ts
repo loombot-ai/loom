@@ -565,5 +565,5 @@ Deno.test("start notes: with no UI attached a note is stderr (loom acp, loombot)
   assertEquals(stderr, ["[loom] start-time cleanup could not remove X: denied"]);
 });
 
-// The fixture workdirs `taskRun()` makes go with this file (`fixtures/scratch.ts`).
+// The fixture workdirs `scratchDir()` makes go with this file (`fixtures/scratch.ts`).
 removeScratchAtEnd();

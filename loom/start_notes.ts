@@ -70,8 +70,8 @@ export function startNotes(stderr: (line: string) => void = (l) => console.error
  * temp sweep's removal lines stay quiet (`loom` is a full-screen ink app a moment from now). A failure is
  * never fatal and never silent —
  * a sweep that cannot run fails the same way at every start. The temp sweep is awaited up to
- * `START_SWEEP_BUDGET_MS` (300 ms) and then left running: fired and forgotten, it never finished in a task
- * run (`tracking:on-disk-layout`, P5).
+ * `START_SWEEP_BUDGET_MS` (300 ms) and then left running: unawaited, a run that exits sooner cuts it
+ * off (`tracking:on-disk-layout`, P5).
  */
 export async function sweepAtStart(workdir: string, say: (line: string) => void): Promise<void> {
   try {

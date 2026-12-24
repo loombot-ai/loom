@@ -43,6 +43,7 @@
 import { basename, dirname, join, resolve } from "@std/path";
 import { RUN_START_FILE } from "./layout.ts";
 import type { FrontEnd } from "./worker/system_prompt.ts";
+import type { Opened } from "./sessions.ts";
 
 export const KEEP_NEWEST = 10;
 export const KEEP_DAYS = 14;
@@ -72,7 +73,7 @@ export interface RunStart {
    * every run written before it was recorded — which is why absent means UNKNOWN, never "the same". */
   frontEnd?: FrontEnd;
   /** How its conversation was entered (`sessions.ts` `openConversation`): what the trajectory reports. */
-  entry?: { state: "fresh" | "resumed" | "trimmed"; trimmedCalls: string[] };
+  entry?: Pick<Opened, "state" | "trimmedCalls">;
   /** When its session closed it, every worker released and every final file compressed (`sealRun`). */
   sealedAt?: string;
 }

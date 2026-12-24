@@ -854,7 +854,7 @@ export function openConversation(file?: string): Opened {
  * The file's messages exactly as stored — UNTRIMMED, but refused like `openConversation` if unconverted.
  *
  * For the one caller that must know what `trim` dropped: a resume appends after the file's last line, so
- * a dropped orphan left on disk would sit in front of every later turn (`Session.open`).
+ * a dropped orphan left on disk would sit in front of every later turn (`openConversation`).
  */
 export function readSession(path: string): ChatMessage[] {
   let body: string;
