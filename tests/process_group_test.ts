@@ -31,12 +31,12 @@
  */
 import { assert, assertEquals } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
-import { classify, snapshot } from "../loom/doctor.ts";
+import { classify } from "../loom/doctor.ts";
 import { killGroup } from "../loom/proctree.ts";
 import { ShellWorker } from "../loom/worker/shell.ts";
 import { Repl } from "../loom/repl/repl.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
-import { pidAlive, reapTree, unusedSleepSeconds } from "./spawned.ts";
+import { pidAlive, procTable, reapTree, unusedSleepSeconds } from "./spawned.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 import { until } from "./poll.ts";
 import { NEVER } from "./fixtures/never.ts";
@@ -248,7 +248,7 @@ for (const via of ["shell worker", "repl sh()"] as const) {
         await until(
           "the doctor to name the escapee as an orphan",
           async () => {
-            const procs = await snapshot();
+            const procs = await procTable();
             const p = procs.find((x) => x.pid === escapee);
             if (!p || p.ppid > 1) return false;
             found = classify(procs, { roots: [dir], protect: [] }).find((f) =>

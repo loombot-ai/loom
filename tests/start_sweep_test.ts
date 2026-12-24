@@ -6,9 +6,9 @@ import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { until } from "./poll.ts";
 import { fromFileUrl, join } from "@std/path";
 import { START_SWEEP_BUDGET_MS, sweepStaleRunDirsAtStart, writeOwner } from "../loom/tmpdir.ts";
-import { childEnv, reapTree, unusedSleepSeconds } from "./spawned.ts";
+import { childEnv, procTable, reapTree, unusedSleepSeconds } from "./spawned.ts";
 import { spawnAcp } from "../loom/acp/client.ts";
-import { recordSpawn, snapshot as psSnapshot } from "../loom/doctor.ts";
+import { recordSpawn } from "../loom/doctor.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 import { atTerminal, ptySupport } from "./fixtures/tui_pty.ts";
 import { startNotes } from "../loom/start_notes.ts";
@@ -251,7 +251,7 @@ async function orphanNaming(secs: number, path: string): Promise<{ pid: number; 
   const pid = Number(new TextDecoder().decode(out.stdout).trim());
   assert(Number.isInteger(pid) && pid > 0, "the spawner must report a pid");
   for (let i = 0; i < 40; i++) {
-    const p = (await psSnapshot()).find((x) => x.pid === pid);
+    const p = (await procTable()).find((x) => x.pid === pid);
     if (p && p.ppid <= 1) break;
     await new Promise((res) => setTimeout(res, 50));
   }

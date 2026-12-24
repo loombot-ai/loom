@@ -7,9 +7,9 @@
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
 import { GroupList, killListedGroups, readGroupFile } from "../loom/cmdgroups.ts";
-import { recordSpawn, snapshot, sweepDeadRuns } from "../loom/doctor.ts";
+import { recordSpawn, sweepDeadRuns } from "../loom/doctor.ts";
 import { groupAlive, killGroup, OWN_GROUP } from "../loom/proctree.ts";
-import { pidAlive, unusedSleepSeconds } from "./spawned.ts";
+import { pidAlive, procTable, unusedSleepSeconds } from "./spawned.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 import { until } from "./poll.ts";
 
@@ -137,7 +137,7 @@ Deno.test("cmdgroups: the startup sweep kills a recorded bounded shell's whole g
       async () => {
         job = Number((await Deno.readTextFile(jobPid).catch(() => "")).trim());
         if (!(job > 0)) return false;
-        const procs = await snapshot();
+        const procs = await procTable();
         const j = procs.find((p) => p.pid === job);
         const s = procs.find((p) => p.pid === shell);
         return j !== undefined && s !== undefined && !procs.some((p) =>
