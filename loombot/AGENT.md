@@ -17,8 +17,10 @@ at the bottom.
 
 A session is open in one place at a time, and one loombot serves a workspace. Opening the same session in two
 processes at once is unsupported, and its result is the user's risk; nothing in the code checks it. Every frame,
-panel row and state frame is pushed when something changes in this process (`routes.ts` `nudge`), never on a timer;
-a write by another process (the CLI, a config edit) is drawn at the next change here.
+panel row and state frame is pushed when something changes in this process (`routes.ts` `nudge`); a write by another
+process (the CLI, a config edit) is drawn at the next change here. The elapsed clock is a timer: while a provider
+call is open, the agent signals progress once a second (`loom/worker/agent.ts` `PROGRESS_TICK_MS`), because the
+passing of time sends no event and the waiting row's seconds would otherwise stand still.
 
 ## The page sources are in `client/` and `shared/`, and the built bytes are here
 
