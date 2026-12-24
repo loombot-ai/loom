@@ -150,9 +150,14 @@ function count(hay: Uint8Array, needle: Uint8Array): number {
  * Whether this machine can drive a pty the way this harness does — and if it cannot, WHY, so the
  * pty tests skip loudly rather than measuring nothing. The probe is the harness in miniature: let
  * `script` run a shell on a pty, size the pty with `stty` from inside, and read the line discipline
- * back from outside. Both are BSD spellings (`stty -f`; util-linux's `script` takes `-c` and
- * util-linux's `stty` takes `-F`), which is where this port's portability ends: it is macOS-only
- * until someone writes the other dialect, in the same shape.
+ * back from outside (`stty` in this platform's dialect, `sttyDeviceFlag`).
+ *
+ * IT WAITS FOR ITS OWN ANSWER. The shell prints a `SIZE:` line once `stty` has sized the pty, and that
+ * line is what the probe waits for — not the `tty` file, which the shell writes BEFORE `stty` runs.
+ * Measured 2026-12-23 on macOS: taking the pty down as soon as the file appeared read an EMPTY answer in
+ * 53 of 80 probes run eight at a time, so a busy machine SKIPPED pty test files (7 of 8 full-suite runs
+ * skipped at least one, the hangup test among them). `exec cat` then holds the pty open until `down()`,
+ * so nothing here is timed: the probe ends on the answer, or on the shell ending without one.
  */
 export async function ptySupport(): Promise<string | null> {
   const dir = await scratchDir("loom_pty_probe_");
@@ -162,25 +167,27 @@ export async function ptySupport(): Promise<string | null> {
       args: scriptArgs(join(dir, TYPESCRIPT), [
         "/bin/sh",
         "-c",
-        "tty > " + shq(ttyFile) + "; stty rows 5 cols 20; stty size; sleep 5",
+        "tty > " + shq(ttyFile) +
+        "; stty rows 5 cols 20; echo SIZE:$(stty size 2>&1); exec cat >/dev/null",
       ]),
       cwd: dir,
       stdin: "piped",
       stdout: "piped",
       stderr: "piped",
     }).spawn();
-    const said: string[] = [];
+    let said = "";
+    let answered: () => void = () => {};
+    const answer = new Promise<void>((resolve) => answered = resolve);
     const decoder = new TextDecoder();
     const reading = (async () => {
       const reader = child.stdout.getReader();
       while (true) {
         const { done, value } = await reader.read();
         if (done) break;
-        said.push(decoder.decode(value));
+        said += decoder.decode(value, { stream: true });
+        if (/SIZE:[^\n]*\n/.test(said)) answered();
       }
     })().catch(() => {});
-    // The shell sleeps at the end of the command so the pty is still ALIVE to be asked: the device
-    // and its line discipline are only readable while something holds it open.
     const down = async () => {
       try {
         child.kill();
@@ -189,36 +196,36 @@ export async function ptySupport(): Promise<string | null> {
       }
       await child.status.catch(() => {});
       await reading;
-      return said.join("");
+      return said;
     };
+    // The answer, or the pty's output ending without one (no `script`, a shell that failed). A hang HERE is
+    // the in-pty `stty` never returning.
+    await Promise.race([answer, reading]);
     let tty = "";
-    const deadline = Date.now() + 2000;
-    while (!tty && Date.now() < deadline) {
-      try {
-        tty = (await Deno.readTextFile(ttyFile)).trim();
-      } catch {
-        // not written yet
-      }
-      if (!tty) await sleep(50);
+    try {
+      tty = (await Deno.readTextFile(ttyFile)).trim();
+    } catch {
+      // the shell never got as far as writing it
     }
     if (!tty.startsWith("/dev/")) {
       return "this pty harness needs script(1) (BSD `script -q <file> <cmd>` / util-linux `script -q -c" +
-        "named a pty device — it said " + JSON.stringify((await down()).slice(0, 160));
+        " <cmd> <file>`) to run a shell on a pty — it said " +
+        JSON.stringify((await down()).slice(0, 160));
     }
     const st = await new Deno.Command("stty", {
       args: [sttyDeviceFlag(), tty, "-a"],
       stdout: "piped",
       stderr: "piped",
     }).output();
+    const sized = await down();
     if (!st.success) {
       return "this pty harness reads the line discipline with `stty` -f (BSD) / -F (util-linux): " +
         tty +
         " refused — so raw mode cannot be waited for";
     }
-    const answer = await down();
-    if (!answer.includes("5 20")) {
+    if (!sized.includes("SIZE:5 20")) {
       return "this pty harness sizes the pty with `stty rows/cols` run inside it, which did not take: " +
-        JSON.stringify(answer.slice(0, 160));
+        JSON.stringify(sized.slice(0, 160));
     }
     return null;
   } catch (e) {
