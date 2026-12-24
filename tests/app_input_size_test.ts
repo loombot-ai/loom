@@ -94,9 +94,8 @@ Deno.test("app pages: a text entry is 16px, and it gets there by spending the th
         el: { tag: "div", id: "editor", classes: [] },
         what: "the editor CodeMirror mounts into",
       });
-      // THE SOURCE, NOT THE SERVED PAGE (2026-11-09): the viewer's page is BUILT now - `deno task build` in
-      // the app writes `assets/` from `src/` and renames what it touches - so this string no longer exists
-      // in the artifact. The bundle check below still reads what is SERVED, because the bundle is copied byte
+      // THE SOURCE, NOT THE SERVED PAGE: the viewer's page is BUILT (`deno task build` in the app writes
+      // `assets/` from `src/` and renames what it touches), so this string is not in the artifact. The bundle check below still reads what is SERVED, because the bundle is copied byte
       // for byte and its own text is the fact being asserted.
       assertStringIncludes(
         await Deno.readTextFile(new URL("../loom/library/file-viewer/src/app.js", import.meta.url)),

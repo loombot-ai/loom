@@ -1561,7 +1561,7 @@ Deno.test("serve: a server that has SHUT DOWN leaves nothing holding the process
   }
 });
 
-// WORKSPACE IDS ARE ASSIGNED ONCE AND NEVER REUSED (loombot review, 2026-09-25).
+// WORKSPACE IDS ARE ASSIGNED ONCE AND NEVER REUSED.
 //
 // An id is what a browser tab holds: the page is /session/<id>, its socket /session/<id>/ws, and the drafts and paste
 // chips sit in localStorage under it. An id DERIVED from a path on every read would move with a restart, and a
@@ -1980,14 +1980,9 @@ Deno.test("a send to a session that cannot be opened comes BACK to the tab, neve
   }
 });
 
-// **A REPEATED SEND ID IS A REPEAT: ANSWERED AGAIN, DELIVERED ONCE** (2026-10-28, card t20261028-195314-b561;
-// finding R1 in `docs/relay-review-2026-10-28.md`).
-//
-// XIAOHU'S REPORT, 2026-10-28: “no answer from the machine -- your message is still in the box, and Enter
-// sends it again, 然后消息会重复”. The page re-sends a message under the SAME id after its 4 s timeout
-// (`retryTheSend`, client/conversation.js:2207) and loombot read that id only to echo it back, so the retry was
-// a SECOND message: two turns, two transcript entries, two bills. The page's half is correct and stays (card
-// t20261028-195314-f5bf revisits it); the machine's half is what this block pins.
+// **A REPEATED SEND ID IS A REPEAT: ANSWERED AGAIN, DELIVERED ONCE.** The page re-sends a message under the
+// SAME id after its timeout (`retryTheSend`, client/conversation.js), so the machine has to treat that id as
+// one message: one turn, one transcript entry.
 //
 // WHAT IS ASSERTED, one test each: an id delivered twice is ANSWERED twice and reaches the agent ONCE; a
 // different id is a different message; the record ENDS WITH THE SESSION, so an id handled by a stopped agent

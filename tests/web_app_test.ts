@@ -592,7 +592,7 @@ Deno.test("web visit: a load lands on the CONVERSATION with every frame folded, 
     const page = runPage({
       apps: [appOf("viewer", { reveal: 4, version: 3 })],
       path,
-      // AND THE KEY THE RESTORING LOAD USED TO READ. It must be inert.
+      // AND A STORED `loom.app.x`, which nothing reads: it must be inert.
       store: new Map([["loom.app.x", "viewer"]]),
     });
     await settled();

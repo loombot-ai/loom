@@ -438,14 +438,8 @@ Deno.test("Ctrl-D with a live shell worker quits promptly and leaves nothing beh
   assert(worker?.pid, "the shell worker must be up, or the assertions below prove nothing");
   const pid = worker.pid;
 
-  // WAIT FOR THE TURN, then assert — the worker is spawned from inside a `repl_run`, so at the instant
-  // it appears the exec that created it is still running and `busy` is legitimately true. Measured:
-  // `{ms: 0, busy: true, status: "running"}` at first sight of the worker, settling false 26 ms later.
-  //
-  // The original version asserted immediately and passed only by winning that race, which is exactly
-  // how it failed once in a loaded parallel suite and then "could not be reproduced" — a flake that is
-  // really a missing precondition. The claim under test is that a live worker does not make a FINISHED
-  // turn look busy, so the test has to establish that the turn finished instead of hoping it did.
+  // WAIT FOR THE TURN, then assert: the worker appears while the exec that spawned it still runs, so `busy`
+  // is true at first sight. The claim is that a live worker does not make a FINISHED turn look busy.
   const idleBy = Date.now() + 10_000;
   while (Date.now() < idleBy && session.busy) await new Promise((r) => setTimeout(r, 10));
   assertEquals(session.busy, false, "a live worker is not a turn in flight");
@@ -779,8 +773,7 @@ Deno.test("SIGINT flushes the transcript and then actually kills loom", async ()
     // Non-zero and prompt is ALL this test can prove: Deno reports `{success: false, code: 130, signal:
     // "SIGINT"}` for a re-raise and a `Deno.exit(130)` alike, and a second signal 50ms later finds the
     // process already gone either way. Removing the listener before re-raising matters only when `close()`
-    // is SLOW, which needs a wedged `close()` to observe; that is covered by the `unflush()` call in
-    // `main.ts`, not by this assertion.
+    // is SLOW, which needs a wedged `close()` to observe: no test covers it.
     // The top level never calls `Deno.exit` once a signal has landed (`signalled()` in
     // `flush_on_signal.ts`), so the only ending left to a signalled loom is the handler's re-raise, by
     // construction: a flush made 1s long still leaves this assertion green.

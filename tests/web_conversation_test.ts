@@ -478,7 +478,7 @@ Deno.test("web: an old session with no recorded instant says parked, not `waitin
   assertEquals(page.nodes.status.textContent, "parked");
 });
 Deno.test("web: a HARNESS notice is drawn as loom speaking, with the time it arrived", () => {
-  // The page half of the 2026-09-25 report: the reason a turn was refused has to be readable as a harness
+  // The page half: the reason a turn was refused has to be readable as a harness
   // notice — not as the agent, not as one more dim machinery line — and stamped, because the case it exists
   // for spanned an evening and a restart ("which turn was this" is the first question).
   //

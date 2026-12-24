@@ -149,7 +149,7 @@ Deno.test("app theme: the palette is published and stays the two :root blocks", 
 });
 
 /**
- * **EVERY CLASS `/loom.js` PUTS ON AN ELEMENT HAS A RULE IN `/theme.css`** (2026-12-11, card 89b0).
+ * **EVERY CLASS `/loom.js` PUTS ON AN ELEMENT HAS A RULE IN `/theme.css`**.
  *
  * THE DEFECT, MEASURED: `/loom.js` exports `Block, Title, List, Card, Button` and the two edges serve it, but
  * `/theme.css` carried 27 `.loom-*` rules and ZERO `.block*` rules - so a page that imported `Block` got
@@ -221,7 +221,7 @@ Deno.test("app theme: every var() the published sheet spends is declared by it o
 });
 
 /**
- * **THE VOCABULARY THE RELAY DOOR DRAWS WITH IS IN THE PUBLISHED SHEET** (2026-12-22, loom issue #100). The
+ * **THE VOCABULARY THE RELAY DOOR DRAWS WITH IS IN THE PUBLISHED SHEET**. The
  * relay door's `page.css` is `sharedPageCss + product.css + panel.css`, and `panel.css` is loom's own SHELL —
  * the chrome of the one document that is a shell — so the door drops it. Three things the door was drawing
  * with lived only there and are vocabulary rather than shell: a `button`, the tab row (`.tab`, its first

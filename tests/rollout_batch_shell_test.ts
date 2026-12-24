@@ -478,7 +478,7 @@ Deno.test("shell: purging it kills what the command started, not just the shell"
           return "spawned";`),
       // POLL FOR THE GRANDCHILDREN, inside the repl, instead of assuming 1300ms was enough to start
       // them. This is the test's real precondition — a purge with nothing running below the shell
-      // proves nothing — and it used to be a number rather than a check.
+      // proves nothing.
       //
       // `String.fromCharCode(10)` FOR THE NEWLINE, which is the convention in tests/README.md and not
       // decoration. Both wrong versions of this poll are worth knowing: `split("\n")` inside a TS
@@ -533,9 +533,8 @@ Deno.test("shell: it exits with a handoff, and its finished RECORD still says wh
   const { result, rollout } = await run([
     js(`await startWorker.shell("quick", "echo one; echo two");
         return "spawned";`),
-    // THE STATUS IS ASKED UNTIL IT IS `exited`, not read once after a fixed wait (2026-12-19: under the
-    // full suite the 5 s wait returned while the worker was still `running`). The cap is the hang
-    // detector - the loop itself is driven by the answer.
+    // THE STATUS IS ASKED UNTIL IT IS `exited`, not read once after a fixed wait: under the full suite a
+    // fixed wait can return while the worker is still `running`. The cap is the hang detector - the loop itself is driven by the answer.
     js(`for (let i = 0; i < 200; i++) {
       const s = await workers.quick.status();
       if (s === 'exited') return 'status=' + s;
@@ -660,8 +659,7 @@ Deno.test("shell: a burst is not pushed into a parent that has already gone term
       CHILDTASK: [
         // A BURST THAT OUTLIVES ITS PARENT, which is the state the guard exists for: `TICKS` ticks at
         // 50ms is ~3s of chatter against a sub-agent that spends its two scripted turns in well under
-        // a second, and the ordering is ASSERTED below rather than assumed. It used to be 80 ticks at
-        // 100ms — the same ordering with a 10x margin nobody needed, and 9s of suite time.
+        // a second, and the ordering is ASSERTED below rather than assumed.
         //
         // NOT shorter than the parent, and not bounded by the root's read window either: a live shell
         // worker keeps the RUN alive, so the burst always runs to completion and "how many ticks
@@ -692,7 +690,7 @@ Deno.test("shell: a burst is not pushed into a parent that has already gone term
       "nothing may be queued into a parent after its final handoff",
     );
   }
-  // WHAT THIS FILE CANNOT WITNESS, measured rather than assumed, 2026-09-24: deleting the terminal
+  // WHAT THIS FILE CANNOT WITNESS, measured rather than assumed: deleting the terminal
   // check from `#say` — the guard this test is named for — keeps the whole file green, on `main` and
   // here alike. Two structural reasons, both found while shortening the burst:
   //
@@ -766,8 +764,7 @@ Deno.test("shell: a worker purged mid-run does not emit a second, contradictory 
  *
  * BOTH kinds in one run, because a test with one kind in it passes on a hardcoded string.
  *
- * The listing this used to be asserted through is gone, and the claim split in two rather than shrinking
- * to fit. What the AGENT reads is `help(workers)` — the inventory, one line per worker, naming its kind —
+ * The claim is in two halves. What the AGENT reads is `help(workers)` — the inventory, one line per worker, naming its kind —
  * but that kind comes from the repl's own `workerMeta`, so it would pass with `describe()` silent again. The
  * EMISSION, which is the defect, is therefore asserted where it now lives: on the record.
  */

@@ -82,8 +82,8 @@ Deno.test("edit: two edits to one file in one Promise.all both land, and both re
       `one edit was SILENTLY LOST (${parked} read(s) were parked at the time)`,
     );
     // AND THE REPORT IS TRUE — the half that made both failures expensive. A returned line range is a
-    // claim about the file, and it has to hold: the old code answered `[1]` for a line that still said
-    // `AAA`. Without this, an edit that WAS lost leaves the same evidence as one that landed.
+    // claim about the file, and it has to hold: `[1]` for a line that still says `AAA` is a false report.
+    // Without this, an edit that WAS lost leaves the same evidence as one that landed.
     const lines = after.split("\n");
     const claims: [number[], string][] = [[reported[0], "AAA1"], [reported[1], "CCC1"]];
     for (const [at, text] of claims) {

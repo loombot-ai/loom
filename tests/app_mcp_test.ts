@@ -1226,8 +1226,7 @@ Deno.test("app_mcp: a RETURNING browser finds a live app — state intact, mecha
       "and answered MECHANICALLY: a returning browser must not cost a model call either",
     );
 
-    // The other half of the bug: the agent still has a socket to answer ON. Before the fix there was
-    // none, so a decision could be asked for and never delivered.
+    // The other half: the agent still has a socket to answer ON, so a decision asked for is delivered.
     const res = await r.rpc("tools/call", {
       name: "verdict",
       arguments: { outcome: "granted", limit: 25 },
