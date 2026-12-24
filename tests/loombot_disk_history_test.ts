@@ -1,29 +1,14 @@
-// The two bugs Xiaohu reported on 2026-09-21: a session resumed from disk showed no history, and a
-// text selection vanished while the UI flickered. This file is the DISK half of that report: the
-// registry's projection, the push loop, the panel's order and the page route, against a real loombot
-// over HTTP and a socket.
-//
-// SPLIT 2026-10-10 (board t20261009-223009-ad45). This was lines 1-1052 of
-// `loombot_disk_history_and_push_test.ts` — 4736 lines and 80 tests, of which 65 were the fake-DOM web
-// suite, so the file's name described 6 of its tests. Its header read 'Separate causes, one report, so
-// they are pinned together', and that sentence stops being a reason here: the pin is what made a change
-// to ONE page file select all 80 tests. The page half is now `web_conversation_test.ts`,
-// `web_markdown_test.ts`, `web_app_test.ts` and `web_status_test.ts` over the harness in
-// `fixtures/loombot_page.ts`, and the fixture that used to sit in this file is
-// `fixtures/loombot_registry.ts`.
+// The DISK half of the loombot history suite: the registry's projection, the push loop, the panel's
+// order and the page route, against a real loombot over HTTP and a socket. A session resumed from disk
+// shows its history, and the ids are DIRECTORIES that were opened (one agent per workspace). The page
+// half is `web_conversation_test.ts`, `web_markdown_test.ts`, `web_app_test.ts` and `web_status_test.ts`
+// over `fixtures/loombot_page.ts`; the registry fixture is `fixtures/loombot_registry.ts`.
 //
 // `WebItem` is imported from `loombot/web_items.ts` and not from the `loombot/web.ts` barrel, which
-// re-exports it ALONGSIDE PANEL_JS and PAGE: going through the barrel put this file on the page
-// script's import graph, so a change to the page's own script selected these tests (measured: 10 of
-// 159 test files, this one among them). Nothing in this file reaches the page.
+// re-exports it alongside PANEL_JS and PAGE: the barrel would put this file on the page script's import
+// graph, so a change to the page's own script would select these tests. Nothing here reaches the page.
 //
-// REWORKED 2026-09-22 for d11f5de, ONE AGENT PER WORKSPACE: the ids below used to be session names
-// typed into loombot, and each is now a DIRECTORY that was opened. The bug this file is about survived
-// the redesign as a question — is the session opened at the file the list read? — so the tests are the
-// same tests against the new model, not new ones.
-//
-// Every test here was checked by BREAKING the thing it is about and confirming it fails — the mutants
-// are named in each test, because a guard nothing can violate is not a test.
+// The mutants are named in each test, because a guard nothing can violate is not a test.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { until } from "./poll.ts";
@@ -70,9 +55,9 @@ Deno.test("registry: a conversation the CLI wrote in the session's directory RES
       "a resumed conversation is not greeted as a new one",
     );
 
-    // The consequence that made this worse than a blank page: the first reply used to write a second file
-    // BESIDE the folder, giving one conversation two files. `listSessions` then returned it as two rows —
-    // the second account of one conversation that `transcript.ts` and `web.ts` exist to make unrepresentable.
+    // The first reply writes into the session's folder and not BESIDE it: a second file would give one
+    // conversation two files, and `listSessions` would return it as two rows -- the second account of one
+    // conversation that `transcript.ts` and `web.ts` exist to make unrepresentable.
     s.send("a-brand-new-turn");
     await until(
       "the ACK to land in the workspace's items",
@@ -102,9 +87,8 @@ Deno.test("registry: a conversation the CLI wrote in the session's directory RES
 });
 
 Deno.test("registry: a session that is not loaded projects its file, and the same items a loaded one does", async () => {
-  // The other half of symptom 1, and the one `/stop` hits: `items()` used to return [] whenever no Session
-  // was loaded, so stopping an agent blanked the transcript of the conversation you had just been reading,
-  // though nothing had been lost.
+  // The other half: `items()` reads a session from disk when none is loaded, so stopping an agent does not
+  // blank the transcript of the conversation you were just reading.
   //
   // The equality is the load-bearing assertion. It is what says this is not a SECOND ACCOUNT: the closed
   // path reads the same bytes with the same reader and runs the same projection, so it cannot disagree with
@@ -145,9 +129,8 @@ Deno.test("registry: a session that is not loaded projects its file, and the sam
 });
 
 Deno.test("registry: a closed conversation that does not PARSE projects a notice naming the file, and never throws", async () => {
-  // Found in the loombot review (2026-09-25). `diskItems` rethrew anything but an unconverted file, and it
-  // runs inside the push: a torn last line (a writer killed mid-append) in a closed workspace one tab was
-  // watching made loombot EXIT, every workspace's agents with it.
+  // `diskItems` runs inside the push, so a torn last line (a writer killed mid-append) in a closed
+  // workspace one tab is watching must not make loombot EXIT, every workspace's agents with it.
   //
   // MUTANT: `if (!(e instanceof UnconvertedConversationError)) throw e;` back in `diskItems`. Fails here.
   const f = await fixture();
@@ -297,16 +280,14 @@ Deno.test("serve: a workspace that cannot be drawn does not stop the push, or th
 });
 
 Deno.test("serve: one torn conversation file costs nothing — every page answers and every row is listed", async () => {
-  // Found in the loombot review (2026-09-25): `Registry.list()` reads every session through `listSessions`,
-  // and `list()` is the first paint of `/`, of every `/session/<id>` and of the panel's poll — so a torn line in
-  // ONE session's conversation file made all three a 500 for EVERY session. Two layers now hold that line:
-  // the core review made `listSessions` LIST such a file (a3245a4), and `Registry.list` still catches a
-  // throw per session (its row names the error) so no future throw there can take every page down. No input
-  // reaches that catch today — `listSessions` swallows unreadable folders too — so this asserts the SYMPTOM,
-  // end to end, whichever layer holds it. (The torn file is a LEGACY-shaped folder, `sessions/<name>/`,
-  // because that is the shape a CLI-run session leaves and exactly what `listSessions` walks.)
+  // `Registry.list()` reads every session through `listSessions`, and `list()` is the first paint of `/`,
+  // of every `/session/<id>` and of the panel's poll, so a torn line in ONE session's file must not make
+  // all three a 500 for EVERY session. Two layers hold that line: `listSessions` LISTS such a file, and
+  // `Registry.list` catches a throw per session (its row names the error). No input reaches that catch
+  // today, so this asserts the SYMPTOM, end to end, whichever layer holds it. (The torn file is a
+  // LEGACY-shaped folder, `sessions/<name>/`, the shape a CLI-run session leaves.)
   //
-  // MUTANT: make `listSessions` throw on a torn file again AND drop the catch in `Registry.list`: 500s here.
+  // MUTANT: make `listSessions` throw on a torn file AND drop the catch in `Registry.list`: 500s here.
   await withServer(async (base, f) => {
     const torn = await f.open("has-a-torn-cli-session");
     const fine = await f.open("fine");
@@ -379,13 +360,13 @@ Deno.test("serve: a real change is still pushed", async () => {
 });
 
 /**
- * THE PANEL'S ORDER (Xiaohu, 2026-12-23): two groups, running above the line and closed below it, and inside
- * a group the most recently USED first — its last message, or its creation while nothing is written in it.
- * A finished turn moves its row up; a click, a view or a reload of a row moves nothing.
+ * THE PANEL'S ORDER: two groups, running above the line and closed below it, and inside a group the most
+ * recently USED first -- its last message, or its creation while nothing is written in it. A finished
+ * turn moves its row up; a click, a view or a reload of a row moves nothing.
  *
  * ORDER is what this asserts, never a timestamp: the panel is a list of rows a human aims a cursor at.
  *
- * MUTANT, confirmed to fail this test: `lastUsed` returning `created` alone — the turn does not move its row.
+ * MUTANT, confirmed to fail this test: `lastUsed` returning `created` alone -- the turn does not move its row.
  */
 Deno.test("panel order: a turn moves its row up, and a click or a view reorders nothing", async () => {
   await withServer(async (base, f) => {
@@ -436,11 +417,10 @@ Deno.test("panel order: a turn moves its row up, and a click or a view reorders 
  *   closed -> running   the row crosses the line into the running group
  *   running -> closed   the row crosses the line into the closed group
  *
- * Where it lands INSIDE its new group is the one key both groups use: its last message, or its creation while
- * nothing is written in it — never the top because it just moved. Asserted as ORDER plus the group flag the
- * divider is drawn from.
+ * Where it lands INSIDE its new group is the one key both groups use -- never the top because it just
+ * moved. Asserted as ORDER plus the group flag the divider is drawn from.
  *
- * MUTANT, confirmed to fail this test: `isRunning()` as `Boolean(sess.agent)` — the dead root stays in the
+ * MUTANT, confirmed to fail this test: `isRunning()` as `Boolean(sess.agent)` -- the dead root stays in the
  * running group.
  */
 Deno.test("panel order: a start moves a row into running, a stop into closed, each in its own place", async () => {
@@ -517,15 +497,13 @@ Deno.test("panel order: a start moves a row into running, a stop into closed, ea
   });
 });
 /**
- * ONLY A REAL NAVIGATION STARTS A WORKSPACE. The page route starts a closed one (37f7216), which makes a load
- * side-effecting — and prefetches and prerenders are loads the browser made on a guess. They are marked
+ * ONLY A REAL NAVIGATION STARTS A WORKSPACE. The page route starts a closed one, which makes a load
+ * side-effecting, and prefetches and prerenders are loads the browser made on a guess. They are marked
  * (`Sec-Purpose`, the older `Purpose`, Firefox's `X-Moz`), and a marked load must get a correct page and
  * start nothing.
- *
  * The third half is the DECISION, pinned so it cannot drift silently: a load with no Fetch Metadata at all
  * (curl, an older browser, this test's own client) is NOT speculative and still starts. See `isSpeculative`.
- *
- * MUTANT: drop `!isSpeculative(req.headers)` from the page route — the first prefetch starts the workspace.
+ * MUTANT: drop `!isSpeculative(req.headers)` from the page route -- the first prefetch starts the workspace.
  */
 Deno.test("page route: a prefetch or prerender starts nothing, a navigation starts the workspace", async () => {
   await withServer(async (base, f) => {
@@ -566,25 +544,16 @@ Deno.test("page route: a prefetch or prerender starts nothing, a navigation star
   });
 });
 /**
- * ORDERING ACROSS A RESTART, and the other half of why it is not re-read per poll.
- *
- * loombot keeps only a list of paths, so a restarted panel would come back in index order with every row at
- * zero. The seed is the last write to the workspace's own conversation, read ONCE when the workspace is
- * adopted: after a restart the order reflects disk activity, and from then on only a human opening one moves
- * it. Reading it once is what makes that true — folding the disk time into every list() call, which is what
- * the code did before, put a running agent's own saves back in charge of the order.
- *
- * After a restart every workspace is CLOSED — no session survives the process — so this is the closed group's
- * order, and its key is the disk seed.
+ * ORDERING ACROSS A RESTART. loombot keeps only a list of paths, so the seed of a workspace's order is
+ * the last write to its own conversation, read ONCE when the workspace is adopted: after a restart the
+ * order reflects disk activity, and from then on only a human opening one moves it. Reading it once is
+ * what keeps a running agent's own saves out of charge of the order. After a restart every workspace is
+ * CLOSED, so this is the closed group's order, and its key is the disk seed.
  *
  * MUTANT: `lastUsed` returning `created` alone fails the first assertion (the order becomes creation order).
  *
- * WHY THE STAMPS ARE PINNED (2026-11-11): this test failed ONCE inside `deno test -A tests/`, on two
- * sessions made in the same second (`…025801` and `…025801-2`), coming back in index order. The id
- * collision is incidental — the seed is an mtime, and two files written a few hundred microseconds
- * apart carry the same millisecond often: 60 of 150 runs in a warm isolate, all 60 in the wrong
- * order. The fix is a fixed clock, not a retry or a longer sleep — the two mtimes are pinned a minute
- * apart below, which is what the assertion always meant.
+ * The stamps are pinned a minute apart below: two files written a few hundred microseconds apart often
+ * carry the same millisecond mtime, so an unpinned order would be a race.
  */
 Deno.test("panel order: a restart recovers the order from disk, and reads it once", async () => {
   const f = await fixture();
@@ -592,14 +561,10 @@ Deno.test("panel order: a restart recovers the order from disk, and reads it onc
     const quiet = await f.open("never-talked-to");
     const chatty = await f.open("talked-to-already");
     await writeCliSession(chatty, HIST);
-    // **THE DISK FACTS ARE STATED, NOT RACED.** The order is the conversation
-    // file's mtime, and a millisecond is the finest it gets: these two files are written a few
-    // hundred microseconds apart, so they often carry the SAME millisecond. Measured 2026-11-11,
-    // this exact sequence inside a warm `deno test` isolate: the two mtimes were EQUAL in 60 of 150
-    // runs, and in **60 of those 60** the panel came back in FOLDER-LISTING order — the failure. A
-    // test that asserts an order has to state what the disk says; a pin turns "one conversation is a
-    // minute older" into a fact. Both stamps are in the PAST, so the write further down is newer than
-    // either of them and has to move its row.
+    // THE DISK FACTS ARE STATED, NOT RACED. The order is the conversation file's mtime, whose finest grain
+    // is a millisecond, and these two files are written microseconds apart; a pin turns "one conversation
+    // is a minute older" into a fact. Both stamps are in the PAST, so the write further down is newer than
+    // either and has to move its row.
     const at = Date.now();
     const quietFile = f.reg.conversationFile(quiet);
     const chattyFile = f.reg.conversationFile(chatty);
@@ -640,25 +605,17 @@ Deno.test("panel order: a restart recovers the order from disk, and reads it onc
 });
 
 /**
- * THE TIE, WHICH IS THE HALF OF THE ORDER NOTHING EVER DECIDED (2026-11-11).
+ * THE TIE. The seed is a millisecond mtime, so two sessions CAN carry the same instant, and without a
+ * tie-break `Array.sort`'s stability would make the order whatever `create` or `sessionFolders` happened
+ * to produce. The id breaks the tie, descending, so the panel gives ONE answer, always, and within the
+ * unknowable millisecond the later-created session is on top -- the direction the closed group reads in.
  *
- * The seed is a conversation file's mtime, and a millisecond is the finest it gets, so two sessions CAN carry
- * the same instant — two agents that finished inside one millisecond, or two files written by the same script.
- * On a tie the comparator used to say nothing, and `Array.sort` is stable, so the order became INSERTION order:
- * the order `create` was called in, or, after a restart, whatever `sessionFolders` listed. That is a promise
- * `list()` never made — it depends on a second function's sort, on the engine's stability, and on `Deno.readDir`
- * — so the panel was free to come back in a different order from the same disk.
- *
- * WHAT THE FIX BUYS is not "which of these is more recent", which nobody can know inside one millisecond: it is
- * ONE ANSWER, always. The id breaks the tie, descending, so within the unknowable millisecond the later-created
- * session is on top — the direction the closed group already reads in.
- *
- * THE EXPECTED ORDER IS STATED, NOT DERIVED. Computing it with the same comparator as the code (a `.sort()` on
- * the ids) would agree with ANY tie-break, including none, which is the shape of a test that proves nothing.
+ * THE EXPECTED ORDER IS STATED, NOT DERIVED: computing it with the same comparator as the code would
+ * agree with ANY tie-break, including none.
  *
  * MUTANT (confirmed to fail): drop `|| idLast(x.sess.id, y.sess.id)` from `list()`'s comparator. The three
- * stamps tie, so the sort falls back to insertion order — which after a restart is `sessionFolders`' ASCENDING
- * id order — and the panel comes back [first, second, third]: exactly the reverse of what is asserted here.
+ * stamps tie, the sort falls back to `sessionFolders`' ASCENDING id order, and the panel comes back
+ * [first, second, third]: the reverse of what is asserted here.
  */
 Deno.test("panel order: conversations with the SAME mtime come back in one order — the later session above", async () => {
   const f = await fixture();

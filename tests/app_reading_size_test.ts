@@ -1,34 +1,22 @@
 /**
- * THE TEXT YOU READ IS --type-body, THE SAME TIER AS THE SHELL'S OWN CONVERSATION TEXT (board card
- * t20261009-222533-ac85).
+ * THE TEXT YOU READ IS --type-body, THE SAME TIER AS THE SHELL'S OWN CONVERSATION TEXT. The viewer's
+ * reading body (view mode's rendered markdown, the `.md` block) has the same role as the conversation
+ * text, which shared/sheet_text.ts sizes with `body { font-size: var(--type-body) }` (16px,
+ * shared/theme.ts, the tier for 'what you read and TYPE').
  *
- * The viewer's reading body -- view mode's rendered markdown, the `.md` block -- is what a person READS on
- * that page. The shell's own conversation text is the SAME ROLE, and shared/sheet_text.ts sizes it with
- * `body { font-size: var(--type-body) }`: 16px, shared/theme.ts, the audited tier for 'what you read and TYPE'.
- * The viewer's prose carried its own 15px instead, one pixel under the conversation it is read next to.
- * Measured in real Chrome, 1400x900 and 390x844, page and shell in ONE run, before and after -- the rig is
- * ~/.loom/library/measuring-an-app-pages-layout-in-chrome, whose fontprobe.js reads the VIEWER IN VIEW MODE.
- * (The rig beside it, hiddenprobe, puts this page in EDIT mode, where #view is display:none and the reading
- * body it is asked about does not exist.)
+ * In the shape of tests/app_input_size_test.ts, sharing its machinery (tests/css_size.ts): the rule
+ * comes from the page's own <style>, the value from THEME_CSS as the page links it, and what is compared
+ * is the EFFECTIVE size, never a string grep. Two assertions, and the second is the one that bites: the
+ * size must EQUAL the theme's --type-body, and it must be SPENT as `var(--type-body)` rather than written
+ * as a number, so the value lives in one place. Mutants: `font: 15px/1.6 ...` -> red at 15px;
+ * `font-size: 16px` written out -> red though the size is right; the rule deleted -> red at the page's
+ * own base, 14px.
  *
- * WHAT THIS FILE HOLDS, in the shape tests/app_input_size_test.ts established and now sharing its machinery
- * (tests/css_size.ts): the rule comes from the page's own <style>, the value from THEME_CSS as the page
- * links it, and what is compared is the EFFECTIVE size -- never a string grep. Two assertions, and the
- * second is the one that bites: the size must EQUAL the theme's --type-body, and it must be SPENT as
- * `var(--type-body)` rather than written as a number, so the value keeps living in one place (the --icon-gap
- * lesson, one tier down). Mutation-checked 2026-10-09: the rule back to `font: 15px/1.6 ...` -> red at 15px;
- * `font-size: 16px` written out -> red though the size is right; the rule deleted -> red at the page's own
- * base, 14px.
+ * THE EXPRESSIVE SCALE IS NOT PINNED HERE: `.md h1` (1.7rem) and `.md h2` (1.35rem) are display sizes
+ * that do not follow the body, and a fenced block is a fixed 13px.
  *
- * THE EXPRESSIVE SCALE IS DELIBERATELY NOT PINNED HERE: `.md h1` (1.7rem) and `.md h2` (1.35rem) are display
- * sizes that do not follow the body, and a fenced block is a fixed 13px -- the card says do not move them.
- * What the body going 15 -> 16px did move is only the RATIOS, and they are still a clear ladder: h1 1.813 ->
- * 1.70 of the body, h2 1.44 -> 1.35, inline code 13.5 -> 14.4px, and the fence stayed 13px, so it is now
- * 0.8125 of the body where it was 0.867.
- *
- * WHAT IT GIVES UP, said out loud: only the page loombot ships is read, and only a selector tests/css_size.ts
- * can model -- a size reached by a descendant or attribute selector on the reading body would be invisible
- * here, the same limit the file beside it names.
+ * WHAT IT GIVES UP: only the page loombot ships is read, and only a selector tests/css_size.ts can model;
+ * a size reached by a descendant or attribute selector on the reading body would be invisible here.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { effectiveSize, fontShorthandPx, px, sizeDeclarations, themeSizes } from "./css_size.ts";

@@ -1,22 +1,10 @@
 /**
- * NO BEDROCK REQUEST FROM THIS SUITE CAN BE AIMED AT THE SERVICE.
- *
- * Measured 2026-10-09, before the wall existed: `deno test -A --parallel` over the ten Bedrock-touching
- * files, `--jobs 8`, three runs — one run produced `UnrecognizedClientException: The security token
- * included in the request is invalid.` That is an AWS RESPONSE BODY, parsed by the SDK's own protocol
- * layer, and the string is in neither this repo nor the SDK's npm cache, so it came over the wire from
- * `bedrock-runtime.*.amazonaws.com`. The same runs produced five to seven `connect ECONNREFUSED
- * 127.0.0.1:<port>` failures: requests aimed at a sibling's fake server that had already shut down.
- *
- * The mechanism is in `loom/providers/bedrock.ts`: the endpoint and the identity are read from the
- * PROCESS ENVIRONMENT when the `BedrockRuntimeClient` is CONSTRUCTED, and `discardClient()` (the fired
- * deadline's path, `loom/worker/agent.ts`) throws that client away so the next attempt builds a new
- * one. A rebuild landing between two `withFakeAws` windows therefore signs with the machine's own
- * `~/.aws` identity and points at the real regional endpoint — measured live the same day with the
- * SDK's `requestHandler` recording the target and refusing: the `default` profile's key, `us-east-1`,
- * `https://bedrock-runtime.us-east-1.amazonaws.com/model/<id>/converse`, and an HTTP 400
- * `ValidationException` carrying an AWS request id. That is the card's `Operation not allowed`, and it
- * is money.
+ * NO BEDROCK REQUEST FROM THIS SUITE CAN BE AIMED AT THE SERVICE. In `loom/providers/bedrock.ts` the
+ * endpoint and the identity are read from the PROCESS ENVIRONMENT when the `BedrockRuntimeClient` is
+ * CONSTRUCTED, and `discardClient()` (the fired deadline's path, `loom/worker/agent.ts`) throws that
+ * client away so the next attempt builds a new one. Under `--parallel`, a rebuild landing between two
+ * `withFakeAws` windows would sign with the machine's own `~/.aws` identity and send to the real
+ * regional endpoint, which costs money.
  *
  * SO: `tests/fixtures/fake_rejecting_providers.ts` installs a WALL (`AWS_WALL`) as the process's
  * default bedrock endpoint, and `withFakeAws(null)` leaves it standing rather than deleting the
@@ -25,11 +13,11 @@
  * opened, so the test costs nothing, cannot be fooled by a slow network, and fails the moment the wall
  * goes.
  *
- * WHAT THIS CANNOT SEE, said rather than pretended away: it builds the client the way
- * `BedrockProvider.#bedrock()` builds one (the same `resolveRegion()`/`awsCredentials()` defaults), not
- * through the provider's private client — and it cannot cover a test file that never imports the
- * fixture, which is where the wall is installed. `tests/bedrock_target_test.ts` covers the
- * injected-target half, and `tests/env_isolation_test.ts` keeps `AWS_*` writes in that one file.
+ * WHAT THIS CANNOT SEE: it builds the client the way `BedrockProvider.#bedrock()` builds one (the same
+ * `resolveRegion()`/`awsCredentials()` defaults), not through the provider's private client, and it
+ * cannot cover a test file that never imports the fixture, which is where the wall is installed.
+ * `tests/bedrock_target_test.ts` covers the injected-target half, and `tests/env_isolation_test.ts`
+ * keeps `AWS_*` writes in that one file.
  */
 import { assert, assertEquals } from "@std/assert";
 import { BedrockRuntimeClient, ConverseCommand } from "@aws-sdk/client-bedrock-runtime";

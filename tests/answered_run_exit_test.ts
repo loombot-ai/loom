@@ -1,23 +1,13 @@
 /**
- * A RUN WITH NO MORE INPUT COMING (`endOnIdle`, which `Session.end()` sets) ENDS ONCE ITS LAST TURN IS
- * ANSWERED — even while a repl exec of its own, or a CHILD it delegated to, is still going.
+ * A run with no more input coming (`endOnIdle`, which `Session.end()` sets) ends once its last turn is
+ * answered, even while a repl exec of its own, or a child it delegated to, is still going.
  *
- * THE SHAPE, measured 2026-10-19 through the real CLI (`loom/main.ts`, a scripted provider):
+ * A promoted exec counts as live work (its value must be able to wake the run for one more turn), so
+ * `endOnIdle` alone would park such a run for ever when the exec never settles; the quiescence grace in
+ * `Worker.read()` is what ends it.
  *
- *   1. turn 1 runs `repl_run` with a body that never settles. It outruns its wait window and is
- *      PROMOTED — the turn is handed back and the model is told "its output will arrive as messages".
- *   2. the model gives its final answer ("done"), which reaches `conversation.jsonl`.
- *   3. `read()` then parks, because `endOnIdle` ends a root only when it is IDLE, and `idle`
- *      requires `!hasLiveWork` — which a promoted exec is, deliberately (its value must be able to wake
- *      the run for one more turn). A body that never settles sends no message, so nothing could wake it.
- *
- * The run was still alive at 200s with its answer on disk, and nothing in loom would end it: only the
- * client's deadline, which scores a run that had answered as a failure. The fix is the QUIESCENCE GRACE (`Worker.read()`).
- *
- * EVERY TEST HERE IS BOUNDED, and that is not decoration: this defect's own failure mode is "the
- * process never returns", so an unbounded assertion here would be the bug wearing a test's clothes.
- * Each one fails on a clock it names — `bounded` below — rather than hanging: loom has no clock of its own,
- * so the bound is the test's.
+ * Every test here fails on a clock it names (`bounded` below) rather than hanging: this defect's own
+ * failure mode is a process that never returns, and loom has no clock of its own for it.
  */
 import { assertEquals } from "@std/assert";
 import { RoutedProvider, run, type Step, testProvider } from "./rollout_fixtures.ts";
@@ -91,23 +81,11 @@ Deno.test("a run whose last turn is answered ends while its own exec is still go
 });
 
 /**
- * THE SAME PARK, ONE OBJECT OVER: a live CHILD the run never waited for.
- *
- * THE SHAPE, measured 2026-10-19 through the real CLI (`loom/main.ts`, a scripted provider) with `startWorker.shell('bg', 'sleep 100000')` instead of a repl exec:
- *
- *   1. turn 1 starts a shell worker whose program is alive and silent, and which never hands off —
- *      a shell worker has no loom surface, so it reports `running` until its program exits.
- *   2. the model answers ("done") at 1.8 s.
- *   3. `read()` parks, and the quiescence grace was armed only for work of the ROOT's own
- *      (`hasLiveWork && #childrenIdle()`), so a live child left it unbounded. A child spawned from a
- *      repl has no clock of its own either (`Rollout.spawn` arms one only when the spawner passed
- *      `ttlSec`), so nothing in loom ends the run: only the client's deadline, the answer thrown
- *      away — the harness fault the grace exists to avoid, one object over.
- *
- * A LIVE CHILD IS NOW INSIDE THE GRACE, and what is NOT lost with it is the WAKER: `#parkUntilReady`
- * still settles on a message, so a child that speaks inside the window wakes the run for one more turn
- * exactly as it did before. Both halves are pinned below, and every test fails on a clock it names
- * rather than hanging — a wedged run is this defect's own failure mode.
+ * The same park with a live CHILD instead of an exec: a shell worker whose program is alive and silent
+ * reports `running` until it exits, and a child spawned from a repl has no clock of its own unless the
+ * spawner passed `ttlSec`. A live child is inside the grace, and the waker survives it:
+ * `#parkUntilReady` still settles on a message, so a child that speaks inside the window wakes the run
+ * for one more turn. Both halves are pinned below.
  */
 Deno.test("a run whose last turn is answered ends while a CHILD is still alive", async () => {
   // THE STATE AT THE MOMENT THE LOOP ENDED, read before `close()`: after it the workers are gone, and
@@ -181,46 +159,27 @@ Deno.test("a child that speaks inside the grace still wakes the run for one more
 });
 
 /**
- * THE GRACE THE SUB-AGENT TEST BELOW RUNS UNDER — LOWER than `GRACE_MS`, and the drop is the reading.
- *
- * It used to need the 400 ms for a reason nobody chose: the SPAWN of the child that test delegates to.
- * Measured 2026-10-19 under the 8-file batch that reproduces the pre-push gate's red — the run ended
- * 730 ms in with the root's repl still inside `startWorker.agent` and the child NEVER CREATED (`children`
- * polled every 5 ms, empty throughout), so the run's report named `repl:default` alone and the test's
- * assertion about the child had nothing to look at. Alone on the same machine the same spawn lands at
- * 347 ms of a 1059 ms run. A margin against a subprocess start is a margin that load moves.
- *
- * With the gate in that test the answer which ends the run cannot be produced before the child exists,
- * so this grace covers NOTHING but the ending itself — the number is free, and 50 ms says so. (The
- * shipped number is `QUIESCE_GRACE_DEFAULT_MS`, 120 s; this is a test seam, and the point is that the
- * test no longer cares what it is.)
+ * The grace the sub-agent test below runs under. Its gate holds the answer that ends the run until the
+ * child exists, so this grace covers nothing but the ending itself and can be small. (The shipped number
+ * is `QUIESCE_GRACE_DEFAULT_MS`, 120 s; this is a test seam.)
  */
 const SUB_AGENT_GRACE_MS = 50;
 
 /**
- * How long the gate waits for that child before it gives up and lets the run end anyway.
- *
- * A HANG DETECTOR, not the measurement: the wait returns the moment the child exists (347 ms alone,
- * ~1 s under the batch). 20 s is ~30x the slowest spawn measured here and well inside the fixture's own
- * 300 s backstop, so a spawn that really never completes is a named red instead of a hung suite.
+ * How long the gate waits for that child before letting the run end anyway: a hang detector, not a
+ * measurement. The wait returns the moment the child exists (about 1 s under load), and 20 s stays well
+ * inside the fixture's own 300 s backstop, so a spawn that never completes is a named red.
  */
 const SUB_AGENT_SPAWN_CEILING_MS = 20_000;
 
 /**
- * THE OTHER KIND OF CHILD, because the rule is about the STATE and not about the class.
+ * The other kind of child, because the rule is about the state and not the class: a sub-agent parked
+ * on its own promoted exec is `running` and one awaiting the model is `thinking`, and a run that has
+ * answered must not wait for either for ever. This one is delegated, answers nothing, and leaves an exec
+ * of its own mid-flight.
  *
- * `AgentWorker` and `ShellWorker` differ in everything except the one thing the grace reads: a child
- * that is still working is not `idle` — a sub-agent parked on its own promoted exec is `running`, and
- * one awaiting the model is `thinking` — so a run that has answered must not wait for either of
- * them for ever. This one is delegated, answers nothing, and its own turn leaves an exec of its own
- * mid-flight, so nothing under the root can progress without new input that is never coming.
- *
- * THE CHILD HAS TO BE THERE BEFORE THE ENDING IS MEASURED, and that is the whole of what used to make
- * this test load-dependent. The ending is driven by CLOCKS — the exec's promotion backstop, the grace —
- * and the child's arrival is an EVENT, a subprocess start with nothing bounding it, so under load the
- * ending won the race and the report named the repl instead of the child. The gate below holds the
- * answer that ends the run until the child exists and is going, so the ending synchronises on the
- * event; `SUB_AGENT_GRACE_MS` is then free to be small.
+ * The ending is driven by clocks (the exec's promotion backstop, the grace) while the child's arrival is
+ * an event with nothing bounding it, so the gate below makes the ending wait for the child.
  */
 Deno.test("a SUB-AGENT that never reports is inside the same grace", async () => {
   // WHAT THE RUN ENDED WITH, read at that moment and not after `close()`, for the reason the test
@@ -261,16 +220,11 @@ Deno.test("a SUB-AGENT that never reports is inside the same grace", async () =>
       },
     ],
   });
-  // THE GATE. An answer with no tool call ends the root's turn, and a run that has answered is what
-  // the grace is about — so it is not produced until the child the root delegated to EXISTS AND IS
-  // GOING, read with the same predicate the report itself reads (`!terminal && !== "idle"`).
-  //
-  // The exec's promotion backstop (`replMaxWaitMs` below, 300 ms) is what makes this necessary: it
-  // hands the turn back while `startWorker.agent` is still inside the parent's repl, so without the
-  // gate the run can be parked, grace-expired and over before the child exists — which is the red
-  // this test was found on, not a slow machine. The ceiling is the only clock left in the
-  // synchronisation, and it is a hang detector whose message is KEPT for the assertion below rather
-  // than thrown, so a red names what was waited for and what the tree looked like instead.
+  // THE GATE. An answer with no tool call ends the root's turn, so it is not produced until the child
+  // EXISTS AND IS GOING, read with the report's own predicate (`!terminal && !== "idle"`). The promotion
+  // backstop (`replMaxWaitMs`, 300 ms) hands the turn back while `startWorker.agent` is still inside the
+  // parent's repl, so without the gate the run can end before the child exists. The ceiling's message is
+  // kept for the assertion below rather than thrown, so a red names what was waited for and the tree.
   const gated = testProvider({
     async generate(messages: unknown[]) {
       const answer = await routed.generate(messages);
@@ -294,10 +248,9 @@ Deno.test("a SUB-AGENT that never reports is inside the same grace", async () =>
   });
   const { result } = await bounded(
     run(rootScript, {
-      // The root's park is what is being measured, so the child is allowed to park too — it only has
-      // to be non-idle, which live work of its own makes true within its first turn. BOTH WAITS STAY
-      // SHORT, and deliberately: with the gate the ending no longer races them, and short ones exercise
-      // the PROMOTED path — the one this test went red on under load — every time it runs.
+      // The root's park is what is being measured, so the child may park too; it only has to be non-idle,
+      // which live work of its own makes true within its first turn. Both waits stay SHORT so that every run
+      // exercises the PROMOTED path; with the gate the ending does not race them.
       replWaitMs: 100,
       replMaxWaitMs: 300,
       afterStart: (worker) => {

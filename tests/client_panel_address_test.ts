@@ -1,41 +1,30 @@
-// THE PANEL'S ADDRESS NAMES ITS DEVICE, AND THE LEASE IS THE BROWSER'S (card t20261031-194335-9947).
-//
-// THE MORNING THIS COMES FROM (the owner's, 2026-10-30): a tab the browser had discarded said
-//
-//     this page has no session to dial with: no lease in this tab and no ticket on its address
-//     (why=no-credential)
-//
-// over an address that had been working for hours. Both the lease and the device id lived in
-// `sessionStorage`, so the discard took BOTH - and the page could not even ask for a new lease, because it no
-// longer knew which machine it was for. The design: `relay.loombot.ai/server/<id>/` is the panel, the server is
-// in NO store, the lease is `localStorage` (the browser's, bounded by its own `exp`) and the ticket arrives as
-// `?t=` and is stripped at once.
+// THE PANEL'S ADDRESS NAMES ITS DEVICE, AND THE LEASE IS THE BROWSER'S. A tab the browser discarded loses
+// its `sessionStorage`, so neither the lease nor the device id may live there: `relay.loombot.ai/server/<id>/`
+// is the panel, the server is in NO store, the lease is `localStorage` (bounded by its own `exp`), and the
+// ticket arrives as `?t=` and is stripped at once.
 //
 // WHAT THIS FILE HOLDS, each with the mutant that has to turn it red:
 //
-//   ① THE DEVICE COMES FROM THE PATH AND FROM NOWHERE ELSE. MUTANT: `deviceHeld` reading a store again - a
-//      page whose store holds another machine's id then reports that machine, which is the bug.
-//   ② THE LEASE IS THE BROWSER'S: `localStorage`, ONE KEY PER MACHINE. MUTANT: `localStorage` back to
-//      `sessionStorage` (the browser that was just handed a lease answers ""), or one key for every machine
-//      (two machines in two tabs read each other's, which is what the device-scoped key was for).
+//   ① THE DEVICE COMES FROM THE PATH AND FROM NOWHERE ELSE. MUTANT: `deviceHeld` reading a store - a page
+//      whose store holds another machine's id then reports that machine.
+//   ② THE LEASE IS THE BROWSER'S: `localStorage`, ONE KEY PER MACHINE. MUTANT: `sessionStorage` (the browser
+//      that was just handed a lease answers ""), or one key for every machine (two machines in two tabs
+//      read each other's).
 //   ③ A LEASE PAST ITS `exp` IS ABSENT, and one this page cannot parse is still dialled with. MUTANT: the `exp`
 //      comparison deleted - the page dials with a dead credential and the relay refuses it with bytes that
 //      name neither half.
 //   ④ THE GUARD'S `renewedFor` IS A (machine, lease) PAIR. MUTANT: the lease alone - one tab's ask answers for
 //      another machine's credential, and that machine is left on a dead lease for ever.
 //   ⑤ A PAGE HOLDING NOTHING BUT ITS ADDRESS MINTS FROM THE COOKIE - no Connect press, no account page. MUTANT:
-//      `openingMove` answering NO_CREDENTIAL for a page that names a machine (the defect itself).
+//      `openingMove` answering NO_CREDENTIAL for a page that names a machine.
 //   ⑥ THE TICKET LEAVES THE ADDRESS IN THE SAME TURN IT IS READ. MUTANT: `stripTicket()` not called.
 //
-// THE MODULE IS IMPORTED DYNAMICALLY after the document's globals are put in place, exactly as
-// `tests/client_redial_test.ts` does it: a static import is hoisted above them and the page reads them as it
-// loads. Deno's OWN `localStorage` is the store, for the reason that file measured (a `globalThis` shim is
-// ignored), and what this file writes there is its OWN TWO MACHINES' - `loom.client.lease:<device>` and the
-// credential beside it - taken back out again. IT IS NOT EVERY `loom*` KEY: `deno test --parallel` runs every
-// test FILE in one process over that one store, so a device id another file also names is a key two files
-// fight over (measured 2026-12-19: a lease `client_renewal_timer_test.ts` had just written came back here as
-// "the second machine overwrote the first one's lease"), and a sweep of every `loom*` key deletes another
-// file's lease mid-test.
+// THE MODULE IS IMPORTED DYNAMICALLY after the document's globals are put in place, as
+// `tests/client_redial_test.ts` does: a static import is hoisted above them and the page reads them as
+// it loads. Deno's OWN `localStorage` is the store (a `globalThis` shim is ignored), and this file
+// writes and removes only its OWN TWO MACHINES' keys (`loom.client.lease:<device>` and the credential
+// beside it), never every `loom*` key: `deno test --parallel` runs every test file in one process over
+// that one store, so a sweep would delete another file's lease mid-test.
 
 import { assert, assertEquals } from "@std/assert";
 import type { Credential } from "../relay/peer/credential.ts";

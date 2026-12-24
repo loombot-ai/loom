@@ -1,19 +1,14 @@
 /**
- * The two hangs that made a session unquittable, and the deadline that ends them.
+ * The two hangs that would make a session unquittable, and the deadline that ends them. Both look the
+ * same on screen: a status row that seems alive while nothing is happening.
  *
- * Both were found in a real session, not by inspection, and both had the same signature on screen: a
- * status row that looked alive while nothing was happening.
+ *   1. A provider call that wedges BEFORE the wire. The SDK's `requestTimeout` only cuts off an attempt
+ *      that started, so a stall in credential/region resolution or signing is invisible to it: no
+ *      outbound socket, no CPU. `interrupt()` only pulls the handle, so without a deadline the awaited
+ *      promise never settles and the loop's catch never runs.
  *
- *   1. A provider call that wedges BEFORE the wire. The SDK's `requestTimeout` (then `STALL_MS`) could
- *      only cut off an attempt that started, so a stall in credential/region resolution or
- *      signing is invisible to it. Measured: 34 minutes of `thinking`, no outbound socket (the only
- *      TCP fd was loom's own bridge listener), not one CPU tick in 5 seconds. Ctrl-C reported success
- *      eight times because `interrupt()` only pulls the handle; the awaited promise never settled, so
- *      the loop's catch never ran and nothing recovered.
- *
- *   2. Quitting with a live shell worker. `end()` waited for the root to read `idle`, and `idle`
- *      requires every child to be idle or terminal — a tailer that never exits by design made that
- *      never true. Measured at 162 s, escapable only by pressing Ctrl-D twice.
+ *   2. Quitting with a live shell worker. `idle` requires every child to be idle or terminal, and a
+ *      tailer that never exits by design makes that never true.
  */
 import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { DEFAULT_MAX_CONTEXT, Rollout } from "../loom/worker/rollout.ts";
@@ -44,13 +39,10 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { begin, runToPark } from "./fixtures/one_task.ts";
 
 /**
- * The checkout this file lives in — from THIS FILE's url, and never from `Deno.cwd()`.
- *
- * Three children below are modules in this checkout, and `Deno.cwd()` is a PROCESS global: `deno test
- * --parallel` runs every file of the suite in ONE process, so a neighbouring file's `Deno.chdir()`
- * moves it (`tests/search_test.ts` and `tests/loombot_loom_args_test.ts` both chdir). Measured
- * 2026-10-17 in `tests/session_save_durable_test.ts`, the same bug: the child dies `Module not found
- * file://…/loom/main.ts` against the neighbour's temporary directory.
+ * The checkout this file lives in -- from THIS FILE's url, and never from `Deno.cwd()`. Three children
+ * below are modules in this checkout, and `deno test --parallel` runs every file in ONE process, so a
+ * neighbouring file's `Deno.chdir()` (`tests/search_test.ts`, `tests/loombot_loom_args_test.ts`) would
+ * point the child at the neighbour's temporary directory.
  */
 const REPO = fromFileUrl(new URL("../", import.meta.url));
 
@@ -90,9 +82,9 @@ Deno.test("withTurnDeadline: a call that never answers is abandoned, not awaited
 });
 
 /**
- * THE STALL BOUNDS, pinned to the measurements they are argued from (`retry.ts`, 2026-09-25, Opus 5 on
- * Bedrock via `ConverseStream`, with the request fields `bedrock.ts` sends). A prose justification nothing
- * checks is how this file's previous arithmetic went wrong twice, so the margins are assertions.
+ * THE STALL BOUNDS, pinned to the measurements they are argued from (`retry.ts`: a large model on Bedrock
+ * via `ConverseStream`, with the request fields `bedrock.ts` sends). The margins are assertions, not
+ * prose.
  */
 Deno.test("FIRST_EVENT_MS and SILENCE_MS keep real headroom over what was measured", () => {
   // The slowest first event measured: an 893k-token context sent cold (no cache), 42.3 s of prefill.
@@ -136,11 +128,9 @@ Deno.test("withTurnDeadline: a fired deadline is retried EXACTLY four times, the
     ms: 60,
     label: "the model",
   }).then(() => null, (e: Error) => e);
-  // FIVE calls: the original and four retries — `TURN_RETRIES` became 2 on 2026-09-22 (Xiaohu: "the
-  // stall, fix now, two retries is good"), because a retry now drops the provider's client and so
-  // re-resolves credentials instead of re-awaiting the same wedged resolution, and 4 on 2026-12-17, when
-  // the same rounds began to carry throttles too. 1 means the retry is missing; 6+ means it is a loop,
-  // which would multiply an unattended run's wedge by however many attempts instead of bounding it at five.
+  // FIVE calls: the original and four retries (`TURN_RETRIES`). A retry drops the provider's client and so
+  // re-resolves credentials instead of re-awaiting the same wedged resolution. 1 means the retry is
+  // missing; 6+ means it is a loop, which would multiply an unattended run's wedge instead of bounding it.
   assertEquals(p.calls, 5, "exactly four retries — the original attempt plus four more");
   // Each attempt gets a FRESH controller and each is cancelled, so nothing is left in flight: a retry
   // that reused the aborted signal would show 5 calls and fewer aborts, and its later requests would
@@ -448,14 +438,8 @@ Deno.test("Ctrl-D with a live shell worker quits promptly and leaves nothing beh
   assert(worker?.pid, "the shell worker must be up, or the assertions below prove nothing");
   const pid = worker.pid;
 
-  // WAIT FOR THE TURN, then assert — the worker is spawned from inside a `repl_run`, so at the instant
-  // it appears the exec that created it is still running and `busy` is legitimately true. Measured:
-  // `{ms: 0, busy: true, status: "running"}` at first sight of the worker, settling false 26 ms later.
-  //
-  // The original version asserted immediately and passed only by winning that race, which is exactly
-  // how it failed once in a loaded parallel suite and then "could not be reproduced" — a flake that is
-  // really a missing precondition. The claim under test is that a live worker does not make a FINISHED
-  // turn look busy, so the test has to establish that the turn finished instead of hoping it did.
+  // WAIT FOR THE TURN, then assert: the worker appears while the exec that spawned it still runs, so `busy`
+  // is true at first sight. The claim is that a live worker does not make a FINISHED turn look busy.
   const idleBy = Date.now() + 10_000;
   while (Date.now() < idleBy && session.busy) await new Promise((r) => setTimeout(r, 10));
   assertEquals(session.busy, false, "a live worker is not a turn in flight");
@@ -466,9 +450,8 @@ Deno.test("Ctrl-D with a live shell worker quits promptly and leaves nothing beh
   const quitMs = Date.now() - t0;
   assert(quitMs < 5_000, `quitting waited ${quitMs}ms on a worker that never exits`);
 
-  // Graceful release: the process is GONE, not merely forgotten. Measured before this fix as three
-  // survivors (a `sh -c` and both its children) outliving the run. POLLED, because a SIGKILLed child is
-  // reaped asynchronously — the old fixed 300ms was both slower than the reap and no guarantee of it.
+  // Graceful release: the process is GONE, not merely forgotten -- a `sh -c` and both its children.
+  // POLLED, because a SIGKILLed child is reaped asynchronously and a fixed sleep is no guarantee of it.
   const gone = () => {
     try {
       Deno.kill(pid, "SIGCONT" as Deno.Signal);
@@ -486,14 +469,13 @@ Deno.test("Ctrl-D with a live shell worker quits promptly and leaves nothing beh
 });
 
 Deno.test("a wedged compactor is bounded by its clock, and the session survives it", async () => {
-  // Compaction is a FORKED SUB-AGENT now, so the wedge moved: it is no longer one unbounded
-  // `generate` in the parent but a whole child that may never report. The bound moved with it — the
-  // child's `ttlSec` is half the turn stall, the same budget the direct call had, so there is still
-  // ONE number and the parent still cannot stall longer than it used to.
+  // Compaction is a FORKED SUB-AGENT, so the wedge to bound is a whole child that may never report. The
+  // child's `ttlSec` is half the turn stall, so there is ONE number and the parent cannot stall longer
+  // than a direct call could.
   //
-  // What makes bounding it SAFE is unchanged and is the load-bearing half of this test: the archive is
-  // written to disk BEFORE the compactor is spawned, so an expired clock costs the summary prose and
-  // nothing else. Not just "it was bounded", but "it was bounded and the conversation is still usable".
+  // What makes bounding it SAFE is the half this test leans on: the archive is written to disk BEFORE
+  // the compactor is spawned, so an expired clock costs the summary prose and nothing else -- bounded,
+  // and the conversation still usable.
   const workdir = await scratchDir("loom-wedged-compactor-");
   const big = { input: 200_000, output: 10 };
   const script: unknown[] = [{ final: "first answer", usage: { input: 10, output: 1 } }];
@@ -506,8 +488,8 @@ Deno.test("a wedged compactor is bounded by its clock, and the session survives 
   script.push({ final: "second answer", usage: big });
 
   // Ordinary turns are answered by the script; only the COMPACTOR hangs. They are told apart by
-  // `purpose`, which is how `ScriptedProvider` itself now does it: a fork sends the parent's exact tool
-  // schemas (the prefix cache matches only if it does), so "the call with no tools" no longer names it.
+  // `purpose`, as `ScriptedProvider` does: a fork sends the parent's exact tool schemas (the prefix cache
+  // matches only if it does), so "the call with no tools" does not name it.
   const inner = new ScriptedProvider(script as never);
   let compactorCalls = 0;
   const wedging = {
@@ -595,18 +577,13 @@ Deno.test("a wedged compactor is bounded by its clock, and the session survives 
 });
 
 Deno.test("stop(): a wedged provider call is ABORTED, so teardown does not wait out the deadline", async () => {
-  // This is the mechanism behind a TWELVE MINUTE quit, measured from a real session's own files:
-  // `handoff.log` last written 17:49:19, traces at 18:01:20. Two defects compounded, and this pins the
-  // one that made teardown unable to help itself: `stop()` never cancelled the in-flight provider call.
-  // `#wake` releases a blocked `read()` — a PARKED worker — and a thinking one is not parked, so
-  // measured before the fix, `stop()` on a `thinking` root returned in 0ms and left the call running.
-  // The process then lived until `TURN_STALL_MS` fired on a turn nobody was reading — 600s when this was
-  // measured, 180s since 2026-09-17.
+  // `stop()` cancels the in-flight provider call. `#wake` releases a blocked `read()` -- a PARKED worker --
+  // and a thinking one is not parked, so without the cancel a `stop()` on a `thinking` root would return
+  // at once and leave the call running until `TURN_STALL_MS` fired on a turn nobody was reading.
   //
   // The provider never settles and never rejects, so ONLY an abort can end it. `firstEventMs` is left at
-  // its default deliberately: if `cancelInFlight` were removed, the abort would never arrive and this test
-  // would hang for the real `FIRST_EVENT_MS` (120s) rather than failing fast — which is what makes the
-  // mutant impossible to miss.
+  // its default deliberately: without `cancelInFlight` the abort never arrives and this test hangs for
+  // the real `FIRST_EVENT_MS` (120s) rather than failing fast, which makes the mutant impossible to miss.
   const workdir = await scratchDir("loom-stop-wedged-");
   let calls = 0;
   let aborted: string | undefined;
@@ -793,23 +770,13 @@ Deno.test("SIGINT flushes the transcript and then actually kills loom", async ()
       ),
     ]);
     const elapsed = Date.now() - t0;
-    // Non-zero and prompt, and that is ALL this test can honestly prove — recorded precisely, because
-    // two stronger assertions were tried and BOTH failed to discriminate. Measured with the fix and with
-    // the old `Deno.exit(130)`: Deno reports `{success: false, code: 130, signal: "SIGINT"}` identically
-    // (so `status.signal` proves nothing), and both die in 54ms with a second signal arriving 50ms later
-    // finding the process already gone (so "the second Ctrl-C lands" proves nothing either, because the
-    // first one is fast enough here).
-    //
-    // The fix's value shows only when `close()` is SLOW — the twelve-minute case — where the old code
-    // sat inside a handler that was still installed, swallowing every further Ctrl-C, while the fixed one
-    // has already removed the listener before re-raising. That needs a wedged `close()` to observe, which
-    // the other two tests in this pair make impossible by fixing the wedge. So this test pins the two
-    // properties that are cheap and real — it dies, and it dies promptly — and the listener-removal is
-    // covered by inspection and by the `unflush()` call in `main.ts`, not by this assertion.
-    // AND SINCE THE FIX THIS IS BY CONSTRUCTION RATHER THAN BY WINNING A RACE: the top level never calls
-    // `Deno.exit` once a signal has landed (`signalled()` in `flush_on_signal.ts`), so the only ending left
-    // to a signalled loom is the handler's re-raise. A flush made 1s long — which is what the old code
-    // needed to lose the race every time, and what CI hit at ~298ms — now leaves this assertion green.
+    // Non-zero and prompt is ALL this test can prove: Deno reports `{success: false, code: 130, signal:
+    // "SIGINT"}` for a re-raise and a `Deno.exit(130)` alike, and a second signal 50ms later finds the
+    // process already gone either way. Removing the listener before re-raising matters only when `close()`
+    // is SLOW, which needs a wedged `close()` to observe: no test covers it.
+    // The top level never calls `Deno.exit` once a signal has landed (`signalled()` in
+    // `flush_on_signal.ts`), so the only ending left to a signalled loom is the handler's re-raise, by
+    // construction: a flush made 1s long still leaves this assertion green.
     assert(!status.success, "a signalled loom must not report success");
     assert(elapsed < 30_000, `loom took ${elapsed}ms to die on SIGINT`);
   } finally {
@@ -913,20 +880,13 @@ Deno.test("a second signal during the flush ends the process at once", async () 
 });
 
 /**
- * A shell worker whose command BACKGROUNDS something — the third hang, and the same signature as the
- * other two: a status row that looks alive while nothing is happening.
+ * A shell worker whose command BACKGROUNDS something hands off once its command exits. `drained`
+ * resolves on EOF, which is the last WRITER closing the pipe, and `/bin/sh -c "cmd &"` gives the
+ * backgrounded grandchild an inherited copy of stdout, so the shell exits while the fd stays open; a
+ * worker that never hands off is never `idle`, so `endOnIdle` would never fire.
  *
- * The mechanism is fd inheritance, not process lifetime. `drained` resolves on EOF, and EOF is the
- * last WRITER closing the pipe; `/bin/sh -c "cmd &"` gives the backgrounded grandchild an inherited
- * copy of stdout, so the shell exits while the fd stays open. Isolated before the fix: for
- * `sleep 20 & echo started`, `#child.status` resolved at 27ms while stdout was STILL OPEN at 8s.
- *
- * What that cost, measured through the harness with a 25 s bound: `ELAPSED 25063ms`, root
- * `parked`, worker `running` — a command that finished in 27ms scored as a harness fault, because
- * a worker that never hands off is never `idle`, so `endOnIdle` never fires.
- *
- * Asserted on the WORKER reaching terminal, not on wall clock alone. A timing-only assertion passes
- * for the wrong reason the moment anything else ends the run (a deadline firing), so it would have gone green against the broken version.
+ * Asserted on the WORKER reaching terminal, not on wall clock alone: a timing-only assertion would
+ * pass for the wrong reason the moment anything else ended the run.
  */
 Deno.test("a shell worker whose command backgrounds a process still hands off", async () => {
   const workdir = await scratchDir("loom-drain-");
@@ -960,8 +920,7 @@ Deno.test("a shell worker whose command backgrounds a process still hands off", 
     const worker = [...rollout.workers.values()].find((w) => w.kind === "shell");
     assert(worker, "the shell worker must have been created");
 
-    // THE PROPERTY: it reached a terminal state on its own. Before the fix this stayed "running"
-    // for as long as the grandchild lived, whatever the clock said.
+    // THE PROPERTY: it reached a terminal state on its own, whatever the grandchild is doing.
     assertEquals(
       worker.status,
       "exited",
@@ -985,14 +944,13 @@ Deno.test("a shell worker whose command backgrounds a process still hands off", 
 
 /**
  * A command still running must NOT be cut off, and its last line must reach the agent BEFORE the
- * handoff — the two halves of `await drained` the bound has to preserve.
+ * handoff -- the two halves of `await drained` the bound has to preserve.
  *
- * Asserted on ORDER inside the parent's transcript, because that is the only observable that
- * discriminates. A log assertion cannot: `#pipe` writes every line to the log as it arrives, whether
- * or not anyone awaits the drain, so a log-based version of this test PASSED against a mutant that
- * replaced `drained` with `Promise.resolve()` — measured. What awaiting the drain actually buys is
- * that the lines are DELIVERED UPWARD first, so a burst still in flight when the command exits must
- * appear before the `exited` handoff rather than after it or not at all.
+ * Asserted on ORDER inside the parent's transcript, the only observable that discriminates: `#pipe`
+ * writes every line to the log as it arrives whether or not anyone awaits the drain, so a log-based
+ * version passes against `drained` replaced with `Promise.resolve()`. What awaiting the drain buys is
+ * that lines are DELIVERED UPWARD first, so a burst still in flight when the command exits appears
+ * before the `exited` handoff.
  */
 Deno.test("the drain bound keeps output ordered before the handoff", async () => {
   const workdir = await scratchDir("loom-drain-live-");
@@ -1051,21 +1009,15 @@ Deno.test("the drain bound keeps output ordered before the handoff", async () =>
 });
 
 /**
- * The shipped DRAIN_GRACE_MS, asserted as a RANGE — the same gap, and the same fix, as
- * `HANDSHAKE_MS` in `mcp_test.ts`.
+ * The shipped DRAIN_GRACE_MS, asserted as a RANGE (as `HANDSHAKE_MS` is in `mcp_test.ts`). Behaviour
+ * cannot pin this number: by the time `#child.status` resolves the pipes have usually already hit EOF,
+ * so `drained` is a settled promise and wins the race before any timer can fire, and a grace of 0
+ * delivers a 200,000-line burst as completely as 1000ms does. The value only decides a race window no
+ * deterministic test can open.
  *
- * Behaviour cannot pin this number, and it is worth recording why rather than leaving a survivor
- * unexplained. Measured: with the grace at 0 a 200,000-line burst still delivered every line
- * (`logLines: 200001, hasLastLine: true`), identical to 1000ms — because by the time
- * `#child.status` resolves the pipes have usually ALREADY hit EOF, so `drained` is a settled
- * promise and wins the race in microtask order before any timer can fire. The value therefore only
- * decides a race window that no deterministic test can open, and a `DRAIN_GRACE_MS = 0` mutant
- * survived all three behavioural tests above.
- *
- * So the constant is pinned directly: firm below, because 0 turns the race into "whatever the
- * scheduler does first" and gives a legitimately-slow handover no room at all; firm above, because
- * the whole point is that a worker holding an inherited fd must not stall a run, and a generous
- * grace paid on every shell worker's exit is a per-worker tax on quitting.
+ * So the constant is pinned directly: firm below, because 0 gives a legitimately slow handover no room
+ * at all; firm above, because a worker holding an inherited fd must not stall a run, and the grace is
+ * paid on every shell worker's exit.
  */
 Deno.test("the drain grace is generous enough to be invisible and short enough to bound", () => {
   assert(DRAIN_GRACE_MS >= 250, `too tight to let a slow handover finish: ${DRAIN_GRACE_MS}ms`);
@@ -1077,26 +1029,17 @@ Deno.test("the drain grace is generous enough to be invisible and short enough t
 
 Deno.test({
   name: "a SIGKILLed run leaves its transcript on disk",
-  // SIGINT has a handler that flushes; SIGKILL cannot be caught, which is the whole point. A wedged agent
-  // in a container is killed exactly this way — by an operator or a harness — and the transcript is the one
-  // artifact needed to diagnose WHY it wedged. Measured 2026-09-20 in a real eval: two wedged trials left an
-  // empty root trace, so the phase the hang happened in could not be established at all.
+  // SIGINT has a handler that flushes; SIGKILL cannot be caught, which is the point. A wedged agent in a
+  // container is killed exactly this way, and the transcript is the one artifact needed to diagnose WHY
+  // it wedged.
   //
-  // WHAT IT WAITS FOR IS AN EVENT, NOT A DEADLINE (2026-10-19). The precondition used to be a POLL:
-  // until(..., () => fileUnder(join(workdir, ".loom"), /\.jsonl$/, "second turn done"), ..., 20_000) —
-  // a clock over a filesystem state that a chain of three process cold starts has to produce (this test's
-  // `deno test` -> the child's `deno run loom/main.ts` -> that child's own repl child). Measured on this
-  // laptop: 5.4-6.3s alone, and 22.0s and 24.1s (1579 and 1717 polls) with the gate's own suite running
-  // beside it — so the 20s ceiling was exceeded and this test went red 3 runs out of 3 while the run was
-  // NOT hung: it was slow, and it finished. Nothing in loom promises an upper bound on that chain, which is
-  // what makes a ceiling over it a guess about the machine — the class `tests/poll.ts` records, where
-  // raising 20s to 60s postponed the same failure by nine days.
-  //
-  // So the waiter is ARMED BEFORE THE EVENT CAN HAPPEN — the order the loombot socket test was fixed in — and
-  // what it waits for is a promise the RUN itself makes: that its third turn runs. A loopback listener is
-  // opened first and the fixture's third turn CONNECTS to it and then never ends, so `accept()` IS that turn
-  // arriving: nothing is sampled, and nothing can be missed. What the test is about is unchanged — a harness
-  // SIGKILLs the run from OUTSIDE, mid-turn, and the finished work must still be on disk.
+  // WHAT IT WAITS FOR IS AN EVENT, NOT A DEADLINE. Reaching the third turn takes a chain of three process
+  // cold starts (this test's `deno test` -> the child's `deno run loom/main.ts` -> its repl child), which
+  // nothing bounds: seconds alone, over 20s beside a loaded suite. A ceiling over it is a guess about the
+  // machine (see `tests/poll.ts`). So the waiter is ARMED BEFORE THE EVENT CAN HAPPEN: a loopback listener
+  // is opened first and the fixture's third turn CONNECTS to it and then never ends, so `accept()` IS that
+  // turn arriving. The harness then SIGKILLs the run from OUTSIDE, mid-turn, and the finished work must
+  // still be on disk.
   sanitizeOps: false,
   sanitizeResources: false,
   async fn() {
@@ -1206,20 +1149,14 @@ Deno.test({
 });
 
 /**
- * The FACTUAL BASIS of the quit notice, which is the half that can rot silently.
+ * The FACTUAL BASIS of the quit notice, which is the half that can rot silently. `Session.end()` names
+ * in-flight model calls on a parked quit by filtering
+ * `!c.terminal && c.kind === "agent" && c.status === "thinking"`; if any of the three stopped being true
+ * of a child mid-provider-call, the message would simply never appear. So this pins the state itself.
  *
- * `Session.end()` names in-flight model calls on a parked quit by filtering
- * `!c.terminal && c.kind === "agent" && c.status === "thinking"`. If any of those three stopped being
- * true of a child mid-provider-call, the filter would select nothing, the message would simply never
- * appear, and the quit would go back to being an unexplained wait — a silent regression with no failing
- * assertion anywhere. So this pins the state itself.
- *
- * **What this does NOT cover, stated rather than implied:** the message TEXT is not asserted end to end.
- * `Session`'s constructor is private so a test cannot wrap an existing `Rollout`, and `Session.open` takes
- * a provider SPEC STRING, while `ScriptedProvider` answers an exhausted script with
- * `"[scripted] end of script"` rather than hanging — so there is no way from here to reach `end()` with a
- * genuinely thinking agent child. Closing that would need a test-only Session factory, which is a bigger
- * change than the one line it would verify.
+ * Not covered: the message TEXT end to end. `Session`'s constructor is private and `Session.open` takes a
+ * provider SPEC STRING, while `ScriptedProvider` answers an exhausted script rather than hanging, so
+ * nothing here can reach `end()` with a genuinely thinking agent child.
  */
 Deno.test("a sub-agent mid-provider-call is exactly {kind: agent, status: thinking}", async () => {
   const workdir = await scratchDir("loom-thinking-child-");
@@ -1283,23 +1220,17 @@ Deno.test("a sub-agent mid-provider-call is exactly {kind: agent, status: thinki
 });
 
 /**
- * Ctrl-C must abort the request AND RESUME THE LOOP — including with what you already typed.
+ * Ctrl-C must abort the request AND RESUME THE LOOP -- including with what you already typed. A stalled
+ * provider call, with a promoted exec holding a repl busy and two messages typed while waiting: Ctrl-C
+ * must land both, not leave the second queued.
  *
- * Reported by Xiaohu 2026-09-21 and reproduced exactly. A provider call stalled (a network or credential
- * hang is the usual cause); because a promoted exec held a repl busy, `thinking` was forced false so the row
- * said `running` with no "Ctrl-C to abandon" hint; he typed twice while waiting; Ctrl-C landed the first
- * message and the second was NEVER consumed — `queue=1`, status `running`, until the session was killed.
+ * The interrupt path cannot park for something strictly NEWER than everything queued (that ignores a
+ * message the user typed), and cannot plain `read()` either: with a live child the queue is never empty,
+ * so the turn would restart instantly and Ctrl-C could never reach the prompt. BOTH HALVES ARE
+ * ASSERTED, because fixing one by breaking the other is the obvious wrong fix.
  *
- * The cause was `read(this.inputQueue.lastSeq)` in the interrupt path: park for something strictly NEWER
- * than everything queued. That line is there for a real reason — with a live child the queue is never empty,
- * so a plain `read()` restarted the turn instantly and Ctrl-C could not reach the prompt however many times
- * it was pressed — but it could not tell a child handoff from a message the user typed, so it ignored both.
- *
- * BOTH HALVES ARE ASSERTED, because fixing one by breaking the other is the obvious wrong fix.
- *
- * The long `repl_run` is load-bearing in these fixtures, not scenery: it keeps a repl busy so the loop stays
- * alive. Without it the script runs out, `endOnIdle` ends the rollout, and `send()` reaches a terminal
- * worker — which is how the first version of these tests failed while the hand-run probe passed.
+ * The long `repl_run` keeps a repl busy so the loop stays alive: without it the script runs out,
+ * `endOnIdle` ends the rollout, and `send()` reaches a terminal worker.
  */
 function stallingRollout(opts: { stallOn: string; seen?: string[]; onCall?: () => void }) {
   const script = [
@@ -1315,13 +1246,11 @@ function stallingRollout(opts: { stallOn: string; seen?: string[]; onCall?: () =
     generate(messages: ChatMessage[], tools: unknown[], o: GenerateOptions = {}) {
       calls++;
       opts.onCall?.();
-      // THE CONVERSATION, NOT THE WHOLE REQUEST. The system prompt is in EVERY call, and since ce4e03a it
-      // prints each verb's own help -- which carries words like FIRST ("a row the ENTRY ranking scored ...
-      // comes FIRST", verbspecs.ts). Scanning the raw JSON therefore stalled on the very FIRST call, before
-      // any repl existed: this test timed out at 15 s with "repls=0 running=false calls=1" on 2026-10-21,
-      // and no timing would have fixed it. A marker is something a PARTY said, so the system message is
-      // dropped from the text scanned here and from what `seen` records -- and from nothing else: the
-      // scripted provider still answers the full messages below.
+      // THE CONVERSATION, NOT THE WHOLE REQUEST. The system prompt is in EVERY call and prints each verb's own
+      // help, which carries words like FIRST (verbspecs.ts), so scanning the raw JSON would match a marker
+      // before any repl existed. A marker is something a PARTY said, so the system message is dropped from
+      // the text scanned here and from what `seen` records, and from nothing else: the scripted provider
+      // still answers the full messages below.
       const j = JSON.stringify((messages ?? []).filter((m) => m.role !== "system"));
       opts.seen?.push(j);
       if (j.includes(opts.stallOn) && !j.includes("SECOND")) {
@@ -1506,11 +1435,9 @@ async function thinkingChild() {
 }
 
 Deno.test("stop() on a THINKING child hands off ONCE, not again from the aborted call", async () => {
-  // Measured before the fix: `stop()` emitted the child's handoff (status `stopped`, empty), and then the
-  // aborted provider call landed in the loop's catch, which printed "[loom] provider error: worker
-  // stopped" and called `read()` — and `read()` hands off again. So the parent received TWO `stopped`
-  // handoffs from one ending, the second reporting a provider error that never happened, and the dead
-  // child's loop then parked for ever on a queue nobody writes to. A `ttlSec` expiry is exactly this path.
+  // `stop()` emits the child's handoff, and the aborted provider call then lands in the loop's catch,
+  // which must not print a provider error and call `read()` (which hands off again): one ending, one
+  // `stopped` handoff. A `ttlSec` expiry is the same path.
   // MUTANT: delete the `if (this.terminal) return;` at the top of the loop's catch. Two handoffs.
   const h = await thinkingChild();
   try {
@@ -1526,11 +1453,10 @@ Deno.test("stop() on a THINKING child hands off ONCE, not again from the aborted
 });
 
 Deno.test("stop() on a parent does not start a TURN on its children's teardown handoffs", async () => {
-  // `stop()` stops the children FIRST, so their handoffs land in my queue — and I was still parked in
-  // `read()` and not yet terminal, so the first handoff woke me and the loop sent a real provider
-  // request, which the abort a moment later threw away. Measured before the fix: one root call per
-  // teardown whose last message was "[loom] agent:kid stopped". A billed request nobody reads.
-  // MUTANT: let a STOPPING worker through BOTH checks of `phase` — `read()`'s after the park and the loop's
+  // `stop()` stops the children FIRST, so their handoffs land in the root's queue while it is still
+  // parked in `read()` and not yet terminal; a STOPPING worker must not let that handoff send a real
+  // provider request, which the abort would throw away -- a billed request nobody reads.
+  // MUTANT: let a STOPPING worker through BOTH checks of `phase` -- `read()`'s after the park and the loop's
   // guard (each alone still passes: the parked path meets both). The root makes one call.
   const h = await thinkingChild();
   try {
@@ -1543,10 +1469,9 @@ Deno.test("stop() on a parent does not start a TURN on its children's teardown h
 });
 
 Deno.test("stop() ends a `wait` in flight, so its timer does not hold the process open", async () => {
-  // `wait` raced the queue, a sibling's answer and its own timer — nothing that a STOP resolves. So a
-  // worker torn down mid-wait was `stopped` and `waiting` at once, its loop stuck in the dispatch, and the
-  // timer (up to 600s) kept the Deno process alive after the rollout had closed. Measured before the fix:
-  // `close()` returned in 1ms and the process exited 20s later, at the end of a `wait(20)`.
+  // `wait` races the queue, a sibling's answer, its own timer AND the worker's end, so a worker torn down
+  // mid-wait is not left `stopped` and `waiting` at once, with a timer of up to 600s keeping the Deno
+  // process alive after the rollout closed.
   // MUTANT: drop `this.done` from the race in `wait`. The sanitizer reports the leaked timer, and
   // `waiting` is still true after close().
   const workdir = await scratchDir("loom-stop-wait-");
@@ -1663,11 +1588,10 @@ Deno.test("an interrupt that lands while the turn's provider is being BUILT does
 });
 
 Deno.test("a harness that closes a repl exits promptly WITHOUT Deno.exit", async () => {
-  // `Proc.kill` used to SIGKILL the repl child BEFORE closing its WebSocket, and that order left Deno busy
-  // ~15 s after `close()` returned (measured: close 25 ms, process exit 15.2 s later). loom itself hides it
-  // by calling `Deno.exit`; any other harness — a test, a script, an embedding — sat there. Closing the
-  // socket first: exit 0.37 s after spawn. The bound is loose against the startup of two deno processes
-  // and tight against the 15 s it replaces.
+  // `Proc.kill` closes the repl child's WebSocket BEFORE it SIGKILLs the child; the other order leaves
+  // Deno busy ~15 s after `close()` returns, which `Deno.exit` hides in loom but any other harness (a
+  // test, a script, an embedding) sits through. The bound is loose against the startup of two deno
+  // processes and tight against that 15 s.
   const dir = await scratchDir("loom-linger-");
   const child = new Deno.Command(Deno.execPath(), {
     args: ["run", "-A", join(REPO, "tests", "fixtures", "repl_close_linger.ts"), dir],
@@ -1721,7 +1645,7 @@ function lateOpenAI(delayMs: number) {
 }
 
 Deno.test("a fired turn deadline says the request WAS sent when it was, and never claims nothing was", async () => {
-  // It used to say "nothing was sent or received" unconditionally — false for every slow model.
+  // "Nothing was sent or received" is true only of a call that never reached the wire; a slow model has.
   const fire = (report: boolean) =>
     withTurnDeadline((signal, onWire) => {
       if (report) onWire();

@@ -1,35 +1,25 @@
-// **A TAB ON A SESSION THAT IS GONE, AND THE OWNER'S THREE CONSOLE LINES** (card t20261106-181205-staletab).
-//
-// He switched to a tab and got, from ONE action:
-//
-//   GET /session/20261015T170910/apps   401    <- refreshTabs <- switchTo
-//   WS  /session/20261015T170910/ws     failed <- openConversationSocket <- replaceSocket <- switchTo
-//   GET /session/20261015T170910/ws     401    <- onClose
-//
-// The session was three weeks old and loombot no longer had it (a 404, spelled `no such session: <id>`); the
-// 401s were the GUARD answering a cookie that had run out — which happens after fifteen minutes of idleness
-// and after every loombot restart, because that table is memory. So two answers arrived in one event and the
-// page handled neither: `refreshTabs` dropped a non-list answer on the floor (no strip, no drop), and
-// `onClose` asked its question with the raw `platform.send`, met the 401, and RETRIED it for ever.
+// A TAB ON A SESSION THAT IS GONE. One switch to such a tab meets two answers in one event: the session's
+// own 404 (`no such session: <id>`) and the GUARD's 401 for a cookie that has run out (after fifteen idle
+// minutes, and after every loombot restart, because that table is memory). The page must handle both.
 //
 // WHAT IS PINNED HERE, one test per consequence:
 //
 //   1. a session the machine says is gone is dropped from the panel AND from every saved list keyed by its
 //      id, said once, and never asked about or connected to again;
 //   2. the socket's own question goes through `authedFetch`, so the guard's 401 is RENEWED and the session's
-//      own answer — a 404 — is what the page acts on, with no retry;
+//      own answer -- a 404 -- is what the page acts on, with no retry;
 //   3. a session this browser may NOT reach is a different sentence and does NOT drop the tab (it is not
 //      gone, and its address is still worth having);
 //   4. a reload does not resurrect a tab for a session the machine refuses.
 //
 // MUTANTS, each confirmed to fail a test below (see the note on each):
-//   - `refreshTabs` swallowing a non-list answer again (`if (r.ok && ...) drawTabs(...)` with no
+//   - `refreshTabs` swallowing a non-list answer (`if (r.ok && ...) drawTabs(...)` with no
 //     `refusalKind` branch): test 1 fails -- no sentence, the saved lists stay, the row stays drawn.
 //   - `forgetSession` not removing the saved keys: test 1 fails on `loom.apps.gone` / the draft / the chips.
 //   - the panel not filtering a refused id out of its draw: test 1's row assertion fails.
 //   - `switchTo` without the `goneFromPanel` guard: test 1's second half fails -- one more ask and one more
-//     socket per press, which is the request-per-switch the card is about.
-//   - `onClose` probing with `platform.send` again: test 2 fails -- the 401 is retried, so no renewal, no
+//     socket per press.
+//   - `onClose` probing with `platform.send`: test 2 fails -- the 401 is retried, so no renewal, no
 //     second probe, and a retry is on the clock.
 //   - `refusalKind` treating 403 as gone: test 3 fails -- the tab is dropped for a session that still exists.
 //   - `restoreOpenApps` before the refusal is read (or `drawTabs` called for a refusal): test 4 fails -- a

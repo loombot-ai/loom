@@ -1,28 +1,19 @@
 /**
  * The PRE-WIRE stall: a provider call that wedges before a single byte is sent, and the ten-second
- * detector that ends it.
+ * detector that ends it. Credential resolution, region resolution and signing all sit upstream of
+ * everything `STALL_MS` can see (it reaches the SDK as `requestTimeout`, which only bounds an attempt
+ * that STARTED), so a wedge there enters none of the SDK's retries and would sit on the first-event
+ * bound instead.
  *
- * The bug, measured and recorded in `tracking:provider-stall-nothing-sent-or-received`:
- * 22 events across 3,292 logged turns on one machine, each costing up to six minutes. One turn sat at
- * 34 minutes with `#inFlight` set, NO outbound socket at all, and not one CPU tick in five seconds —
- * so the time went in credential resolution, region resolution or signing, all of which are upstream
- * of everything `STALL_MS` can see (it reaches the SDK as `requestTimeout`, which only bounds an
- * attempt that STARTED). The SDK's ten retries were never entered, because no attempt ever began.
- *
- * Three claims are tested here, and each one is a thing that was WRONG before 2026-09-22:
- *
- *   1. the stall is detected in `PREWIRE_MS` (10s) instead of the first-event bound (`FIRST_EVENT_MS`, 120s), and says so;
- *   2. a fired deadline DISCARDS the provider's client, so the retry re-resolves credentials instead
- *      of re-awaiting the same memoised, wedged resolution — `withTurnDeadline`'s comment claimed this
- *      for months while `bedrock.ts` cached its client forever, which made the claim false;
+ * Three claims are tested:
+ *   1. the stall is detected in `PREWIRE_MS` (10s) instead of the first-event bound (`FIRST_EVENT_MS`,
+ *      120s), and says so;
+ *   2. a fired deadline DISCARDS the provider's client, so the retry re-resolves credentials instead of
+ *      re-awaiting the same memoised, wedged resolution;
  *   3. two retries happen, and a third does not.
  *
- * WHAT IS DELIBERATELY NOT HERE: a test that calls real Bedrock. The healthy path was verified live
- * against claude-haiku-4-5 in us-west-2 while this was written (cold 761ms, warm 555ms, and again after
- * `discardClient()`), and with `PREWIRE_MS` temporarily set to 1ms the real provider failed in 3ms with
- * `PreWireStallError` — but a suite that needs credentials and a model is not a suite. The Bedrock case
- * below gets the real client, the real region resolution and real SigV4 signing against a LOCAL server
- * instead, which is hermetic and still exercises everything loom owns.
+ * No test calls real Bedrock: the Bedrock cases get the real client, real region resolution and real
+ * SigV4 signing against a LOCAL server, which is hermetic and still exercises everything loom owns.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
@@ -52,14 +43,10 @@ import { answered, begin } from "./fixtures/one_task.ts";
 const QUICK = 1_000;
 
 /**
- * The fake clock's speed for the two Bedrock cases, which have REAL I/O on the path (the SDK's region
- * resolution, a spawned `credential_process`, a local server): 50 fake ms a wall-clock ms, so the shipped
- * `PREWIRE_MS` (10 s) passes in about 200 ms of wall clock — slow enough that the real I/O around it is a
- * small share of the bound, fast enough that the file no longer spends the ten seconds twice.
- *
- * The bound is the SHIPPED one: `bedrock.ts` takes no pre-wire option and `withPreWireDeadline` no `ms`,
- * so these cases prove the mechanism at the number loom ships, and "PREWIRE_MS sits below the bounds it
- * front-runs" proves that number is the right size.
+ * The fake clock's speed for the two Bedrock cases, which have real I/O on the path (region
+ * resolution, a spawned `credential_process`, a local server): 50 fake ms per wall-clock ms, so the
+ * shipped `PREWIRE_MS` (10 s) passes in about 200 ms -- slow enough that the real I/O is a small share
+ * of the bound. The bound is the SHIPPED one: `bedrock.ts` takes no pre-wire option.
  */
 const IO = 50;
 
@@ -202,10 +189,8 @@ Deno.test("pre-wire: WITHOUT the discard hook the retries reuse the same wedged 
 });
 
 Deno.test("withTurnDeadline: the default is FOUR retries — five attempts, and no sixth", async () => {
-  // Xiaohu, 2026-09-22, on the pre-wire evidence: "the stall, fix now, two retries is good"; four since
-  // 2026-12-17, when the same rounds began to carry throttles too (`TURN_RETRIES`). The count is the only
-  // observable that distinguishes one retry from another — the rejection is identical — so it is what is
-  // asserted, at both the constant and the behaviour.
+  // The count is the only observable that tells one retry from another (the rejection is identical),
+  // so it is asserted at both the constant and the behaviour.
   assertEquals(TURN_RETRIES, 4);
   let calls = 0;
   const err = await withTurnDeadline(() => {
@@ -235,17 +220,11 @@ Deno.test("PREWIRE_MS sits below the bounds it front-runs, and above the measure
 });
 
 /**
- * The REAL `BedrockProvider`, against a local server: memoised on the healthy path, dropped on demand.
- *
- * The witness is the SIGNED REGION. `resolveRegion()` reads `AWS_REGION` at client CONSTRUCTION, and
- * the region is part of the SigV4 credential scope, so the `Authorization` header of each request says
- * which client sent it. Changing the environment between calls therefore distinguishes a cached client
- * (still the old region) from a rebuilt one (the new region) — through real region resolution and real
- * signing, with nothing stubbed but the endpoint.
- *
- * Both halves matter and both are asserted, because the fix is "drop on failure", not "never cache":
- * losing the memoisation would make every turn re-walk the credential chain (and, for an SSO profile,
- * re-read its token cache), which is a cost this bug's fix must not introduce.
+ * The real `BedrockProvider`, against a local server: memoised on the healthy path, dropped on demand.
+ * The witness is the SIGNED REGION: `resolveRegion()` reads `AWS_REGION` at client construction and
+ * the region is in the SigV4 credential scope, so changing the environment between calls tells a cached
+ * client (old region) from a rebuilt one. Both halves are asserted, because the fix is "drop on
+ * failure", not "never cache": re-walking the credential chain every turn is a cost it must not add.
  */
 Deno.test({
   name: "bedrock: the client is memoised across calls and rebuilt after discardClient()",
@@ -296,9 +275,7 @@ Deno.test("the agent loop drops the provider's client on every fired deadline", 
   // exactly the kind of gap that makes a fix look landed when it is not.
   const p = new PreWireWedgedProvider();
   const rollout = new Rollout({
-    // The window became required while this branch was in flight (main, 2026-09-22): there is no
-    // never-compact mode any more, so every Rollout states its own window even when the test is about
-    // something else entirely.
+    // Every Rollout states its own window, even when the test is about something else.
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: await scratchDir("loom-prewire-"),
     provider: p as unknown as ScriptedProvider,
@@ -310,10 +287,8 @@ Deno.test("the agent loop drops the provider's client on every fired deadline", 
     const root = begin(rollout, "probe");
     const deadline = Date.now() + 10 * 5 * PREWIRE_MS;
     while (Date.now() < deadline && !answered(root)) await new Promise((r) => setTimeout(r, 20));
-    // A HANG IS A HANG, and the counts are the evidence: falling out of that loop used to be read by the
-    // line below as "the handoff does not say 'never reached the wire'" — a claim about the product made
-    // from a turn that never finished, which a loaded machine produces and nobody can check. Ten times
-    // what this turn needs (fake time) is a hang detector, not a bound the product is held to.
+    // Ten times what this turn needs (fake time) is a hang detector, not a bound the product is held to;
+    // falling out of the loop must not be read as a claim about the handoff's text.
     assert(
       root.lastHandoff,
       `the turn never finished within ${10 * 5 * PREWIRE_MS}ms — the worker is ${root.status}, ` +
@@ -332,30 +307,17 @@ Deno.test("the agent loop drops the provider's client on every fired deadline", 
 });
 
 /**
- * THE MECHANISM, end to end: a hung `credential_process`, the real provider, and a ten-second failure.
+ * The mechanism end to end: a hung `credential_process`, the real provider, a ten-second failure, and
+ * the only test here that pins WHERE the probe sits. `@aws-sdk/credential-provider-process` runs the
+ * process with no timeout, so a child that does not exit hangs credential resolution for ever: nothing
+ * on the wire, no CPU, no SDK attempt entered.
  *
- * This is the case the whole change exists for, and it is the only test here that pins WHERE the probe
- * sits. `credential_process` is run by `@aws-sdk/credential-provider-process` as
- * `promisify(exec)(credentialProcess)` with no timeout option, so a child that does not exit hangs
- * credential resolution for ever — which reproduces the recorded signature exactly: nothing on the
- * wire, no CPU, and not one of the SDK's ten attempts entered.
- *
- * A probe at the `initialize` or `serialize` step passes every other test in this file and FAILS this
- * one, and both mutants were run: credential resolution finishes at the end of the SERIALIZE step in
- * this SDK — endpoint resolution awaits the identity for account-id routing — so a probe upstream of
- * that reports "reached the wire" with the wedge still ahead of it. `initialize` is also the step
- * `middlewareStack.add()` defaults to when no step is named, which is exactly how this would be got
- * wrong. (`build` and `finalizeRequest` catch a credential wedge and are indistinguishable from
- * `deserialize` here; they differ only for a wedge in SIGNING, which nothing in this file can stage.
- * That is why the probe goes LAST rather than merely late — see `bedrock.ts`.)
- *
- * THE BOUND IS THE SHIPPED ONE, ON A FAKE CLOCK, and the wedge is real: the real SDK, the real credential
- * chain resolving a real hung child, and the real `PreWireStallError` path, with `PREWIRE_MS` passing at
- * `IO` times the wall clock. Nothing in `bedrock.ts` is shortened, because nothing there can be: it takes
- * no pre-wire option. (Before it took a test-only `preWireMs` and this case injected 600 ms; the wall
- * clock it pays is about the same.)
- *
- * (Before the bound existed at all, this same wedge cost 180s, and then 180s again for the retry.)
+ * A probe at the `initialize` or `serialize` step passes every other test here and fails this one:
+ * credential resolution finishes at the end of SERIALIZE (endpoint resolution awaits the identity), so
+ * a probe upstream of that reports "reached the wire" with the wedge still ahead. `initialize` is also
+ * `middlewareStack.add()`'s default step. (`build` and `finalizeRequest` differ from `deserialize`
+ * only for a wedge in SIGNING, which nothing here can stage; that is why the probe goes LAST -- see
+ * `bedrock.ts`.) The bound is the shipped one, on a fake clock at `IO`; the wedge is real.
  */
 Deno.test({
   name: "bedrock: a hung credential_process is caught before the wire, in PREWIRE_MS",
@@ -390,12 +352,9 @@ Deno.test({
         );
         assert(err instanceof PreWireStallError, `expected a pre-wire stall, got ${err}`);
         assertStringIncludes(err.message, "never reached the wire");
-        // IT FIRED AT ITS OWN BOUND: late enough that this is the deadline and not a credential error
-        // (which would return in milliseconds), and early enough that it is not the stall watchdog's
-        // first-event bound (120s). The window is wide because a parallel suite makes timers late, not because
-        // the claim is vague — the claim is "a wedge is caught at the pre-wire bound, not at the ones
-        // downstream of it". Both halves still bite: deleting the deadline from `bedrock.ts` leaves the
-        // call waiting on the credential process instead.
+        // It fired at its own bound: late enough to be the deadline and not a credential error (milliseconds),
+        // early enough not to be the first-event bound (120s). The window is wide because a parallel suite makes
+        // timers late.
         assert(
           ms >= PREWIRE_MS,
           `failed in ${ms}ms, which is too fast to be the pre-wire deadline`,
