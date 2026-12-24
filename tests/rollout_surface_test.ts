@@ -3227,12 +3227,15 @@ Deno.test("no ttlSec means no clock — a child is not silently bounded", async 
     provider: new ScriptedProvider([{ final: "idle" }]),
     maxProcesses: 8,
   });
+  const time = new FakeTime();
   try {
     const root = begin(rollout, "go");
     const child = await rollout.spawn({ name: "open", task: "x" }, root);
-    await new Promise((r) => setTimeout(r, 600));
-    assertEquals(child.terminal, false, "still alive well past any short default");
+    // A FAKE DAY: the ttl is a `setTimeout` (rollout.ts `#armTtl`), so any default under a day would have fired.
+    await time.tickAsync(24 * 3600 * 1000);
+    assertEquals(child.terminal, false, "still alive a day later");
   } finally {
+    time.restore();
     await rollout.close();
   }
 });
