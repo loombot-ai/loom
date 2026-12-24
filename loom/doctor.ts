@@ -701,7 +701,8 @@ async function providerFact(): Promise<ProviderFact | undefined> {
 export function render(
   findings: Finding[],
   opts: {
-    scanned: number;
+    /** Absent when the process table could not be read: the process rows are then not printed at all. */
+    scanned?: number;
     roots: string[];
     runtime?: CheckResult;
     /** The user library, when it CANNOT be written: the one row a healthy library never prints. */
@@ -731,7 +732,11 @@ export function render(
   /** A count a person reads at a glance: a row with nothing under it says so in a word. */
   const n = (count: number) => count === 0 ? "none" : String(count);
 
-  out.push("loom doctor — " + opts.scanned + " processes scanned");
+  out.push(
+    opts.scanned === undefined
+      ? "loom doctor — the process table could not be read (`ps`), so no process is reported"
+      : "loom doctor — " + opts.scanned + " processes scanned",
+  );
   out.push("ours means a marker in argv or a pidfile, never a name: " + opts.roots.join(", "));
   const rt = opts.runtime;
   out.push(
@@ -758,6 +763,7 @@ export function render(
   // that could not leave one says so rather than printing a clean page over nothing.
   if (opts.machine !== undefined) out.push("MACHINE   " + opts.machine);
   if (opts.runs) out.push(...opts.runs);
+  if (opts.scanned === undefined) return out.join("\n") + "\n";
 
   const cost = orphans.reduce((a, f) => a + f.rssKb, 0);
   const procs = orphans.reduce((a, f) => a + 1 + f.tree.length, 0);
@@ -928,8 +934,9 @@ export async function doctorCommand(argv: string[]): Promise<number> {
   // gate stat that file from OUTSIDE the artifact, so the artifact never grades itself.
   const { runtimeCheck } = await import("./runtime_check.ts");
   const runtime = await runtimeCheck(workdir);
-  const procs = await snapshot();
-  const findings = await scan({ workdir, procs });
+  // A TABLE THAT COULD NOT BE READ IS NOT AN EMPTY MACHINE: the report says so instead of "none".
+  const procs = await snapshotOrNull();
+  const findings = procs === undefined ? [] : await scan({ workdir, procs });
   // THE MACHINE-READABLE FORM IS WRITTEN ON EVERY RUN, and not asked for with a flag:
   // `.loom/doctor/report.json`, beside the evidence the RUNTIME row leaves. A file nobody knows about is the
   // same as no file, so `loom --help` and loom-hq/docs/runner.md say where it goes.
@@ -970,7 +977,7 @@ export async function doctorCommand(argv: string[]): Promise<number> {
             report: writable.ok ? "writable" : writable.message,
           },
           runs: runsFacts(runs),
-          processes: {
+          processes: procs === undefined ? null : {
             scanned: procs.length,
             orphaned: verdicts("orphan"),
             parked: verdicts("parked"),
@@ -988,7 +995,7 @@ export async function doctorCommand(argv: string[]): Promise<number> {
   }
   console.log(
     render(findings, {
-      scanned: procs.length,
+      scanned: procs?.length,
       roots: await ownRoots(workdir),
       runtime,
       library: writable.ok ? undefined : writable.message,

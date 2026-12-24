@@ -95,9 +95,12 @@ Deno.test("cli: from source the repl needs NOTHING on PATH — it uses the runti
       "yes",
       "the exec still wrote its evidence with no PATH at all",
     );
-    // `ps` and `git` are both gone, so the scan cannot have looked at anything: it says 0 and does not
-    // pretend otherwise (snapshot() returns the empty list rather than guessing).
-    assertStringIncludes(r.out, "processes scanned");
+    // `ps` and `git` are both gone, so the scan cannot have looked at anything: it says so, and neither
+    // the page nor report.json claims a count about a machine nobody read.
+    assertStringIncludes(r.out, "the process table could not be read");
+    assertEquals(r.out.includes("ORPHANED"), false, "no process row: " + r.out);
+    const report = JSON.parse(await Deno.readTextFile(join(dir, ".loom", "doctor", "report.json")));
+    assertEquals(report.processes, null, "and report.json claims no counts either");
   } finally {
     await Deno.remove(dir, { recursive: true }).catch(() => {});
     await Deno.remove(bare, { recursive: true }).catch(() => {});
