@@ -43,6 +43,7 @@ import {
 import { NO_MODEL_YET } from "../loombot/provider_api.ts";
 import { addPii, piiPath, piiRead } from "../loom/pii.ts";
 
+import { El as Shared } from "./fixtures/loombot_page.ts";
 import { PANEL_JS } from "./page_script.ts";
 // THE LOCAL OPENAI-COMPATIBLE ENDPOINT this file verifies an UNSAVED entry against, and the suite's own way of
 // saying 'no request of ours may reach the real service' (tests/bedrock_no_real_aws_test.ts).
@@ -676,75 +677,36 @@ Deno.test("provider api: a MALFORMED config keeps loombot serving, with a warnin
 // =====================================================================================================
 // =====================================================================================================
 
-interface El {
-  tag: string;
-  className: string;
-  textContent: string;
-  title: string;
-  value: string;
+/** The suite's shared element (`tests/fixtures/loombot_page.ts`), plus what this page asks of one beyond it. */
+class El extends Shared {
+  declare children: El[];
+  declare parentNode: El | null;
   /** An option's own label, which a datalist suggestion sets (`provDrawServices`). */
   label?: string;
-  hidden?: boolean;
   checked?: boolean;
   placeholder?: string;
-  children: El[];
-  parentNode: El | null;
-  dataset: Record<string, string>;
-  appendChild: (c: El) => void;
-  /**
-   * THE TWO THAT REORDER AND REMOVE, which the panel's patch needs and a browser always had: a redraw that
-   * only ever appended could not show a row leaving, and one that only ever emptied and rebuilt is the cost
-   * this patch exists to remove (client/panel.js panelReconcile).
-   */
-  insertBefore: (c: El, ref: El | null) => El;
-  removeChild: (c: El) => El;
-  setAttribute: (k: string, v: string) => void;
-  getAttribute: (k: string) => string | null;
-  /** A real element always has one, and the sheet's shut reads it (it takes the press mark off the door). */
-  classList: {
-    contains: (c: string) => boolean;
-    add: (...cs: string[]) => void;
-    remove: (...cs: string[]) => void;
-  };
-  onmousedown?: (e: { preventDefault: () => void }) => void;
-  /** The panel watches this one: a field typed in is a field a protocol change must NOT move. */
-  oninput?: () => void;
-  /** The endpoint box's own keyboard (the service menu): Down/Up, Enter and Escape - and the value form's Enter
-   *  (client/panel.js piiForm.onkeydown). `keyCode` and `isComposing` are what every Enter handler in this page
-   *  guards an IME's own press with, so a fake that cannot say 229 could not measure that guard. */
-  onkeydown?: (e: {
+  /** The endpoint box's own keyboard and the value form's Enter: `keyCode` and `isComposing` are what every
+   *  Enter handler in this page guards an IME's own press with. */
+  declare onkeydown?: (e: {
     key: string;
     keyCode?: number;
     isComposing?: boolean;
     preventDefault: () => void;
-    stopPropagation: () => void;
+    stopPropagation?: () => void;
   }) => void;
-  /** The value form's OTHER route, and it is not a key: `piiForm.onsubmit` is what a Go key on a one-field form,
-   *  an assistive technology or `requestSubmit()` sends. */
+  /** The value form's other route: what a Go key, an assistive technology or `requestSubmit()` sends. */
   onsubmit?: (e?: { preventDefault?: () => void }) => boolean | void;
-  /** ...and its own focus, which opens the same menu. */
   onfocus?: () => void;
-  /** A control the panel disables while it works (a button during a save) or hides outright. */
-  disabled?: boolean;
-  onclick?: (e?: unknown) => void;
   onchange?: (e?: unknown) => void;
-  focus?: () => void;
-  select?: () => void;
-  /** WHAT KIND OF ELEMENT IT IS, in the DOM's own spelling (INPUT, DIV): the card looks for the first field a
-   *  person could type in by tag (client/panel.js, dlgFirstField), which is how the caret lands where the typing
-   *  happens without any caller naming its own field. */
-  tagName: string;
-  /** Every real element has one, and the card's placement writes to it (client/panel.js, dialogFit): a fake missing a
-   *  property the DOM always has is a fake that fails for the wrong reason. */
-  style: Record<string, string>;
-  getBoundingClientRect: () => {
-    left: number;
-    top: number;
-    right: number;
-    bottom: number;
-    width: number;
-    height: number;
-  };
+  declare onclick?: (e?: { preventDefault?: () => void }) => void;
+  /** The DOM's own spelling (INPUT, DIV): the card finds the first field a person could type in by tag. */
+  get tagName(): string {
+    return this.tag.toUpperCase();
+  }
+  /** NO LAYOUT: every box is zero, which makes the card's placement a no-op. */
+  getBoundingClientRect() {
+    return { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+  }
 }
 
 /** THE IDS A PERSON CAN TYPE IN, so the rig can make them inputs rather than divs. */
@@ -763,63 +725,7 @@ const INPUT_IDS = new Set([
 
 /** Enough DOM for the panel and this sheet: elements, their text, and the handful of properties they set. */
 function fakeDom() {
-  const make = (tag: string): El => {
-    const attrs = new Map<string, string>();
-    let own = "";
-    const el: El = {
-      tag,
-      tagName: tag.toUpperCase(),
-      className: "",
-      parentNode: null,
-      get textContent() {
-        return own;
-      },
-      set textContent(t: string) {
-        own = t;
-        el.children.length = 0;
-      },
-      title: "",
-      value: "",
-      children: [],
-      dataset: {},
-      appendChild(c: El) {
-        el.children.push(c);
-        c.parentNode = el;
-      },
-      insertBefore(c: El, ref: El | null) {
-        const at = ref === null ? -1 : el.children.indexOf(ref);
-        el.children.splice(at < 0 ? el.children.length : at, 0, c);
-        return c;
-      },
-      removeChild(c: El) {
-        el.children.splice(el.children.indexOf(c), 1);
-        return c;
-      },
-      setAttribute(k: string, v: string) {
-        attrs.set(k, v);
-      },
-      getAttribute: (k: string) => attrs.get(k) ?? null,
-      // Backed by `className` so the two cannot disagree, as in a DOM.
-      classList: {
-        contains: (c: string) => el.className.split(/\s+/).includes(c),
-        add: (...cs: string[]) => {
-          const cur = el.className.split(/\s+/).filter((c) => c !== "");
-          for (const c of cs) if (!cur.includes(c)) cur.push(c);
-          el.className = cur.join(" ");
-        },
-        remove: (...cs: string[]) => {
-          el.className = el.className.split(/\s+/).filter((c) => c !== "" && !cs.includes(c)).join(
-            " ",
-          );
-        },
-      },
-      focus: () => {},
-      select: () => {},
-      style: {},
-      getBoundingClientRect: () => ({ left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 }),
-    };
-    return el;
-  };
+  const make = (tag: string): El => new El(tag);
   const byId = new Map<string, El>();
   // DOCUMENT-LEVEL LISTENERS, because that is where the ONE escape stack lives (client/panel.js). The fake
   // has no bubbling of its own, so `fire` runs them the way the browser's bubble phase would - the phase
@@ -1047,9 +953,7 @@ function providerDom() {
  */
 function card(rig: { document: { body: El } }) {
   const walk = (n: El): El[] => [n, ...n.children.flatMap(walk)];
-  const cover = walk(rig.document.body as unknown as El).find((n) =>
-    n.className.split(" ")[0] === "dialogcover"
-  );
+  const cover = walk(rig.document.body).find((n) => n.className.split(" ")[0] === "dialogcover");
   const inside = cover ? walk(cover) : [];
   const byId = (id: string) => inside.find((n) => n.getAttribute("id") === id);
   return {

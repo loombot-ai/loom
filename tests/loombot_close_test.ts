@@ -467,8 +467,7 @@ const PRESS = { preventDefault() {} };
 /**
  * ENOUGH DOM for the panel: the suite's shared element (`tests/fixtures/loombot_page.ts` `El`), a document that
  * makes them, and the page's one card found from <body>. `document` is not global in Deno, and what is being
- * observed is what the script BUILT. The shared `El` has no `parentNode` and no `select()`, which this file's
- * confirm card does not reach.
+ * observed is what the script BUILT.
  */
 function fakeDom() {
   const make = (tag: string) => new El(tag);
@@ -482,7 +481,7 @@ function fakeDom() {
       return n;
     },
     getElementById: (id: string) => byId.get(id) ?? null,
-    body: Object.assign(make("body"), { dataset: {} as Record<string, string> }),
+    body: make("body"),
     addEventListener: () => {},
   };
   /** THE PAGE'S ONE CARD, found from <body>: `client/panel.js` `dialogBuild` makes its elements. */

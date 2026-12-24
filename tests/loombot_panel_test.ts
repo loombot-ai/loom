@@ -24,6 +24,7 @@ import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { clearProviderRegistry, writeConfig } from "../loom/providers/config.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 import { minified } from "./css_rules.ts";
+import { El as Shared } from "./fixtures/loombot_page.ts";
 /**
  * Enough DOM for the panel and the picker: elements with children, text and the handful of properties
  * these scripts touch. Deliberately not a DOM implementation — `document` is not global in Deno, and the
@@ -41,221 +42,65 @@ function fakeDom() {
     isComposing?: boolean;
     preventDefault?: () => void;
   };
-  type El = {
-    tag: string;
-    className: string;
-    /** The property a real element mirrors from its `id` attribute (see `setAttribute` below). */
-    id?: string;
-    /** A real element always has one; the sheet's shut reads it (the press mark comes off the door). */
-    classList: {
-      contains: (c: string) => boolean;
-      add: (...cs: string[]) => void;
-      remove: (...cs: string[]) => void;
-    };
-    /** Set by appendChild, because the dismiss handler walks UP from what was clicked. */
-    parentNode: El | null;
-    textContent: string;
-    title: string;
-    href: string;
-    /** What a [hidden] element is drawn by: the welcome's list card is one, and one test reads it back. */
-    hidden?: boolean;
-    children: El[];
-    onclick?: (e?: unknown) => void;
-    onmousedown?: (e: { target?: unknown; preventDefault: () => void }) => void;
-    /** The rename dialog's own two: what you type, and Enter or Escape. */
-    oninput?: (e?: unknown) => void;
-    onkeydown?: (e: {
+  /** The suite's shared element (`tests/fixtures/loombot_page.ts`), plus what this page asks of one beyond it. */
+  class El extends Shared {
+    declare children: El[];
+    declare parentNode: El | null;
+    declare href: string;
+    /** A press with no event is how most tests press: a keyboard press, or one nobody aimed. */
+    declare onclick?: (
+      e?: {
+        clientX?: number;
+        clientY?: number;
+        detail?: number;
+        target?: unknown;
+        preventDefault?: () => void;
+      },
+    ) => void;
+    declare onkeydown?: (e: {
       key?: string;
       keyCode?: number;
       isComposing?: boolean;
       preventDefault: () => void;
     }) => void;
-    onsubmit?: (e: { preventDefault: () => void }) => void;
-    value: string;
-    /** Set by the page on a control it has disabled while something is in flight. */
-    disabled?: boolean;
-    /**
-     * FOCUS AND SELECTION, which the rename dialog asks for a tick after it opens. A rig records the ask
-     * rather than moving focus, which is all a fake can honestly mean by it.
-     */
-    focus?: () => void;
-    select?: () => void;
-    /** Assigned by the page to the row's strip (client/panel.js): a focus that arrives by any other route than
-     *  a press is handed to the row's real link, so nothing can hold the focus inside an aria-hidden subtree. */
     onfocus?: () => void;
-    appendChild: (c: El) => void;
-    /** AND REAL ELEMENTS HAVE THIS, which the composer form's submit refusal asks for (b2ed9b6): the
-     * page forbids inline handlers, so the module adds its listener with addEventListener, and a rig
-     * element without the API fails the suite for the wrong reason - the API missing - instead of the
-     * right one. Recorded, the way every other handler on this fake is, so a test can drive it later. */
-    addEventListener?: (type: string, fn: (e?: unknown) => void) => void;
+    onsubmit?: (e: { preventDefault: () => void }) => void;
+    /** RECORDED, not parsed: a test reads back exactly the bytes the page would have parsed. */
+    innerHTML = "";
     /**
-     * THE TWO THAT REORDER AND REMOVE, which the panel's patch needs and a browser always had: a redraw that
-     * only ever appended could not show a row leaving, and one that only ever emptied and rebuilt is the cost
-     * this patch exists to remove (client/panel.js panelReconcile).
+     * NO INLINE STYLE: nothing here is laid out, and `syncBarSpace`
+     * (`client/panel.js`) returns early on an element without one.
      */
-    insertBefore: (c: El, ref: El | null) => El;
-    removeChild: (c: El) => El;
-    text: () => string;
-    /** Attributes, because the collapse is one attribute on the panel and aria-expanded is another. */
-    setAttribute: (k: string, v: string) => void;
-    getAttribute: (k: string) => string | null;
-    removeAttribute: (k: string) => void;
-    /** On <body>: where the list's drawer and column state live (`client/panel.js`), as in the real DOM. */
-    dataset: Record<string, string>;
+    override style = undefined as unknown as Record<string, string>;
     /**
      * What a browser would answer for this element's box, and ZERO unless a test sets it. Nothing here is
-     * laid out, and the one guard that reads a box -- a press aimed at the NEXT row's dots -- is written to
-     * be a no-op at zero, which is what keeps every other test in this file measuring what it measured
-     * before. A test that sets one is faking GEOMETRY, and says so where it does.
+     * laid out, and the one guard that reads a box -- a press aimed at the NEXT row's dots -- is a no-op at
+     * zero. A test that sets one is faking GEOMETRY, and says so where it does.
      */
-    rect: {
-      left: number;
-      top: number;
-      right: number;
-      bottom: number;
-      width: number;
-      height: number;
-    };
-    getBoundingClientRect: () => El["rect"];
-    /**
-     * **A FORM'S OWN SUBMIT, which a real `<form>` has and the account row's confirm uses** (2026-11-28,
-     * `client/panel.js` `acctConfirm`: the card's action submits the row's form). Recorded like every other
-     * handler here - a test replaces it with a counter, which is how "one POST" is counted.
-     */
-    submit: () => void;
-    /**
-     * AND ONE DESCENDANT QUERY BY CLASS OR ID, which a real element has and the account row's press uses
-     * (`acctBusy`/`acctTake` read the press's own `.acctlabel` and `.accticon`). The same rule the fake's
-     * `addEventListener` follows: a missing API must not be what makes a rig fail.
-     */
-    querySelector: (selector: string) => El | null;
-    /**
-     * THE ONE PLACE THE PAGE HANDS THE PARSER A STRING (`drawWelcomeWords` writes the greeting's mark with
-     * it, card t20261207-023345-73a7). A real element PARSES what is assigned here; this fake RECORDS it,
-     * because a fake has no parser - so a test reads back exactly the bytes the page would have parsed,
-     * which is the fact under test (the drawing, not the span it lands in).
-     */
-    innerHTML: string;
-  };
-  const make = (tag: string): El => {
-    const attrs = new Map<string, string>();
-    // `textContent` is a real accessor, not a field: setting it to "" is how both scripts CLEAR a container
-    // before a redraw, and a plain property would leave the children behind — the panel would grow by one
-    // copy every redraw. A fake that cannot reproduce that could not have caught it.
-    let own = "";
-    // `href` IS AN ATTRIBUTE IN A REAL DOM: assigning the property sets the content attribute, and the
-    // panel's link walk reads that attribute back (`getAttribute("href")`, client/panel.js) to tell "you chose
-    // a workspace" from "you pressed the row's dots". A plain field would make the walk find nothing and the
-    // drawer never close -- which is what the test below found.
-    let hrefValue = "";
-    const el: El = {
-      tag,
-      className: "",
-      parentNode: null,
-      get textContent() {
-        return own;
-      },
-      set textContent(t: string) {
-        own = t;
-        el.children.length = 0;
-      },
-      title: "",
-      innerHTML: "",
-      get href() {
-        return hrefValue;
-      },
-      set href(v: string) {
-        hrefValue = v;
-        attrs.set("href", v);
-      },
-      value: "",
-      focus: () => {},
-      select: () => {},
-      children: [],
-      dataset: {},
-      addEventListener(_type: string, _fn: (e?: unknown) => void) {
-        // RECORDED, NOT FIRED: the submit refusal the composer form installs (b2ed9b6) is not under test
-        // here - what this rig owes the page is the API a real element always has, so the script runs to
-        // the end and the tests observe what it BUILT.
-      },
-      appendChild(c: El) {
-        el.children.push(c);
-        c.parentNode = el;
-      },
-      insertBefore(c: El, ref: El | null) {
-        const at = ref === null ? -1 : el.children.indexOf(ref);
-        el.children.splice(at < 0 ? el.children.length : at, 0, c);
-        return c;
-      },
-      removeChild(c: El) {
-        el.children.splice(el.children.indexOf(c), 1);
-        return c;
-      },
-      // Text as a person would read it: the node's own, plus everything under it.
-      text: () => own + el.children.map((c) => c.text()).join(" "),
-      setAttribute(k: string, v: string) {
-        attrs.set(k, v);
-        // **`id` IS BOTH**, in a real DOM: the content attribute and the property are the same fact, and the
-        // panel reads the PROPERTY where it names a form (`form.id !== "acctline"`, client/panel.js). A fake
-        // that kept them apart answered `undefined` to a page that set the attribute, and a rig built on that
-        // would have said the page ignores a submit it never saw.
-        if (k === "id") el.id = v;
-      },
-      getAttribute: (k: string) => attrs.get(k) ?? null,
-      // THE OTHER HALF OF THE SAME STORE (2026-12-18): `client/status_row.js` takes its hint away with
-      // `removeAttribute`, and this fake had only the setter and the getter.
-      removeAttribute(k: string) {
-        attrs.delete(k);
-      },
-      // A REAL ELEMENT ALWAYS HAS ONE, and the sheet's shut reads it (it takes the press mark off the
-      // settings door). Backed by `className` so the two cannot disagree, as in a DOM.
-      classList: {
-        contains: (c: string) => el.className.split(/\s+/).includes(c),
-        add: (...cs: string[]) => {
-          const cur = el.className.split(/\s+/).filter((c) => c !== "");
-          for (const c of cs) if (!cur.includes(c)) cur.push(c);
-          el.className = cur.join(" ");
-        },
-        remove: (...cs: string[]) => {
-          el.className = el.className.split(/\s+/).filter((c) => c !== "" && !cs.includes(c)).join(
-            " ",
-          );
-        },
-      },
-      rect: { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 },
-      getBoundingClientRect: () => el.rect,
-      // NOTHING HAPPENS by default: a fake form that submitted would navigate nothing, and the tests that
-      // count a submit replace this with a counter of their own.
-      submit: () => {},
-      // `.class`, `#id` or a TAG NAME, over this element and its children, first match in document order -
-      // the shapes this page asks one element for. The tag is the greeting's (`drawWelcomeWords` finds the
-      // h1 from the paragraphs under it, card t20261207-023345-73a7), and a real element has always
-      // answered one. Anything else throws rather than answering null, which is how a fake stays honest
-      // about what it can read.
-      querySelector(selector: string) {
-        const want = selector.trim();
-        const hits = (e: El): boolean => {
-          if (want.startsWith(".")) return e.className.split(/\s+/).includes(want.slice(1));
-          if (want.startsWith("#")) return e.getAttribute("id") === want.slice(1);
-          if (/^[a-z][a-z0-9]*$/i.test(want)) return e.tag.toLowerCase() === want.toLowerCase();
-          throw new Error("fake querySelector: a class, an id or a tag, not " + selector);
-        };
-        let found: El | null = null;
-        const walk = (e: El): void => {
-          if (found !== null) return;
-          if (hits(e)) {
-            found = e;
-            return;
-          }
-          for (const c of e.children) walk(c);
-        };
-        walk(el);
-        return found;
-      },
-    };
-    return el;
-  };
+    rect = { left: 0, top: 0, right: 0, bottom: 0, width: 0, height: 0 };
+    getBoundingClientRect() {
+      return this.rect;
+    }
+    /** Text as a person would read it: the node's own, plus everything under it. */
+    text(): string {
+      return this.textContent + this.children.map((c) => c.text()).join(" ");
+    }
+    /** A form's own submit (`client/panel.js` `acctConfirm`); a test replaces it with a counter. */
+    submit() {}
+    /** One descendant by `.class`, `#id` or tag, first in document order (`acctBusy`, `drawWelcomeWords`). */
+    querySelector(selector: string): El | null {
+      const want = selector.trim();
+      const hits = (e: El): boolean => {
+        if (want.startsWith(".")) return e.classList.contains(want.slice(1));
+        if (want.startsWith("#")) return e.getAttribute("id") === want.slice(1);
+        if (/^[a-z][a-z0-9]*$/i.test(want)) return e.tag === want.toLowerCase();
+        throw new Error("fake querySelector: a class, an id or a tag, not " + selector);
+      };
+      const walk = (e: El): El | null => hits(e) ? e : e.children.map(walk).find((x) => x) ?? null;
+      return walk(this);
+    }
+  }
+  const make = (tag: string): El => new El(tag);
   const byId = new Map<string, El>();
   // DOCUMENT-LEVEL LISTENERS, because that is where the click-anywhere-else dismiss and the chrome's Esc
   // live. The fake has no bubbling of its own, so `fire` runs the document handlers with an event object --

@@ -15,6 +15,7 @@
 // that wants a SOCKET has nothing here to build one from.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { entryText } from "./fixtures/entry_text.ts";
+import { El } from "./fixtures/loombot_page.ts";
 import {
   event,
   initial,
@@ -61,18 +62,6 @@ function fakeStorage(seed: Record<string, string> = {}): FakeStorage {
     keys: () => [...items.keys()],
     raw: (k: string) => items.get(k) ?? null,
   };
-}
-
-// ── the fake DOM: exactly what app.js touches, and nothing else ───────────────────────────────────────
-/** One node. `onclick` is a property rather than a listener because that is how the page wires a click;
- * `value` is there because the two inputs are read at click time, as a browser reads them. */
-interface El {
-  textContent: string;
-  value: string;
-  onclick: (() => void) | null;
-}
-function fakeEl(): El {
-  return { textContent: "", value: "", onclick: null };
 }
 
 // ── the app, as the page meets it: the REAL rules and the REAL tool, one request in, one frame out ────
@@ -209,21 +198,16 @@ async function runPage(storage: FakeStorage = fakeStorage(), hold = false) {
 
   const els = new Map<string, El>();
   const byId = (id: string): El => {
-    if (!els.has(id)) els.set(id, fakeEl());
+    if (!els.has(id)) els.set(id, new El("div"));
     return els.get(id) as El;
   };
   const docListeners: Record<string, () => void> = {};
   // THE BODY'S CLASSES, KEPT: the page dims itself with `dead` when a request fails and takes it off when
   // the app answers, and "is it drawn as a fault" is that one class rather than any sentence's wording.
-  const classes = new Set<string>();
+  const body = new El("body");
   const document = {
     getElementById: byId,
-    body: {
-      classList: {
-        add: (name: string) => void classes.add(name),
-        remove: (name: string) => void classes.delete(name),
-      },
-    },
+    body,
     addEventListener: (name: string, fn: () => void) => void (docListeners[name] = fn),
   };
   // The page's own inputs, as the HTML ships them: `to` defaults to 25, `why` to whatever is typed.
@@ -264,10 +248,10 @@ async function runPage(storage: FakeStorage = fakeStorage(), hold = false) {
     verdict: () => byId("verdict").textContent,
     note: () => byId("note").textContent,
     /** Whether the page is drawn as a FAULT — the `dead` class on `<body>`, which dims it in the CSS. */
-    dead: () => classes.has("dead"),
+    dead: () => body.classList.contains("dead"),
     /** A person pressing ask (or any button). */
     button(id: string): void {
-      byId(id).onclick?.();
+      byId(id).onclick?.({ preventDefault() {} });
     },
     /**
      * THE AGENT'S ANSWER, through the door the rules DECLARE: the `verdict` tool, which is what

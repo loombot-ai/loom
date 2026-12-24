@@ -82,11 +82,17 @@ export class El {
       remove: (...cs: string[]): void => {
         this.className = read().filter((c) => !cs.includes(c)).join(" ");
       },
+      toggle: (c: string, on?: boolean): void => {
+        const cur = read().filter((x) => x !== c);
+        this.className = (on ?? !read().includes(c)) ? [...cur, c].join(" ") : cur.join(" ");
+      },
     };
   }
   /** A REAL TOOLTIP, which the page sets on a thumbnail, on the status row and on a stalled card cell.
    * Every one of those is a property assignment a real element accepts, and a fake without it throws. */
   title = "";
+  /** A real element's `data-*` map, which the panel writes (`document.body.dataset.view`) and reads back. */
+  dataset: Record<string, string> = {};
   /** Real elements have one, and the page now registers on them (the composer form's submit refusal,
    * the gap probe's focus and input). Recorded rather than dropped, so a test can fire what the page
    * registered -- and so a registration on a fake element is a test's move, not a thrown TypeError. */
@@ -132,6 +138,11 @@ export class El {
     this.#text = String(v);
     this.children.length = 0;
   }
+  /** The text is an accessor, which JSON skips: a test that searches a serialised subtree reads it here. */
+  toJSON(): object {
+    const { parentNode: _up, ...own } = this;
+    return { ...own, textContent: this.#text };
+  }
   /** Itself or any descendant, which is what a real `Node.contains` answers. The app menu's
    * click-anywhere-else dismiss asks it of both the button and the menu. */
   contains(other: unknown): boolean {
@@ -139,16 +150,25 @@ export class El {
     for (const c of this.children) if (c.contains(other)) return true;
     return false;
   }
+  /** Set by every insertion, because the page walks UP from a node (a dismiss, a row's action strip). */
+  parentNode: El | null = null;
   appendChild(c: El): El {
     this.children.push(c);
+    c.parentNode = this;
     return c;
+  }
+  append(...nodes: El[]): void {
+    for (const n of nodes) this.appendChild(n);
   }
   replaceChild(nu: El, old: El): El {
     this.children[this.children.indexOf(old)] = nu;
+    nu.parentNode = this;
+    old.parentNode = null;
     return old;
   }
   removeChild(c: El): El {
     this.children.splice(this.children.indexOf(c), 1);
+    c.parentNode = null;
     return c;
   }
   /**
@@ -159,6 +179,7 @@ export class El {
   insertBefore(c: El, ref: El | null): El {
     const at = ref === null ? -1 : this.children.indexOf(ref);
     this.children.splice(at < 0 ? this.children.length : at, 0, c);
+    c.parentNode = this;
     return c;
   }
   /** Real elements have one, and the page's autoGrow writes to it. A fake missing a property the DOM
@@ -248,6 +269,8 @@ export class El {
     focusCalls.push(this);
     focusedEl = this;
   }
+  /** A text control's select-all, which the page asks for after focus; nothing here draws a selection. */
+  select(): void {}
 
   get lastChild(): El {
     return this.children[this.children.length - 1];
@@ -298,8 +321,7 @@ function decodeEntities(s: string): string {
  * and that the string is markup the page is allowed to parse at all. A browser's own HTML parsing is not
  * the behaviour under test and nothing here stands in for it.
  *
- * The page MOVES the parsed children onto its own node, so the input is read once and no parent pointer is
- * modelled: a fake that has to be un-appended from is a fake that has stopped being small.
+ * The page MOVES the parsed children onto its own node, so the input is read once.
  */
 export class FakeDOMParser {
   parseFromString(html: string, type: string): { body: El } {

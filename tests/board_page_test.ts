@@ -47,6 +47,7 @@
 // rules-side one that reads `why`/`acceptance` off disk), and an open card that stops following its record
 // (the re-read test).
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { El as Shared } from "./fixtures/loombot_page.ts";
 import { claim, create, readBoard } from "../loom/library/task-board/tasks.ts";
 // FIRST, FOR ITS SIDE EFFECT, and that is the whole reason it is a separate module: it puts the fixture
 // board on THIS process's argv before `rules.ts` is evaluated, which is the one moment the rules read
@@ -405,37 +406,6 @@ interface DocEvent {
   detail?: { parts?: string[] };
 }
 
-/** One node of the fake DOM: exactly what src/app.js touches, and nothing else. */
-interface El {
-  tag: string;
-  children: El[];
-  className: string;
-  hidden: boolean;
-  open: boolean;
-  tabIndex: number;
-  value: string;
-  href: string;
-  title: string;
-  attrs: Record<string, string>;
-  listeners: Record<string, Array<(e: { target?: El }) => void>>;
-  classList: {
-    add(c: string): void;
-    remove(c: string): void;
-    toggle(c: string, on?: boolean): void;
-    contains(c: string): boolean;
-  };
-  textContent: string;
-  innerHTML: string;
-  append(...nodes: El[]): void;
-  setAttribute(k: string, v: string): void;
-  addEventListener(name: string, fn: (e: { target?: El }) => void): void;
-  fire(name: string, e?: { target?: El }): void;
-  /** This node and everything under it, which is how a test looks for a row or a group. */
-  all(): El[];
-  /** The text a reader would see: this node's own, then its children's, in order. */
-  text(): string;
-}
-
 /**
  * WHAT A BROWSER WOULD SHOW OF THE HTML A FIELD WAS INJECTED AS, for a rig with no parser in it: tags
  * dropped, and the entities `render.ts` writes turned back into the characters they stand for. It is
@@ -451,61 +421,40 @@ function deTagged(markup: string): string {
     .replace(/&amp;/g, "&");
 }
 
-function fakeEl(tag: string): El {
-  const classes = new Set<string>();
-  let text = "";
-  let html = "";
-  const el = {
-    tag,
-    children: [] as El[],
-    className: "",
-    hidden: false,
-    open: false,
-    tabIndex: -1,
-    value: "",
-    href: "",
-    title: "",
-    attrs: {} as Record<string, string>,
-    listeners: {} as Record<string, Array<(e: { target?: El }) => void>>,
-    classList: {
-      add: (c: string) => void classes.add(c),
-      remove: (c: string) => void classes.delete(c),
-      toggle: (c: string, on?: boolean) =>
-        void ((on ?? !classes.has(c)) ? classes.add(c) : classes.delete(c)),
-      contains: (c: string) => classes.has(c),
-    },
-    append: (...nodes: El[]) => void el.children.push(...nodes),
-    setAttribute: (k: string, v: string) => void (el.attrs[k] = v),
-    addEventListener: (name: string, fn: (e: { target?: El }) => void) =>
-      void ((el.listeners[name] ??= []).push(fn)),
-    fire: (name: string, e?: { target?: El }) => {
-      for (const fn of el.listeners[name] ?? []) fn(e ?? {});
-    },
-    all: (): El[] => [el as unknown as El, ...el.children.flatMap((c) => c.all())],
-    text: (): string => text + el.children.map((c) => c.text()).join(""),
-  };
-  Object.defineProperty(el, "textContent", {
-    get: () => text,
-    // SETTING IT CLEARS THE CHILDREN, as a browser does — the page relies on that to empty a container.
-    set: (v: string) => {
-      text = v;
-      el.children = [];
-    },
-  });
-  // `innerHTML`: THE PAGE INJECTS THE HTML `rules.ts` RENDERED, and a rig that dropped it on the floor
-  // would make a rendered card look EMPTY — a test would assert nothing about it and pass. So the setter
-  // keeps the markup (that is what a test reads to see a `**bold**` arrive as a `<strong>`), and it puts
-  // the DE-TAGGED text where a browser puts a descendant's text, so `text()` still means what a reader
-  // sees on screen.
-  Object.defineProperty(el, "innerHTML", {
-    get: () => html,
-    set: (v: string) => {
-      html = v;
-      text = deTagged(v);
-      el.children = [];
-    },
-  });
-  return el as unknown as El;
+/**
+ * One node of the fake DOM: the suite's shared element (`tests/fixtures/loombot_page.ts`), plus what this file
+ * reads it through. The tag is spelled `<tag>`, `#id` or `body`, which is how a test asks for one.
+ */
+class El extends Shared {
+  declare children: El[];
+  open = false;
+  tabIndex = -1;
+  href = "";
+  /** Runs what the page registered for `name` on this node, as the browser would dispatch it. */
+  fire(name: string, e?: { target?: El }): void {
+    for (const [type, fn] of this.elListeners) if (type === name) fn(e ?? {});
+  }
+  /** This node and everything under it, which is how a test looks for a row or a group. */
+  all(): El[] {
+    return [this, ...this.children.flatMap((c) => c.all())];
+  }
+  /** The text a reader would see: this node's own, then its children's, in order. */
+  text(): string {
+    return this.textContent + this.children.map((c) => c.text()).join("");
+  }
+  /**
+   * `innerHTML`: THE PAGE INJECTS THE HTML `rules.ts` RENDERED. The setter keeps the markup (what a test reads to
+   * see a `**bold**` arrive as a `<strong>`) and puts the DE-TAGGED text where a browser puts a descendant's text,
+   * so `text()` still means what a reader sees on screen.
+   */
+  #html = "";
+  get innerHTML(): string {
+    return this.#html;
+  }
+  set innerHTML(v: string) {
+    this.#html = v;
+    this.textContent = deTagged(v);
+  }
 }
 
 /**
@@ -858,12 +807,12 @@ async function runPage(
 ) {
   const els = new Map<string, El>();
   const byId = (id: string): El => {
-    if (!els.has(id)) els.set(id, fakeEl("#" + id));
+    if (!els.has(id)) els.set(id, new El("#" + id));
     return els.get(id) as El;
   };
   // THE BODY GOES IN THE SAME MAP as everything else, or a test that asks for it by name gets a second,
   // empty node and asserts nothing about the page.
-  const body = fakeEl("body");
+  const body = new El("body");
   els.set("body", body);
   // THE TWO FACTS A REAL DOCUMENT GIVES THE PAGE and a fake DOM has to give it too: whether this tab is
   // HIDDEN (a background tab gets no dial), and the event that says it stopped being one.
@@ -876,9 +825,9 @@ async function runPage(
     body,
     hidden: false,
     addEventListener: (name: string, fn: (e?: DocEvent) => void) => void (docListeners[name] = fn),
-    createElement: (tag: string) => fakeEl("<" + tag + ">"),
+    createElement: (tag: string) => new El("<" + tag + ">"),
     createTextNode: (t: string) => {
-      const n = fakeEl("#text");
+      const n = new El("#text");
       n.textContent = t;
       return n;
     },
