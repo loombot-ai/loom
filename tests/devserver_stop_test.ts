@@ -190,7 +190,7 @@ Deno.test("a member that was REPARENTED is found by its marker, not by a walk it
 
     // The supervisor goes, alone: the child is now an orphan at `ppid 1` and nothing descends from us.
     Deno.kill(rig.parent.pid, "SIGKILL");
-    await new Promise((r) => setTimeout(r, 400));
+    await rig.parent.status;
     if (await portFree(port)) throw new Error("the orphaned child let go of the port on its own");
 
     // WITHOUT THE MARKER NOTHING IS LEFT TO FIND — which is what makes the marker the load-bearing half.

@@ -593,12 +593,15 @@ Deno.test("load: a namespace SURVIVES a catalogue push", async () => {
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
     provider: new ScriptedProvider([
-      // Held open, so the mount below lands BETWEEN this exec and the next rather than racing it.
+      // Held open until the test has mounted, so the push lands after the load and before the next exec.
       {
         tool: "repl_run",
         args: {
           code: `const added = await loadTools("local", "t.ts");
-                 await new Promise((r) => setTimeout(r, 1500));
+                 await Deno.writeTextFile("loaded", "");
+                 while (!(await Deno.stat("mounted").then(() => true, () => false))) {
+                   await new Promise((r) => setTimeout(r, 20));
+                 }
                  return added;`,
         },
       },
@@ -612,7 +615,8 @@ Deno.test("load: a namespace SURVIVES a catalogue push", async () => {
   try {
     // Mount AFTER the repl exists, which is what re-pushes the catalogue to it.
     const run1 = runToPark(rollout, "go");
-    await new Promise((r) => setTimeout(r, 400));
+    const exists = (name: string) => Deno.stat(`${workdir}/${name}`).then(() => true, () => false);
+    await until("the first exec to have loaded its tools", () => exists("loaded"));
     rollout.bridge.mount("weather", [{
       server: "weather",
       name: "forecast",
@@ -623,6 +627,7 @@ Deno.test("load: a namespace SURVIVES a catalogue push", async () => {
     for (const w of rollout.workers.values()) {
       if (w.kind === "agent") (w as AgentWorker).setCatalogue(rollout.bridge.catalogue(UNOWNED));
     }
+    await Deno.writeTextFile(`${workdir}/mounted`, "");
     const res = await run1;
     const seen = textOf(res.transcript, "tool") + textOf(res.transcript, "user");
     assertStringIncludes(seen, "still mine", "the loaded namespace survived the push");
