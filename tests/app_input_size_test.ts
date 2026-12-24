@@ -1,33 +1,23 @@
 /**
- * A TEXT ENTRY IS 16px, ON BOTH APP PAGES — AND THE NUMBER COMES FROM THE THEME, NOT FROM THE PAGE.
+ * A TEXT ENTRY IS 16px, ON BOTH APP PAGES, AND THE NUMBER COMES FROM THE THEME, NOT FROM THE PAGE. The
+ * shared layer has three text sizes (shared/theme.ts: --type-body 16px 'what you read and TYPE',
+ * --type-label 14px the chrome you operate, --type-meta 12px de-emphasised), and below 16px iOS Safari
+ * zooms a focused form control and does NOT restore the scale when focus leaves (web_shell_css.ts says
+ * so in its own words). An app page's body size must not leak into its entries through `inherit`.
  *
- * Xiaohu, 2026-10-09, of the board's search box: "why is it not 16px?" The mechanism is measurable and was
- * not a forgotten number: the shared layer HAS three audited text sizes (shared/theme.ts: --type-body 16px 'what
- * you read and TYPE', --type-label 14px the chrome you operate, --type-meta 12px de-emphasised), web_shell_css.ts
- * already writes the iOS rule out in its own words — Safari zooms a focused form control below 16px and does
- * NOT restore the scale when focus leaves — and BOTH app pages were outside that scale: the board's body is
- * 15px and its `#q { font: inherit }` inherited it, the viewer's body is 14px and CodeMirror's contenteditable
- * inherited that. Measured in real Chrome on the served pages (2026-10-09): board 15px and viewer 14px at
- * 1400x900 AND at 390x844, against 16px for every shell field (the composer, the provider boxes, the rename
- * field, the pairing readout).
+ * In the shape of tests/app_icon_test.ts: THE ENTRIES COME FROM THE PAGE'S OWN MARKUP (every
+ * <input>/<textarea> is found, not listed), the rules from the page's OWN <style> read with the same
+ * brace scanner, and what is compared is the EFFECTIVE size -- the most specific matching declaration,
+ * the page's own base when the rule says `inherit`, or the browser's ~13.33px for a form control nothing
+ * sizes. A hard 16px would pass the size test and fail the second one: the declaration has to SPEND
+ * --type-body, so the value lives in one place. The cascade model is tests/css_size.ts, shared with
+ * tests/app_reading_size_test.ts; what stays here is only what is about a TEXT ENTRY.
  *
- * WHAT THIS FILE HOLDS, and how, in the shape tests/app_icon_test.ts established: THE ENTRIES COME FROM THE
- * PAGE'S OWN MARKUP (every <input>/<textarea> is found here, not listed), the rules come from the page's OWN
- * <style> read with the same brace scanner, and what is compared is the EFFECTIVE size — the most specific
- * matching declaration, or the page's own base when the rule says `inherit`, or the browser's own ~13.33px
- * for a form control that nothing sizes at all. A hard 16px in the page would pass the size test and fail
- * the second one: the declaration has to SPEND --type-body, so the value lives in one place, which is the whole
- * lesson of the icon gap beside it (--icon-gap) one tier down.
- *
- * THE MACHINERY IS NO LONGER IN THIS FILE: tests/css_size.ts now holds the cascade model, the theme's size
- * names and the effective-size answer, because a SECOND test reads a size as of 2026-10-09 -- the viewer's
- * READING body, tests/app_reading_size_test.ts. What stays here is only what is about a TEXT ENTRY.
- *
- * WHAT IT GIVES UP, said out loud: a text entry reached by a selector the model cannot read (a descendant, a
- * pseudo-class, an attribute) is not checked; a size in em/% is resolved against the page's base only, and
- * against nothing at all it FAILS rather than guesses; only the two pages loombot ships are read; and the
- * viewer's editor container is declared here rather than found, because its contenteditable is created at
- * runtime — the declaration is held to the app's own code by an assertion on that code.
+ * WHAT IT GIVES UP: a text entry reached by a selector the model cannot read (a descendant, a
+ * pseudo-class, an attribute) is not checked; a size in em/% is resolved against the page's base only,
+ * and against nothing at all it FAILS rather than guesses; only the two pages loombot ships are read;
+ * and the viewer's editor container is declared here rather than found, because its contenteditable is
+ * created at runtime -- the declaration is held to the app's own code by an assertion on that code.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
