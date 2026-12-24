@@ -343,8 +343,7 @@ async function tuiCell(state: State) {
     "--provider",
     "scripted:" + script,
     ...(state === "fresh" ? [] : ["--resume", id]),
-    MESSAGE,
-  ], { env: { HOME: dir }, converse: "ANSWERED" });
+  ], { env: { HOME: dir }, type: MESSAGE, converse: "ANSWERED" });
   assertEquals(run.code, 0, run.err);
   const folders = [...Deno.readDirSync(join(dir, ".loom", "sessions"))].map((e) => e.name);
   assertEquals(folders.length, 1, "one conversation: " + folders.join(", "));

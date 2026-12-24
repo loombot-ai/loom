@@ -40,8 +40,7 @@ steps.push({ final: "done", usage: { input: 2600, output: 20, cacheRead: 0 } });
 
     deno run -A loom/acp/client.ts loom acp --provider scripted:steps.json --max-context 3000 -- "<task>"
 
-(`loom acp` through the repo's one-prompt client — a run with nobody at the keyboard. `loom "<task>" ...` at a
-terminal works the same way and leaves the conversation open.)
+(`loom acp` through the repo's one-prompt client — a run with nobody at the keyboard.)
 
 Three constraints, all of which will silently stop it firing:
 

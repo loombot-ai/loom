@@ -39,7 +39,7 @@ async function age(dir: string): Promise<void> {
 
 const exists = (p: string) => Deno.stat(p).then(() => true, () => false);
 
-/** One CLI conversation at a terminal (`atTerminal`) with `TMPDIR` at `root`: its first message, the answer, Ctrl-D. */
+/** One CLI conversation at a terminal (`atTerminal`) with `TMPDIR` at `root`: a typed message, the answer, Ctrl-D. */
 async function cliRun(root: string) {
   const workdir = await scratchDir("loom-startsweep-wd-");
   const home = await scratchDir("loom-startsweep-home-");
@@ -54,9 +54,8 @@ async function cliRun(root: string) {
       join(repo, "loom", "main.ts"),
       "--provider",
       "scripted:" + script,
-      "task",
     ],
-    { env: { TMPDIR: root, HOME: home }, converse: "DONE" },
+    { env: { TMPDIR: root, HOME: home }, type: "task", converse: "DONE" },
   );
   return { code: r.code, err: r.err, workdir, home };
 }

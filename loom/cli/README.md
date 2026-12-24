@@ -451,8 +451,6 @@ for sending a literal slash, and an unknown word is rejected with the nearest ma
 - **A way in** — `session.send(line)` per user turn.
 - **An ending** — `session.end()`: the root's next park ends the run rather than waiting for a user
   who has left.
-- **A first message**, optionally — `chat(session, first)` submits it once the input is live, as if it
-  had been typed (`loom "message"`).
 
 **stdout is a UI**, so the renderer writes freely. A run whose stdout is a result is `loom acp`'s, and
 never loads this folder.

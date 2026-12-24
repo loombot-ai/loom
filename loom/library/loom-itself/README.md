@@ -19,7 +19,7 @@ artifacts and in the auto-update check. One harness, two words: `loom` and `loom
 | -------------- | ------------------------------------------------------------------------------------- | ---------------------------------------------------------------------- |
 | how it runs    | one process, your terminal                                                            | one process, serving a page                                            |
 | sessions       | **exactly one**, and it ends with the process                                         | **many**, each its own session with its own repl                       |
-| input          | a conversation (a line is a message, Ctrl-D finishes); `loom "x"` sends x first        | the page: several sessions side by side, each with its history on disk |
+| input          | a conversation (a line is a message, Ctrl-D finishes)                                   | the page: several sessions side by side, each with its history on disk |
 | reachable from | nowhere else - it is yours in that terminal                                           | another device, through the relay (phone, another machine)             |
 | named by       | `--provider`, `--library`, `--add-dir`                                                | the page, plus a pairing code for a second device                      |
 

@@ -47,14 +47,14 @@ const cliTest = (name: string, fn: () => Promise<void>) =>
   Deno.test({ name, ignore: noPty !== null, sanitizeResources: false, fn });
 
 /**
- * `loom go <args>` in `workdir` at a terminal: `converse` is the screen text to wait for before Ctrl-D (absent,
+ * `loom <args>` in `workdir` at a terminal, "go" typed at its prompt: `converse` is the screen text to wait for before Ctrl-D (absent,
  * loom exits before any UI). `out` is the screen, `err` the screen and stderr together.
  */
 async function cli(workdir: string, home: string, args: string[], converse?: string) {
   const r = await atTerminal(
     workdir,
-    [Deno.execPath(), "run", "-A", root + "loom/main.ts", "go", ...args],
-    { env: { HOME: home }, converse, cols: 400 },
+    [Deno.execPath(), "run", "-A", root + "loom/main.ts", ...args],
+    { env: { HOME: home }, type: "go", converse, cols: 400 },
   );
   const out = r.screen.join("\n");
   return { code: r.code, out, err: out + "\n" + r.err };

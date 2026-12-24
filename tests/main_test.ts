@@ -53,7 +53,7 @@ Deno.test("cli: no --provider is BAD USAGE (exit 2), not a default to somebody's
     return { code, err: new TextDecoder().decode(stderr) };
   };
 
-  const missing = await run(["do a thing"]);
+  const missing = await run([]);
   assertEquals(missing.code, 2, "a missing --provider must be exit 2 (bad usage)");
   assertStringIncludes(missing.err, "--provider is required");
   // THE TWO SHAPES IT ACCEPTS (2026-10-05), and nothing else: a NAME in the file, or a one-off
@@ -76,7 +76,7 @@ Deno.test("cli: no --provider is BAD USAGE (exit 2), not a default to somebody's
   // AN UNKNOWN NAME - one with no colon, so an ENTRY - refused with the entries that ARE there (none,
   // here) and the one-off shapes beside them: the reader may have meant either, and a list of one set is
   // half a remedy.
-  const neither = await run(["--provider", "wrok", "do a thing"]);
+  const neither = await run(["--provider", "wrok"]);
   assertEquals(neither.code, 2);
   assertStringIncludes(neither.err, "is not an entry in");
   assertStringIncludes(neither.err, "Protocols:");
@@ -84,7 +84,7 @@ Deno.test("cli: no --provider is BAD USAGE (exit 2), not a default to somebody's
 
   // AND THE ONE-OFF SPEC STILL WORKS, which is what keeps every hermetic test in this repo on the
   // spelling it already had. `scripted:PATH` is the case the whole suite runs on.
-  const oneOff = await run(["--provider", "scripted:/nonexistent/s.json", "go"]);
+  const oneOff = await run(["--provider", "scripted:/nonexistent/s.json"]);
   assertEquals(oneOff.code, 2, "a one-off spec whose script cannot be read is bad usage");
   assertStringIncludes(oneOff.err, "cannot read it");
 
@@ -143,7 +143,7 @@ Deno.test("cli: --max-context must be a positive window, because 0 used to mean 
   };
   const provider = ["--provider", `scripted:${join(script, "s.json")}`];
   try {
-    const zero = await run(["go", ...provider, "--max-context", "0"]);
+    const zero = await run([...provider, "--max-context", "0"]);
     assertEquals(
       zero.code,
       2,
@@ -156,21 +156,21 @@ Deno.test("cli: --max-context must be a positive window, because 0 used to mean 
     assertStringIncludes(zero.err, "positive number of");
     assertStringIncludes(zero.err, "e.g. --max-context 1000000", "an example of the accepted form");
 
-    const negative = await run(["go", ...provider, "--max-context=-5"]);
+    const negative = await run([...provider, "--max-context=-5"]);
     assertEquals(negative.code, 2, "a negative window must be refused too");
-    const notANumber = await run(["go", ...provider, "--max-context", "abc"]);
+    const notANumber = await run([...provider, "--max-context", "abc"]);
     assertEquals(notANumber.code, 2, "NaN must be refused, not pass through as a window");
 
     // THE OTHER HALF, and the mutant-killing one: a SMALL window is still legal — it is how the gym and
     // the docs trigger compaction in a second — and omitting the flag must still run on the default. A
     // check that refused every `--max-context` would pass every assertion above.
-    const small = await run(["go", ...provider, "--max-context", "20000"]);
+    const small = await run([...provider, "--max-context", "20000"]);
     assertEquals(
       small.code,
       0,
       `a small positive window must still run: ${small.err.slice(0, 200)}`,
     );
-    const none = await run(["go", ...provider]);
+    const none = await run([...provider]);
     assertEquals(none.code, 0, `omitting --max-context must still run: ${none.err.slice(0, 200)}`);
   } finally {
     await Deno.remove(script, { recursive: true }).catch(() => {});
