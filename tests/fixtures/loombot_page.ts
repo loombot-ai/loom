@@ -136,7 +136,8 @@ export class El {
   }
   /** The text is an accessor, which JSON skips: a test that searches a serialised subtree reads it here. */
   toJSON(): object {
-    return { ...this, textContent: this.#text };
+    const { parentNode: _up, ...own } = this;
+    return { ...own, textContent: this.#text };
   }
   /** Itself or any descendant, which is what a real `Node.contains` answers. The app menu's
    * click-anywhere-else dismiss asks it of both the button and the menu. */
@@ -145,16 +146,22 @@ export class El {
     for (const c of this.children) if (c.contains(other)) return true;
     return false;
   }
+  /** Set by every insertion, because the page walks UP from a node (a dismiss, a row's action strip). */
+  parentNode: El | null = null;
   appendChild(c: El): El {
     this.children.push(c);
+    c.parentNode = this;
     return c;
   }
   replaceChild(nu: El, old: El): El {
     this.children[this.children.indexOf(old)] = nu;
+    nu.parentNode = this;
+    old.parentNode = null;
     return old;
   }
   removeChild(c: El): El {
     this.children.splice(this.children.indexOf(c), 1);
+    c.parentNode = null;
     return c;
   }
   /**
@@ -165,6 +172,7 @@ export class El {
   insertBefore(c: El, ref: El | null): El {
     const at = ref === null ? -1 : this.children.indexOf(ref);
     this.children.splice(at < 0 ? this.children.length : at, 0, c);
+    c.parentNode = this;
     return c;
   }
   /** Real elements have one, and the page's autoGrow writes to it. A fake missing a property the DOM
@@ -254,6 +262,8 @@ export class El {
     focusCalls.push(this);
     focusedEl = this;
   }
+  /** A text control's select-all, which the page asks for after focus; nothing here draws a selection. */
+  select(): void {}
 
   get lastChild(): El {
     return this.children[this.children.length - 1];
@@ -304,8 +314,7 @@ function decodeEntities(s: string): string {
  * and that the string is markup the page is allowed to parse at all. A browser's own HTML parsing is not
  * the behaviour under test and nothing here stands in for it.
  *
- * The page MOVES the parsed children onto its own node, so the input is read once and no parent pointer is
- * modelled: a fake that has to be un-appended from is a fake that has stopped being small.
+ * The page MOVES the parsed children onto its own node, so the input is read once.
  */
 export class FakeDOMParser {
   parseFromString(html: string, type: string): { body: El } {
