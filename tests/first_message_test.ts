@@ -178,7 +178,10 @@ Deno.test('first message: `loom "/help"` runs the command, and sends no message'
     r.out.includes("/prompt  the agent's whole context"),
     "the /help report is drawn: " + r.out,
   );
-  const stored = await conversations(dir).catch(() => []);
+  const stored = await conversations(dir).catch((e) => {
+    if (e instanceof Deno.errors.NotFound) return [];
+    throw e;
+  });
   assertEquals(
     stored.flatMap((c) => c.lines).filter((m) => m.role === "user"),
     [],

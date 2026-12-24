@@ -102,7 +102,7 @@ Deno.test("exit codes: a usage error thrown from the parser is 2, printed as one
 });
 
 Deno.test("exit codes: a second positional is a usage error, 2, and no conversation is written", async () => {
-  // `loom fix the bug` sent "fix" and dropped the rest. The message is ONE argument (`loom "fix the bug"`).
+  // The message is ONE argument (`loom "fix the bug"`).
   const dir = await scratchDir("loom-exit-words-");
   const script = join(dir, "script.json");
   await Deno.writeTextFile(script, JSON.stringify([{ final: "DONE" }]));

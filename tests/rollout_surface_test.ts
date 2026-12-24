@@ -3510,10 +3510,8 @@ Deno.test("eviction tells the agent, and only live children are candidates", asy
 });
 
 Deno.test("eviction orders by when each child went quiet, however far the clock moves during the sort", async () => {
-  // The comparator used to read `quietForSec`, which reads `Date.now()`, on every comparison: a clock that
-  // moved between two reads could rank the later-quiet child first. Here the clock jumps a second per read
-  // while the first child went quiet half a second before the second, so only an order taken from the
-  // handoff times themselves picks the first.
+  // The clock jumps a second per read during the sort, and the first child went quiet half a second before
+  // the second: only an order taken from the handoff times alone picks the first.
   const workdir = await scratchDir("loom-evict-clock-");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
