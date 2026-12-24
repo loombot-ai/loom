@@ -1,15 +1,9 @@
-// **`/theme.css` IS ONE SHEET, AND THIS IS WHAT KEEPS IT ONE** (2026-12-09).
-//
-// An app page is a document an MCP server hands to loom; loom serves it from loom's own origin, and the page
-// links exactly one stylesheet of loom's: `/theme.css`. Everything a page needs in order to draw loom's class
-// names (`.loom-icons`, `.loom-icon`, `.loom-menu`, `.loom-menu-panel`) has to be in that file, and nothing
-// that only loom's own documents use has any business in it.
-//
-// THE FAILURE THIS EXISTS FOR, measured 2026-12-09 on the registered file viewer in Chrome at 375: the page
-// linked `/theme.css`, every request answered 200, and the menu drew the browser's own disclosure triangle
-// with an unpositioned panel - because the rules that made it a button and a card had been moved out of the
-// published slice by a refactor, and two app pages kept writing the class names. The sheet and the page
-// disagreed and nothing said so.
+// **`/theme.css` IS ONE SHEET, AND THIS IS WHAT KEEPS IT ONE.** An app page is a document an MCP server
+// hands to loom; loom serves it from its own origin, and the page links exactly one stylesheet of
+// loom's: `/theme.css`. Everything a page needs to draw loom's class names (`.loom-icons`, `.loom-icon`,
+// `.loom-menu`, `.loom-menu-panel`) has to be in that file, and nothing only loom's own documents use
+// belongs in it. If the sheet and an app page disagree, every request still answers 200 and the menu
+// draws the browser's own disclosure triangle with an unpositioned panel, so this test is what says so.
 import { assertEquals } from "@std/assert";
 import { PUBLISHED_REGIONS, THEME_CSS } from "../shared/theme.ts";
 
@@ -34,13 +28,12 @@ function styledClasses(css: string): Set<string> {
 }
 
 /**
- * **THE CLASSES A COMPONENT PUTS ON AN ELEMENT, DERIVED FROM ITS SOURCE** (2026-12-11, card 89b0).
- *
- * The derivation is the `className = ...` assignments, and the ONE thing that makes it honest is what it
- * refuses to count: A LITERAL THAT IS COMPARED AGAINST IS NOT A CLASS. `props.size === "card"` picks a class,
- * it is not one - so the comparisons (`=== "x"`, `!== "x"`) are stripped from the expression before its
- * literals are read, and what is left is what the assignment can RETURN. Without that rule the scan reports
- * `welcome` and `primary` as classes, and a gate with two false findings is a gate people route around.
+ * THE CLASSES A COMPONENT PUTS ON AN ELEMENT, DERIVED FROM ITS SOURCE: the `className = ...` assignments.
+ * What makes it honest is what it refuses to count: A LITERAL THAT IS COMPARED AGAINST IS NOT A CLASS.
+ * `props.size === "card"` picks a class, it is not one, so the comparisons (`=== "x"`, `!== "x"`) are
+ * stripped before the literals are read, and what is left is what the assignment can RETURN. Without
+ * that rule the scan reports `welcome` and `primary` as classes, and a gate with false findings is a
+ * gate people route around.
  */
 function emittedClasses(code: string): string[] {
   const out = new Set<string>();
@@ -56,13 +49,12 @@ function emittedClasses(code: string): string[] {
 }
 
 /**
- * THE EMITTED CLASSES THAT DELIBERATELY HAVE NO RULE IN THIS SHEET, each with the reason, because the gate
- * must be able to say "not this one, and here is why" without becoming a gate nobody can satisfy.
+ * THE EMITTED CLASSES THAT DELIBERATELY HAVE NO RULE IN THIS SHEET, each with the reason, so the gate can
+ * say "not this one, and here is why" without becoming a gate nobody can satisfy.
  *
- * `card` and `tight` are `Card()`'s, and they are a BOX WHOSE CHILDREN DRAW IT: measured 2026-12-11,
- * `.card` has no rule in any stylesheet of this repository, and `Card`'s own comment states the design -
- * "the border belongs to the block; a list of rows has none of its own". So an app page that draws a `Card`
- * gets the blocks' rules and nothing else, which is exactly what a `Card` is.
+ * `card` and `tight` are `Card()`'s, a BOX WHOSE CHILDREN DRAW IT: `.card` has no rule in any stylesheet of
+ * this repository, and `Card`'s own comment states the design ("the border belongs to the block; a list
+ * of rows has none of its own"). An app page that draws a `Card` gets the blocks' rules and nothing else.
  */
 const DRAWN_BY_THEIR_CHILDREN: Record<string, string> = {
   card: "Card() is a box its children draw: `.card` has no rule in this repository by design",
@@ -104,39 +96,11 @@ Deno.test("app theme: every piece of chrome an app page can name is inside a pub
 });
 
 /**
- * **ONE STYLESHEET, ONE FORM, ON ALL THREE ORIGINS** (2026-12-09, card e768).
- *
- * `/theme.css` is served by three deployments: this daemon, the relay's asset layer, and the homepage's
- * snapshot. Measured before this: the daemon answered the AUTHORED string - 12,058 bytes with its comments -
- * while the relay and the homepage both shipped `minifyStyle(THEME_CSS)`, 2,702. So an app page paid 4.5x the
- * bytes for the same rules depending on which origin handed it the link, and nothing compared the three.
- *
- * THE ASSERTION IS AGAINST THE MINIFIER, not against a number: the build's `theme` asset is what the daemon
- * serves, and this pins it to the bytes the other two derive from the same source with the same function.
- */
-/**
- * **`/loom.js` IS LOOM'S COMPONENTS, AND IT IS THE SAME FILE THE PANEL IMPORTS** (2026-12-11, card 89b0).
- *
- * An app page is bytes loom did not build: an MCP server hands the document over, loom serves it from its own
- * origin, and the page may only name FIXED paths. Measured before this: neither app imported loom's components
- * (`file-viewer` 0 references, `task-board` 0), so each page carried its own copy of the code that draws
- * `.block` and a change to the block never reached them.
- *
- * The assertion is the one that matters to a page author: the bytes ARE a module, and the names it promises are
- * in it. A 2,542-byte script with no export would be the quietest possible failure - a page imports nothing,
- * draws nothing, and nothing in loom is looking at the page.
- */
-/**
- * **THE PAGE ASSETS ARE OUTSIDE THE DOOR** (2026-12-11, card 5a4f - the owner's decision, option C).
- *
- * The door exists so that nobody USES this daemon without pairing. It was never how the front end's code was kept
- * secret, and it could not be: loom is a public AGPL repository and every byte under `/assets/` is a build output.
- * What the exemption buys is UNIFORMITY - the pairing page links its sheets like every other page instead of
- * inlining a `<style>` because it alone could not reach a file.
- *
- * THE LINE IT MUST KEEP: a name under `/assets/` is ALWAYS a build output. So these two assertions are the pair
- * that makes the trade safe - the sheet is reachable with no session, and the artifact it comes from holds only
- * the files the build wrote.
+ * THE PAGE ASSETS ARE OUTSIDE THE DOOR. The door exists so that nobody USES this daemon without pairing;
+ * it does not keep the front end's code secret (loom is a public repository and every byte under
+ * `/assets/` is a build output). The exemption buys UNIFORMITY: the pairing page links its sheets like
+ * every other page. THE LINE IT MUST KEEP: a name under `/assets/` is ALWAYS a build output, so the sheet
+ * is reachable with no session, and the artifact it comes from holds only the files the build wrote.
  */
 Deno.test("app chrome: /assets/ is reachable with no session, and holds only build outputs", async () => {
   // WHAT THE ARTIFACT CAN NAME: every entry is a `{hash, text}` the build produced, and the URL for each is
@@ -156,12 +120,12 @@ Deno.test("app chrome: /assets/ is reachable with no session, and holds only bui
   assertEquals(nothing, null, "a path that is not a built file answered something");
 });
 
-// **DELETED WITH ITS SUBJECT** (2026-12-12): `/loom.js` was loom's components published for an app page to
-// import, and no app imports one - measured in both `app.js`, where `task-board` has no bare specifier and
-// `file-viewer` imports only its own `./code.js`. They draw loom's chrome from class names and the sheet's
-// rules, which is what the tests above and below still gate. The module is gone from `routes.ts` and from
-// `page_assets.ts`, so a test of it would have to invent it.
-
+/**
+ * `/theme.css` is served by three deployments: this daemon, the relay's asset layer, and the homepage's
+ * snapshot, and all three serve ONE form. The assertion is against the MINIFIER, not a number: the
+ * build's `theme` asset is what the daemon serves, and this pins it to the bytes the other two derive
+ * from the same source with the same function (`minifyStyle(THEME_CSS)`).
+ */
 Deno.test("app theme: the daemon serves the built sheet, which is the minified one the edges ship", async () => {
   const { minifyStyle } = await import("../tools/page_build.ts");
   const { THEME } = await import("../loombot/page_assets.ts");

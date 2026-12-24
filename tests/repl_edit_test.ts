@@ -1,44 +1,25 @@
 /**
  * `edit`: read-match-write, and a write that must never report success for work that did not happen.
  *
- * WHAT THIS FILE EXISTS FOR, measured 2026-10-19 while building the trace store — TWICE in one day, and
- * both times `edit()` reported success, with line numbers, for a change that was not in the file:
+ * Two `edit()` calls on the SAME file inside one `Promise.all` must both land. If the read and the write
+ * were both awaited, each call would read the file, compute its replacement and write the WHOLE file
+ * back, so the later write would erase the earlier change while both returned line numbers. JS is
+ * single-threaded, so two calls can interleave only at an `await`; the window would be
+ * `const before = await textOf(path, "edit")` through `await Deno.writeTextFile(...)` in
+ * `loom/repl/js/fileverbs.ts` (`js_repl.ts` only binds the verb).
  *
- *   `readonly TRACES?: R2Bucket` vanished  ->  TS2339, a type error about a property that WAS there
- *   `...traceRoutes`             vanished  ->  17 tests PASSING 0, every one a 404 for a route plainly
- *                                              present in the source
+ * THE INTERLEAVING IS FORCED, not hoped for: `Deno.readFile`/`Deno.readTextFile` are replaced with
+ * functions that CAPTURE the bytes at call time and only then park for `PARK_MS`, so every caller that
+ * awaits the contents takes its snapshot before any write can happen. `edit`'s body awaits nothing, so
+ * these are never called, and the OUTCOME is asserted: BOTH edits LAND. A per-path lock would pass too;
+ * a re-read-and-refuse would fail, because it rejects the second call. Putting an `await` back between
+ * the read and the write turns this red.
  *
- * The trigger both times: two `edit()` calls on the SAME file inside one `Promise.all`. Both read the
- * file, each computes its replacement, and each writes the WHOLE file back — so the later write wins
- * ENTIRELY and the earlier call's change is gone, while both calls return the line numbers of an edit
- * that appears to have landed. JS is single-threaded, so two calls can interleave only at an `await`,
- * and the two awaits are the read and the write.
- *
- * WHERE IT IS. `loom/repl/js/fileverbs.ts` — NOT `js_repl.ts`, which only BINDS the verb (`g.edit = edit`,
- * js_repl.ts:516). The window is `const before = await textOf(path, "edit")` through
- * `await Deno.writeTextFile(...)`.
- *
- * HOW THE INTERLEAVING IS FORCED RATHER THAN HOPED FOR. A test that fires two edits in a `Promise.all`
- * and waits for the race is a coin toss that passes in review and fails in somebody else's run. The seam
- * the mechanism itself gives us is the async read: `Deno.readFile`/`Deno.readTextFile` are replaced with
- * functions that CAPTURE the bytes at call time and only then park for `PARK_MS`. Every caller that
- * awaits the file's contents therefore takes its snapshot before any write can have happened — a FACT,
- * not a scheduling accident, and exactly the state the bug needs. With the window closed (the fix makes
- * `edit`'s body await nothing at all) these are never called, and what is asserted is the OUTCOME this
- * card says to prefer: BOTH edits LAND. A fix built as a per-path lock passes here too, since a lock
- * serialises the calls and both still apply; a fix built as a re-read-and-refuse fails, because it
- * rejects the second call instead — a shape that is honest and that this test deliberately does not buy.
- *
- * AND IT IS SHOWN TO BE WORTH SOMETHING: putting `await` back between the read and the write turns it
- * red (see the commit message). A test that stays green with the fix removed proves nothing.
- *
- * WHAT THE FIX DOES NOT COVER, said here because a lost update is silent and the boundary is worth
- * knowing before it is deduced from one:
- *   - a SECOND PROCESS — two repls, or a repl and the harness — writing the same path. Synchronous I/O
- *     is atomic inside one turn of one thread of one process, and nowhere else.
- *   - a HUMAN in an editor, or the file viewer's own save, landing in the window.
- *   - a formatter, a build step or `git checkout` rewriting the path between this read and this write.
- *   - agent code that writes the file itself (`Deno.writeTextFile`, `sh`, a worker): no verb can see it.
+ * NOT COVERED, because synchronous I/O is atomic only inside one turn of one thread of one process:
+ *   - a SECOND PROCESS -- two repls, or a repl and the harness -- writing the same path;
+ *   - a HUMAN in an editor, or the file viewer's own save, landing in the window;
+ *   - a formatter, a build step or `git checkout` rewriting the path between this read and this write;
+ *   - agent code that writes the file itself (`Deno.writeTextFile`, `sh`, a worker).
  * What it DOES hold: within one repl, two edits in one body both apply, or a call that did not apply is
  * not reported as one that did.
  */
