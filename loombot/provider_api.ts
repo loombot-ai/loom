@@ -502,7 +502,14 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
   function running(
     config: LoomConfig,
   ): { ok: true; spec: string } | { ok: false; message: string } {
-    const choice = resolveSpec({ config, path: configPath(o.home) });
+    // A pii list that cannot be read is the message, not a throw: with no `default` `resolveSpec` reads the
+    // list for the de-facto triple (`config.ts` `fromEnvironment`).
+    let choice: ReturnType<typeof resolveSpec>;
+    try {
+      choice = resolveSpec({ config, path: configPath(o.home) });
+    } catch (e) {
+      return { ok: false, message: msgOf(e) };
+    }
     return choice.ok
       ? { ok: true, spec: choice.choice.spec }
       : { ok: false, message: choice.message };
@@ -516,7 +523,15 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
   async function verifySpec(spec: string, entry: ProviderEntry): Promise<VerifyResult> {
     // THE KEY IS LOOKED UP IN THE HOME THIS SERVER SERVES, not in the process's own: `o.home` is the
     // home the page writes (`piiPath(o.home)`), and a test's temp home must not read the machine's list.
-    const secret = resolveKey(entry, entry.protocol).value;
+    // A pii list that cannot be read is the answer's own sentence (`piiRead` throws on a malformed file). No
+    // key was read there, so there is nothing to redact: `piiRead`'s message names the entry and the field,
+    // never a value.
+    let secret: string | undefined;
+    try {
+      secret = resolveKey(entry, entry.protocol).value;
+    } catch (e) {
+      return { ok: false, reason: msgOf(e) };
+    }
     let r: VerifyResult;
     if (entry.protocol === "bedrock") {
       const line = await bedrockDiagnostics(entry, { deadlineMs: BEDROCK_MS });
@@ -952,7 +967,16 @@ function describe(o: ProviderApiOpts): ProviderState {
     config = emptyConfig();
     warning = msgOf(e);
   }
-  const choice = resolveSpec({ config, path: file });
+  // A PII LIST THAT CANNOT BE READ IS A NOTICE, NOT A THROW: with no `default` (or a config that would not
+  // load) `resolveSpec` falls through to the de-facto triple and reads the list. Its sentence is the notice.
+  let piiProblem: string | undefined;
+  let choice: ReturnType<typeof resolveSpec>;
+  try {
+    choice = resolveSpec({ config, path: file });
+  } catch (e) {
+    piiProblem = msgOf(e);
+    choice = { ok: false, message: piiProblem };
+  }
   // **THE SPEC, AND NOT WHERE IT CAME FROM** (2026-10-05): `source` could once say 'flag', because loombot's
   // command line could force a model. It cannot any more (`--provider` is refused by name), so the field
   // reported one value forever - and a field that cannot vary is a field the page has to remember not to
@@ -1003,11 +1027,16 @@ function describe(o: ProviderApiOpts): ProviderState {
   // THE KEY, AS SET / NOT SET. Resolution happens here and the VALUE never leaves this block: `set` is the
   // only thing about the key that travels. It is read from the pii list (`~/.loom/pii.json`) by the entry's
   // `keyEntry`, which is a pii ENTRY NAME now (`config.ts` `resolveKey`), and the value is not in this file at
-  // all - which is why nothing here can leak one.
+  // all - which is why nothing here can leak one. A list that cannot be read (`piiProblem`, caught above and
+  // again below) leaves the key `not set` and its sentence is a notice.
   let key: ProviderState["key"] = { set: false, source: "none", where: "not set" };
   if (entry) {
-    const r = resolveKey(stored ?? {}, entry.protocol);
-    key = { set: !!r.value, source: r.source, entry: r.entry, where: keySourceLabel(r) };
+    try {
+      const r = resolveKey(stored ?? {}, entry.protocol);
+      key = { set: !!r.value, source: r.source, entry: r.entry, where: keySourceLabel(r) };
+    } catch (e) {
+      piiProblem = msgOf(e);
+    }
   }
 
   // **THE ONE NOTICE THIS FILE PUSHES**: the entry this machine runs names a
@@ -1023,7 +1052,12 @@ function describe(o: ProviderApiOpts): ProviderState {
   // (`ProviderState.key` carries SET and a NAME), no route accepts one, and the fix is the key box or the
   // pii list because a key in a config file is a key in every backup and every screenshot.
   const notices: string[] = [];
-  const missingKey = missingKeyEntry(entry ?? undefined);
+  let missingKey: string | undefined;
+  try {
+    missingKey = missingKeyEntry(entry ?? undefined);
+  } catch {
+    /* the same unreadable list: its sentence is already in piiProblem */
+  }
   if (missingKey) {
     notices.push(
       noKeySentence(
@@ -1032,6 +1066,7 @@ function describe(o: ProviderApiOpts): ProviderState {
       ),
     );
   }
+  if (piiProblem !== undefined) notices.push(piiProblem);
 
   const bedrock = entry?.protocol === "bedrock"
     ? {
