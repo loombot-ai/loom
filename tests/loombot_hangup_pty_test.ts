@@ -30,12 +30,18 @@ function freePort(): number {
   return port;
 }
 
-/** The pid a scripted turn wrote into the workdir, once it is there. */
+/**
+ * The pid a scripted turn wrote into the workdir, once it is WRITTEN: `echo $! > f` creates the file before
+ * it writes the number, so a file that exists can still be empty (measured on the ubuntu runner: "holds no pid").
+ * Re-read on `until`'s timer because another process writes it, and the only event for that (`watchFs`) fires
+ * on the empty create just the same.
+ */
 async function pidIn(file: string, said: () => Promise<string>): Promise<number> {
-  await until("the turn to write " + file, () => existsSync(file), said, { timeoutMs: 30_000 });
-  const pid = Number((await Deno.readTextFile(file)).trim());
-  assert(pid > 0, file + " holds no pid");
-  return pid;
+  const read = () => Number(existsSync(file) ? Deno.readTextFileSync(file).trim() : "");
+  await until("the turn to write a pid into " + file, () => read() > 0, said, {
+    timeoutMs: 30_000,
+  });
+  return read();
 }
 
 Deno.test({

@@ -580,8 +580,8 @@ export class Pty {
   }
 
   /**
-   * End the session: the caller has typed whatever its shell needs, and closing `script`'s stdin
-   * closes the pty, which hangs up the session `script` led. The kill is the belt to that brace.
+   * End the session: the caller has typed whatever its shell needs, and SIGKILLing `script` drops the
+   * pty's master, which hangs up the session `script` led.
    *
    * AND IT WAITS FOR THAT SESSION BEFORE IT RETURNS — the half this was missing, and the whole of
    * the teardown race (2026-10-17). `script`'s exit is NOT the child's exit, and the caller's next
@@ -609,21 +609,15 @@ export class Pty {
     // `script`, so taking `script` down IS that hangup — its fds close, the pty's session leader's
     // process group gets SIGHUP, and loom goes with it. Nothing else does: in raw mode Ctrl-C and
     // Ctrl-D are just bytes, and ink does not treat them as a way out.
+    //
+    // SIGKILL, so `script` cannot do anything on its way out but drop the master — the event a closed
+    // terminal window is. A SIGTERM is one util-linux `script` FORWARDS: measured 2026-12-23 on the
+    // ubuntu runner, loom got SIGTERM twice 2-3 ms apart and no hangup at all, and the second one ended it
+    // mid-teardown by design (`loom/flush_on_signal.ts`) — 5 of 309 hangup-test runs beside the suite.
     try {
-      this.#child.kill();
+      this.#child.kill("SIGKILL");
     } catch {
       // already gone
-    }
-    const exited = await Promise.race([
-      this.#child.status.then(() => true),
-      sleep(1000).then(() => false),
-    ]);
-    if (!exited) {
-      try {
-        this.#child.kill("SIGKILL");
-      } catch {
-        // already gone
-      }
     }
     await this.#child.status.catch(() => {});
     await this.#reading;
