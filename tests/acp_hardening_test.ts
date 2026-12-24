@@ -14,7 +14,8 @@
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { childEnv } from "./spawned.ts";
+import { childEnv, processesMatching, unusedSleepSeconds } from "./spawned.ts";
+import { until } from "./poll.ts";
 import { type Msg, spawnAcp } from "../loom/acp/client.ts";
 import { readRunText } from "../loom/run_gzip.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
@@ -110,7 +111,16 @@ Deno.test("SIGKILL mid-call: nothing runs, and the trace and the trajectory alre
     void r.call("session/prompt", { sessionId: sid, prompt: [{ type: "text", text: "go" }] })
       .catch(() => {});
     await r.until(isSleepCall, "the repl_sh tool_call");
-    await new Promise((res) => setTimeout(res, 1_000));
+    // THE CALL IS IN FLIGHT AND ON DISK before anything ends the process: the trace has it before the
+    // notification is sent, and a trajectory written only at close would never get here.
+    await until("the trajectory to hold the in-flight call", async () => {
+      try {
+        return (await trajectoryCalls(r.traces)).includes("repl_sh");
+      } catch (e) {
+        if (e instanceof Deno.errors.NotFound) return false;
+        throw e;
+      }
+    });
     r.child.kill("SIGKILL");
     await r.child.status;
     assertStringIncludes(await traceOf(r.traces, sid), "sleep 30");
@@ -193,8 +203,9 @@ Deno.test("session/cancel during a running repl call stops that turn: the next p
   // No step for the cancelled turn after the sleep: the interrupt is LATCHED, so that turn sends no further
   // model call. If it sent one (a cancel that re-interrupted on a timer would race that call), it would
   // spend "second-final" and prompt two would answer "third-final".
+  const secs = await unusedSleepSeconds(40_000, 900);
   const r = await rig({}, [
-    { tool: "repl_sh", args: { cmd: "sleep 6" } },
+    { tool: "repl_sh", args: { cmd: `sleep ${secs}` } },
     { final: "second-final" },
     { final: "third-final" },
   ]);
@@ -205,13 +216,15 @@ Deno.test("session/cancel during a running repl call stops that turn: the next p
       prompt: [{ type: "text", text: "one" }],
     });
     await r.until(isCall("repl_sh"), "the sleep call");
-    const t0 = Date.now();
+    const sleeping = async () => (await processesMatching(`sleep ${secs}`)).length;
+    await until("the sleep to be running", async () => await sleeping() > 0);
     r.notify("session/cancel", { sessionId: sid });
     const res1 = await one;
     assertEquals((res1.result as Msg).stopReason, "cancelled", JSON.stringify(res1));
-    assert(
-      Date.now() - t0 < 4_000,
-      `the cancel stopped the sleep rather than waiting it out: ${Date.now() - t0}ms`,
+    // The prompt answers within CANCEL_SETTLE_MS either way; only the sleep being gone says the cancel stopped it.
+    await until(
+      "the cancelled sleep to be gone",
+      async () => await sleeping() === 0,
     );
     const from = r.got.length;
     const two = await r.call("session/prompt", {
