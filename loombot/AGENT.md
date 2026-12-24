@@ -18,10 +18,11 @@ at the bottom.
 A session is open in one place at a time, and one loombot serves a workspace. Opening the same session in two
 processes at once is unsupported, and its result is the user's risk; nothing in the code checks it. Every frame,
 panel row and state frame is pushed when something changes in this process (`routes.ts` `nudge`); a write by another
-process (the CLI, a config edit) is drawn at the next change here. The elapsed clock is a timer: while a provider
-call is open, the agent signals progress once a second (`loom/worker/agent.ts` `PROGRESS_TICK_MS`), because the
-passing of time sends no event and the waiting row's seconds would otherwise stand still
-(`tests/rollout_surface_test.ts` "progress: the once-a-second signal stops when the turn ends in …").
+process (the CLI, a config edit) is drawn at the next change here. While a provider call is open the agent signals
+progress once a second (`loom/worker/agent.ts` `PROGRESS_TICK_MS`; `tests/rollout_surface_test.ts` "progress: the
+once-a-second signal stops when the turn ends in …"), which feeds only the TUI status row's `thinking Ns — Ctrl-C to
+abandon`, shown past `QUIET_WAIT_SEC` (`loom/cli/status.ts`). Here each tick is one more nudge whose frame is deduped
+when nothing changed; the page's "waiting for 4m" is the frame's `since` against the browser's own clock.
 
 ## The page sources are in `client/` and `shared/`, and the built bytes are here
 
