@@ -14,13 +14,13 @@
       THE PAGE SHOWS A FILE, AND EDITS IT IN PLACE — and it has no idea what a filesystem is.
 
       Everything it shows arrived from the MCP server: a text file in the answer to this page's own
-      request (with its hash, and for markdown its rendering), a PDF or an image as a registered asset. There is no path parameter
-      here and no way to talk this tab into showing, or saving, a file the agent did not show.
+      request (with its version, and for markdown its rendering), a PDF or an image as a registered asset. There is no path parameter
+      here and no way to talk this tab into showing, or writing, a file the agent did not show.
 
       VIEW mode is the default: #md takes rendered markdown, #editor is CodeMirror READ-ONLY for source,
       the <iframe> takes a PDF and the <img> a picture. EDIT (text only, and only if the server says the
       file is editable) makes the same CodeMirror editable — for markdown it replaces the rendering with
-      the source. CodeMirror (src/code.js -> assets/code.js, plus codemirror.js) is imported only when a text file is shown.
+      the source, and what is typed is written through to the file. CodeMirror (src/code.js -> assets/code.js, plus codemirror.js) is imported only when a text file is shown.
     -->
     <!--
       THE PALETTE IS LOOMBOT'S, and this is the whole of how an app gets it: one link element, served by the
@@ -48,7 +48,6 @@
         menu logic, and the only thing that opens or closes it is the browser.
       -->
       <span id="head1">
-        <span id="mark"></span>
         <span id="title"></span>
         <span id="path">viewer</span>
         <span id="actions" class="loom-icons">
@@ -71,8 +70,6 @@
                    sentence in the reading area says what it is for. -->
               <button type="button" id="back" role="menuitem" disabled
                 title="Back to where you were before this view">Back</button>
-              <button type="button" id="refresh" role="menuitem"
-                title="Read what is on show from disk again">Refresh</button>
               <button type="button" id="edit" role="menuitem"
                 title="Edit this file here">Edit</button>
               <button type="button" id="download" role="menuitem" disabled
@@ -81,9 +78,6 @@
                 title="Close the viewer: its tab goes and its agent is told">Close</button>
             </div>
           </details>
-          <button type="button" id="save"
-            title="Save and return to the view (Cmd/Ctrl-S saves and keeps editing)">Save</button>
-          <button type="button" id="cancel" title="Leave edit mode without saving">Cancel</button>
         </span>
       </span>
       <!--
@@ -98,7 +92,6 @@
       </div>
     </header>
 
-    <div id="bar" role="alert"></div>
     <div id="notice"></div>
     <main>
       <div id="view" class="empty">

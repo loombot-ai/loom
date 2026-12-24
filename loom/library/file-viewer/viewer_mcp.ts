@@ -4,7 +4,6 @@
  * CodeMirror, a PDF in the browser's own viewer, an image as an image.
  *
  *     deno run -A viewer_mcp.ts [--root <the workspace>] [--app <name>] [--page <dir>] [--log <path>]
- *                               [--save-notice-ms <n>] [--no-save-notice]
  *
  * **It registers itself, like every loom app** (`tracking:apps-register-themselves`): started by an agent
  * with `startWorker.mcp`, it finds `LOOM_BRIDGE_URL`/`LOOM_BRIDGE_TOKEN` in its environment, hands loombot
@@ -12,20 +11,22 @@
  * protocol is `../building-a-loom-app/channel.ts` (`tracking:one-channel-two-apps`) — mount the viewer from
  * the library where it stands, or take that file with it.
  *
- * ## One tool
+ * ## Two tools
  *
  *     show({ path, readonly?, line? })   put that file on the page, revealed in front of the human
+ *     getView()                          what is on show now — or that nothing is
  *
- * It is the ONLY way a file gets onto the page: the page has no path box. A TEXT file is editable unless
- * `readonly: true` — the page opens in VIEW mode, **Edit** turns the same file into an editor in place,
- * **Save** writes it and goes back to view mode, and the agent is TOLD (below). There is no `save` tool:
- * the agent has its own write verbs, and a save is something the human does.
+ * `show` is the ONLY way a file gets onto the page: the page has no path box. A TEXT file is editable
+ * unless `readonly: true` — the page opens in VIEW mode, and **Edit** turns the same file into an editor
+ * in place. **THE FILE ON DISK IS THE ONE COPY**: what the human types is written through to it (below),
+ * so there is no Save, no dirty state and nothing to tell the agent — `read` is always current, and the
+ * agent's own `edit` refuses a stale `old`. There is no write tool: the file is the handle.
  *
  * ## Where the bytes travel
  *
  * The page — `assets/index.html`, `app.js`, `code.js` and the vendored CodeMirror bundle, all of it
  * written by `deno task build` from `src/` and `vendor/` — is the registration. A TEXT
- * file travels in the ANSWER: the frame a page's own request is answered with, `show` and `save` both, so
+ * file travels in the ANSWER: the frame a page's own request is answered with, `show` and `text` both, so
  * it never competes with the bundle for loombot's 16 MiB, and showing another text file re-registers only as
  * a RENAME (the tab title), which keeps loombot's version and does not reload the panel. A PDF or an image cannot travel that way — the
  * browser loads it from a URL — so it IS an asset, and a registration carrying one LEAVES OUT the bundle:
@@ -34,26 +35,25 @@
  * ## The rules this server enforces, once, for both the page and the agent
  *
  *   WORKSPACE   `show` resolves through realpath and refuses anything outside `--root`.
- *   SHOWN ONLY  a save goes only to a path `show` served EDITABLE — the exact realpath. Any other path, or
- *               one shown `readonly`, is refused. The page never picks a path.
- *   CONFLICTS   the page saves with the hash it was SERVED; a base that is not the file's hash now is
- *               refused ("changed on disk since you opened it") and the page offers reload or overwrite.
- *               A base this server never served is refused too, so a page cannot claim one.
- *   ATOMIC      temp file in the same directory, the original's mode, then rename (`files.ts` saveAtomic).
+ *   SHOWN ONLY  an `edit` goes only to the file ON SHOW, shown editable — the exact realpath. Any other
+ *               path, or one shown `readonly`, is refused. The page never picks a path.
+ *   VERSIONS    the file on show has a `version`, 1 at show. An `edit` carrying it is written, the
+ *               version moves, and every page gets the new `text`; an edit carrying any other is NOT
+ *               written, and that page is sent the current `text` instead (its keystroke is dropped).
+ *               One writer — this server — and the last write wins: no lock, no merge.
+ *   ATOMIC      temp file in the same directory, the original's mode, then rename (`files.ts` writeAtomic).
+ *   KEPT UP TO DATE  whatever is on show — text, read-only text, a folder, a PDF, an image — is re-read
+ *               when the DISK changes it (`watchShown`): a different hash moves the version and every page
+ *               is told. A change this server wrote itself has the hash it already holds, so it moves
+ *               nothing twice.
  *   NOT RENDERED  BINARY, or past the 2 MiB cap: NOT a refusal, and not a truncation either — `show`
  *               ALWAYS answers a frame, and a file this viewer cannot put on the page answers the
  *               DOWNLOAD frame (`downloadable: true`, the sentence, and a token the page asks for the
  *               BYTES with, in chunks, over this same channel — cards t20261028-002834-882a and
  *               t20261028-010039-c7a2). NOT UTF-8 is still shown, decoded lossily,
  *               and NOT editable, saying why.
- *   UNSAVED     THE PAGE'S OWN (2026-10-27, card t20261027-025619-fb7e / card 1325): the page keeps the
- *               human's text, its own `dirty` flag and its own localStorage draft, says a change is
- *               waiting, and applies it at the human's pace (`building-a-loom-app/README.md`, the page
- *               contract, rule 6). THIS SERVER HOLDS NO DIRTY STATE, is told nothing per keystroke, and
- *               refuses nothing for it — the per-page flag (the tab title's `*`, the "who is holding
- *               something" sentence) was a ceremony that bought the agent a fact and cost every page a
- *               request per word. A Close ENDS THE APP: the ask is real, the tab leaves the strip, and
- *               the next `show` starts it again.
+ *   CLOSE       a Close ENDS THE APP: the ask is real, the agent is told (`closed`), the tab leaves the
+ *               strip, and the next `show` starts it again.
  *
  * ## The two view kinds, and the one thing a click may name (card t20261026-023551-35ae)
  *
@@ -67,12 +67,12 @@
  *
  * A click sends a path back (`open_path`, ONE event for a listing row, a ".." row and a crumb segment) and
  * the LOOKUP routes it: a folder opens its listing, a file is shown by the same `showAbs` an agent's
- * `show` makes — THE PAGE OPENS IT, what was on screen is replaced, and the save notice is unchanged — so
- * a page-opened file the person then edits is announced exactly like one the agent showed.
+ * `show` makes — THE PAGE OPENS IT, and what was on screen is replaced — so a page-opened file the person then
+ * edits is written through exactly like one the agent showed.
  *
  * A CLICK IS NOT A NEW CAPABILITY. The page sends a path it was GIVEN and the server compares it against
  * what IT rendered (`files.ts` `renderedNode`, the map `renderRendered` rebuilds with every view): no
- * string from a page is ever resolved into a path here, exactly as with a save, so all a browser can name
+ * string from a page is ever resolved into a path here, exactly as with an edit, so all a browser can name
  * is what the app already put in front of it — and a path outside `--root` is never rendered at all, so
  * the root is the security boundary at draw time and again at lookup time. A walk the click bought that
  * refuses itself (a folder gone between the click and the read) is answered with a SENTENCE where the
@@ -92,21 +92,12 @@
  * (`loom/open-url`, client/conversation.js), which opens a tab of the real browser — the one destination a
  * sandboxed frame cannot reach for itself. So a url reaching THIS function is a page older than the rule,
  * and it is refused in one sentence instead of the paragraph it used to be.
- *
- * ## The agent is told when the human saves
- *
- * `notifications/app/saved`: pressing **Save** sends it at once; a run of Cmd/Ctrl-S's (which stay in edit
- * mode) is one notice per burst (`--save-notice-ms`, default 3000), naming the path and the +/- lines.
- * It exists so the agent does not later overwrite the human's edit from a stale read, and it costs a TURN
- * when the agent is idle — that is the price and the point.
  */
 
 import { renderDoc } from "./render.ts";
 import { type Download, DOWNLOAD_SENTENCE, downloadRoute } from "./download.ts";
 import {
-  Conflict,
   inlineImages,
-  lineDelta,
   listDir,
   type ListingEntry,
   MAX_FILE_BYTES,
@@ -117,9 +108,10 @@ import {
   type Rendered,
   renderedNode,
   resolveInWorkspace,
-  saveAtomic,
+  sha256,
   toBase64,
   Undisplayable,
+  writeAtomic,
 } from "./files.ts";
 
 import {
@@ -187,9 +179,6 @@ async function lastShown(): Promise<string | null> {
 // STDOUT IS THE PROTOCOL: a stray console.log corrupts the JSON-RPC stream, so every console verb writes
 // to the log file instead. Done before anything that could print.
 captureConsole(logLine);
-
-const SAVE_NOTICE = !Deno.args.includes("--no-save-notice");
-const SAVE_NOTICE_MS = Number(flag("save-notice-ms") ?? 3000);
 
 // ── the caps, which are loombot's and are stated here so a refusal can name them ────────────────────────
 //
@@ -271,7 +260,7 @@ const BY_URL: Record<string, { kind: "pdf" | "image"; mime: string }> = {
 /** The descriptor the page draws from, pushed as the `show` frame. */
 interface Current {
   kind: "empty" | "markdown" | "code" | "pdf" | "image" | "listing" | "download";
-  /** The realpath — the only path a save may name. */
+  /** The realpath — the only path an edit may name. */
   abs: string;
   /** Workspace-relative, which is what a human recognises. */
   path: string;
@@ -280,12 +269,21 @@ interface Current {
   mime: string;
   bytes: number;
   lines: number;
-  /** A text file only: what the page shows (and edits), and the hash of the bytes it came from. */
+  /** A text file only: what the page shows (and edits). */
   text: string;
+  /**
+   * The hash of what this server last READ or WROTE for what is on show — a text file's bytes, a PDF's or
+   * an image's, a listing's entries. A re-read with the same hash is no change (`refresh`).
+   */
   hash: string;
+  /**
+   * THE VERSION OF WHAT IS ON SHOW: 1 at `show`, and one more for every change — an `edit` written, or the
+   * disk changing it. An `edit` is written only when it carries this number (`edit`).
+   */
+  version: number;
   /** "" when the human may edit it; otherwise the reason, which the page prints beside a missing Edit. */
   noEdit: string;
-  /** The agent's `readonly: true`, kept so a reload of the page re-reads the file the same way. */
+  /** The agent's `readonly: true`, kept so a re-read of the file (`refresh`) reads it the same way. */
   readonly: boolean;
   /**
    * THE BYTES OF A FILE THIS VIEWER CANNOT RENDER (card t20261028-002834-882a): the ONE thing on the
@@ -294,7 +292,7 @@ interface Current {
    * A TOKEN and a size, never a URL and never a path (`download.ts`).
    */
   download?: Download;
-  /** Where the agent asked for the caret; kept so a reload of the frame lands there too. */
+  /** Where the agent asked for the caret; kept so a re-read of the file lands there too. */
   line: number | null;
   /**
    * MARKDOWN ONLY, and computed once per read: the rendering every frame of this file carries, with the
@@ -326,6 +324,7 @@ const EMPTY: Current = {
   readonly: false,
   line: null,
   rendered: null,
+  version: 0,
 };
 let current: Current = EMPTY;
 /** The bytes of a PDF or an image on show: one entry, replaced on every show. */
@@ -338,15 +337,8 @@ let urlAsset: Record<string, Asset> = {};
  */
 const download = downloadRoute({ log: (line) => logLine(line) });
 /**
- * Every file `show` served EDITABLE, with every hash this server SERVED or WROTE for it. Its KEYS are the
- * only paths a save may name, and its values the only bases a save may claim. A file shown `readonly` (or
- * not editable) is taken OUT: the agent's latest word on a path is the one that counts.
- */
-const served = new Map<string, Set<string>>();
-/**
  * WHAT THIS APP HAS PUT IN FRONT OF THE PERSON — path to what that path was (`files.ts` `Rendered`,
- * `renderedNode`) — `served`'s twin, and the same rule: a page's word is only ever COMPARED against what
- * this app itself produced, never resolved into a path. Rebuilt with EVERY view this app puts on the page
+ * `renderedNode`): a page's word is only ever COMPARED against what this app itself produced, never resolved into a path. Rebuilt with EVERY view this app puts on the page
  * (`renderRendered` below), because what the page may click is what is IN FRONT OF THE PERSON: a path
  * from an older view is not in the map, however real it is on disk.
  */
@@ -362,9 +354,9 @@ const rendered = new Map<string, Rendered>();
  * `walk-c.md` BOTH times with Back still enabled — the previous view was the FILE walk-b.md, which the
  * current view's map does not hold, so the app refused its own history as a stale click.
  *
- * So the paths this app has DRAWN are kept for its life, exactly like `served` (its twin: same rule, the
- * page's word compared against what the app produced and never resolved into a path; one difference, this
- * map only grows). It is consulted for `back` and for nothing else: an ordinary click still reads
+ * So the paths this app has DRAWN are kept for its life (the same rule as `rendered`, the page's word
+ * compared against what the app produced and never resolved into a path; one difference, this map only
+ * grows). It is consulted for `back` and for nothing else: an ordinary click still reads
  * `rendered`, because a ROW that names a path from an older view is still not a click.
  */
 const drawn = new Map<string, Rendered>();
@@ -408,19 +400,18 @@ async function listNow(abs: string): Promise<Current> {
     // listing is the one place a person reads that name (`shownPath`).
     path: shownPath(abs),
   };
+  let cur: Current;
   try {
     const walk = await listDir(abs, ROOT);
-    return { ...base, entries: walk.entries, more: walk.more, note: "" };
+    cur = { ...base, entries: walk.entries, more: walk.more, note: "" };
   } catch (e) {
-    return { ...base, entries: [], more: 0, note: refusalText(e, "human") };
+    cur = { ...base, entries: [], more: 0, note: refusalText(e, "human") };
   }
+  // THE HASH OF WHAT IS LISTED, so a re-read of a folder whose listing did not change is no change.
+  const listed = JSON.stringify([cur.entries, cur.more, cur.note]);
+  return { ...cur, hash: await sha256(enc.encode(listed)) };
 }
 
-const remember = (abs: string, hash: string): void => {
-  const s = served.get(abs) ?? new Set<string>();
-  s.add(hash);
-  served.set(abs, s);
-};
 const rel = (
   abs: string,
 ): string => (abs.startsWith(ROOT + "/") ? abs.slice(ROOT.length + 1) : abs);
@@ -495,8 +486,6 @@ async function textCurrent(abs: string, readonly: boolean, line: number | null):
     (readonly
       ? "read-only: the agent showed this file with readonly, so it is not for editing here."
       : "");
-  if (noEdit) served.delete(abs);
-  else remember(abs, d.hash);
   const markdown = ext === "md" || ext === "markdown";
   return {
     kind: markdown ? "markdown" : "code",
@@ -513,6 +502,7 @@ async function textCurrent(abs: string, readonly: boolean, line: number | null):
     line,
     // MARKDOWN IS RENDERED ONCE, HERE. A code file is never rendered — it has no html and no anchors.
     rendered: markdown ? await markdownOf(abs, d.text) : null,
+    version: 0,
   };
 }
 
@@ -533,13 +523,22 @@ async function urlCurrent(
       size,
     );
   }
-  served.delete(abs);
+  const bytes = await Deno.readFile(abs);
   const name = t.kind === "pdf"
     ? "doc.pdf"
     : "img." + (baseName(abs).split(".").pop() ?? "").toLowerCase();
   return {
-    asset: { [name]: { base64: toBase64(await Deno.readFile(abs)) } },
-    cur: { ...EMPTY, kind: t.kind, abs, path, asset: name, mime: t.mime, bytes: size },
+    asset: { [name]: { base64: toBase64(bytes) } },
+    cur: {
+      ...EMPTY,
+      kind: t.kind,
+      abs,
+      path,
+      asset: name,
+      mime: t.mime,
+      bytes: size,
+      hash: await sha256(bytes),
+    },
   };
 }
 
@@ -549,14 +548,14 @@ async function urlCurrent(
  * it cannot be rendered (where a no-edit reason goes), and the URL its BYTES are served at.
  */
 function downloadCurrent(abs: string, e: Undisplayable): Current {
-  // NOT EDITABLE, SO NOT IN `served`: the set of paths a save may name holds nothing that cannot be edited.
-  served.delete(abs);
-  return { ...EMPTY, abs, path: rel(abs), ...download.view(abs, e.reason, e.bytes) };
+  // ITS HASH IS ITS SIZE: the frame says only how big the file is, and the bytes are not read to say it.
+  const hash = "bytes:" + e.bytes;
+  return { ...EMPTY, abs, path: rel(abs), hash, ...download.view(abs, e.reason, e.bytes) };
 }
 
 /**
- * WHAT A PATH IS, AS A FRAME — the ONE place the kind is decided, and `show` and a page's `reload` both ask
- * it. A PDF or a picture travels as an asset, text as text, and a file this viewer cannot render as the
+ * WHAT A PATH IS, AS A FRAME — the ONE place the kind is decided, and `show` and a re-read (`refresh`) both
+ * ask it. A PDF or a picture travels as an asset, text as text, and a file this viewer cannot render as the
  * DOWNLOAD frame: `Undisplayable` is caught HERE, so no caller can turn it back into a refusal.
  */
 async function readCurrent(
@@ -586,9 +585,9 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
     ...rest,
     path: cur.abs,
     display: cur.path,
-    // loombot's version of the registration this frame describes: a PDF's src carries it, so showing
-    // another PDF navigates the <iframe> (the same src would not).
-    version: ch.version(),
+    // A PDF's or an image's URL carries loombot's version of the registration its bytes are in, so another
+    // PDF — or the same one changed on disk — navigates the <iframe> (the same src would not).
+    ...(cur.asset ? { src: cur.asset + "?v=" + ch.version() } : {}),
     editable: (cur.kind === "code" || cur.kind === "markdown") && !cur.noEdit,
     // The html was rendered when the file was READ, not here: a frame is drawn many times (a page
     // arriving, a reload, a retitle) and rendering is not what a frame does.
@@ -625,6 +624,23 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
 }
 
 /**
+ * THE FRAME A CHANGE OF THE TEXT ON SHOW IS SAID WITH — an `edit` written, a stale one answered, the disk
+ * changing it: the text and its version, and for markdown the rendering view mode goes back to.
+ */
+function textFrame(cur: Current, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  return {
+    path: cur.abs,
+    version: cur.version,
+    text: cur.text,
+    hash: cur.hash,
+    bytes: cur.bytes,
+    lines: cur.lines,
+    ...(cur.rendered ? { html: cur.rendered.html } : {}),
+    ...extra,
+  };
+}
+
+/**
  * THE FRAME A FOLDER ON SHOW DRAWS FROM. Same shape as a file's `show` frame — kind, path, display,
  * version — with the entries where the text would be, FOLDERS FIRST and sorted (`listDir` did both). NO ".."
  * ROW (card t20261108-084109): the crumb IS the way up, every ancestor segment above being a click to that
@@ -638,7 +654,7 @@ function listingFrame(cur: Current, extra: Record<string, unknown> = {}): Record
     kind: "listing",
     path: cur.abs,
     display: cur.path,
-    version: ch.version(),
+    version: cur.version,
     editable: false,
     noEdit: "",
     entries,
@@ -662,7 +678,7 @@ function listingFrame(cur: Current, extra: Record<string, unknown> = {}): Record
 async function showListing(abs: string, opts: { by: string }): Promise<string> {
   const path = rel(abs);
   const was = current;
-  current = await listNow(abs);
+  current = { ...(await listNow(abs)), version: 1 };
   try {
     await register(true);
   } catch (e) {
@@ -677,6 +693,7 @@ async function showListing(abs: string, opts: { by: string }): Promise<string> {
   renderRendered();
   // A FOLDER IS A PLACE TO COME BACK TO (see `drawn`): the map a Back is checked against.
   drawn.set(current.abs, { dir: true });
+  watchShown();
   ch.toBrowsers("show", listingFrame(current, { by: opts.by }));
   const entries = current.entries ?? [];
   const facts = [entries.length + (entries.length === 1 ? " entry" : " entries")];
@@ -702,72 +719,158 @@ function pageNote(seen: true | undefined): string {
   return ". No page has spoken to this app yet: it will show this file as soon as one connects.";
 }
 
-// ── the save notice ──────────────────────────────────────────────────────────────────────────────────
+// ── the file is the one copy: edits written through, the disk watched ───────────────────────────────
 
-interface Burst {
-  before: string;
-  after: string;
-  lines: number;
-  saves: number;
-  forced: boolean;
-  timer?: ReturnType<typeof setTimeout>;
-}
-const bursts = new Map<string, Burst>();
-
-export function savedText(
-  app: string,
-  path: string,
-  d: { added: number; removed: number },
-  lines: number,
-  saves: number,
-  forced: boolean,
-): string {
-  return 'app "' + app + '": the human SAVED ' + path + " in the viewer (+" + d.added + " −" +
-    d.removed + " lines, now " + lines + " lines" + (saves > 1 ? ", " + saves + " saves" : "") +
-    ")" +
-    (forced ? ", OVERWRITING a change on disk they were shown" : "") +
-    ". Anything you read of this file before now is stale: re-read it before you edit it, or your write " +
-    "will undo theirs.";
+/**
+ * ONE CHANGE TO WHAT IS ON SHOW AT A TIME — an `edit` and a re-read of the disk (`refresh`). Both read
+ * `current`, await the disk, and write `current` back; interleaved, a re-read that started before an edit's
+ * rename would put the bytes from before it back on show under a newer version.
+ */
+let turn: Promise<unknown> = Promise.resolve();
+function inTurn(fn: () => Promise<void>): Promise<void> {
+  const next = turn.then(fn);
+  turn = next.catch((e) => logLine("change failed:", why(e)));
+  return next;
 }
 
-function sendNotice(abs: string): void {
-  const b = bursts.get(abs);
-  if (!b) return;
-  clearTimeout(b.timer);
-  bursts.delete(abs);
-  const d = lineDelta(b.before, b.after);
-  const path = rel(abs);
-  ch.notify("notifications/app/saved", {
-    app: APP,
-    path,
-    abs,
-    added: d.added,
-    removed: d.removed,
-    lines: b.lines,
-    saves: b.saves,
-    forced: b.forced,
-    text: savedText(APP, path, d, b.lines, b.saves, b.forced),
-  });
+/**
+ * AN EDIT FROM A PAGE: `{path, version, text}`, the whole text, debounced by the page.
+ *
+ * Written only to the file on show, shown editable, and only when it carries the version on show — then the
+ * version moves and EVERY page gets the new `text`: the page that typed as its answer (its echo), every
+ * other page as a push it re-reads on. An edit carrying any other version is NOT written: that page is
+ * answered with the current `text` and re-syncs, and its keystroke is dropped — a newer write is never
+ * overwritten blind.
+ */
+async function edit(data: Record<string, unknown>): Promise<void> {
+  const was = current;
+  const editable = (was.kind === "code" || was.kind === "markdown") && !was.noEdit;
+  if (String(data.path ?? "") !== was.abs || !editable || typeof data.text !== "string") {
+    // A HUMAN IS TYPING, so the sentence is theirs; nothing a page sends is resolved into a path.
+    ch.toBrowsers("error", {
+      reason:
+        "not written: this page's file is not the one on show for editing, so nothing was written.",
+    });
+    return;
+  }
+  if (data.version !== was.version) {
+    ch.toBrowsers("text", textFrame(was));
+    return;
+  }
+  let w;
+  try {
+    w = await writeAtomic(was.abs, data.text);
+  } catch (e) {
+    ch.toBrowsers("error", { reason: refusalText(e, "human").replaceAll(was.abs, rel(was.abs)) });
+    return;
+  }
+  const rendered = was.kind === "markdown" ? await markdownOf(was.abs, data.text) : null;
+  // A SHOW THAT LANDED WHILE THIS WROTE has put another file on show, and the write is all there is.
+  if (current !== was) return;
+  current = {
+    ...was,
+    text: data.text,
+    hash: w.hash,
+    bytes: w.bytes,
+    lines: w.lines,
+    version: was.version + 1,
+    rendered,
+  };
+  moved("file");
+  const frame = textFrame(current, { by: "page" });
+  ch.toBrowsers("text", frame);
+  ch.push("text", frame, "file");
 }
 
-/** One notice per burst of Cmd-S's; `now` (the Save button: the edit is DONE) sends it at once. */
-function noteSave(
-  abs: string,
-  before: string,
-  after: string,
-  lines: number,
-  forced: boolean,
-  now: boolean,
-): void {
-  if (!SAVE_NOTICE) return;
-  const had = bursts.get(abs);
-  if (had) clearTimeout(had.timer);
-  const b: Burst = had
-    ? { ...had, after, lines, saves: had.saves + 1, forced: had.forced || forced }
-    : { before, after, lines, saves: 1, forced };
-  bursts.set(abs, b);
-  if (now) return sendNotice(abs);
-  b.timer = setTimeout(() => sendNotice(abs), SAVE_NOTICE_MS);
+/**
+ * RE-READ WHAT IS ON SHOW FROM DISK, and if its hash is not the one this server last read or wrote, it is
+ * a change: the version moves, and every page is told — a text file with `text` (`by: "disk"`), anything
+ * else with its `show` frame. A PDF or an image is registered again first, because its bytes ARE the
+ * registration. A path that cannot be read now (deleted, mid-replace) keeps what is on show: the next event
+ * reads it again.
+ */
+async function refresh(): Promise<void> {
+  const was = current;
+  if (was.kind === "empty") return;
+  let next: { cur: Current; asset: Record<string, Asset> };
+  try {
+    next = was.kind === "listing"
+      ? { cur: await listNow(was.abs), asset: {} }
+      : await readCurrent(was.abs, { readonly: was.readonly, line: was.line });
+  } catch (e) {
+    logLine("re-read of", was.abs, "failed:", why(e));
+    return;
+  }
+  if (current !== was) return;
+  // SAID IN THE LOG EITHER WAY: a watcher that fires is the one thing here nobody can see happen.
+  const same = next.cur.hash === was.hash;
+  logLine("re-read " + rel(was.abs) + ": " + (same ? "unchanged" : "version " + (was.version + 1)));
+  if (same) return;
+  const wasAsset = urlAsset;
+  current = { ...next.cur, version: was.version + 1 };
+  urlAsset = next.asset;
+  if (current.kind === "pdf" || current.kind === "image" || current.kind !== was.kind) {
+    try {
+      await register(false, true);
+    } catch (e) {
+      logLine("re-registering", was.abs, "failed:", why(e));
+      // PUT BACK ONLY WHAT IS STILL OURS: a show that landed meanwhile owns `current` now.
+      if (current.abs === was.abs) {
+        current = was;
+        urlAsset = wasAsset;
+      }
+      return;
+    }
+  }
+  ch.touched();
+  if (current.kind === "listing") {
+    renderRendered();
+    ch.push("show", listingFrame(current, { by: "disk" }), "listing");
+  } else if (current.kind === "code" || current.kind === "markdown") {
+    ch.push("text", textFrame(current, { by: "disk" }), "file");
+  } else {
+    ch.push("show", showFrame(current, { by: "disk" }), "file");
+  }
+}
+
+/** The watcher on what is on show, replaced by every show; it dies with the process. */
+let watcher: Deno.FsWatcher | null = null;
+
+/**
+ * WATCH THE SHOWN PATH'S DIRECTORY, NOT THE FILE — a folder on show is its own directory. `Deno.watchFs` on
+ * a file watches its inode on Linux, and an atomic write (temp + rename: loom's own `edit` does it, and so
+ * does this server) REPLACES the inode, after which a watch on the file hears nothing. The directory's
+ * entry is what a rename changes, so events are filtered by path: the file itself, or for a folder
+ * anything directly in it.
+ *
+ * A burst of events (a write is several: create, modify, rename) is ONE re-read, ~100 ms after the last of
+ * them — that timer is a debounce of events that did arrive, not a check for ones that did not.
+ */
+function watchShown(): void {
+  watcher?.close();
+  watcher = null;
+  const shown = current;
+  if (shown.kind === "empty") return;
+  const listing = shown.kind === "listing";
+  const dir = listing ? shown.abs : dirOf(shown.abs);
+  let w: Deno.FsWatcher;
+  try {
+    w = Deno.watchFs(dir, { recursive: false });
+  } catch (e) {
+    logLine("cannot watch", dir, why(e));
+    return;
+  }
+  watcher = w;
+  let soon: ReturnType<typeof setTimeout> | undefined;
+  (async () => {
+    for await (const ev of w) {
+      const ours = ev.paths.some((p) => p === shown.abs || (listing && dirOf(p) === shown.abs));
+      if (!ours) continue;
+      clearTimeout(soon);
+      soon = setTimeout(() => void inTurn(refresh), 100);
+    }
+    clearTimeout(soon);
+  })().catch((e) => logLine("watch of", dir, "ended:", why(e)));
 }
 
 // ── the channel ──────────────────────────────────────────────────────────────────────────────────────
@@ -794,7 +897,7 @@ const { reply, send, toolResult } = ch;
  *
  *     listing  the folder view — a listing's entries, or the breadcrumb folder of a shown file — rebuilt
  *              by `listNow`/`renderRendered`
- *     file     the path and its text — what a `show` or a save changed
+ *     file     the path and its text — what a `show`, an `edit` or the disk changed
  *     cursor   where the cursor sits — the line a `show` or a link asked for
  *     shown    which file is on screen — the app's one fact, as the pointer is the board's
  *
@@ -803,8 +906,8 @@ const { reply, send, toolResult } = ch;
  * which is the safe direction for a page older than its app, and a name omitted from a change costs the
  * page a read rather than an update.
  *
- * EVERY CALL IS AT A MOMENT THE VIEWER'S STATE CHANGED — never on a read: `ready` and `reload` read the
- * file from disk and change nothing, so they name nothing, and a page that asked has its answer already.
+ * EVERY CALL IS AT A MOMENT THE VIEWER'S STATE CHANGED — never on a read: `ready` answers what is on show
+ * and changes nothing, so it names nothing, and a page that asked has its answer already.
  */
 const moved = (...which: string[]): void => {
   ch.touched();
@@ -860,7 +963,9 @@ let regTail: Promise<unknown> = Promise.resolve();
 let sentTitle = "";
 /**
  * `reveal` is "put this in front of the human now": FALSE at boot and on a retitle, TRUE on every show —
- * `show({path})` is a person having asked to see a file, the one push that may mount the panel.
+ * `show({path})` is a person having asked to see a file, the one push that may mount the panel. `bytes`
+ * is "the registration's files changed" — a PDF or an image on show changed on disk (`refresh`) — which
+ * must register although the title did not move.
  *
  * THE GUARD IS HERE, WHERE THE TITLE IS READ — not in `retitle`, which could only compare a title it
  * GUESSED a later body would send against a `sentTitle` that might still be in flight. Bodies run one at
@@ -869,10 +974,10 @@ let sentTitle = "";
  * a change that has already reverted by its turn is one the bridge does not need to hear — decided on the
  * title READ, never on a guess about the title a body will read later.
  */
-function register(reveal: boolean): Promise<void> {
+function register(reveal: boolean, bytes = false): Promise<void> {
   const next = regTail.then(async () => {
     const title = titleNow();
-    if (!reveal && title === sentTitle) return;
+    if (!reveal && !bytes && title === sentTitle) return;
     sentTitle = title;
     try {
       // DURABLE (card t20261025-061114-f6b7): the viewer is a fixture, not a session toy — a page's
@@ -904,118 +1009,32 @@ async function onFrame(text: string): Promise<void> {
   const name = typeof msg.event === "string" ? msg.event : "";
   const data = msg.data ?? {};
   const id = data.id ?? null;
-  if (name === "ready" || name === "reload") {
-    // A FRESH PAGE, or "reload from disk" after a conflict (its human agreed to drop the edits): what is
-    // on show is read from disk NOW, not as it was served.
-    if (current.kind === "listing") {
-      // THE FOLDER IS READ AGAIN, like a file is: what is on disk now is what the page gets — rule 8
-      // reaches listings because a listing IS a read. A walk that refuses now is a sentence where the
-      // entries were, not a failed show, exactly as at the first draw.
-      current = await listNow(current.abs);
-      renderRendered();
-      ch.toBrowsers("show", listingFrame(current, { id, by: name }));
-      retitle();
-      return;
-    }
-    if (current.kind === "code" || current.kind === "markdown") {
-      try {
-        current = await textCurrent(current.abs, current.readonly, current.line);
-      } catch (e) {
-        // **A FILE THAT CANNOT BE RENDERED IS A FRAME, NOT AN ERROR** (card t20261028-002834-882a): it may
-        // have become binary, or grown past the cap, since it was read — and the page that asked to re-read
-        // it gets the answer a `show` would give it, not a sentence about a failure.
-        if (e instanceof Undisplayable) {
-          current = downloadCurrent(current.abs, e);
-        } else {
-          // A page asked, so a human is looking at the answer: the human sentence (files.ts `Refused`).
-          ch.toBrowsers("error", { id, reason: refusalText(e, "human") });
-          return;
-        }
-      }
-    }
-    ch.toBrowsers("show", showFrame(current, { id, by: name }));
+  if (name === "ready") {
+    // A FRESH PAGE: what is on show, as this server holds it — and it holds the disk, because the disk is
+    // watched (`watchShown`) whether or not a page is open.
+    ch.toBrowsers(
+      "show",
+      current.kind === "listing"
+        ? listingFrame(current, { id, by: name })
+        : showFrame(current, { id, by: name }),
+    );
     retitle();
     return;
   }
-  if (name === "save") {
-    const abs = String(data.path ?? "");
-    const baseHash = String(data.base ?? "");
-    const force = data.force === true;
-    try {
-      if (typeof data.text !== "string") {
-        throw new Refused("refused: a save carries the text as a string");
-      }
-      // ONLY A PATH show() SERVED EDITABLE, compared exactly: nothing a page sends is resolved into a path.
-      const bases = served.get(abs);
-      if (!bases) {
-        throw new Refused(
-          "refused: " + rel(abs) + (current.abs === abs && current.noEdit
-            ? " is shown " + (current.readonly ? "read-only" : "but " + current.noEdit)
-            : " was never shown editable in this viewer") +
-            ", and it saves only what the agent showed for editing. Nothing was written.",
-        );
-      }
-      if (!bases.has(baseHash)) {
-        throw new Refused(
-          "refused: this viewer never served " + rel(abs) +
-            " at that version, so there is no base " +
-            "to check the file against. Reload it from disk and make the edit again.",
-        );
-      }
-      const s = await saveAtomic(abs, data.text, baseHash, { force });
-      remember(abs, s.hash);
-      // **THE HUMAN'S WRITE MOVES `file`, AND THE ANSWER BELOW CARRIES THE NEW NUMBER** (card
-      // t20261024-061052-2740). ONE part, and that is the point of parts: a page whose open card is
-      // drawing `file` reads, a page drawing something else does not, and the page that pressed Save
-      // already holds this number, so the notification that follows its own write costs it nothing.
-      //
-      // It is here rather than at the top of the handler because a save that is REFUSED — an old base, a
-      // conflict, a binary file — changed nothing and must not move any number.
-      moved("file");
-      if (current.abs === abs) {
-        current = { ...current, text: data.text, hash: s.hash, bytes: s.bytes, lines: s.lines };
-        // …AND RE-RENDERED, because the human's new text is what view mode goes back to. The pictures
-        // are filled in again too: an edit can name one that was not there before (markdownOf).
-        if (current.kind === "markdown") {
-          current = { ...current, rendered: await markdownOf(abs, data.text) };
-        }
-      }
-      ch.toBrowsers("saved", {
-        id,
-        path: abs,
-        hash: s.hash,
-        bytes: s.bytes,
-        lines: s.lines,
-        force,
-        // THE NEW RENDERING: Save goes back to view mode, and view mode of a markdown file is this.
-        ...(current.abs === abs && current.rendered ? { html: current.rendered.html } : {}),
-      });
-      logLine("saved", abs, s.bytes + " bytes", force ? "(forced)" : "");
-      noteSave(abs, s.before, data.text, s.lines, force, data.done === true);
-    } catch (e) {
-      ch.toBrowsers("save_refused", {
-        id,
-        path: abs,
-        conflict: e instanceof Conflict,
-        // THE PAGE PRINTS THIS AND THE AGENT NEVER SEES IT: a save is the human's own act, so the reason
-        // is the human's sentence (files.ts `Refused`).
-        reason: abs ? refusalText(e, "human").replaceAll(abs, rel(abs)) : refusalText(e, "human"),
-      });
-      logLine("save refused:", why(e));
-    }
+  if (name === "edit") {
+    await inTurn(() => edit(data));
     return;
   }
   if (name === "open_path") {
     // A CLICK IN THE PAGE — a row of the listing, its ".." row, or the folder above the file on show —
     // and it is `show` DRIVEN BY THE PAGE (t20261020-181818-5573, generalised by t20261026-023551-35ae):
     // ONE event for all three, the same `showAbs`/`showListing` an agent's `show` and a markdown link
-    // go through, so the frame, the re-registration and the `served` bookkeeping a save is checked
-    // against are ONE code path and cannot drift apart.
+    // go through, so the frame, the re-registration and the watcher are ONE code path and cannot drift
+    // apart.
     //
     // IT REPLACES WHAT THE AGENT PUT THERE, which the app's docs say plainly: a click is a person moving
-    // around their own workspace, and it is not a transaction with the agent. Nobody is told — only a
-    // SAVE costs a turn — and the save notice for a file opened this way is the ordinary one, because
-    // `showAbs` served it.
+    // around their own workspace, and it is not a transaction with the agent. Nobody is told, and a file
+    // opened this way is edited exactly like one the agent showed, because `showAbs` served it.
     //
     // THE PATH IS LOOKED UP, NEVER RESOLVED (`files.ts` `renderedNode`): the page may name only a path
     // this app rendered into what is in front of the person, and the LOOKUP's answer routes — a folder
@@ -1070,14 +1089,7 @@ async function onFrame(text: string): Promise<void> {
     // takes. The NEXT `show` starts it again. (A page that cannot reach its server closes LOCALLY
     // instead — the page contract's `loomApp.close`.)
     logLine("the human pressed Close — the viewer is ending");
-    await ch.close("the human pressed Close", {
-      by: "user",
-      // A PENDING SAVE NOTICE GOES NOW rather than lost: the save happened whether or not we linger.
-      flush: () => {
-        for (const abs of [...bursts.keys()]) sendNotice(abs);
-        return Promise.resolve();
-      },
-    });
+    await ch.close("the human pressed Close", { by: "user" });
     return;
   }
   if (name === "download") {
@@ -1103,7 +1115,7 @@ async function onFrame(text: string): Promise<void> {
   ch.toBrowsers("error", {
     id,
     reason: 'unknown event "' + name +
-      '"; this app answers ready, reload, save, open, open_path, download and close',
+      '"; this app answers ready, edit, open, open_path, download and close',
   });
 }
 
@@ -1122,16 +1134,14 @@ const TOOLS = [
       "row opens a file, another folder, or any folder on the file view's breadcrumb. Only",
       "paths inside the workspace (" + ROOT +
       ") can be shown. A TEXT file is EDITABLE by default: the",
-      "human presses Edit, changes it, and Save writes it (atomic, refused if the file changed on disk",
-      "since it was shown) and you get notifications/app/saved with a +/- line count, so re-read before",
-      "you edit it. Pass readonly: true to show it without Edit (a folder ignores it). Not editable, and",
+      "human presses Edit and what they type is WRITTEN THROUGH to the file (atomic, debounced): the",
+      "file on disk is the one copy, so read it again before you edit it. Whatever is on show is kept",
+      "up to date when the file or folder changes on disk. Pass readonly: true to show it without Edit (a folder ignores it). Not editable, and",
       "said so: non-UTF-8 text, and anything this viewer cannot render at all — binary data, or a file",
       "past " + kib(MAX_FILE_BYTES) +
       " — which is answered with the DOWNLOAD view instead of a refusal: the",
       "human is told it cannot be displayed and gets a Download that saves the file's bytes. Nothing is",
-      "refused but a path outside the workspace. A page's unsaved work never refuses this: the show",
-      "lands, and a page holding a buffer keeps it, says a change is waiting, and shows it when the",
-      "human is done.",
+      "refused but a path outside the workspace.",
     ].join(" "),
     inputSchema: {
       type: "object",
@@ -1144,7 +1154,7 @@ const TOOLS = [
         readonly: {
           type: "boolean",
           description:
-            "Show a text file WITHOUT an Edit button; saves to it are refused. Unused for a folder.",
+            "Show a text file WITHOUT an Edit button; edits to it are refused. Unused for a folder.",
         },
         line: {
           type: "integer",
@@ -1155,7 +1165,28 @@ const TOOLS = [
       required: ["path"],
     },
   },
+  {
+    name: "getView",
+    description: [
+      "What is on show in the viewer now: its path, kind, lines, whether it is editable or read-only,",
+      "and its version (1 at show, one more for every edit or change on disk) — or that nothing is",
+      "shown. Read-only: it changes nothing on the page.",
+    ].join(" "),
+    inputSchema: { type: "object", properties: {} },
+  },
 ];
+
+/** `getView`: what is on show, in one line — the answer for an agent that forgot what it showed. */
+function viewText(): string {
+  const c = current;
+  if (c.kind === "empty") return "nothing is shown";
+  const facts: string[] = [c.kind];
+  if (c.kind === "code" || c.kind === "markdown") facts.push(c.lines + " lines");
+  facts.push((c.kind === "code" || c.kind === "markdown") && !c.noEdit ? "editable" : "read-only");
+  facts.push("version " + c.version);
+  return "on show: " + (c.kind === "listing" ? "the folder " : "") + rel(c.abs) + " (" +
+    facts.join(", ") + ") at " + ch.page();
+}
 
 async function showTool(args: Record<string, unknown>): Promise<string> {
   const rawLine = args.line;
@@ -1187,18 +1218,12 @@ async function showAbs(
 ): Promise<string> {
   const { readonly, line } = opts;
   const path = rel(abs);
-  // A PAGE'S BUFFER IS THE PAGE'S (2026-10-20, and the last of the ceremony on 2026-10-27, card 1325). A
-  // `Refused` stood here once ("Ask them to Save or Cancel first") and it was the disease whole: one tab's
-  // buffer refused the agent for every tab, and a crashed page refused it for ever. The show LANDS: every
-  // page is told, and the page holding a buffer keeps that text, says a change is waiting, and draws the
-  // file when the human is done (`src/app.js`). The text also survives as that page's own localStorage
-  // draft, offered on its next show — so nothing is lost by letting the show through, and THE SERVER HOLDS
-  // NO DIRTY STATE to sentence anybody about.
+  // THE SHOW LANDS, always: what a page was typing is already on disk, so there is nothing to refuse for.
   // **THE KIND IS DECIDED IN ONE PLACE** (`readCurrent`), and a file this viewer cannot render comes back
   // as the DOWNLOAD frame rather than as a throw (card t20261028-002834-882a): `show` always answers.
   const next = await readCurrent(abs, { readonly, line });
   const was = current, wasAsset = urlAsset;
-  current = next.cur;
+  current = { ...next.cur, version: 1 };
   urlAsset = next.asset;
   await rememberShown(rel(abs));
   try {
@@ -1209,12 +1234,6 @@ async function showAbs(
     urlAsset = wasAsset;
     throw new Refused("could not show " + path + ": " + why(e) + " — nothing changed.");
   }
-  // **THE FILE ON SHOW CHANGED, WHICH IS THE OTHER PLACE THE REVISION MOVES** (card
-  // t20261024-061042-9b1e) — after the registration landed, so a rollback above never bumps a number no
-  // page was told about, and before the push below, so the `show` it sends IS newer than what the pages
-  // hold. The viewer is agent-driven and has no `state` variable to hang this on (`app_mcp.ts` has
-  // exactly one, `apply`'s); what it has is TWO moments when a page would draw something different, and
-  // this is the one that carries a new file.
   // **THE FILE ON SHOW CHANGED, AND THAT IS THE OTHER PLACE THE NUMBERS MOVE** (card
   // t20261024-061052-2740) — after the registration landed, so a rollback above never bumps a number no
   // page was told about, and before the push below, so the `show` it sends IS newer than what the pages
@@ -1231,6 +1250,7 @@ async function showAbs(
   renderRendered();
   // A FILE IS A PLACE TO COME BACK TO, and this is the line its absence cost (see `drawn`).
   drawn.set(current.abs, { dir: false });
+  watchShown();
   ch.toBrowsers("show", showFrame(current, { by: opts.by }));
 
   const facts = [current.kind, kib(current.bytes)];
@@ -1243,7 +1263,7 @@ async function showAbs(
     ? ""
     : current.noEdit
     ? ". " + current.noEdit.replace(/^./, (c) => c.toUpperCase())
-    : ". The human can Edit it; you are told when they save";
+    : ". The human can Edit it, and what they type is written to the file as they type";
   return "showing " + path + " (" + facts.join(", ") + (line ? ", at line " + line : "") + ") at " +
     ch.page() + " — version " + ch.version() + edit + pageNote(ch.watching());
 }
@@ -1352,10 +1372,12 @@ async function handle(msg: Record<string, unknown>): Promise<void> {
     return;
   }
   const params = (msg.params ?? {}) as { name?: string; arguments?: Record<string, unknown> };
+  if (params.name === "getView") return toolResult(id, viewText());
   if (params.name !== "show") {
     return toolResult(
       id,
-      "unknown tool: " + params.name + "; this app exposes show({path, readonly?, line?})",
+      "unknown tool: " + params.name +
+        "; this app exposes show({path, readonly?, line?}) and getView()",
       true,
     );
   }
@@ -1373,8 +1395,6 @@ async function handle(msg: Record<string, unknown>): Promise<void> {
 
 async function shutdown(reason: string): Promise<void> {
   if (ch.unmounting()) return;
-  // A PENDING SAVE NOTICE is sent now rather than lost: the save happened whether or not we linger.
-  for (const abs of [...bursts.keys()]) sendNotice(abs);
   await ch.unmount(reason);
   Deno.exit(0);
 }
@@ -1412,8 +1432,7 @@ if (import.meta.main) {
   }
   logLine(
     "viewer up: app=" + APP + " root=" + ROOT + " page=" + PAGE_BYTES + "B (" + LITE_BYTES +
-      "B without the bundle) budget=" + BUDGET + " pid=" + Deno.pid + " saveNotice=" +
-      (SAVE_NOTICE ? SAVE_NOTICE_MS + "ms" : "off"),
+      "B without the bundle) budget=" + BUDGET + " pid=" + Deno.pid,
   );
 
   // **A RESTART COMES BACK TO WHAT IT WAS SHOWING** (Xiaohu, 2026-10-27: folding the panel and reopening it

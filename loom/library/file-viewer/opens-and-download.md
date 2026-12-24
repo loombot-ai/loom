@@ -30,7 +30,7 @@ instead of on a phone.
 mints a token for the path it already decided to show and puts it in the frame — `download {token, name,
 bytes, chunk}` — and the page asks its own `POST __event` with `{event: "download", data: {token, offset}}`,
 over and over, until the answer says `done`. It collects the base64 chunks into ONE Blob, makes a `blob:`
-URL and presses an `<a download>`. The page never names a path here, exactly as with a save and a click.
+URL and presses an `<a download>`. The page never names a path here, exactly as with an edit and a click.
 ONE DOWNLOAD ON SHOW AT A TIME (`offer` replaces the one slot, `rendered`'s twin) — a page holding an older
 frame's token is refused with "press Download again" rather than handed a file from a view nobody is
 looking at.

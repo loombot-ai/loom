@@ -4,14 +4,15 @@ Part of the `file-viewer` entry: [README.md](README.md) says what to do and whic
 
 ## The files here
 
-    viewer_mcp.ts          the server: registration, the `show` tool, the page's events, the save notice,
-                           and the ONE place a frame's kind is decided (`readCurrent`)
+    viewer_mcp.ts          the server: registration, the `show` and `getView` tools, the page's events, the
+                           write-through, the disk watch (`watchShown`), and the ONE place a frame's kind
+                           is decided (`readCurrent`)
     download.ts            the download's BYTES: the token, the chunking (`CHUNK_BYTES`, `chunk()`), the one
                            slot an offer replaces, and the frame fields a file that cannot be rendered
                            carries (`view`). It listens on NOTHING — the page asks `__event`.
-    files.ts               the workspace check, read-for-show (and whether it may be edited), the conflict
-                           check, the atomic write, the +/- count, and the pictures a document names
-                           (`inlineImages`). Pure of MCP and of sockets — it reads files, nothing else
+    files.ts               the workspace check, read-for-show (and whether it may be edited), the atomic
+                           write, and the pictures a document names (`inlineImages`). Pure of MCP and of
+                           sockets — it reads files, nothing else
     render.ts              markdown to HTML, each heading carrying the id that makes it an anchor
                            (`renderDoc` returns the html and the ids from one walk). Pure; its one import
                            is the shared parser
@@ -20,8 +21,8 @@ Part of the `file-viewer` entry: [README.md](README.md) says what to do and whic
     deno.json              the app's own `build` task. It borrows the REPOSITORY's config (`--config
                            ../../../deno.json`) rather than pinning esbuild a second time
     src/index.html         the shell, one <link> to loombot's palette, and the CSS that spends its variables
-    src/app.js             one POST __event and its answers, the modes, dirty tracking, the draft, the
-                           inline questions, PDF/image
+    src/app.js             one POST __event and its answers, the modes, the debounced `edit`,
+                           PDF/image
     src/code.js            CodeMirror: languages, loombot's colours, the one editor, fence highlighting
     vendor/codemirror.js   CodeMirror 6, VENDORED: one ESM bundle, ~735 KB, versions pinned in its header
                            (written by `vendor/build.sh`, never edited here)

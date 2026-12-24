@@ -21,19 +21,19 @@ and the screen machinery went with this card, and the redesign DELETED more than
     a listing says its path ONCE  the TITLE names the folder, the crumb says where it sits, and there is
                              nothing under the divider restating either (`#listdir` is GONE — Xiaohu
                              photographed "loom/cli" beneath a crumb reading "loom / loom / cli")
-    Refresh / Edit / Close   act on what is on show; a folder re-lists on Refresh and offers no Edit
+    Edit / Close             act on what is on show; a folder offers no Edit, and re-lists when it changes
     Back / Download          Back is the BROWSER'S OWN HISTORY (see "Back is the browser's history" in [back.md](back.md)),
                              disabled when nothing is behind this view; Download is offered only by a frame
                              that is `downloadable` — see [opens-and-download.md](opens-and-download.md)
 
 **A FILE OPENED FROM THE PAGE REPLACES THE ONE THE AGENT SHOWED**, and it is not a turn: nobody is told, and
-the save notice for a file opened this way is the ordinary one — it went through the same `showAbs`, so it
-is in the `served` bookkeeping a save is checked against. A RULE 8 READ INCLUDES LISTINGS: the last listing
+a file opened this way is written through exactly like one the agent showed — it went through the same
+`showAbs`. A RULE 8 READ INCLUDES LISTINGS: the last listing
 is kept like a read (it IS one), so a reload repaints the folder the reader was in.
 
 **A CLICK IS NOT A NEW CAPABILITY.** The page sends a path it was GIVEN, and the server LOOKS IT UP in what
 it rendered for the view in front of the person (`files.ts` `renderedNode`, rebuilt with every view by
-`renderRendered`) — no string a page sends is ever resolved into a path, exactly as with a save. So a page
+`renderRendered`) — no string a page sends is ever resolved into a path, exactly as with an edit. So a page
 can name only what the app already put in front of it, and a path outside `--root` is never rendered at
 all: the root is the security boundary at draw time and again at lookup time.
 
@@ -57,10 +57,10 @@ the panel's edge; every file with a grammar keeps one screen line per line and s
 indentation and column alignment are how code is read (Xiaohu, 2026-09-29: "when using the file viewer to
 edit a text or md file, long lines should wrap"). It is CodeMirror's `EditorView.lineWrapping` — a class on
 the content, `white-space: break-spaces` — so it is visual only: the document, the cursor, undo and the
-saved bytes are exactly what was typed. It follows the FILE, not the mode (`wraps(path)` in `code.js`), so a
+bytes written are exactly what was typed. It follows the FILE, not the mode (`wraps(path)` in `code.js`), so a
 `.txt` looks the same in view and edit; rendered markdown in view is not the editor and is unchanged.
 Measured in Chrome at 1280×800 and 390×844: a 400-character markdown line wraps with `scrollWidth ==
-clientWidth`, a click mid-line and typing splices into it, Cmd-Z restores it exactly, and the saved file is
+clientWidth`, a click mid-line and typing splices into it, Cmd-Z restores it exactly, and the file on disk is
 byte-identical to the editor with the same newline count; the same line in a `.ts` stays one row and
 scrolls. That run's probe, `viewer_wrap_probe.js`, is GONE with the directory it lived in (see Proof),
 and `viewer_header_rig.ts` measures the HEADER, not soft wrap — these are still 2026-10-09's numbers.

@@ -770,6 +770,43 @@ Deno.test("channel: a request's answer carries its `reply`, and a push carries n
 });
 
 /**
+ * **A PUSH WRITTEN WHILE A REQUEST IS BEING ANSWERED IS STILL A PUSH** — no `reply`, its own parts, and the
+ * request's answer is still the request's. That is how a change one page made reaches every OTHER page: the
+ * answer goes only to the page that asked, and the push makes the rest re-read.
+ */
+Deno.test("channel: push() inside a request carries no reply and its own parts, and the answer keeps both", async () => {
+  const r: Rig = await rig({
+    onFrame: () => {
+      r.ch.named("file");
+      r.ch.toBrowsers("text", { n: 1 });
+      r.ch.push("text", { n: 1 }, "file");
+      return Promise.resolve();
+    },
+  });
+  try {
+    r.fake.frame("edit", {}, "c9");
+    await until(
+      "the answer and the push",
+      () => r.fake.frames.filter((f) => f.action === "text").length === 2,
+      () => JSON.stringify(r.fake.frames),
+    );
+    const [answer, push] = r.fake.frames.filter((f) => f.action === "text") as Record<
+      string,
+      unknown
+    >[];
+    assertEquals([answer.reply, answer.parts], ["c9", ["file"]], "the answer is the request's");
+    assertEquals("reply" in push, false, "a push answers nothing, even inside a request");
+    assertEquals(
+      [push.parts, push.rev],
+      [["file"], answer.rev],
+      "its own names, and the same number",
+    );
+  } finally {
+    await r.stop();
+  }
+});
+
+/**
  * **EVERY FRAME CARRIES THE NUMBER AND THE NAMES, AND NEITHER IS A SIDE EFFECT OF WRITING A FRAME**
  * (card t20261024-061052-2740).
  *

@@ -16,7 +16,7 @@
  * hash and — for markdown — its rendering), `doc.pdf`, and the page's own assets. What it cannot see is
  * pixels, so where a claim is about what the human READS (the truncation banner), it is asserted as the
  * frame carrying the sentence AND the served page holding the line that prints it — stated at that
- * assertion rather than hidden. The EDIT half (saves, conflicts, the modes) is
+ * assertion rather than hidden. The EDIT half (write-through, versions, the modes) is
  * `tests/app_viewer_edit_test.ts`; pixels are the real-Chrome probe.
  *
  * ONE CLAIM PER TEST, and the order is the order a human would notice a fault in:
@@ -199,8 +199,10 @@ interface Tab {
  */
 interface Current {
   version: number;
+  /** A PDF's or an image's URL, versioned by loombot's registration. */
+  src?: string;
   kind: string;
-  /** The realpath, which is the only path a save may name. */
+  /** The realpath, which is the only path an edit may name. */
   path: string;
   /** Workspace-relative, which is what a human recognises. */
   display: string;
@@ -305,8 +307,8 @@ async function withRig(
     root: worker,
     saw: () => worker.transcript.map((m) => JSON.stringify(m)).join("\n"),
     tail: () => worker.transcript.slice(-4).map((m) => JSON.stringify(m).slice(0, 900)).join("\n"),
-    // NOT the tool results: the mount report carries `show`'s description, which names the save notice
-    // (`notifications/app/saved`) it promises — a push is a message the agent did not ask for.
+    // NOT the tool results: the mount report carries the tools' descriptions — a push is a message the
+    // agent did not ask for.
     pushes: () =>
       worker.transcript.filter((m) => (m as { role?: string }).role !== "tool")
         .map((m) => JSON.stringify(m)).filter((m) => m.includes("notifications/app/")),
@@ -344,8 +346,8 @@ async function withRig(
       // cookie every request from a browser carries. NO TOKEN, NO `?cred`, NO SOCKET — there is nothing
       // for a page to hold open and nothing for loombot to splice into its bytes to admit it.
       //
-      // THE PAGE'S OWN NAME rides on every request (`data.page`, `viewer_mcp.ts` `dirtyPages` keys
-      // unsaved-ness by it). One constant here, because this rig is one page.
+      // THE PAGE'S OWN NAME rides on every request (`data.page`). One constant here, because this rig is
+      // one page.
       const base = "http://" + host + "/session/" + id + "/app/" + encodeURIComponent(APP);
       const b: Browser = {
         ask: async (event, data = {}) => {
@@ -507,7 +509,7 @@ Deno.test("app viewer: source arrives as its exact TEXT and hash, editable, with
       await r.said("SHOWN");
       const cur = await r.current();
       assertEquals([cur.kind, cur.display, cur.editable], ["code", "loom/tiny.ts", true]);
-      // THE TEXT, byte for byte, and the hash a save must match — of the bytes ON DISK.
+      // THE TEXT, byte for byte, and the hash of the bytes ON DISK.
       assertEquals(cur.text, TINY_TS);
       const disk = await Deno.readFile(join(r.dir, "loom", "tiny.ts"));
       const hex = [...new Uint8Array(await crypto.subtle.digest("SHA-256", disk))]
@@ -560,8 +562,8 @@ Deno.test("app viewer: a second show redraws the OPEN page, and NOTHING wakes th
       // The page asks: `app.js` posts `ready` and the server answers with whatever is current.
       const one = await b.ask("ready");
       assertEquals(one.action, "show");
-      assertEquals(one.data.version, 1);
       assertEquals(one.data.kind, "empty");
+      assertEquals(one.data.version, 0, "nothing on show is at no version");
 
       r.session.send("show me docs/hello.md");
       await r.said("SHOWN-1");
@@ -654,8 +656,9 @@ Deno.test("app viewer: a PDF is carried byte-identical, and loombot's header now
       assertEquals(cur.bytes, ONE_PDF.length);
       assertEquals(cur.lines, 0, "nothing here parses a PDF, so there are no lines to count");
       assertEquals([cur.editable, cur.text], [false, ""], "a PDF has no edit mode");
-      // A PDF IS an asset, so its registration's bytes changed: loombot's version moved.
-      assertEquals(cur.version, 2);
+      // A PDF IS an asset, so its registration's bytes changed: loombot's version moved, and the src the
+      // <iframe> loads carries it.
+      assertEquals(cur.src, "doc.pdf?v=2");
       // AND THE BUNDLE IS NOT IN IT: a PDF is registered in the page without CodeMirror, so the 735 KB
       // cannot be loaded for it even by accident — and the PDF gets that room under the 2 MiB cap.
       const cm = await r.asset("codemirror.js");
@@ -708,7 +711,7 @@ Deno.test("app viewer: a PDF is carried byte-identical, and loombot's header now
       assertStringIncludes(pageJs, "function handToBrowser(", "the download's one save");
       assertStringIncludes(
         pageJs,
-        'const src = d.asset + "?v=" + d.version;',
+        "const src = d.src;",
         "the <embed> loads the asset itself",
       );
     },

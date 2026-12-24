@@ -118,13 +118,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       return json(503, { ok: false, reason: "no player is connected to this app" });
     }
     const event = String(sent.event ?? "");
-    if (event === "save") {
-      return json(200, {
-        action: "saved",
-        data: { path: "/w/docs/kept.md", hash: "h2", bytes: 1, lines: 1 },
-      });
-    }
-    if (event === "ready" || event === "reload" || event === "open_path") {
+    if (event === "ready" || event === "open_path") {
       return json(200, { action: "show", data: frame });
     }
     return json(200, { action: "ack", data: {} });
@@ -345,9 +339,9 @@ try {
     String(editing.editor).includes("Paragraph 7"),
     mode,
   ], [true, true, "gone"]);
-  await pressId("cancel");
+  await pressMenuRow("edit");
   await until(chrome, `!document.body.classList.contains("editing")`, {
-    what: "Cancel back to the view",
+    what: "View, back to the view",
   });
 
   // ── 5. ANOTHER SESSION IN THE SAME BROWSER PAINTS NOTHING ─────────────────────────────────────────

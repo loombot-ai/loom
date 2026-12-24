@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The file viewer writes through to the file: no Save.** What the human types is written to the file on show
+  (debounced, atomic, at the version on show; a stale edit is dropped and its page re-synced), every page gets
+  the new text, and whatever is on show — text, a read-only file, a folder, a PDF, an image — follows the disk
+  through a watcher on its directory. Save, Cancel, Refresh, the conflict screen, the local draft and the
+  `saved` notification (`--save-notice-ms`, `--no-save-notice`) are removed; the menu's Edit row toggles to
+  View. New read-only MCP tool `getView()`: what is on show and its version.
 - **`loom --doctor` says when it could not read the process table** (`ps` missing or failing) and prints no
   process rows (`report.json`'s `processes` is null), where it reported "0 processes scanned" and no orphans.
 

@@ -115,19 +115,16 @@ header {
     min-width: 0;
   }
 }
-/* An EMPTY header span (no status, nothing unsaved) takes no gap: each one cost 0.75rem
-   and, measured at 390x844, the dirty edit header wrapped to a third row for it. The meta group's own
-   spans are one level deeper since 2026-10-01, so the rule names both -- and `#head1` is the third
-   level, where the unsaved marker lives now that the title row is one group. */
+/* An EMPTY header span (no status, no path) takes no gap: each one cost 0.75rem and, measured at
+   390x844, the edit header wrapped to a third row for it. The meta group's own spans are one level
+   deeper since 2026-10-01, so the rule names both -- and `#head1` is the third level, the title row. */
 header > span:empty,
 #head1 > span:empty,
 #meta > span:empty {
   display: none;
 }
 
-/* THE STRIP, and in VIEW MODE IT HOLDS EXACTLY ONE THING: the menu button. Save and Cancel take its
-   place while editing, which is the one mode rule that survived the header's rebuild -- the menu is not
-   on screen then at all, so nothing about it can be disabled-looking while somebody is typing.
+/* THE STRIP HOLDS EXACTLY ONE THING, in both modes: the menu button.
 
    THE GAP IS NOT HERE: display:flex and the space between the buttons come from .loom-icons, in
    shared/theme.ts. This page carried "gap: 0.4rem" while the board carried "gap: 0.75rem" for the same
@@ -142,17 +139,6 @@ header > span:empty,
   flex: 0 0 auto;
   align-self: center;
 }
-/* THE UNSAVED MARKER: a dot beside the title, in loombot's notice colour. The tab title carries a star. */
-#mark {
-  color: var(--notice);
-  flex: 0 0 1ch;
-}
-body.dirty #title::after {
-  content: " (unsaved)";
-  font-weight: 400;
-  color: var(--notice);
-}
-
 #status {
   color: var(--dim);
 }
@@ -174,12 +160,9 @@ body.dirty #title::after {
   color: var(--dim);
   font-size: 12px;
 }
-/* THE MODE BUTTONS. VIEW mode is the menu and nothing else: Back, Refresh, Edit and Close are its four
-   rows, each DISABLED rather than absent when it cannot act (theme.ts, `.loom-menu-panel`). EDIT mode is
-   Save and Cancel and no menu at all (Xiaohu, 2026-09-29: the edit header was too busy), which is also
-   why a dirty buffer is never on screen with Close (app.js closeViewer). */
-header button,
-#bar button {
+/* THE MENU'S ROWS: Back, Edit (View while editing), Download and Close, each DISABLED rather than absent
+   when it cannot act (theme.ts, `.loom-menu-panel`). */
+header button {
   font: inherit;
   color: var(--fg);
   background: var(--panel);
@@ -189,42 +172,8 @@ header button,
   cursor: pointer;
 }
 
-header button:hover,
-#bar button:hover {
+header button:hover {
   border-color: var(--line-hover);
-}
-#save,
-#cancel {
-  display: none;
-}
-/* THE MENU IS VIEW MODE'S ONLY CONTROL (the four rows inside it are always in the DOM, and DISABLED
-   rather than hidden when they cannot act), and Save/Cancel REPLACE it while editing. The menu is not
-   on screen in edit mode at all, so no row of it can look available while somebody is typing. */
-body.editing #menu {
-  display: none;
-}
-body.editing #save,
-body.editing #cancel {
-  display: inline-block;
-}
-
-/* A QUESTION the page is asking — the conflict, a restorable draft, a discard. Inline, because the
-   panel frame cannot show a dialog (its sandbox has no allow-modals), and never answered for you. */
-#bar {
-  display: none;
-  gap: 0.6rem;
-  align-items: center;
-  flex-wrap: wrap;
-  padding: 0.4rem 0.75rem;
-  background: var(--danger-bg);
-  color: var(--danger-fg);
-  border-bottom: 1px solid var(--line);
-}
-#bar.on {
-  display: flex;
-}
-#bar span {
-  flex: 1 1 20rem;
 }
 /* THE BAND A FRAME'S OWN SENTENCE ABOUT THE FILE GOES TO — a file this viewer cannot render says so
    here, in the server's words. loombot's own word for this colour is --notice, and it is themed there,

@@ -11,7 +11,7 @@ every entry's name, which a real one only lets you read by walking it) and into
     event                                   call                     entries after
     the KEPT read on a new document         nothing                  unchanged — memory is on no entry
     the LANDING (the app's first frame)     replaceState             the arrival entry, renamed; length +0
-    the same view drawn twice               nothing                  +0 (a save, a refresh, a re-render)
+    the same view drawn twice               nothing                  +0 (a change on disk, a re-render)
     a MOVE (row, crumb, link, agent show)   pushState                +1, exactly
     the browser's Back / the menu's         back(), never a push     +0 — the walk writes nothing
     a reload, walk adopted                  replaceState (no-op)     +0, the entry keeps its name

@@ -58,5 +58,4 @@ The click itself, one message to the server (`open`, above) for a path:
 - links INSIDE the rendered text are the only clickable thing in view mode; in edit mode the source is what
   is on screen and there is nothing to click.
 
-A click costs NO TURN and wakes nobody: a human opening another file is a read. It IS refused, exactly as
-`show` is, while any page holds unsaved changes — the page prints that reason too.
+A click costs NO TURN and wakes nobody: a human opening another file is a read.

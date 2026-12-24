@@ -10,7 +10,7 @@ assembled from source (`src/` for the three hand-written files, `vendor/codemirr
 one Chrome, with one set of frames, at 390x844 and 1280x800 — and asserts that every box the built page draws
 is the source page's, to the pixel, in each of the four states: 61 claims, 8 of them that comparison, and a
 PNG per state and width in `test/browser-test/evidence-src-assets/`. It also asserts the thing that makes the
-comparison mean anything: `draftKey` and `whereOf` are in `src/app.js` and NOT in the bytes a browser is
+comparison mean anything: `editTimer` and `whereOf` are in `src/app.js` and NOT in the bytes a browser is
 served. `deno run -A test/browser-test/viewer_src_assets.ts`; it needs Chrome and is not part of `deno test`.
 
 `tests/app_viewer_test.ts` (the app mounted on a real loombot: rendering, escaping, the rename, the PDF with
@@ -18,7 +18,8 @@ no bundle, the refusals that ARE refusals, the DOWNLOAD frame AND its route fetc
 palette, and — against a fake DOM — the crumb in both views and Back's stack),
 `tests/app_viewer_edit_test.ts` (files.ts as functions —
 including the pictures a document names and the two voices of a refusal; the server against a fake bridge —
-saves, conflicts, readonly, the notice, a `#fragment` click; the page's modes against a fake DOM — including
+an edit written at its version and a stale one re-synced, readonly, the disk watch, `getView`, a
+`#fragment` click; the page's modes against a fake DOM — including
 the scroll a `goto_anchor` makes, and that only the page that asked moves),
 and a real-Chrome session: `~/.loom/library/loombot-page-in-real-chrome/viewer_header_rig.ts` — a loombot
 stand-in (it takes the registration, keeps the page bytes handed over, splices `appPageSnippet()` in and

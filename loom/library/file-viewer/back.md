@@ -11,8 +11,8 @@ t20261108-081151-a766). Every move (an agent `show`, a row, a crumb segment, a l
 with `{loomView: <realpath>}` and pushes the view it came from onto `past`; a Back presses `history.back()`
 and lets `popstate` send the same `open_path` a row sends, so the menu's Back and the browser's cannot be two
 opinions. The item is DISABLED when `past` is empty (inside a closed menu the absence of a row cannot be the
-sentence — theme.ts, `.loom-menu-panel`), the SAME path drawn again is not a move (a save, a refresh, an
-agent showing one file twice), and THE LANDING REPLACES — it never pushes its own return.
+sentence — theme.ts, `.loom-menu-panel`), the SAME path drawn again is not a move (a change on disk drawn
+again, an agent showing one file twice), and THE LANDING REPLACES — it never pushes its own return.
 
 **AND THE TWO MUST AGREE, OR A BACK IS SILENT.** Measured 2026-11-08, in the panel's frame: a document that
 boots with a KEPT READ paints the file BEFORE any fetch, so `cur` is already that file when the app's own

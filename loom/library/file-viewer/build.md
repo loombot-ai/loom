@@ -44,7 +44,7 @@ document and the four CSS/size gates that assert this page's rules by selector, 
 page). The comments it would strip are exactly the ones a reader needs, and they are all in `src/`.
 
 **WHAT PROVES IT, rather than the size.** Three things, and the build fails on any of them:
-`assets/app.js` must NOT contain `whereOf` or `draftKey` — two LOCALS the source declares, so one of them
+`assets/app.js` must NOT contain `whereOf` or `editTimer` — two LOCALS the source declares, so one of them
 surviving means the minifier never ran (a frame FIELD like `display` survives as `d.display` and would have
 proved nothing); it must still contain `__event` and `code.js`; it must be over 1,000 bytes per line and
 smaller than the same source through the same transformer with `minify: false`. And the directory:

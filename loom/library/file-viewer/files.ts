@@ -1,7 +1,6 @@
 /**
  * What the file viewer does to FILES — resolving the shown path inside the workspace, reading it for the
- * page (and deciding whether it may be edited), the conflict check, the atomic write and the line count a
- * save notice carries. Pure of MCP and of sockets, so every refusal here is testable as a function call
+ * page (and deciding whether it may be edited), and the atomic write of an edit. Pure of MCP and of sockets, so every refusal here is testable as a function call
  * (`tests/app_viewer_edit_test.ts`), and `viewer_mcp.ts` is only the wiring around it.
  *
  * **Every refusal is a sentence a person can act on**, because two different readers get it: the agent (a
@@ -15,9 +14,9 @@ import { escapeHtml } from "./render.ts";
  * which is why a refusal is written in two VOICES (t20261009-201706-c56d).
  *
  *   the AGENT reads the tool result. It can run `ls`, call show again, copy a file, restart the app.
- *   the HUMAN reads the page's status line, verbatim. It can click, save and cancel — nothing else.
+ *   the HUMAN reads the page's status line, verbatim. It can click, type and close — nothing else.
  *
- * `message` is the agent's sentence, which is the default because a refusal's own verb ("show", "save")
+ * `message` is the agent's sentence, which is the default because a refusal's own verb ("show", "edit")
  * belongs to the agent; `human` is the sentence the page prints. A refusal that tells its reader to do
  * something ONLY an agent can do has to carry the human one — "Check the path with `ls`" is a sentence a
  * human reads as nonsense, and it was reaching them (a click on a broken markdown link lands here).
@@ -51,16 +50,6 @@ export function toBase64(bytes: Uint8Array): string {
 }
 
 /**
- * THE FILE CHANGED UNDER THE PAGE. Its own class because the page answers it differently from every other
- * refusal: it offers RELOAD or OVERWRITE, and never picks one silently.
- */
-export class Conflict extends Refused {
-  constructor(message: string, readonly diskHash: string) {
-    super(message);
-  }
-}
-
-/**
  * A FILE THIS VIEWER CANNOT PUT ON THE PAGE — the one reason `show` still answers a FRAME (card
  * t20261028-002834-882a). It is NOT a `Refused`: a refusal leaves the page showing whatever it showed
  * before, and the whole point of the card is that a person who asked for a file gets a file — the bytes,
@@ -77,7 +66,7 @@ export class Undisplayable extends Error {
 }
 
 /**
- * THE SIZE CAP, on what is carried to the page and on what is saved. A text file travels over the app
+ * THE SIZE CAP, on what is carried to the page and on what is written. A text file travels over the app
  * socket, not in the registration, so it does not compete with the bundle for loombot's 16 MiB — the cap is
  * about editing: CodeMirror is comfortable well past this, a human editing a 2 MB file by hand is rare, and
  * a log or a minified bundle that size is not something to edit here. Past it the file is NOT rendered at
@@ -128,7 +117,7 @@ export async function sha256(bytes: Uint8Array): Promise<string> {
  * RESOLVE A PATH INSIDE THE WORKSPACE, or refuse it. `Deno.realPath` on both sides is the whole check, and
  * it is deliberately the strict one: it resolves `..` and follows symlinks, so `../../etc/passwd` and a
  * symlink pointing out of the tree are the same answer. The PAGE is served to a browser, so it may only
- * show files and folders from the workspace. The realpath is also the only path a save may later name:
+ * show files and folders from the workspace. The realpath is also the only path an edit may later name:
  * nothing a page sends is ever resolved into a new one.
  */
 export async function resolveInWorkspace(
@@ -193,7 +182,7 @@ export interface TextDoc {
   abs: string;
   /** The whole file's text. Past the cap there is no TextDoc at all (`Undisplayable`). */
   text: string;
-  /** SHA-256 of the BYTES on disk — the base a save must match. "" when the file is not editable. */
+  /** SHA-256 of the BYTES on disk — what a re-read is compared against. */
   hash: string;
   /** The file's size on disk. */
   bytes: number;
@@ -241,7 +230,7 @@ export async function readForShow(abs: string, max = MAX_FILE_BYTES): Promise<Te
   }
   // A FILE THAT GREW PAST THE CAP BETWEEN THE STAT AND THIS READ: the same answer, and no text at all.
   if (raw.byteLength > max) throw tooBig(raw.byteLength);
-  // GZIP IS SHOWN AS WHAT IT HOLDS, READ-ONLY: a saved edit would write plain text over a `.gz` name, and
+  // GZIP IS SHOWN AS WHAT IT HOLDS, READ-ONLY: an edit would write plain text over a `.gz` name, and
   // loom's readers take a `.gz` name to hold gzip (`loom/trace_gzip.ts`). Unpacked past the cap: too big.
   if (abs.endsWith(GZIP_SUFFIX) && raw[0] === 0x1f && raw[1] === 0x8b) {
     let plain: Uint8Array;
@@ -262,7 +251,7 @@ export async function readForShow(abs: string, max = MAX_FILE_BYTES): Promise<Te
       return {
         abs,
         text,
-        hash: "",
+        hash: await sha256(raw),
         bytes: plain.byteLength,
         lines: lineCount(text),
         noEdit: "not editable: the file is stored gzipped, and this page shows what it holds.",
@@ -287,50 +276,42 @@ export async function readForShow(abs: string, max = MAX_FILE_BYTES): Promise<Te
       noEdit: "",
     };
   } catch {
-    // NOT UTF-8, AND STILL SHOWN: decoded lossily, and no Edit — saving it back would rewrite every byte
+    // NOT UTF-8, AND STILL SHOWN: decoded lossily, and no Edit — writing it back would rewrite every byte
     // that did not decode. NOT `Undisplayable`: there is text here to read.
     const text = new TextDecoder().decode(raw);
     return {
       abs,
       text,
-      hash: "",
+      hash: await sha256(raw),
       bytes: raw.byteLength,
       lines: lineCount(text),
       noEdit:
-        "not editable: the file is not valid UTF-8, so saving it through a text buffer would " +
+        "not editable: the file is not valid UTF-8, so writing it back through a text buffer would " +
         "rewrite every byte that did not decode.",
     };
   }
 }
 
-export interface Saved {
+export interface Written {
   hash: string;
   bytes: number;
   lines: number;
-  /** The text that was on disk before this write — what a save notice diffs against. */
-  before: string;
 }
 
 /**
- * SAVE: refuse a stale base, then write ATOMICALLY — a temp file in the same directory, then `rename`, so
- * a reader (the agent, a build, git) sees the old bytes or the new ones and never half of either. Same
- * directory because a rename across filesystems is not atomic. The temp takes the original's mode, so a
- * save does not strip an executable bit.
+ * WRITE THE FILE ON SHOW, ATOMICALLY — a temp file in the same directory, then `rename`, so a reader (the
+ * agent, a build, git) sees the old bytes or the new ones and never half of either. Same directory because
+ * a rename across filesystems is not atomic. The temp takes the original's mode, so a write does not strip
+ * an executable bit.
  *
- * **A stale base is REFUSED, never merged and never overwritten**, unless the caller says `force` — which
- * the page only sends after a human pressed "overwrite" on the conflict it was shown.
- *
- * The window between the hash check and the rename is not locked: a writer landing in that millisecond is
- * overwritten. Closing it needs a lock every other writer honours, and none of them (git, an editor, the
- * agent's own `Deno.writeTextFile`) would.
+ * There is no base check here: the page's `version` is checked by the server before it calls this, and
+ * the file on disk is the one copy (`viewer_mcp.ts`, `edit`).
  */
-export async function saveAtomic(
+export async function writeAtomic(
   abs: string,
   text: string,
-  base: string,
-  opts: { force?: boolean; max?: number } = {},
-): Promise<Saved> {
-  const max = opts.max ?? MAX_FILE_BYTES;
+  max = MAX_FILE_BYTES,
+): Promise<Written> {
   const bytes = enc.encode(text);
   if (bytes.byteLength > max) {
     throw new Refused(
@@ -338,85 +319,22 @@ export async function saveAtomic(
         " bytes; nothing was written.",
     );
   }
-  let disk: Uint8Array;
-  try {
-    disk = await Deno.readFile(abs);
-  } catch {
-    throw new Refused(
-      "refused: " + abs +
-        " is gone from disk since you opened it; nothing was written. Reopen the " +
-        "path to recreate it from a new file, or copy your text out first.",
-      // THE SAVE REFUSAL IS ALWAYS READ BY THE HUMAN (the page prints it; the agent has no save verb),
-      // and the text they typed is still in the page — which is what they need to be told.
-      "refused: " + abs +
-        " is gone from disk since it was shown here; nothing was written. Your text is still in the " +
-        "page — copy it out before you close it.",
-    );
-  }
-  const diskHash = await sha256(disk);
-  if (diskHash !== base && !opts.force) {
-    throw new Conflict(
-      "refused: " + abs + " changed on disk since you opened it — nothing was written. Reload it " +
-        "(your edits here are discarded) or overwrite it (the change on disk is discarded).",
-      diskHash,
-    );
-  }
-  const info = await Deno.stat(abs);
   const slash = abs.lastIndexOf("/");
   const tmp = abs.slice(0, slash + 1) + "." + abs.slice(slash + 1) + ".loom-edit-" +
     crypto.randomUUID().slice(0, 8) + ".tmp";
   try {
+    const info = await Deno.stat(abs);
     await Deno.writeFile(tmp, bytes, { mode: info.mode ?? 0o644, createNew: true });
     if (info.mode !== null) await Deno.chmod(tmp, info.mode & 0o7777);
     await Deno.rename(tmp, abs);
   } catch (e) {
     await Deno.remove(tmp).catch(() => {});
     throw new Refused(
-      "could not save " + abs + ": " + (e instanceof Error ? e.message : String(e)) +
+      "could not write " + abs + ": " + (e instanceof Error ? e.message : String(e)) +
         " — the file on disk is unchanged.",
     );
   }
-  return {
-    hash: await sha256(bytes),
-    bytes: bytes.byteLength,
-    lines: lineCount(text),
-    before: new TextDecoder().decode(disk),
-  };
-}
-
-/**
- * +/- LINES between two texts: the shortest insert/delete script (Myers), so a changed line is one removed
- * and one added, as `git diff --stat` counts it. Only the edit DISTANCE is computed, in O((N+M)D) time and
- * O(N+M) space; past `cap` the answer is the upper bound (every line of the differing middle), which is
- * still true as a +/- and costs nothing.
- */
-export function lineDelta(a: string, b: string, cap = 4000): { added: number; removed: number } {
-  const x = a === "" ? [] : a.replace(/\n$/, "").split("\n");
-  const y = b === "" ? [] : b.replace(/\n$/, "").split("\n");
-  let s = 0;
-  while (s < x.length && s < y.length && x[s] === y[s]) s++;
-  let ex = x.length, ey = y.length;
-  while (ex > s && ey > s && x[ex - 1] === y[ey - 1]) ex--, ey--;
-  const n = ex - s, m = ey - s;
-  if (n === 0 || m === 0) return { added: m, removed: n };
-  const max = Math.min(n + m, cap);
-  const off = max + 1;
-  const v = new Int32Array(2 * max + 3);
-  for (let d = 0; d <= max; d++) {
-    for (let k = -d; k <= d; k += 2) {
-      let i = k === -d || (k !== d && v[off + k - 1] < v[off + k + 1])
-        ? v[off + k + 1]
-        : v[off + k - 1] + 1;
-      let j = i - k;
-      while (i < n && j < m && x[s + i] === y[s + j]) i++, j++;
-      v[off + k] = i;
-      if (i >= n && j >= m) {
-        // d = added + removed, and added - removed = m - n.
-        return { added: (d + m - n) / 2, removed: (d - m + n) / 2 };
-      }
-    }
-  }
-  return { added: m, removed: n };
+  return { hash: await sha256(bytes), bytes: bytes.byteLength, lines: lineCount(text) };
 }
 
 // ── the pictures a document names ────────────────────────────────────────────────────────────────────
@@ -662,8 +580,8 @@ export interface Rendered {
  * what makes the root the security boundary twice over: once at draw time (only in-root paths are
  * rendered) and once here. NO STRING FROM A PAGE IS EVER RESOLVED INTO A PATH. That is the whole of the
  * rule, and the reason the page hands a browser in an app frame no capability it did not already have:
- * it can name only what the agent already served, and it asks for it again. (`show`'s `served` map,
- * which a save is checked against, is this map's twin — same shape, same rule, one path owner each.)
+ * it can name only what the agent already served, and it asks for it again. (An `edit` is checked the
+ * same way: it names the file on show, compared exactly, never resolved.)
  */
 export function renderedNode(path: string, rendered: ReadonlyMap<string, Rendered>): boolean {
   const node = rendered.get(path);

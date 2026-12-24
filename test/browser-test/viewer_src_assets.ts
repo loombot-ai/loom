@@ -321,8 +321,12 @@ function check(claim: string, saw: unknown, want: unknown): void {
 
 // THE PROBE, BEFORE THE BROWSER: what the build renames must be GONE from the served bytes and PRESENT in
 // the source, or the comparison below would be between two copies of the same file.
-check("0. the source declares `draftKey`", /\bdraftKey\b/.test(SOURCE["app.js"]), true);
-check("0. the served app.js does NOT hold `draftKey`", /\bdraftKey\b/.test(BUILT["app.js"]), false);
+check("0. the source declares `editTimer`", /\beditTimer\b/.test(SOURCE["app.js"]), true);
+check(
+  "0. the served app.js does NOT hold `editTimer`",
+  /\beditTimer\b/.test(BUILT["app.js"]),
+  false,
+);
 check("0. the source declares `whereOf`", /\bwhereOf\b/.test(SOURCE["app.js"]), true);
 check("0. the served app.js does NOT hold `whereOf`", /\bwhereOf\b/.test(BUILT["app.js"]), false);
 check(
