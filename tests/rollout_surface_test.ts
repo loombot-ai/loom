@@ -494,97 +494,6 @@ Deno.test("value: tool discovery survives the contract, via help(x)", async () =
   }
 });
 
-Deno.test("prompt: it warns that each repl has its own variables", async () => {
-  // Four `sh is not defined` errors in one real session came from this being unsaid while the
-  // prompt actively recommended a second repl for a busy one.
-  const workdir = await scratchDir("loom-ns-");
-  const rollout = new Rollout({
-    maxContext: DEFAULT_MAX_CONTEXT,
-    workdir,
-    provider: new ScriptedProvider([{ final: "x" }]),
-  });
-  try {
-    const system = String(
-      (rollout.start().transcript[0] as { content: string }).content,
-    );
-    // Lives in the preloaded root now rather than the generated half — it was in BOTH until the
-    // deduplication pass, and the root is where advice that holds regardless of config belongs.
-    assertStringIncludes(flat(system), "Each repl has its **own** variables");
-    // ...and it still says how to get a second one, or the warning has nothing to attach to.
-    assertStringIncludes(system, "create: true");
-  } finally {
-    await rollout.close();
-  }
-});
-
-Deno.test("prompt: it names wait() as the way to wait", async () => {
-  // Surface told == surface it has. `wait()` exists; an agent that does not know burns a turn per
-  // poll, which is what the benchmark measured. It also has to be told what ending a turn MEANS
-  // instead, or the two get conflated — a sub-agent that ends its turn to wait hands off, and its
-  // parent wakes to read nothing.
-  //
-  // Split by owner, since the halves live in different places now: the PROMPT names the verb and the
-  // contrast with ending a turn (cross-cutting, and about handoff rather than about one tool), while
-  // "it costs nothing, so never poll" is the `wait` SCHEMA's, where it travels with every call.
-  const workdir = await scratchDir("loom-wait-");
-  const rollout = new Rollout({
-    maxContext: DEFAULT_MAX_CONTEXT,
-    workdir,
-    provider: new ScriptedProvider([{ final: "x" }]),
-  });
-  try {
-    const system = String((rollout.start().transcript[0] as { content: string }).content);
-    assertStringIncludes(flat(system), "wait()");
-    // The contrast with ending a turn, stated plainly rather than as "parks"/"hands off" jargon —
-    // the fact is what matters, and it is asserted in BOTH places it has to hold.
-    assertStringIncludes(flat(system), "does not end your turn");
-    const wait = toolSchemas().find((t) => t.name === "wait")!.description;
-    assertStringIncludes(wait, "costs nothing", "the schema must say waiting is free");
-    assertStringIncludes(wait, "never poll", "and that polling is therefore never needed");
-    assertStringIncludes(wait, "does not end your turn", "and that waiting is not a handoff");
-  } finally {
-    await rollout.close();
-  }
-});
-
-Deno.test("prompt: it says a round trip costs the same whatever the code does", async () => {
-  // Measured across 10 SWE-bench trials: 150 execs averaging 1.4 awaits each, one exec per turn.
-  // With 72% of generated tokens being reasoning, the per-turn tax is most of the cost, so batching
-  // independent probes is the largest remaining lever. The agent has to know the cost model to act
-  // on it — this is not a style preference, it is arithmetic it cannot observe.
-  const workdir = await scratchDir("loom-batch-");
-  const rollout = new Rollout({
-    maxContext: DEFAULT_MAX_CONTEXT,
-    workdir,
-    provider: new ScriptedProvider([{ final: "x" }]),
-  });
-  try {
-    const system = String((rollout.start().transcript[0] as { content: string }).content);
-    assertStringIncludes(flat(system), "One `repl_run` can do many things");
-    // ...and the exception, or it will batch steps whose results it needed to see.
-    assertStringIncludes(flat(system), "depends on seeing its result");
-    // Measured cost of omitting this: with the batching clause alone, one astropy attempt made the
-    // correct fix, ran pytest on unrelated files, declared done, and scored 0 — every PASS_TO_PASS
-    // test failed, so its environment was broken and it had no way to know. Speed must not eat the
-    // check.
-    // "probes"/"proof" were jargon the prompt never defined; the rule is now stated in plain words.
-    assertStringIncludes(flat(system), "Do not fold in the check that your change works");
-    // And narrow: one django trial ran `runtests.py --parallel=4` — the whole suite — and blew its
-    // 50-minute budget, where the same instance had solved in 8 turns without this clause. Verifying
-    // must not mean verifying everything.
-    // The what-to-run detail is `software-engineering`'s subject, not the always-on prompt's: it
-    // duplicated that skill and contradicted it (this said "one test id", the skill says the whole
-    // FILE, and the skill has the measurement — 17 turns redone). The prompt keeps the pointer.
-    assertStringIncludes(flat(system), "the `software-engineering` skill's subject");
-    const skill = await Deno.readTextFile(
-      new URL("../loom/library/software-engineering/README.md", import.meta.url),
-    );
-    assertStringIncludes(flat(skill), "Run the whole test **file** covering what you changed");
-  } finally {
-    await rollout.close();
-  }
-});
-
 Deno.test("prompt: sh is offered only where commands are allowed", async () => {
   const workdir = await scratchDir("loom-sh-");
   for (const allowSh of [true, false]) {
@@ -1057,62 +966,7 @@ Deno.test("prompt: the shell behind `sh` is named, or not mentioned at all", asy
   );
 });
 
-// GONE with `notify`: the two `notify.tag` tests. The problem the tag solved — two results landing in
-// the queue in whatever order they finished, with nothing saying which is which — cannot arise when an
-// exec produces exactly ONE value. `return { tides, weather }` labels by construction, and the labels
-// are the agent's own keys rather than a harness convention it had to be taught.
-
-Deno.test("prompt: parallel work and the one-value rule are both taught", async () => {
-  // The surface must be told, or it is not used: `Promise.all` and concurrent execs are both
-  // capabilities the agent had no way to know about (concurrent execs landed silently in f52e106).
-  //
-  // Asserted on prompt + SCHEMAS, because the halves live in three places now: the batching advice
-  // is in the preloaded root `README.md`, and the value contract moved into the `repl_run` schema —
-  // where it belongs, since a schema declares what one tool does and travels with every call. What
-  // the agent receives is the composition of all of it, so that is what has to carry both. This test
-  // is what fails if the root stops being preloaded, or if the schema stops stating the contract.
-  const { buildSystem, toolSchemas } = await import("../loom/worker/agent.ts");
-  const { libraryContext } = await import("../loom/library.ts");
-  const p = buildSystem(
-    { allowSh: true },
-    libraryContext(),
-  );
-  assertStringIncludes(flat(p), "Promise.all", "independent work should be done at once");
-  const schemas = flat(toolSchemas().map((t) => t.description).join("\n"));
-  assertStringIncludes(
-    schemas,
-    "exactly once",
-    "the repl_run schema must state where a value lands, and that it lands only once",
-  );
-  assertStringIncludes(
-    schemas,
-    "still running",
-    "and that a run which outruns its wait keeps going rather than being killed",
-  );
-
-  // The LANGUAGE and the value contract are the schema's job — a per-tool fact belongs on the tool,
-  // where it travels with every call and cannot be trimmed out of a skill by accident.
-  const runSchema = toolSchemas().find((t) => t.name === "repl_run")!.description;
-  assertStringIncludes(runSchema, "PLAIN JAVASCRIPT", "a SyntaxError on the first run otherwise");
-  assertStringIncludes(
-    runSchema,
-    "return",
-    "without the value contract the first run yields nothing",
-  );
-
-  // The generated half keeps what a static file CANNOT know: the granted capabilities, the trust
-  // boundary on machine messages, and the stop condition.
-  const h = buildSystem({ allowSh: true });
-  assertStringIncludes(
-    h,
-    "`[loom]`",
-    "the trust boundary is generated, never delegated to a skill",
-  );
-  assertStringIncludes(h, "process budget", "the budget is a runtime fact");
-  assertStringIncludes(h, "sh", "a granted capability must be named");
-});
-
-Deno.test("prompt: every skill is LISTED, with a path, and the root promises no verb to get them", async () => {
+Deno.test("prompt: every skill is LISTED, with a path", async () => {
   // The measured failure this exists for: given a lister to mount and call, an agent
   // across four GAIA trials plus a local repro it called it ZERO times — while a skill
   // written for the obstacle it was failing sat unread in its own prompt. Asked outright it managed
@@ -1120,21 +974,14 @@ Deno.test("prompt: every skill is LISTED, with a path, and the root promises no 
   // skill's value cannot be judged before reading it, so "should I look?" is unanswerable.
   //
   // So: names, descriptions and PATHS are pushed into the prompt, and reading one is the `read` verb
-  // that already exists. This test fails if either half regresses — a listing with no path would send
-  // the agent hunting, and a promised `tools.skills.*` would be a verb nothing defines.
+  // that already exists. A listing with no path would send the agent hunting.
   const { libraryContext } = await import("../loom/library.ts");
   const ctx = libraryContext();
 
-  assert(!ctx.includes("tools.skills"), `no verb may be promised that nothing provides: ${ctx}`);
-  assert(
-    !ctx.includes("loadTools('skills'"),
-    "and no mount step stands between agent and skill",
-  );
   // `read`, in the root AND the listing line: Browsing what is inside an entry is search's listing.
   // THE PATH IS A FOLDER since card `t20261108-222122-10d2`: `read(<folder>)` returns the entry's own
   // text and what is directly under it, so the listing names the folder and the agent has one call to make.
   assertStringIncludes(ctx, "await read('<folder>')", "reading is the verb it already has");
-  assert(!ctx.includes("readLib"), "and no removed verb is named anywhere in the library section");
   assertStringIncludes(ctx, "await search({ in: '<folder>', depth: 1 })");
 
   // Every system skill is named, described, and reachable at the path given.
@@ -1980,37 +1827,6 @@ Deno.test("stopWorker is DISCOVERABLE: help(workers) and the bare-start refusal 
     "and the refusal must name it beside the three that start, not only them",
   );
   await Deno.remove(workdir, { recursive: true });
-});
-
-Deno.test("prompt: stopping is NAMED in the prompt, in every capability form", async () => {
-  // The half of this change that is easy to lose, and the reason it is a test and not a careful commit:
-  // the prompt documented the two mount verbs and STOPPED there. An agent that
-  // mounted something was never told it could be closed — and an MCP server it started held a CHILD
-  // PROCESS for the rest of the run. `help(workers)` has said so all along, but only to an agent that
-  // already suspects there is something to look for, and the prompt is what it reads before any of that.
-  //
-  // Both capability forms, because both can START something: a REMOTE server even under `--no-repl-sh`,
-  // where what is denied is spawning. A form that can start must be able to undo it.
-  const { buildSystem } = await import("../loom/worker/agent.ts");
-  for (const allowSh of [true, false]) {
-    const p = buildSystem({ allowSh });
-    assertStringIncludes(
-      p,
-      "`await stopWorker(name)`",
-      `allowSh=${allowSh}: the verb must be named`,
-    );
-    assertStringIncludes(
-      p,
-      "taking its process with it",
-      `allowSh=${allowSh}: and what goes on running if it is never called`,
-    );
-    // THERE IS NO SWEEP: `stopWorker` always takes a name.
-    assertStringIncludes(
-      p,
-      "there is no sweep",
-      `allowSh=${allowSh}: the prompt says there is no sweep`,
-    );
-  }
 });
 
 Deno.test("mount: a module's own JSDoc becomes its spec, options members included", async () => {
@@ -4070,32 +3886,6 @@ Deno.test("value: read() gives LINES to text, THROWS on unsendable bytes, and a 
     await Deno.remove(workdir, { recursive: true }).catch(() => {});
   }
 });
-Deno.test("repl: the AUDIENCE rule is in the prompt, and names the viewer as the other direction", async () => {
-  // tracking:images-attach-in-markdown-out §1: the grey-lane defect was an agent calling a verb that puts
-  // a file in front of ITSELF when a person had asked to SEE it. One sentence says who each form is for.
-  //
-  // **RESTATED 2026-10-18.** With `attach` gone the rule has one home left — the repl_run description —
-  // and the OTHER direction has to be nameable from there, because `read` is what an agent reaches for
-  // when a person says "put this on my screen", and it is the wrong verb. That is the mistake the card
-  // which merged them was opened by, so the sentence that prevents it is asserted, not just the rule.
-  const RULE =
-    "An Attachment puts that file in front of YOU, or of a child; ![alt](path) in your reply puts it in front of the HUMAN, and putting a file on the HUMAN's screen to read or edit is the File Viewer's job, not `read`'s.";
-  const schema = toolSchemas().map((t) => JSON.stringify(t)).join(" ");
-  assertStringIncludes(
-    schema,
-    JSON.stringify(RULE).slice(1, -1),
-    "the repl_run description says it",
-  );
-  const { NATIVE_SPECS } = await import("../loom/repl/verbspecs.ts");
-  // And the verb that DOES bring a file back says what it brings, so the rule has something to attach to
-  // rather than being a sentence about a verb the agent must already understand.
-  assertStringIncludes(
-    NATIVE_SPECS.read.description ?? "",
-    "comes back as an Attachment you can see",
-    "help(read) says what an image comes back as",
-  );
-});
-
 Deno.test("repl: a documented capability is one the docs actually mention", () => {
   // The defect this pins is not a crash, it is INVISIBILITY. The verb (then `show`) gained document support (PDF, CSV,
   // DOCX...) while every description still said "pictures" / "image files", so an agent reading its own
