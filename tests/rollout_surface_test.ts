@@ -3530,11 +3530,7 @@ Deno.test("eviction orders by when each child went quiet, however far the clock 
     second.lastHandoff = { ...second.lastHandoff!, at: base - 1000 };
     let reads = 0;
     Date.now = () => base + 1000 * reads++;
-    try {
-      await rollout.spawn({ name: "three", task: "x" }, root);
-    } finally {
-      Date.now = realNow;
-    }
+    await rollout.spawn({ name: "three", task: "x" }, root);
     assert(first.terminal, "the child quiet longest is the victim");
     assert(!second.terminal, "and the other one is left");
   } finally {

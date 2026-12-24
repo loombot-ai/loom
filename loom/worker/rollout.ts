@@ -874,9 +874,8 @@ export class Rollout {
     // `!c.terminal` children only (`worker.ts:254`), so a stopped, failed or exited child has already
     // released its budget and evicting one would free NOTHING. Among the living, `idle` — a `running`
     // child is mid-work and stopping it destroys work in flight, where a parked one loses revivable
-    // state. Longest-quiet first, which is earliest handoff first: ordered by the handoff time itself, a fixed value,
-    // so the sort reads no clock. An idle child has handed off, and
-    // `emitHandoff` sets `lastHandoff` in the same synchronous step.
+    // state. Earliest handoff first: a fixed value, so the sort reads no clock (an idle child has always
+    // handed off — `emitHandoff`).
     const idle = parent.children
       .filter((c) => !c.terminal && c.status === "idle")
       .sort((a, b) => a.lastHandoff!.at - b.lastHandoff!.at);

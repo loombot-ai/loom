@@ -80,23 +80,21 @@ async function loom(
 const withPty = (name: string, fn: () => Promise<void>) =>
   Deno.test({ name, ignore: missing !== null, sanitizeResources: false, fn });
 
-Deno.test("exit codes: a usage error thrown from the parser is 2, printed as one line", async () => {
-  // The parser runs before the terminal is asked for, so a pipe is enough here.
+/** `loom <args>` with stdin a pipe, for a refusal that comes before the terminal is asked for. */
+async function piped(args: string[], cwd?: string) {
   const out = await new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      join(root, "loom", "main.ts"),
-      "--provider",
-      "scripted:x.json",
-      "--no-such-flag",
-    ],
+    args: ["run", "-A", join(root, "loom", "main.ts"), "--provider", "scripted:x.json", ...args],
+    cwd,
     stdin: "null",
     stdout: "piped",
     stderr: "piped",
   }).output();
-  const err = new TextDecoder().decode(out.stderr);
-  assertEquals(out.code, 2, err);
+  return { code: out.code, err: new TextDecoder().decode(out.stderr) };
+}
+
+Deno.test("exit codes: a usage error thrown from the parser is 2, printed as one line", async () => {
+  const { code, err } = await piped(["--no-such-flag"]);
+  assertEquals(code, 2, err);
   assertStringIncludes(err, "unknown option --no-such-flag");
   assertEquals(err.includes("harness fault"), false, err);
 });
@@ -104,26 +102,9 @@ Deno.test("exit codes: a usage error thrown from the parser is 2, printed as one
 Deno.test("exit codes: a second positional is a usage error, 2, and no conversation is written", async () => {
   // The message is ONE argument (`loom "fix the bug"`).
   const dir = await scratchDir("loom-exit-words-");
-  const script = join(dir, "script.json");
-  await Deno.writeTextFile(script, JSON.stringify([{ final: "DONE" }]));
-  const out = await new Deno.Command(Deno.execPath(), {
-    args: [
-      "run",
-      "-A",
-      join(root, "loom", "main.ts"),
-      "--provider",
-      "scripted:" + script,
-      "fix",
-      "the",
-      "bug",
-    ],
-    cwd: dir,
-    stdin: "null",
-    stdout: "piped",
-    stderr: "piped",
-  }).output();
-  const err = new TextDecoder().decode(out.stderr);
-  assertEquals(out.code, 2, err);
+  await Deno.writeTextFile(join(dir, "x.json"), JSON.stringify([{ final: "DONE" }])); // a provider that would open
+  const { code, err } = await piped(["fix", "the", "bug"], dir);
+  assertEquals(code, 2, err);
   assertStringIncludes(err, '"fix the bug"');
   assertEquals(err.includes("harness fault"), false, err);
   const sessions = await Deno.stat(join(dir, ".loom", "sessions")).then(() => true, () => false);
