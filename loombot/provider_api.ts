@@ -977,10 +977,7 @@ function describe(o: ProviderApiOpts): ProviderState {
     piiProblem = msgOf(e);
     choice = { ok: false, message: piiProblem };
   }
-  // **THE SPEC, AND NOT WHERE IT CAME FROM** (2026-10-05): `source` could once say 'flag', because loombot's
-  // command line could force a model. It cannot any more (`--provider` is refused by name), so the field
-  // reported one value forever - and a field that cannot vary is a field the page has to remember not to
-  // branch on. It is gone, and the panel says 'the config file' plainly.
+  // THE SPEC ALONE: the config file's `default` is the only place it comes from, so there is no source to name.
   const running = choice.ok ? { spec: choice.choice.spec } : null;
 
   // THE PICKER'S LIST, from the config this function already read: every entry in the file, with the model
@@ -1055,8 +1052,9 @@ function describe(o: ProviderApiOpts): ProviderState {
   let missingKey: string | undefined;
   try {
     missingKey = missingKeyEntry(entry ?? undefined);
-  } catch {
-    /* the same unreadable list: its sentence is already in piiProblem */
+  } catch (e) {
+    // Said, not swallowed: usually the same unreadable list, whose sentence piiProblem already holds.
+    piiProblem ??= msgOf(e);
   }
   if (missingKey) {
     notices.push(

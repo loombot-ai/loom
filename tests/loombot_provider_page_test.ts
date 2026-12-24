@@ -52,6 +52,7 @@ import { embedProviderBoot } from "../loombot/page_boot.ts";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { until } from "./poll.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
+import { withSpawned } from "./spawned.ts";
 
 /** The token every server here runs with, and the one the cookie is minted from. */
 
@@ -341,8 +342,8 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     const reason = String((started.json as { reason?: string }).reason ?? "");
     assertStringIncludes(reason, "no model is configured");
     assertStringIncludes(reason, configPath(c.home)!, "the message names the file");
-    // **AND NO FLAG THAT IS GONE**: a required --provider is true for loom and false
-    // here - loombot's command line refuses --provider BY NAME - and this refusal is the first thing a fresh
+    // **AND NO FLAG**: a required --provider is true for loom and false
+    // here - loombot's command line takes no --provider - and this refusal is the first thing a fresh
     // loombot shows. What it teaches instead is the page, the file, and "no restart".
     assertEquals(reason.includes("--provider"), false, "the loombot refusal names no flag");
     assertStringIncludes(reason, "open /settings, press 'add model'");
@@ -4530,38 +4531,50 @@ Deno.test("provider api: an entry whose pii name has NO VALUE says so, in the pa
   });
 });
 
+/** A pii list whose one entry name is not one (`piiRead` throws), and the sentence it throws with. */
+async function badPiiList(home: string): Promise<string> {
+  const at = piiPath(home)!;
+  await Deno.mkdir(join(home, ".loom"), { recursive: true });
+  await Deno.writeTextFile(
+    at,
+    JSON.stringify([{ name: "bad key name", literal: "sk-whatever-0123456789" }]),
+  );
+  try {
+    piiRead(at);
+  } catch (e) {
+    return (e as Error).message;
+  }
+  throw new Error("the malformed list read");
+}
+
+/** A default whose entry names a pii key, so its key is read from the list. */
+const BAD_PII_CONFIG = {
+  default: "silicon:some-model",
+  providers: {
+    silicon: {
+      protocol: "openai" as const,
+      model: "some-model",
+      baseUrl: "https://api.siliconflow.com/v1",
+      keyEntry: "LOOM_PROVIDER_PAGE_BAD_PII",
+    },
+  },
+};
+
 Deno.test("provider api: a pii list that cannot be read is a sentence in the notices, not a throw", async () => {
   // A `~/.loom/pii.json` whose entry name is not one made `piiRead` throw; `describe` threw with it, and
   // `describe` is built in every push (`routes.ts` `pushClients` -> `JSON.stringify(provider.state())`) -
   // every push logged `[loombot] push failed` and sent nothing, so the panel froze with nothing on it to say
   // why. The sentence `piiRead` wrote travels in `notices` now: with a `default` naming an entry (the key is
   // read) and with NO default, where `resolveSpec` reads the list itself for the de-facto triple.
-  const VAR = "LOOM_PROVIDER_PAGE_BAD_PII";
-  const BAD = "bad key name";
   await withServer(async (c) => {
     const at = piiPath(c.home)!;
-    writeConfig({
-      default: "silicon:some-model",
-      providers: {
-        silicon: {
-          protocol: "openai",
-          model: "some-model",
-          baseUrl: "https://api.siliconflow.com/v1",
-          keyEntry: VAR,
-        },
-      },
-    }, { home: c.home });
-    await Deno.writeTextFile(
-      at,
-      JSON.stringify([{ name: BAD, literal: "sk-whatever-0123456789" }]),
-    );
+    writeConfig(BAD_PII_CONFIG, { home: c.home });
+    const sentence = await badPiiList(c.home);
     const res = await c.req("/apis/provider");
     assertEquals(res.status, 200, "the state answers: " + res.body);
     const state = res.json as Record<string, unknown>;
-    const notices = state.notices as string[];
-    assertEquals(notices.length, 1, "one notice: " + JSON.stringify(notices));
-    assertStringIncludes(notices[0], JSON.stringify(BAD), "the sentence quotes the bad name");
-    assertStringIncludes(notices[0], "pii.json");
+    assertEquals(state.notices, [sentence], "the one notice is the list's sentence");
+    assertStringIncludes(sentence, "pii.json");
     assertEquals((state.key as { set: boolean }).set, false, "and no key reads as set");
     // NO `default`: `resolveSpec` reads the list itself (`fromEnvironment`) and the state still answers.
     writeConfig({ providers: {} }, { home: c.home });
@@ -4569,27 +4582,76 @@ Deno.test("provider api: a pii list that cannot be read is a sentence in the not
     assertEquals(bare.status, 200, "no default: " + bare.body);
     const bareNotices = (bare.json as Record<string, unknown>).notices as string[];
     assert(
-      bareNotices.some((n) => n.includes(JSON.stringify(BAD))),
+      bareNotices.includes(sentence),
       "and its sentence is in the notices: " + JSON.stringify(bareNotices),
     );
     // A GOOD LIST IS QUIET AGAIN - read per lookup, no restart.
-    writeConfig({
-      default: "silicon:some-model",
-      providers: {
-        silicon: {
-          protocol: "openai",
-          model: "some-model",
-          baseUrl: "https://api.siliconflow.com/v1",
-          keyEntry: VAR,
-        },
-      },
-    }, { home: c.home });
+    writeConfig(BAD_PII_CONFIG, { home: c.home });
     await Deno.remove(at);
-    assertEquals(addPii(VAR, "sk-present-0123456789", at).code, 0);
+    assertEquals(
+      addPii(BAD_PII_CONFIG.providers.silicon.keyEntry, "sk-present-0123456789", at).code,
+      0,
+    );
     const after = (await c.req("/apis/provider")).json as Record<string, unknown>;
     assertEquals((after.notices as string[]).length, 0, "a pii list that reads says nothing");
     clearProviderRegistry();
   });
+});
+
+Deno.test("provider api: verify with a pii list that cannot be read answers ok:false with its sentence", async () => {
+  // Two reads throw on a malformed list: `verifySpec`'s key lookup (`resolveKey`) when a `default` names an
+  // entry, and `running()`'s `resolveSpec` when there is no default (it reads the list for the de-facto
+  // triple). Each is the answer's reason, not a thrown route.
+  await withServer(async (c) => {
+    const sentence = await badPiiList(c.home);
+    writeConfig(BAD_PII_CONFIG, { home: c.home });
+    const keyed = await c.req("/apis/provider/verify", {});
+    const keyedBody = keyed.json as { ok: boolean; reason: string };
+    assertEquals(keyedBody?.ok, false, "a default: " + keyed.body);
+    assertEquals(keyedBody.reason, sentence);
+
+    writeConfig({ providers: {} }, { home: c.home });
+    const bare = await c.req("/apis/provider/verify", {});
+    const bareBody = bare.json as { ok: boolean; reason: string };
+    assertEquals(bareBody?.ok, false, "no default: " + bare.body);
+    assertEquals(bareBody.reason, sentence);
+    clearProviderRegistry();
+  });
+});
+
+Deno.test("loombot: a pii list that cannot be read is said on the way up, and loombot goes on serving", async () => {
+  const root = await scratchDir("loombot-bad-pii-boot-");
+  const home = join(root, "home");
+  const sentence = await badPiiList(home);
+  writeConfig(BAD_PII_CONFIG, { home });
+  const probe = Deno.listen({ port: 0 });
+  const port = (probe.addr as Deno.NetAddr).port;
+  probe.close();
+  const main = new URL("../loombot/main.ts", import.meta.url).pathname;
+  await withSpawned(Deno.execPath(), {
+    args: ["run", "-A", main, "--port", String(port)],
+    stdout: "null",
+    stderr: "piped",
+    cwd: root,
+    env: { HOME: home },
+  }, async (child) => {
+    const reader = child.stderr.pipeThrough(new TextDecoderStream()).getReader();
+    // Read until the address line, which is printed after the key line and after the server binds; a
+    // loombot that threw ends the stream first.
+    let seen = "";
+    while (!seen.includes("Ctrl-C to stop")) {
+      const { value, done } = await reader.read();
+      if (done) break;
+      seen += value;
+    }
+    assertStringIncludes(seen, "[loombot] " + sentence, seen);
+    assertStringIncludes(seen, "Ctrl-C to stop", "it went on past the sentence: " + seen);
+    const res = await fetch("http://127.0.0.1:" + port + "/");
+    await res.body?.cancel();
+    assert(res.status < 500, "and it answers: " + res.status);
+    await reader.cancel();
+  });
+  await Deno.remove(root, { recursive: true });
 });
 
 Deno.test("provider api: a key typed on the page is WRITTEN TO THE PII LIST FIRST, and the config names it", async () => {
