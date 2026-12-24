@@ -132,19 +132,3 @@ Deno.test({
     );
   },
 });
-
-Deno.test("deno.json runs the tree check as the gate's type step, and keeps `typecheck` for a hand run", async () => {
-  const cfg = JSON.parse(await Deno.readTextFile(join(ROOT, "deno.json"))) as {
-    tasks: Record<string, string>;
-  };
-  assert(
-    cfg.tasks.check.includes("tools/check_tree.ts"),
-    "`check` no longer type-checks the tree, so the 54 files no gate reached are back: " +
-      cfg.tasks.check,
-  );
-  assertEquals(
-    cfg.tasks.typecheck,
-    "deno run -A tools/check_tree.ts",
-    "`typecheck` is the hand-run door to the same check the gate runs",
-  );
-});

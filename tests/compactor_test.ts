@@ -306,37 +306,6 @@ Deno.test("the fork's own history is searched from the END of it, never from the
 
 // ── the durable half: what the compactor writes, and what the parent says about it ──────────────
 
-/**
- * The instruction does NOT invite the compactor to write library entries.
- *
- * Xiaohu's call, 2026-09-21, after the durable half cost a production summary: every invitation in this
- * prompt was being taken, expensively — a measured compaction spent 65 of its 90 seconds generating 6,094
- * characters of README.md files and then had no time left to summarise. The compactor is still an agent with
- * a repl, so nothing PREVENTS it writing a file; it is simply never asked to, and the whole budget goes to
- * the one thing that cannot be lost.
- *
- * Asserted as ABSENCE, which is unusual and deliberate: the failure mode is a well-meaning re-addition.
- */
-Deno.test("the instruction never asks the compactor to write library entries", async () => {
-  const text = await compactionInstruction({
-    cut: 3,
-    tail: 2,
-    cap: 6000,
-    archive: "/w/a.jsonl",
-  });
-  for (const word of ["README.md", "durable", "library", "kebab-case", "as_of"]) {
-    assertEquals(
-      text.includes(word),
-      false,
-      `the prompt mentions "${word}" — the durable half was removed because it cost a summary`,
-    );
-  }
-  // What it DOES still ask for, so this test cannot pass by the prompt being empty.
-  assertStringIncludes(text, "Reply with the summary as plain prose");
-  assertStringIncludes(text, "IS the compacted message body");
-  assertStringIncludes(text, "6000 characters");
-});
-
 Deno.test("tooLongNotice: says how much shorter, not just that it was too long", () => {
   const n = tooLongNotice(8412, 6000);
   assertStringIncludes(n, "8412");

@@ -30,6 +30,7 @@ import {
 } from "../relay/protocol.ts";
 import { countingBytes } from "./fixtures/relay_fakes.ts";
 import { ADMISSION, DeviceEnd, Pipe, SILENT } from "./fixtures/relay_peer_fakes.ts";
+import { joinedPage, leaseKeyFor } from "./fixtures/relay_page_rig.ts";
 
 /** The relay's own name, which is also where this client's page is served from. */
 const ORIGIN = "https://relay.test";
@@ -294,71 +295,116 @@ Deno.test("client: a quiet page says nothing for 29 seconds and one word at the 
   assertEquals(HEARTBEAT_MS, 30_000, "the number this test is the other half of");
 });
 
+/** `p`, or a failure naming `what` after `ms`: a hang detector, not a deadline. */
+async function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const late = new Promise<never>((_, no) => {
+    timer = setTimeout(() => no(new Error("waited " + ms + "ms for " + what)), ms);
+  });
+  try {
+    return await Promise.race([p, late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** Resolves when `tick` itself arms the next `tick` for the `n`th time from now: the chain's own event. */
+function tickArms(n: number): { armed: Promise<void>; restore: () => void } {
+  const real = globalThis.setTimeout;
+  let seen = 0;
+  let done = () => {};
+  const armed = new Promise<void>((resolve) => (done = resolve));
+  globalThis.setTimeout = ((fn: () => void, ms?: number) => {
+    const caller = new Error().stack?.split("\n")[2] ?? "";
+    if (
+      typeof fn === "function" && fn.name === "tick" &&
+      /\btick\b.*platform\.relay\.js/.test(caller) && ++seen === n
+    ) done();
+    return real(fn, ms);
+  }) as typeof setTimeout;
+  return { armed, restore: () => (globalThis.setTimeout = real) };
+}
+
 /**
- * AND THE PAGE OWNS NO BEAT OF ITS OWN - no interval in the whole of `client/platform.relay.js`. The last one
- * WATCHED a ping's answer on a 100 ms re-read, and the answer is now heard as it arrives (`probeLink`).
- *
- * THE TWO THINGS THIS REFUSES, because both are cheap to write and silent when wrong: a `setInterval` on
- * that page (the 4-second heartbeat the card believed in would have been one), and a page handing the wire a
- * beat of its own (`heartbeatMs`), which would put a page's number in place of `relay/protocol.ts`
- * `HEARTBEAT_MS` - the number the machine's own liveness is derived from.
+ * ONE TICK'S THROW CANNOT END THE CHAIN. `tick` (`client/platform.relay.js`) is the only thing that redials out
+ * of `waiting`, and `client.tick()` reaches the page's own `onStatus`, so the next tick is armed before the call,
+ * the call is guarded, the throw goes to the console, and `__tickError` holds the last tick's outcome.
  */
-Deno.test("the page has no interval: no beat, and no probe re-reading for its answer", async () => {
-  const page = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
-  const timers = page.match(/setInterval\(/g) ?? [];
-  assertEquals(
-    timers.length,
-    0,
-    "client/platform.relay.js has " + timers.length + " intervals: a beat or a poll has come back",
-  );
-  assert(
-    !/heartbeatMs\s*[:=]/.test(page),
-    "the page overrides the wire's heartbeat: the beat belongs to relay/protocol.ts HEARTBEAT_MS",
-  );
+Deno.test({
+  name:
+    "a tick that throws cannot end the chain: the next tick runs, and a good tick clears the error",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const rig = await joinedPage("tick-throws");
+    const real = LoomClient.prototype.tick;
+    const realError = console.error;
+    const g = globalThis as unknown as { __tickError?: string | null };
+    const logged: unknown[] = [];
+    try {
+      console.error = (...args: unknown[]) => void logged.push(args[0]);
+      let calls = 0;
+      let held: unknown;
+      const second = new Promise<void>((resolve) => {
+        LoomClient.prototype.tick = function () {
+          held = this;
+          if (++calls === 2) resolve();
+          throw new Error("onStatus threw");
+        };
+      });
+      await within(second, 10_000, "a second tick after one that threw");
+      assertEquals(g.__tickError, "onStatus threw");
+      // The page's client beats on the wire's `HEARTBEAT_MS`: the page passes no `heartbeatMs` of its own.
+      // deno-lint-ignore no-explicit-any
+      assertEquals((held as any).peer.clock.maxStepMs, HEARTBEAT_MS, "the page's client heartbeat");
+      assert(logged.includes("tick threw"), "the throw reaches the console");
+      await within(
+        new Promise<void>((resolve) => {
+          LoomClient.prototype.tick = function () {
+            real.call(this);
+            queueMicrotask(resolve);
+          };
+        }),
+        10_000,
+        "a good tick",
+      );
+      assertEquals(g.__tickError, null, "a good tick clears the error");
+    } finally {
+      LoomClient.prototype.tick = real;
+      console.error = realError;
+      rig.putBack();
+    }
+  },
 });
 
 /**
- * AND ONE TICK'S THROW CANNOT END THE CHAIN - the third report of a page that sat at `connecting…` with
- * `link NOT ready` until it was reloaded (2026-12-22). `tick` (`client/platform.relay.js`) is the only thing
- * that redials out of `waiting` (`relay/peer.ts`), and `client.tick()` reaches that page's own `onStatus`
- * callback (`relay/peer/client.ts`), so ONE exception out of page code ended every tick after it: no more
- * redials, no more statuses, the row frozen where the throw found it.
- *
- * A SOURCE SHAPE, because the thing being refused is a shape and not today's behaviour: a chain armed AFTER
- * the call is the bug whether or not the callback throws this week, and a call outside a try is the same bug
- * waiting for one.
+ * A TICK WITH NO CLIENT IS A NO-OP, AND THE CHAIN OUTLIVES IT. Between dropping a client and dialling the next
+ * there can be no client at all (here: no lease to dial with, so the page asks for one and is refused), and a
+ * tick that lands then must still arm the next.
  */
-Deno.test("a tick that throws cannot end the chain: the next is armed first, and the call is guarded", async () => {
-  const page = await Deno.readTextFile(new URL("../client/platform.relay.js", import.meta.url));
-  const at = page.indexOf("function tick()");
-  assert(at > 0, "client/platform.relay.js has no tick()");
-  const body = page.slice(at, page.indexOf("\n}", at) + 2);
-  // THE STATEMENTS AND NOT THE WORDS: a comment may say `client.tick()` (the one above the arm does), so both
-  // are found as the LINE each is, the way the page writes them.
-  const armed = body.search(/^[ \t]*setTimeout\(tick, TICK_MS\);/m);
-  const called = body.search(/^[ \t]*(?:if \([^\n]*\) )?client\.tick\(\);/m);
-  assert(armed > 0, "tick() does not arm the next tick: " + body);
-  assert(called > 0, "tick() does not call client.tick(): " + body);
-  assert(
-    armed < called,
-    "the next tick is armed AFTER client.tick(): a throw out of page code ends the chain",
-  );
-  // AND BEFORE THE NULL-CLIENT RETURN: a tick that lands in the macrotask with no client is the trap that
-  // ended the chain once already, so an arm below that return is the same bug wearing the other hat.
-  const absent = body.search(/^[ \t]*if \(client === null\) return;/m);
-  assert(absent > 0, "tick() does not return early on a null client: " + body);
-  assert(
-    armed < absent,
-    "the next tick is armed AFTER the null-client return: a tick with no client ends the chain",
-  );
-  assert(
-    /try\s*\{[^}]*client\.tick\(\)/.test(body),
-    "client.tick() is not inside a try: one throw from page code ends the chain",
-  );
-  // THE ASSIGNMENT AND NOT THE WORD: the comment above the arm says `__tickError` too, so what is asserted
-  // is the guarded write itself - cleared by a good tick, and set to the failure by a bad one.
-  assert(
-    /globalThis\.__tickError\s*=/.test(body),
-    "a tick that threw leaves no word where a rig can read it",
-  );
+Deno.test({
+  name: "a tick with no client still arms the next one",
+  sanitizeOps: false,
+  sanitizeResources: false,
+  fn: async () => {
+    const rig = await joinedPage<
+      { askAgain(): boolean; deviceHeld(): string; linkIsDead(gone: boolean): boolean }
+    >(
+      "tick-no-client",
+    );
+    const realFetch = globalThis.fetch;
+    const store = (globalThis as unknown as { localStorage: Storage }).localStorage;
+    store.removeItem(leaseKeyFor(rig.page.deviceHeld()));
+    globalThis.fetch = () => Promise.reject(new Error("no account service in this test"));
+    const arms = tickArms(2);
+    try {
+      rig.page.askAgain();
+      assertEquals(rig.page.linkIsDead(true), true, "the page holds no link now");
+      await within(arms.armed, 10_000, "two ticks with no client, each arming the next");
+    } finally {
+      arms.restore();
+      globalThis.fetch = realFetch;
+      rig.putBack();
+    }
+  },
 });

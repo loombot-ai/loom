@@ -420,7 +420,7 @@ Deno.test(
         // the page then re-dials over a link that is perfect, which is the loop this test now pins.
         rig.first.relaySays("loom-alive-ack");
         // HEARD AS IT ARRIVES (2026-12-20): the answer is the event, so the probe has settled by the time the
-        // delivery returns - no timer runs between them. It used to be re-read on a 100 ms interval.
+        // delivery returns - no timer runs between them.
         assertEquals(
           probe().probe?.alive,
           true,

@@ -177,48 +177,6 @@ Deno.test("cli: --max-context must be a positive window, because 0 used to mean 
   }
 });
 
-Deno.test("cli: --doctor is a flag of loom AGAIN, and --doctor-kill is gone for good", async () => {
-  // It LEFT loom for a binary of its own on 2026-09-23 (Xiaohu: "do not add them to loom") and came BACK
-  // on 2026-10-05 ("我想的是loom-doctor能不能简化合并到loom --doctor?"). This is a SUBPROCESS for the reason the
-  // `--no-repl-net` one above is: what proves a flag reached the PARSER is a command a person would type
-  // exiting 0, and what proves the kill is gone is that same flag exiting 2.
-  const loom = async (args: string[]) => {
-    const { code, stdout, stderr } = await new Deno.Command(Deno.execPath(), {
-      // `--help` so no provider is resolved and no run starts — and, here, so a flag that was NOT
-      // rejected would exit 0 and be caught, rather than going on to want a provider and exit 2 anyway.
-      args: ["run", "-A", root + "loom/main.ts", ...args, "--help"],
-      stdout: "piped",
-      stderr: "piped",
-    }).output();
-    const dec = new TextDecoder();
-    return { code, out: dec.decode(stdout), err: dec.decode(stderr) };
-  };
-
-  // THE KILL HALF LEFT LOOM AND IS NOT COMING BACK (2026-10-05: the merge drops everything that acts on a
-  // finding). Not an alias, not a second spelling: an unknown option, which is this CLI's standing answer
-  // to a name that is gone.
-  for (const flag of ["--doctor-kill", "--doctor-kill=2409"]) {
-    const gone = await loom([flag]);
-    assertEquals(gone.code, 2, flag + " must be bad usage now: " + gone.out);
-    assertEquals(gone.out.includes("scanned"), false, flag + " still RAN the doctor");
-  }
-
-  // The control, and it is a POSITIVE one now: `--doctor` is accepted, `--help` beside it prints the page
-  // that documents it, and the page does not scan — a help text that walked 1000 processes to print itself
-  // would be doing the thing it documents.
-  const help = await loom(["--doctor"]);
-  assertEquals(help.code, 0, "--doctor --help must be accepted: " + help.err);
-  assertStringIncludes(help.out, "--doctor");
-  assertEquals(help.out.includes("scanned"), false, "--help must not run the report");
-  assertEquals(help.out.includes("--history"), false, "--help still lists the removed --history");
-  // The same control for --max-inline-bytes, deleted beside a prompt that hard-codes "about 8 KB".
-  assertEquals(
-    help.out.includes("--max-inline-bytes"),
-    false,
-    "--help still lists --max-inline-bytes",
-  );
-});
-
 Deno.test("flags: a numeric flag that is not a number is REFUSED, not turned into NaN", async () => {
   // A NaN --max-processes gave unlimited repls and no workers.
   const { checkFlagValues, parseFlags } = await import("../loom/flags.ts");

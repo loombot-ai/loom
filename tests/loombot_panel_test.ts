@@ -3462,17 +3462,34 @@ Deno.test("panel: a model the server refuses is shown in the resolver own words,
   });
 });
 
-Deno.test("panel: the mark that says which page you are on is MOVED, not added", async () => {
-  // MEASURED 2026-10-21 over the relay: press a sidebar link, then close settings, and the sidebar showed
-  // TWO current entries - the one just pressed and the one whose page had been navigated away from. On a
-  // plain navigation the arriving document clears it; over the relay this panel lives in a frame, and a
-  // navigation inside that frame does not replace the sidebar, so a mark that was only ever ADDED stayed.
-  const src = await Deno.readTextFile(new URL("../client/panel.js", import.meta.url));
-  assertStringIncludes(
-    src,
-    'for (const other of document.querySelectorAll("#panel .open.current"))',
+Deno.test("panel: the mark that says which page you are on is MOVED, not added", () => {
+  // Over the relay the panel lives in a frame, and a navigation inside it does not replace the sidebar, so the
+  // press itself takes the mark off the entry that wore it.
+  const { document, byId, make } = fakeDom();
+  byId.set("wslist", make("div"));
+  const panel = make("div");
+  const list = byId.get("wslist")!;
+  panel.appendChild(list);
+  byId.set("panel", panel);
+  const before = make("a");
+  before.className = "open current";
+  panel.appendChild(before);
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    PANEL_JS + "; return { drawPanel };",
   );
-  assertStringIncludes(src, 'other.classList.remove("current")');
+  const { drawPanel } = run(document, 1280, AT);
+  drawPanel(ROWS, "api");
+  const link = list.children[0].children.find((c) => c.className === "blockmain")!;
+  panel.onclick!({ target: link });
+  assertEquals(
+    before.className.split(" ").includes("current"),
+    false,
+    "the old entry still wears the mark",
+  );
+  assert(link.className.split(" ").includes("current"), "the pressed link is the current one");
 });
 
 Deno.test("panel: a re-read asked for while one is in flight is ONE more read, and its caller waits for it", async () => {

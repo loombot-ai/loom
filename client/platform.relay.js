@@ -1031,10 +1031,9 @@ let left = false;
  * `replace` RATHER THAN `assign`, on purpose: a Back button that returns to a page whose only act is to leave
  * again is a loop a person would read as a browser that cannot make up its mind.
  *
- * THERE IS EXACTLY ONE CALL SITE AND IT IS INSIDE THE DOOR: every path that used to arrive here on its own now
- * says its sentence and offers a `pressDoor` instead. `tests/client_redirect_test.ts` reads this file for that
- * (one `leave(` call, no reason word called with it) and presses the door twice to require one navigation - so a
- * path that navigates again, and a second navigation, are each a red gate rather than a matter of care.
+ * THERE IS EXACTLY ONE CALL SITE AND IT IS INSIDE THE DOOR: every other path says its sentence and offers a
+ * `pressDoor`. `tests/client_redirect_test.ts` drives every refusal and
+ * the absent machine to show none navigates, and presses the door twice to require one navigation.
  *
  * `to` IS THE ADDRESS THE DOOR ALREADY DREW, handed on rather than rebuilt from `deviceHeld()` here: the href a
  * person can copy, the href a middle-click opens and the address a press takes them to have to be one string.
@@ -2012,8 +2011,7 @@ export function refusalAct(failure, where) {
  *
  * THERE IS NO THIRD ACT, AND THAT IS THE 2026-10-24 DECISION: NOTHING HERE NAVIGATES. A page that navigates
  * cannot show a sentence - the sentence leaves with the document - so "say it, then leave" was incoherent.
- * `tests/client_redirect_test.ts` holds `acts` to these two calls and reads this file for a REFUSED leave that
- * must not come back.
+ * `tests/client_redirect_test.ts` holds `acts` to these two calls.
  *
  * AND IT IS THE PAGE'S ONLY CARRIER FOR A SENTENCE IT STAYS TO SHOW (2026-10-25, card t20261025-022128-934f): a
  * machine that stayed absent and a visit with no credential ride this same pair of acts, with their own plans
@@ -2168,9 +2166,8 @@ function probeProbe() {
  * HEARD, NOT RE-READ (2026-12-20). `relay/peer.ts` calls its `onRelayText` hearers for every text the relay
  * sends; the answer (`LINK_ALIVE_ACK`) is one of them, so "did it answer" is the first text heard AFTER this
  * probe started hearing - which is before the question goes out, so an answer from a moment ago cannot be
- * mistaken for this one's. It used to be a count compared on a 100 ms interval. ANY RELAY TEXT ends the probe
- * as alive - a `pong`, a notice, a `joined` ack - not only the ack, exactly as the deleted count did: any of
- * them is the relay speaking on this socket, and narrowing it to the ack would break the `pong` case.
+ * mistaken for this one's. ANY RELAY TEXT ends the probe as alive - a `pong`, a notice, a `joined` ack - not
+ * only the ack: any of them is the relay speaking on this socket, and narrowing it to the ack would break the `pong` case.
  *
  * THE THREE WAYS IT ENDS, and each calls `then` once:
  *   - the relay answered: `then(true)`, and the caller keeps what it holds;

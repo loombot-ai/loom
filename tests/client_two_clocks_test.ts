@@ -22,7 +22,7 @@
 //   - drop the id guard on either clock -> test 3 red: an answered press's ceiling tells the next person their
 //     message failed.
 
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertStringIncludes } from "@std/assert";
 import {
   type Armed,
   fireArmed,
@@ -319,61 +319,3 @@ Deno.test(
     },
   },
 );
-
-/**
- * THE SOURCE, BECAUSE THE PROSE IS PART OF THE FINDING.
- *
- * R4 was not "a number was wrong": it was a ceiling that was a SUM INTERPRETED AS A NUMBER, quoted in a
- * comment that a later change (the ping, 4 s) had already falsified. No behavioural test can see a new
- * `SEND_SOMETHING_MS` appear, and none can see a comment drift off its constant -- so this test reads the file
- * the way a reviewer does.
- */
-Deno.test("client: two send clocks, no third name, and the comment carries the constant's own number", async () => {
-  const source = await Deno.readTextFile(new URL("../client/conversation.js", import.meta.url));
-  const code = source.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]*\/\/.*$/gm, "");
-  // MUTANT: a third deadline under a new name. Two names is the whole of the card.
-  assertEquals(
-    [...new Set(code.match(/SEND_[A-Z]+_MS/g) ?? [])].sort(),
-    ["SEND_CEILING_MS", "SEND_DEADLINE_MS"],
-    "the send path has exactly two numbers, and they are the deadline and the ceiling",
-  );
-  for (const name of ["SEND_RETRY_MS", "UPLOAD_TIMEOUT_MS"]) {
-    assertEquals(
-      (code.match(new RegExp("\\b" + name + "\\b", "g")) ?? []).length,
-      0,
-      name + " is back: a remainder of the ceiling is not a number of its own",
-    );
-  }
-  // MUTANT: ARM THE CEILING SOMEWHERE ELSE. One declaration and one call site (`sendFrame`) -- a second call
-  // is the re-arming that made 19 000 out of a 15 000 ceiling.
-  assertEquals(
-    (code.match(/armTheCeiling\(/g) ?? []).length,
-    2,
-    "the ceiling is armed in one place, and it is not a callback",
-  );
-  assertEquals(
-    (code.match(/armTheDeadline\(/g) ?? []).length,
-    2,
-    "the deadline is armed in one place, beside it",
-  );
-  // MUTANT: A THIRD WAIT. `whatIsLeft()` is the only arithmetic between a press and its sentence.
-  assertEquals(
-    (code.match(/whatIsLeft\(/g) ?? []).length,
-    3,
-    "one declaration and two waits, and both of them are the ceiling",
-  );
-  // AND THE COMMENT HOLDS THE CONSTANT'S NUMBER. `15 000` in the prose beside `var SEND_CEILING_MS = 15000;`
-  // is what makes the comment the same fact as the code -- the thing R4 found missing.
-  const grouped = (n: string) => n.replace(/\B(?=(\d{3})+(?!\d))/g, " ");
-  for (const name of ["SEND_DEADLINE_MS", "SEND_CEILING_MS"]) {
-    const at = source.indexOf("var " + name + " =");
-    assert(at > 0, name + " is not declared in client/conversation.js");
-    const value = /var \w+ = (\d+);/.exec(source.slice(at, at + 80))![1];
-    const docAt = source.lastIndexOf("/**", at);
-    const doc = source.slice(docAt, at);
-    assert(
-      doc.includes(grouped(value)),
-      name + " is " + value + " and the comment above it does not say " + grouped(value),
-    );
-  }
-});

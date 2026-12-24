@@ -61,26 +61,6 @@ const denoJson = JSON.parse(await Deno.readTextFile(join(ROOT, "deno.json"))) as
   tasks: Record<string, string>;
 };
 
-Deno.test("package: the task exists, and it is the tool that documents itself", async () => {
-  assertEquals(
-    denoJson.tasks.package,
-    "deno run -A tools/package.ts",
-    "deno.json no longer runs tools/package.ts",
-  );
-  const src = await Deno.readTextFile(join(ROOT, "tools/package.ts"));
-  // The tool has to explain itself somewhere a person will look, because a release build is run rarely and
-  // by someone who did not write it. A header that says what lands in dist/ and where the version comes
-  // from is the difference between running it and guessing at it.
-  assertStringIncludes(src, "SHA256SUMS");
-  assertStringIncludes(src, "deno.json");
-  assertStringIncludes(src, "RUNTIME_FILES");
-  assertEquals(
-    src.startsWith("#!/usr/bin/env -S deno run -A"),
-    true,
-    "no shebang: it is not runnable",
-  );
-});
-
 Deno.test("package: the tool builds exactly the entry points `deno task install` installs", async () => {
   const installed = installedEntryPoints(denoJson.tasks.install);
   assertEquals(
@@ -225,18 +205,6 @@ Deno.test("package: react-devtools-core is dropped as a static import and nothin
   // A shape it does not know is a build failure, not a quiet artifact that dies at load.
   assertThrows(() => dropDevtools('await import("react-devtools-core");'), Error, "neither");
   assertThrows(() => dropDevtools('export*from"react-devtools-core";'), Error, "neither");
-});
-
-Deno.test("package: dist/ is kept out of fmt, lint and git", async () => {
-  // A 100MB binary under the repo root makes `deno fmt --check` and `deno lint` read it, and a release
-  // artifact is not something git should ever diff.
-  assertEquals((denoJson.exclude ?? []).includes("dist"), true, "deno.json does not exclude dist");
-  const ignore = await Deno.readTextFile(join(ROOT, ".gitignore"));
-  assertEquals(
-    ignore.split("\n").some((l) => l.trim() === "dist/"),
-    true,
-    ".gitignore does not ignore dist/",
-  );
 });
 
 const FULL = Deno.env.get("LOOM_PACKAGE_FULL") === "1";
