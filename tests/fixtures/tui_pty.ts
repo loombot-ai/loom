@@ -108,8 +108,8 @@ export function shq(word: string) {
 /**
  * A private-mode SET or RESET, with the modes as its parameters: `?1049h`, and any list 1049 is in.
  *
- * Composed from the named `ESC` rather than written as a literal, the same way `tests/suspend_test.ts`
- * and `editor.ts` do it: ESC *is* the control character being matched, so a regex literal trips
+ * Composed from the named `ESC` rather than written as a literal, the same way `editor.ts`
+ * does it: ESC *is* the control character being matched, so a regex literal trips
  * `no-control-regex` and a named constant says what the byte is where a lint ignore would not.
  */
 const ALT_MODE = new RegExp(ESC + "\\[\\?([0-9;]*)([hl])", "g");
