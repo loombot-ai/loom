@@ -20,16 +20,11 @@ import { runToPark } from "./fixtures/one_task.ts";
 
 /**
  * The idle-flush interval the three withheld-prompt cases INJECT, in place of the shipped
- * `IDLE_FLUSH_MS` (5s, `loom/worker/shell.ts`).
- *
- * Each of those tests is a RATIO — flush before the stream closes, or flush while the process still
- * lives — and the shipped interval made every ratio cost seconds of wall clock: 12s of this file
- * between two tests. 400ms keeps every ordering with the same multiples and is still two orders of
- * magnitude above the pipe read it is racing (a `printf` fragment arrives in under a millisecond).
- *
- * What is NOT delegated: the shipped 5s itself. That number is a judgement about a wrongly split line
- * being silent corruption where a late prompt is merely late, it is argued where it is defined, and
- * `shell.ts` keeps it as the only default — the seam is `undefined` unless a test names it.
+ * `IDLE_FLUSH_MS` (5s, `loom/worker/shell.ts`). Each of those tests is a RATIO (flush before the stream
+ * closes, or while the process still lives), and 400ms keeps every ordering with the same multiples
+ * while staying two orders of magnitude above the pipe read it races (a `printf` fragment arrives in
+ * under a millisecond). The shipped 5s is argued where it is defined, and `shell.ts` keeps it as the
+ * only default: the seam is `undefined` unless a test names it.
  */
 const FLUSH_MS = 400;
 
@@ -37,20 +32,13 @@ const FLUSH_MS = 400;
 const TICKS = 60;
 
 Deno.test("batch: FAST + FAST — both answer, nothing is promoted", async () => {
-  // The WAIT IS THE DEFAULT here, deliberately, and shrinking it is what made this flake.
-  //
-  // Promotion is not driven by the clock: `look()` fires every `replWaitMs` and promotes an exec only
-  // if a SIBLING has already answered (`#answeredThisTurn`). Measured: two batched execs finish 2 ms
-  // apart at the median, 20 ms apart at the worst — so a `look` boundary landing inside that gap
-  // promotes the second one, and the assertion below fails while the product is behaving correctly.
-  // With `replWaitMs: 200` against a body costing ~90 ms cold (a fresh repl subprocess; 309 ms measured
-  // under load) that boundary was reachable, and it fired 1 run in 30 loaded.
-  //
-  // The test's own precondition is "nothing outran its wait" — so the wait MUST exceed the body time
-  // or the test is asserting something the product never promised. The default (`REPL_WAIT_MS`, 5 s)
-  // guarantees it with 50x margin AND is the shipped configuration. It costs nothing: the wait is a
-  // ceiling, not a delay, so the turn still ends when the bodies do — measured 176 ms median either
-  // way, 0 promotions in 30 loaded runs (vs 1 at 200 ms).
+  // The WAIT IS THE DEFAULT here, deliberately. `look()` fires every `replWaitMs` and promotes an exec
+  // only if a SIBLING has already answered (`#answeredThisTurn`); two batched execs finish milliseconds
+  // apart, so a `look` boundary landing in that gap would promote the second one while the product
+  // behaves correctly. The test's precondition is "nothing outran its wait", so the wait MUST exceed the
+  // body time (a cold repl subprocess, a few hundred ms under load). The default (`REPL_WAIT_MS`, 5 s)
+  // guarantees it with a wide margin AND is the shipped configuration, and it costs nothing: the wait is
+  // a ceiling, not a delay.
   const { result } = await run([
     {
       tools: [
@@ -253,15 +241,12 @@ Deno.test("shell: stdin reaches the PIPE, and a live one must be purged", async 
 });
 
 Deno.test("shell: a PROMPT with no newline arrives before the process exits", async () => {
-  // The case the feature exists for, and the one it could not do. `#pipe` emits on `\n`, so a prompt —
-  // `Password: `, `Continue? [y/N] `, `(gdb) `, `>>> ` — sat in `carry` for the process's whole life and
-  // the agent saw nothing until exit. Verified before the fix: `printf "Password: "; sleep 3` reported
-  // `logBytes: 0` at t+1.5s, then arrived fused with the rest at exit.
+  // The case the feature exists for: a prompt -- `Password: `, `Continue? [y/N] `, `(gdb) `, `>>> ` -- has
+  // no newline, and `#pipe` emits on `\n`, so without a flush it would sit in `carry` until exit.
   //
-  // Newline is the only boundary that works, which is why the fallback is a TIMER. Measured: a flush is
-  // invisible (5 flushes arrived as 3 chunks — boundaries are not preserved by a pipe), and a chunk is
-  // unrelated to lines (one 200 KB line arrived as 189 chunks of exactly 1024 B, none containing a
-  // newline; 500 short lines arrived as 68 chunks, the first holding 7 lines). So idle time is the only
+  // The fallback is a TIMER because newline is the only boundary a pipe carries: flushes are not
+  // preserved (5 flushes can arrive as 3 chunks), and a chunk is unrelated to lines (one 200 KB line
+  // arrives as 1024 B chunks with no newline; 500 short lines as 68 chunks). Idle time is the only
   // remaining evidence that a fragment was meant to be seen.
   const t0 = Date.now();
   const { result } = await run([
@@ -275,9 +260,8 @@ Deno.test("shell: a PROMPT with no newline arrives before the process exits", as
     // (5 < 7 < 12); injected at 400ms it is the same ratio for 1.4s (0.4 < 1 < 3).
     js(`await startWorker.shell("prompter", 'printf "Password: "; sleep 1');
         return "spawned";`),
-    // 15s, not 3s: the ratio this test turns on is flush < stream close < the agent's read window,
-    // and only the window is the test's to choose — a 3s window is 7x the flush interval and the
-    // loaded machine delivered the flush later than that (measured 2026-10-09).
+    // 15s: the ratio this test turns on is flush < stream close < the agent's read window, and only the
+    // window is the test's to choose; a window a few times the flush interval is too close under load.
     { tool: "wait", args: { seconds: 15 } },
     { final: "done" },
   ], { procBudget: 8, shellIdleFlushMs: FLUSH_MS });
@@ -292,13 +276,9 @@ Deno.test("shell: a PROMPT with no newline arrives before the process exits", as
     Date.now() - t0 < 20_000,
     `it must arrive on the idle flush, not by waiting out the process: ${Date.now() - t0}ms`,
   );
-  // AND IT ARRIVED ON THE TIMER, not at the close: the run cannot have sat out the 3s read window,
-  // which is what a flush that never fired would force. Measured at 1.4s, so the margin is 2x.
-  // A CEILING THAT MOVED WITH THE WINDOW, not a stopwatch on this machine. It separates the two paths
-  // — the live one ends the rollout at ~1.4s idle, a flush that never fired sits out the whole read
-  // window — and at 2_800ms it was tripped by load: 3047ms in the 6-job AND the 8-job full runs of
-  // 2026-10-09, the one test red in both, green when its file was re-run alone. The ratio is now
-  // flush(400ms) < stream close(1s) < window(15s), and 10s still says the run did not sit it out.
+  // AND IT ARRIVED ON THE TIMER, not at the close. The ratio is flush(400ms) < stream close(1s) <
+  // window(15s): the live path ends the rollout at ~1.4s idle, a flush that never fired sits out the
+  // whole read window, and 10s separates the two with room for a loaded machine.
   assert(
     Date.now() - t0 < 10_000,
     `the flush fires at ${FLUSH_MS}ms; sitting out the read window means it did not: ${
@@ -380,17 +360,14 @@ Deno.test("shell: a fragment already delivered at close is not re-sent by a pend
 });
 
 Deno.test("shell: a shell worker costs ONE process, not a sub-agent's budget", async () => {
-  // Reported from the status line: one repl and one shell worker read `procs 3/24`. The shell worker
-  // was charged `DEFAULT_SUB_BUDGET` like a sub-agent, but that budget exists to leave a sub-agent room
-  // to run code, mount what it needs AND delegate, and a shell worker can do none of those —
-  // `replCount` is 0 for it and it has no spawn verb, so every slot past the first was reserved for a
-  // process that could not exist.
+  // The shell worker costs ONE process: `DEFAULT_SUB_BUDGET` exists to leave a sub-agent room to run code,
+  // mount what it needs AND delegate, and a shell worker can do none of those (`replCount` is 0 for it and
+  // it has no spawn verb).
   //
-  // A COST is a HARNESS fact, and it is read from both ends because there is no listing verb to read a
-  // record through: the record's own `procBudget`, and what the parent was CHARGED while the worker was
-  // live — `procs_free` in the meta of the exec that spawned it. `sleep 2` and no purge, where this used
-  // to sleep 30 and purge: the worker has to be gone for the run to end, and one that ends BY ITSELF
-  // leaves its record behind for the harness to read, where a purge would have dropped it.
+  // A COST is a HARNESS fact, read from both ends: the record's own `procBudget`, and what the parent was
+  // CHARGED while the worker was live (`procs_free` in the meta of the exec that spawned it). `sleep 2`
+  // and no purge: the worker has to be gone for the run to end, and one that ends BY ITSELF leaves its
+  // record behind for the harness to read.
   const { result, rollout } = await run([
     js(`await startWorker.shell("counter", "sleep 2");
         return "spawned";`),
@@ -412,32 +389,16 @@ Deno.test("shell: a shell worker costs ONE process, not a sub-agent's budget", a
 });
 
 Deno.test("shell: a burst's lines all arrive, whole, in at most one message per line", async () => {
-  // WHAT THIS CAN AND CANNOT PIN (owner's ruling, 2026-11-11: 红的门要么修好要么删).
-  //
-  // The property this case used to assert — `printf 'a\nb\nc\n'` arrives as ONE message — is an
-  // accident of the OS, not a promise `#say` makes: a message is one per READ, and a read boundary is
-  // not ours. MEASURED on this Mac 2026-11-11: 400 spawns of `sh -c "printf 'a\nb\nc\n'"`, 200 idle and
-  // 200 with ten CPU burners running, EVERY one arrived in a single chunk — the premise usually holds,
-  // which is exactly why it looked safe. "Usually" is not a gate: a machine loaded enough to split that
-  // 6-byte write reds this case for a condition the product never claimed, and it did (2026-11-11, in
-  // the full `--parallel` suite). `#say` batches what ONE read handed over and cannot wait for more
-  // (the reason is argued at `#pipe`), so the message count is 1..3 here and the honest assertion is
-  // the invariant around it:
+  // WHAT THIS CAN AND CANNOT PIN. A message is one per READ, and a read boundary is not ours: a loaded
+  // machine can split even a 6-byte `printf 'a\nb\nc\n'`, and `#say` batches what ONE read handed over
+  // and cannot wait for more (argued at `#pipe`). So the message count is 1..3 here and the assertion is
+  // the invariant `#pipe`'s newline boundary guarantees:
   //
   //   every line arrives, in order, exactly once, and no message ever splits a line
   //
-  // which is what `#pipe`'s newline boundary really guarantees. Asserted as the JOIN of the messages'
-  // payloads being exactly "a\nb\nc": a split at a line boundary re-joins to the same text, while a
-  // fragment, a lost line, a duplicated line or a reordering does not.
-  //
-  // WHAT THIS NO LONGER TESTS, said plainly: that a burst IS one message. Nothing outside the reader
-  // can drive a read boundary, so a per-line `#say` and a per-read `#say` are indistinguishable here —
-  // this case now catches a LOST, DUPLICATED, REORDERED or SPLIT line, not a chatty header.
-  //
-  // WHAT IS DELIBERATELY NOT CHANGED HERE: `#say` itself. A ~10ms coalescing window would turn "a burst
-  // is one message" from a read accident into a product decision and make it assertable again —
-  // proposed to the lead, not taken, because it changes every shell worker's delivery (a burst's lines
-  // up to 10ms later, and a parked `wait` wakes up to 10ms later) and the owner has not asked for it.
+  // Asserted as the JOIN of the messages' payloads being exactly "a\nb\nc": a split at a line boundary
+  // re-joins to the same text, while a fragment, a lost line, a duplicated line or a reordering does not.
+  // That a burst IS one message is not tested: nothing outside the reader can drive a read boundary.
   const { result } = await run([
     js(`await startWorker.shell("burst", "printf 'a\\nb\\nc\\n'"); return "started";`),
     // The agent must be PARKED for the lines to arrive as their own messages rather than being
@@ -488,18 +449,13 @@ Deno.test("shell: purging it kills what the command started, not just the shell"
   const marker = `loomorph${crypto.randomUUID().slice(0, 8)}`;
   const script = await Deno.makeTempFile({ prefix: marker, suffix: ".sh" });
   /**
-   * THE DURATIONS ARE RANDOM PER RUN, and that is this test's identity rather than a flourish.
-   *
-   * `sleep 447` / `sleep 448` were "distinctive durations: `pgrep` must match these and nothing else on a busy
-   * machine" — a claim about OTHER PROCESSES that nothing enforces. Two agents running this same file at once
-   * match each other, and the early return below then reports GREEN having measured nothing. macOS `sleep`
-   * takes no second argument (the comment above is that trap), so the seconds are the only place an identity
-   * can go: two adjacent numbers nobody else will be sleeping for.
+   * THE DURATIONS ARE RANDOM PER RUN, and that is this test's identity: two agents running this file at
+   * once must not match each other's sleeps. macOS `sleep` takes no second argument, so the seconds are
+   * the only place an identity can go: two adjacent numbers nobody else is sleeping for.
    */
-  // Ending in 0, so the pair is `<prefix>0` and `<prefix>1` and ONE bracket expression matches both — the same
-  // shape as the `44[78]` it replaces, which is what keeps the in-repl `pgrep` below a one-liner. CHECKED to be
-  // unused, because a stray from an earlier run collides otherwise: two such orphans, four hours old, were on
-  // this machine when this was written.
+  // Ending in 0, so the pair is `<prefix>0` and `<prefix>1` and ONE bracket expression matches both, which
+  // keeps the in-repl `pgrep` below a one-liner. CHECKED to be unused, because a stray from an earlier run
+  // would collide otherwise.
   const secs = await unusedSleepSeconds(40_000, 900, 10, 1);
   await Deno.writeTextFile(script, `#!/bin/sh\nsleep ${secs} &\nsleep ${secs + 1}\n`);
   await Deno.chmod(script, 0o755);
@@ -510,10 +466,8 @@ Deno.test("shell: purging it kills what the command started, not just the shell"
   const alive = async () => (await processesMatching(new RegExp(pattern))).length;
 
   try {
-    // NOT AN EARLY RETURN ANY MORE. This used to be `if (await alive() > 0) return`, a silent GREEN whenever
-    // anything else on the machine was sleeping for 447 seconds — and with two agents running this file at
-    // once, that was each other. The duration is unique to this run now, so a match before it starts would be a
-    // leak from a previous run of this very test, which is worth failing on rather than skipping.
+    // A match before the run starts is a leak from a previous run of this very test (the duration is unique
+    // to this run), which is worth failing on rather than skipping.
     assertEquals(
       await alive(),
       0,

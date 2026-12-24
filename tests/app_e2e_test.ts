@@ -10,12 +10,10 @@ import { AUTH, authedFetch } from "./authed.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /**
- * THE END-TO-END TEST FOR LOOM APPS — both halves, no fakes.
- *
- * `tests/app_mcp_test.ts` proves the channel server against a FAKE loombot route, and
- * `tests/app_route_test.ts` proves the route against a fake player (a bare socket that answers nothing).
- * Everything about loom apps was tested in halves. This is the file that says the halves MEET, and it
- * replaces nothing: each half's own suite is still where a fault in that half is localised.
+ * THE END-TO-END TEST FOR LOOM APPS -- both halves, no fakes. `tests/app_mcp_test.ts` proves the
+ * channel server against a FAKE loombot route, and `tests/app_route_test.ts` proves the route against
+ * a fake player; this file says the halves MEET, and each half's own suite is still where a fault in
+ * that half is localised.
  *
  * What is real here, and why each one had to be:
  *
@@ -25,7 +23,7 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  *   a Deno WebSocket carrying the session cookie                                 the browser, with no browser
  *   the real `?player` verification, constant-time, above the auth guard         a wrong token is a plain 401
  *
- * THE SEVEN STEPS (`tracking:loom-apps-as-mcp`, last section):
+ * THE SEVEN STEPS:
  *
  *   1. an agent WRITES the app's files and the SERVER hands them to loombot; no directory is scanned and no
  *      `.player` file exists anywhere
@@ -36,27 +34,16 @@ import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
  *   6. the agent's `workers.<name>.send(...)` reaches the browser
  *   7. `stopWorker(<name>)` closes the player socket CLEANLY and the browser is TOLD
  *
- * **Step 4 is the one that matters, and it is the easiest to write vacuously.** An absence asserted
- * without a grace window is an absence of TIME, not of notifications, so there is one here; and the
- * assertion was made to FAIL on purpose before it was trusted (`rules.ts` `bump` pointed at the decision
- * path: 11 notifications instead of 0, and the test failed on the count).
+ * Step 4 is the easiest to write vacuously: an absence asserted without a grace window is an absence of
+ * TIME, not of notifications, so there is one here, and pointing `rules.ts` `bump` at the decision path
+ * makes the count fail (11 instead of 0).
  *
- * ## The two claims added after the feature was USED
- *
- * Neither was found by a test, and the first one was hit four times in twenty minutes by a human taking
- * screenshots:
- *
- *   A BROWSER LEAVES AND ANOTHER ARRIVES   the third test below. loombot closes the player socket when the
- *                                          last browser goes, and the channel now dials back in, so the
- *                                          human who comes back finds the app they left — and the agent
- *                                          still has a socket to be told about it on. The old behaviour
- *                                          passed every other assertion in both suites.
- *   TWO WRITERS ON ONE FILE                it had them: loombot refereed a board into `<app>/state.json`
- *                                          while the channel held its own state, and step 6 below
- *                                          provoked both at once. The referee moved out to a library
- *                                          example on 2026-09-22, so what that block asserts now is the
- *                                          absence: loombot writes no state at all, and a `move` frame is
- *                                          RELAYED to the app’s own rules.
+ * Two more claims:
+ *   A BROWSER LEAVES AND ANOTHER ARRIVES   the third test below. loombot closes the player socket when
+ *                                          the last browser goes, and the channel dials back in, so the
+ *                                          human who comes back finds the app they left.
+ *   ONE WRITER PER FILE                    loombot writes no app state at all, and a `move` frame is
+ *                                          RELAYED to the app's own rules.
  */
 
 /** The measured floor for one model round trip. A click that costs one is a turn boundary, not a rule. */
@@ -87,7 +74,7 @@ function mechanicalLatency(ms: number[]): { ok: boolean; why: string } {
 }
 
 Deno.test("mechanical latency: a loaded machine's warm-up passes, a click routed through a model fails", () => {
-  // THE GATE'S OWN NUMBERS, 2026-09-25, loaded: the first five slow, the last five ~2ms, all far from a turn.
+  // Measured under load: the first five slow, the last five ~2ms, all far from a turn.
   assert(mechanicalLatency([1340, 836, 1037, 1337, 309, 2, 3, 2, 1, 1]).ok, "a loaded warm-up");
   assert(mechanicalLatency([3, 2, 2, 1, 1, 2, 1, 1, 1, 1]).ok, "an idle run");
   // A TURN BOUNDARY: every click waits on one model round trip. Both halves fail it.
@@ -98,13 +85,10 @@ Deno.test("mechanical latency: a loaded machine's warm-up passes, a click routed
   assert(!mechanicalLatency(Array(10).fill(600)).ok, "the typical click is not milliseconds");
 });
 /**
- * The SCOPE these servers run in. Since 2026-09-23 a loombot is a daemon for one folder: `serveRegistry`
- * takes it, the picker is confined to it, and the session cookie’s NAME carries a hash of it so two
- * instances on one host cannot overwrite each other’s sessions (loombot/auth.ts `cookieName`).
- *
- * A FIXED string rather than the per-call temp root: this rig registers its workspace through `Registry`
- * and never reaches the picker, so the scope is here only to name the cookie, and one constant is what the
- * client and the server have to share.
+ * The SCOPE these servers run in. A loombot is a daemon for one folder: `serveRegistry` takes it, the
+ * picker is confined to it, and the session cookie's NAME carries a hash of it so two instances on one
+ * host cannot overwrite each other's sessions (loombot/auth.ts `cookieName`). A FIXED string: this rig
+ * never reaches the picker, so the scope only names the cookie, and the client and the server share it.
  */
 const SCOPE = "/app-e2e-test";
 const APP = "tally";
@@ -237,14 +221,11 @@ async function withRig(
       );
     },
     browser: (appId = APP) => {
-      // A PAGE IS ONE `fetch` (card t20261024-022904-fb60): `POST __event` under the app's own address,
-      // carried by the session cookie every request from a browser carries. No token, no `?cred`, no socket
-      // — and what the answer is, is the frame the page draws.
-      //
-      // `got` IS STILL THE FIXTURE'S LEDGER AND IT IS STILL HONEST: every frame a page receives is the
-      // answer to a request it made, so recording each answer is recording everything the page saw. `send`
-      // is the fire-and-forget half (a click), `next` waits for an answer that matches, and the timestamp is
-      // when it ARRIVED — which is what the latency claim reads.
+      // A PAGE IS ONE `fetch`: `POST __event` under the app's own address, carried by the session cookie every
+      // request from a browser carries. No token, no `?cred`, no socket -- and the answer is the frame the
+      // page draws. Every frame a page receives answers a request it made, so `got` records everything the
+      // page saw. `send` is the fire-and-forget half (a click), `next` waits for an answer that matches, and
+      // the timestamp is when it ARRIVED, which is what the latency claim reads.
       const base = "http://" + host + "/session/" + id + "/app/" + encodeURIComponent(appId);
       const askIt = async (event: string, data: Record<string, unknown> = {}) => {
         const res = await authedFetch(base + "/__event", SCOPE, {
@@ -280,8 +261,8 @@ async function withRig(
   try {
     await fn(r);
   } finally {
-    // THE PAGES ARE NOT CLOSED: there is nothing to close (card t20261024-022904-fb60). A page is a request
-    // that has already been answered by the time a test returns.
+    // THE PAGES ARE NOT CLOSED: there is nothing to close. A page is a request that has already been
+    // answered by the time a test returns.
     await registry.close(id).catch(() => {});
     await server.shutdown();
     await Deno.remove(root, { recursive: true }).catch(() => {});
@@ -289,18 +270,16 @@ async function withRig(
 }
 
 /**
- * The code the agent runs to write its app's files: three of them, with ordinary file writes.
- *
- * It still writes them into `.loom/apps/<name>`, and that is now a CHOICE rather than a contract: the
- * directory is a fine place to keep an app's source and loombot stopped looking in it on 2026-09-24. What
+ * The code the agent runs to write its app's files: three of them, with ordinary file writes, into
+ * `.loom/apps/<name>` -- a fine place to keep an app's source, though loombot does not look there. What
  * makes these bytes reachable is the server handing them over at startup (`--dir`, below).
  */
 function writeApp(): string {
   return [
     'const dir = ".loom/apps/' + APP + '";',
     "await Deno.mkdir(dir, { recursive: true });",
-    // THE EXAMPLE'S HAND-WRITTEN HALF IS `src/` AND ITS RULES SIT AT THE TOP (card t20261109-233649-9f35): a
-    // page, a script and a sheet an app OWNS, and the channel's code beside them — what an agent writes.
+    // THE EXAMPLE'S HAND-WRITTEN HALF IS `src/` AND ITS RULES SIT AT THE TOP: a page, a script and a sheet
+    // an app OWNS, and the channel's code beside them -- what an agent writes.
     'for (const f of ["src/index.html", "src/app.js", "src/tally.css", "rules.ts"]) {',
     '  await Deno.copyFile("' + EXAMPLE + '/" + f, dir + "/" + f.replace("src/", ""));',
     "}",
@@ -410,12 +389,9 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
 
       // ── STEP 3: a Deno socket joins as a BROWSER, with the session cookie ──
       const b = await r.browser();
-      // NOTHING ARRIVES UNASKED. loombot greeted every socket with the built-in referee's board until the
-      // referee moved out (2026-09-22); it holds no app state now, so the first frame a page ever sees is
-      // the answer to its own `hello` — which is what the next three lines assert.
-      // NOTHING ARRIVES UNASKED, and this is the whole of the new transport: the page asks and the answer IS
-      // the redraw. A page that drew something nobody asked for would be a daemon inventing state; a page
-      // that never heard back would sit there looking alive.
+      // NOTHING ARRIVES UNASKED: loombot holds no app state, so the first frame a page ever sees is the answer
+      // to its own `hello`. The page asks and the answer IS the redraw; a page that drew something nobody
+      // asked for would be a daemon inventing state.
       const hi = await b.ask("hello");
       assertEquals(hi.action, "state");
       assertEquals(hi.data, { count: 0, limit: 10, raises: 0 });
@@ -504,15 +480,12 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // channel's OWN: loombot owned `state.json` in every app directory while it refereed a board ("the
       // board, written ONLY by loombot"), and the two of them sharing it is bug 2.
       const appDir = join(r.dir, ".loom", "apps", APP);
-      // WHERE STATE GOES, and it is not the app's own directory: it is under the RUN's own `TMPDIR`, which
-      // `loom/session.ts` points INSIDE the run directory since 2026-10-01 —
-      // `<runDir>/tmp/<app>/channel-state.json`, where `runDir` is
-      // `<workdir>/.loom/sessions/<session>/run-<stamp>`. Nothing is told to the app but the standard
-      // variable it already inherits (`LOOM_APP_STATE_DIR` is dropped: per-run state needs no name of its
-      // own), and the directory's lifetime is the run's — `prune_runs` deletes the run folder whole, so a
-      // stopped session leaves no orphan state and no policy has to be invented. Nothing here passes
-      // `--state`, so this pins the whole chain: the harness sets `TMPDIR`, the mounted server reads it,
-      // and the bytes are in the run.
+      // WHERE STATE GOES: under the RUN's own `TMPDIR`, which `loom/session.ts` points inside the run
+      // directory -- `<runDir>/tmp/<app>/channel-state.json`, `runDir` being
+      // `<workdir>/.loom/sessions/<session>/run-<stamp>`. The app is told nothing but the standard variable it
+      // inherits, and `prune_runs` deletes the run folder whole, so a stopped session leaves no orphan state.
+      // Nothing here passes `--state`, so this pins the chain: the harness sets `TMPDIR`, the mounted server
+      // reads it, and the bytes are in the run.
       const statePath = join(r.session.runDir, "tmp", APP, "channel-state.json");
       const onDisk = JSON.parse(await Deno.readTextFile(statePath));
       assertEquals(onDisk, { count: 10, limit: 25, raises: 1, verdict: "granted" });
@@ -545,12 +518,9 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // ── STEP 7: stopWorker takes the app away, and the PAGE FINDS OUT BY ASKING ──
       r.session.send("the human closed the tab: stop the app");
       await r.said("STEP7:");
-      // **THE FAREWELL IS NOT A FRAME ANY MORE, AND ITS REASON IS THE ONE SENTENCE THIS STEP LOSES** (card
-      // t20261024-022904-fb60). `player_left` was written to the page's socket by the channel as it went; a
-      // page has no socket, so what a page meets is a request that cannot be answered — a 503 carrying
-      // loombot's own words (`app_channel.ts` `appCall`), which is exactly the "the app is not answering" line
-      // every page in this library draws. "unmounted" never reaches a page now. What survives is the claim
-      // the old assertion was making: the page is TOLD, at once, and not left waiting.
+      // THE FAREWELL IS A REQUEST THAT CANNOT BE ANSWERED: a page has no socket, so what it meets is a 503
+      // carrying loombot's own words (`app_channel.ts` `appCall`), the "the app is not answering" line every
+      // page in this library draws. The page is TOLD, at once, and not left waiting.
       const left = await b.ask("hello");
       assertEquals(left.action, "unreachable", "a page is told, not left waiting");
       // AND WHAT IT IS TOLD IS THAT THERE IS NOTHING THERE. The app left the registry with its server, so
@@ -595,23 +565,17 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
 });
 
 /**
- * A BROWSER LEAVES, A SECOND ONE ARRIVES, AND THE APP STILL WORKS — through real loombot.
- *
- * This is the test whose absence shipped bug 1. Everything about the departure was asserted (the sockets
- * loombot closes, the clean 1000, the `reason`) and nothing asserted the RETURN, so a channel that answered
- * the departure by dying passed both suites while the app was dead in the browser: a working-looking page
- * whose clicks reached nobody, with no socket left to tell the agent so. The human found it by closing
- * Chrome four times.
- *
- * What makes it end-to-end rather than a unit case: the player socket here is closed by REAL loombot, for
- * the real reason, and the proof that the channel came back is the TAB ROUTE — `player: true` with
- * `player: true`, read from the same peer set the queue sends on. A fake route can show the reconnect; only
- * loombot can show that loombot admitted it.
+ * A BROWSER LEAVES, A SECOND ONE ARRIVES, AND THE APP STILL WORKS -- through real loombot. A channel that
+ * answered a departure by dying would pass every departure assertion while the page's clicks reached
+ * nobody, so the RETURN is asserted. The player socket here is closed by REAL loombot, for the real
+ * reason, and the proof that the channel came back is the TAB ROUTE reporting the player, read from the
+ * same peer set the queue sends on: a fake route can show the reconnect; only loombot can show that
+ * loombot admitted it.
  *
  * Four claims, and the agent is a real agent in all of them:
  *
  *   1. the departure PUSHES NOTHING AT IT, while the channel stays up and says so to loombot;
- *   2. it may LEAVE THE APP MOUNTED — `stopWorker` is the only teardown, and a tool call still answers;
+ *   2. it may LEAVE THE APP MOUNTED -- `stopWorker` is the only teardown, and a tool call still answers;
  *   3. the returning browser gets the state it left, and its clicks are still mechanical (no push);
  *   4. a decision from the SECOND browser still reaches the agent, and its answer still reaches the page.
  */
@@ -739,10 +703,9 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
       );
       assert(r.pushes()[0].includes("notifications/app/event"), r.pushes()[0]);
       await r.said("GRANTED:");
-      // TAKEN AND ACKNOWLEDGED, then READ — the shape a decision has for a page now (card
-      // t20261024-022904-fb60): `raise` is answered `ack`, the agent's `verdict` call folds the limit and
-      // the outcome into state, and the page draws the state it asked for. The limit a person reads is the
-      // same number either way, and the verdict line names the outcome it came from.
+      // TAKEN AND ACKNOWLEDGED, then READ: `raise` is answered `ack`, the agent's `verdict` call folds the limit
+      // and the outcome into state, and the page draws the state it asked for. The verdict line names the
+      // outcome it came from.
       assertEquals(
         second.got[asked].frame.action,
         "ack",
@@ -755,14 +718,9 @@ Deno.test("app e2e: a returning browser finds the app alive, and the agent can s
   );
 });
 /**
- * NO NOTICE ON A DEPARTURE, END TO END: nothing is pushed at the agent when the last browser leaves, and
- * its context does not grow by anything at all.
- *
- * What makes this end-to-end rather than a unit case is that NOTHING along the real path invents a
- * notification — real loombot, the real channel server, and a real agent whose context does not grow.
- *
- * THE HALF THAT IS NOT OPTIONAL, asserted here too, because "do not tell my agent" must not become "go
- * away": the channel dials back in, the tab route says so, and the state survives.
+ * NO NOTICE ON A DEPARTURE, END TO END: real loombot, the real channel server, and a real agent whose
+ * context does not grow by anything at all when the last browser leaves. And the half that is not
+ * optional: the channel dials back in, the tab route says so, and the state survives.
  */
 Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", async () => {
   await withRig(
@@ -853,23 +811,16 @@ Deno.test("app e2e: an app that does not ASK is never woken by a closed tab", as
 });
 
 /**
- * THE DELEGATION CASE, which is what the design falls out into and what nothing tested until now: the
- * parent keeps its context for the task, and a SUB-AGENT owns the click-by-click loop.
+ * THE DELEGATION CASE: the parent keeps its context for the task, and a SUB-AGENT owns the
+ * click-by-click loop. The sub-agent is real (an `AgentWorker`, its own repl, a real `startWorker.mcp`
+ * through the bridge with its OWN token), and what is asserted is what makes delegation work: the
+ * server's log FOLDER and its NOTIFICATIONS belong to the worker that mounted it, not to the root.
  *
- * **The sub-agent here is real** — a real `AgentWorker`, a real repl of its own, a real
- * `startWorker.mcp` through the bridge with its OWN token — and what is asserted is the property that
- * makes delegation work: the server's FOLDER and its NOTIFICATIONS belong to the worker that mounted it,
- * not to the root. Both were wrong when this test was written (see `loom/session.ts`: the log folder and
- * the push target were both `#root`, documented as "there is no other agent to attribute it to"), so
- * this is the test that moved them.
- *
- * **What is NOT real is who says "spawn":** the test calls `rollout.spawn` rather than having the root's
+ * What is NOT real is who says "spawn": the test calls `rollout.spawn` rather than having the root's
  * repl call `startWorker.agent`. A scripted provider is ONE FLAT LIST shared by every agent
- * (`tests/run_layout_test.ts` names this trap), so the root's turn after a spawn would race the child's
- * first turn for the same entry — the child could take `{final}` and never mount at all. `rollout.spawn`
- * is the exact call `startWorker.agent` makes (`bridge.#spawn` -> `host.spawn`), and everything AFTER the
- * spawn — the mount, the notification, the answer — is the real path, which is what this test is about.
- * The root therefore parks on its first step and wants nothing while the child works.
+ * (`tests/run_layout_test.ts` names this trap), so the root's next turn would race the child's first
+ * turn for the same entry. `rollout.spawn` is the call `startWorker.agent` makes (`bridge.#spawn` ->
+ * `host.spawn`), and everything after it is the real path. The root parks on its first step.
  */
 Deno.test("app e2e: a SUB-AGENT owns the app, and the CHILD is the one woken", async () => {
   await withRig(
@@ -895,9 +846,9 @@ Deno.test("app e2e: a SUB-AGENT owns the app, and the CHILD is the one woken", a
       for (const file of ["src/index.html", "src/app.js", "src/tally.css", "rules.ts"]) {
         await Deno.copyFile(join(EXAMPLE, file), join(dir, file.replace("src/", "")));
       }
-      // THE SERVED ID CARRIES THE AGENT when the owner is not the root (`registered.ts` `servedId`, ruling
-      // 4): two agents may register `tally` and neither may answer with the other's bytes. So the browser
-      // below opens `tally@appkid`, which is also the only address at which this app exists.
+      // THE SERVED ID CARRIES THE AGENT when the owner is not the root (`registered.ts` `servedId`): two agents
+      // may register `tally` and neither may answer with the other's bytes. So the browser below opens
+      // `tally@appkid`, the only address at which this app exists.
       const served = APP + "@appkid";
 
       const kid = await r.rollout.spawn({
@@ -963,7 +914,7 @@ Deno.test("app e2e: a SUB-AGENT owns the app, and the CHILD is the one woken", a
       // ...and the child can answer it, so a delegated app is a whole app.
       await r.said("CHILD: the raise is granted", kid);
       // THE SAME SHAPE AS THE ROOT'S: `raise` is answered `ack`, the child's `verdict` call folds the limit
-      // and the outcome into state, and the page READS the state it is now in (card t20261024-022904-fb60).
+      // and the outcome into state, and the page READS the state it is now in.
       assertEquals(
         b.got[asked].frame.action,
         "ack",

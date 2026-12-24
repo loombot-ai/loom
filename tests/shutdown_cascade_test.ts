@@ -1,16 +1,15 @@
 /**
- * THE REAL CASCADE, with real pids — the half of the shutdown report a fake cannot check.
+ * THE REAL CASCADE, with real pids -- the half of the shutdown report a fake cannot check.
  *
- * `tests/shutdown_report_test.ts` pins the rendering against a record built by hand. What it cannot see is
- * whether the actual kill sites still RECORD: a site that quietly stopped calling `scan.report.begin()`
- * would leave that test green and a leftover process unnamed. So this one builds the thing itself — an
- * agent with a real repl, a sub-agent, a shell worker whose shell has two children of its own — tears it
- * down through `Rollout.close()`, and then asks the OS whether the report told the truth.
+ * `tests/shutdown_report_test.ts` pins the rendering against a record built by hand; what it cannot see
+ * is whether the actual kill sites still RECORD (a site that stopped calling `scan.report.begin()` would
+ * leave a leftover process unnamed). So this builds the thing itself -- an agent with a real repl, a
+ * sub-agent, a shell worker whose shell has two children of its own -- tears it down through
+ * `Rollout.close()`, and asks the OS whether the report told the truth.
  *
- * TWO PROPERTIES BEYOND THE TEXT (that the cascade runs NO `ps` is `tests/process_group_test.ts`'s, with a
- * `ps` on PATH that records every call):
+ * TWO PROPERTIES BEYOND THE TEXT (that the cascade runs NO `ps` is `tests/process_group_test.ts`'s):
  * - A pid the report calls KILLED is dead, checked with a signal rather than believed.
- * - A closed stdout does not break the shutdown, in a child process with genuinely cancelled pipes —
+ * - A closed stdout does not break the shutdown, in a child process with genuinely cancelled pipes --
  *   which is what a detached loombot is, and the only case here that cannot be simulated in-process.
  */
 import {
@@ -332,31 +331,20 @@ Deno.test("shutdown: a CLOSED stdout does not break the shutdown, and the file k
 });
 
 /**
- * THE TEMP DIR IS NOT ALLOWED TO HOLD UP THE QUIT — the defect this cascade found after the report shipped.
+ * THE TEMP DIR IS NOT ALLOWED TO HOLD UP THE QUIT. A run temp dir is granted to every repl, so anything
+ * can end up in it (a DENO_DIR module cache, tens of thousands of files), and a synchronous delete would
+ * block the event loop before anything had been signalled.
  *
- * `Rollout.close()` opened with `Deno.removeSync(tmpDir, {recursive: true})`. A run temp dir is granted to
- * every repl, so anything can end up in it; with a DENO_DIR module cache in there the sync delete blocked the
- * event loop for 36.4s, during which nothing had been signalled and no timer could fire. Measured here at
- * 40,000 files before the fix: the first kill began at 5,084ms and the 2s interim tree printed at 5,086ms
- * with FINAL durations (`tracking:a-sync-tempdir-delete-blocks-the-quit`).
- *
- * So this asserts the three properties that were broken, and none of them is a wall-clock ratio: the kills
- * finish BEFORE the removal starts, the removal SAYS it has started while it is still running, and the line
- * that closes the quit names it.
- *
- * WHY AN EVENT AND NOT THE INTERIM TREE (2026-10-05). Proving "it renders while the removal runs" with the tree
- * the stall timer prints makes the assertion a race it loses on a loaded machine: the
- * timer fires 100ms into the QUIT, and whether the removal has started by then — or has been running long
- * enough to clear `PHASE_FLOOR_MS` and be named at all — is a fact about the machine, not about the removal.
- * Measured under load, 20 runs out of 20 failed with `still stopping after 102ms — workers 69ms`, which is
- * true and says nothing about the tidy-up. The phase now announces its own boundary
- * (`PhaseOpts.announce`, `loom/shutdown.ts`), so every assertion below is the ORDER of two events, which is
- * a fact at any speed — and the interim tree's own rendering stays pinned where it can be pinned, against an
- * injected clock, in `tests/shutdown_report_test.ts`.
+ * So this asserts three properties, none of them a wall-clock ratio: the kills finish BEFORE the removal
+ * starts, the removal SAYS it has started while it is still running, and the line that closes the quit
+ * names it. The phase announces its own boundary (`PhaseOpts.announce`, `loom/shutdown.ts`), so every
+ * assertion is the ORDER of two events, a fact at any speed; the interim tree the stall timer prints
+ * would make this a race against the machine, and its rendering is pinned against an injected clock in
+ * `tests/shutdown_report_test.ts`.
  */
 Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it while it runs", async () => {
-  // THE COUNT IS WHAT KEEPS THE PHASE OPEN past the probe below, which fires on the loop's next turn: measured
-  // 2026-12-19, 24,000 files -> 190 ms on the Linux runner and 8,000 -> ~800 ms on macOS.
+  // THE COUNT IS WHAT KEEPS THE PHASE OPEN past the probe below, which fires on the loop's next turn:
+  // 24,000 files take ~190 ms to remove on a Linux runner and 8,000 ~800 ms on macOS.
   const FILES = 40000;
   // Kept, but NOT load-bearing: a machine slow enough still prints the interim tree, which is
   // worth exercising, but nothing below asserts on it — every assertion is the phase boundary, which
@@ -521,28 +509,23 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
 });
 
 /**
- * NOBODY WAITS FOR OPTIONAL TIDYING — the other half of the same defect, measured 2026-09-25.
+ * NOBODY WAITS FOR OPTIONAL TIDYING. The removal above is async and last, so it delays no kill, but it is
+ * still what the human WAITS for, and TMPDIR is this dir, so every `Deno.makeTempDir()` in a suite an
+ * agent runs lands in it: a tree of millions of files would turn one Ctrl-C into minutes.
  *
- * The removal above is async and last, so it blocks nothing and delays no kill. It is still what the human
- * WAITS for: a run dir holding 3,862,873 files left by killed test suites (TMPDIR is this dir, so every
- * `Deno.makeTempDir()` in a suite an agent runs lands in it) made one Ctrl-C take 113.9s, of which 113.8s
- * was this phase, and the method itself calls the work optional.
- *
- * So it gets a budget and the quit goes on without it. Three claims, none of them a sleep race — the budget
- * is INJECTED (`tmpRemoveMs`) as ZERO, so it expires on the loop's next turn, and finishing 20,000 unlinks
- * before that would need the main thread starved for the whole removal:
+ * So it gets a budget and the quit goes on without it. The budget is INJECTED (`tmpRemoveMs`) as ZERO,
+ * so it expires on the loop's next turn:
  *
  *   1. the quit completed while the tree was still there,
  *   2. the phase says GAVE UP rather than implying a success it cannot support,
  *   3. the line names the PATH, which is what makes a leftover a note instead of a leak.
  *
- * THIS IS THE FALLBACK, and it is kept because a host can refuse the handoff (no `rm`, a sandbox that will
- * not exec): `tmpHandOff: false` is that host. What a real quit does with a tree this big — hand it to a
- * child that finishes it — is the test below (`t20261021-003316`).
+ * THIS IS THE FALLBACK, for a host that refuses the handoff (no `rm`, a sandbox that will not exec):
+ * `tmpHandOff: false` is that host. Handing a big tree to a child that finishes it is the test below.
  */ Deno.test("shutdown: a huge temp dir is ABANDONED at its budget, and the report says where it is", async () => {
-  // 20,000 files measured ~160-350 ms of removal on the Linux runner (2026-12-19) and ~1.6 s on a laptop. A
-  // ZERO budget, as in `tests/tmpdir_test.ts`: the claim is what happens past the budget, and a budget in
-  // milliseconds made it a race between that number and this machine's disk.
+  // A ZERO budget, as in `tests/tmpdir_test.ts`: the claim is what happens past the budget, and a budget in
+  // milliseconds would make it a race between that number and this machine's disk (20,000 files take
+  // from ~160 ms to over a second to remove).
   const FILES = 20000;
   const BUDGET_MS = 0;
   const dir = await scratchDir("loom-shutdown-bound-");
@@ -618,13 +601,11 @@ Deno.test("shutdown: a slow temp dir removal runs LAST, and the report names it 
 });
 
 /**
- * AND THE TREE THAT DOES NOT FIT IS HANDED OFF, not abandoned — the other half of the same fix
- * (t20261021-003316).
- *
- * The claim is about the RECORD and the line, not about the tree: the in-process walk keeps going past the
- * budget and finishes the tree on its own either way, so "the path is gone" would pass for a handoff that
- * started nothing. What cannot pass by accident is the phase — `handedOff` set, `gaveUp` NOT set, and a line that says what took the work over. The
- * handoff's own proof, that a child outlives the process that started it, is in `tests/tmpdir_test.ts`.
+ * AND THE TREE THAT DOES NOT FIT IS HANDED OFF, not abandoned. The claim is about the RECORD and the
+ * line, not the tree: the in-process walk finishes the tree on its own either way, so "the path is gone"
+ * would pass for a handoff that started nothing. What cannot pass by accident is the phase --
+ * `handedOff` set, `gaveUp` NOT set, and a line that says what took the work over. That a child outlives
+ * the process that started it is `tests/tmpdir_test.ts`'s.
  */
 Deno.test("shutdown: a tree too big for the budget is HANDED OFF to a background rm", async () => {
   // 20,000 files and a ZERO budget, for the reasons the test above states.
@@ -682,15 +663,11 @@ Deno.test("shutdown: a tree too big for the budget is HANDED OFF to a background
   }
 });
 /**
- * AND THE LEFTOVERS GO AT THE NEXT START, where nobody is waiting at all.
- *
- * The bound above is honest about what it leaves, which only helps if something eventually removes it: a
- * SIGKILLed run removes nothing either, and there were 259 abandoned `loom-run-*` dirs in the temp root when
- * this was written — one of them the 3.86M-file one, costing an unrelated `find` over that folder 12s.
- *
- * The whole risk of a sweep is deleting the scratch dir of a run that is still using it, and several loombot
- * workspaces and several `loom` CLIs run here at once. So this pins the REFUSALS as hard as the removals —
- * every dir below is old enough and named right, and only two of them may go (`loom/tmpdir.ts` argues each).
+ * AND THE LEFTOVERS GO AT THE NEXT START, where nobody is waiting at all: a SIGKILLed run removes nothing,
+ * so something must eventually. The whole risk of a sweep is deleting the scratch dir of a run that is
+ * still using it, and several loombot workspaces and `loom` CLIs run at once. So this pins the REFUSALS
+ * as hard as the removals: every dir below is old enough and named right, and only two of them may go
+ * (`loom/tmpdir.ts` argues each).
  */
 Deno.test("startup sweep: stale run temp dirs go, and a live run's dir is untouchable", async () => {
   const DAY = 24 * 60 * 60 * 1000;
