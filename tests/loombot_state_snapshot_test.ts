@@ -25,10 +25,9 @@ import { AUTH, sessionCookie } from "./authed.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 import { sseFrame } from "./fixtures/fake_streams.ts";
 import { runPage } from "./fixtures/loombot_page.ts";
+import { until } from "./poll.ts";
 
 const FIXTURE = new URL("./fixtures/notices-stale-20260926.jsonl", import.meta.url);
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 /** Every text frame one socket heard, in order, with a way to wait for one that matches. */
 function hearing(socket: WebSocket) {
@@ -38,15 +37,15 @@ function hearing(socket: WebSocket) {
   });
   return {
     frames,
-    /** The first frame that matches, waiting up to `ms`; null when none does. */
-    async until(match: (f: string) => boolean, ms = 3000): Promise<string | null> {
-      const end = Date.now() + ms;
-      while (Date.now() < end) {
-        const hit = frames.find(match);
-        if (hit !== undefined) return hit;
-        await sleep(20);
-      }
-      return null;
+    /** The first frame that matches, once one has arrived. */
+    async until(what: string, match: (f: string) => boolean): Promise<string> {
+      let hit: string | undefined;
+      await until(
+        what,
+        () => (hit = frames.find(match)) !== undefined,
+        () => "heard " + JSON.stringify(frames),
+      );
+      return hit!;
     },
     forget() {
       frames.length = 0;
@@ -91,7 +90,12 @@ async function withSession(
     const row = await made.json() as { ok: boolean; id?: string };
     assertEquals(row.ok, true, "a session: " + JSON.stringify(row));
     const id = row.id!;
-    await sleep(1200); // the scripted turn answers at once; this lands it as a message
+    // THE SCRIPTED TURN ANSWERS AT ONCE, and a stall is judged against its message, so it has to have landed.
+    await until("the scripted turn to land its answer", () => {
+      const agent = reg.sessions.get(id)?.agent;
+      return agent !== undefined && !agent.busy &&
+        JSON.stringify(agent.rollout.root?.transcript ?? []).includes("Forty-one lines.");
+    });
     /** A socket to that session, opened the way the page opens one: at its own path, with the cookie. */
     const socket = async () => {
       const sock = new WebSocket("ws://" + base + "/session/" + id + "/ws", {
@@ -101,7 +105,6 @@ async function withSession(
       await new Promise<void>((ok, bad) => {
         sock.onopen = () => ok();
         sock.onerror = () => bad(new Error("the session's socket was refused"));
-        setTimeout(() => bad(new Error("the session's socket never opened")), 5000);
       });
       return { sock, heard };
     };
@@ -127,19 +130,15 @@ Deno.test("state snapshot: a connect to a PARKED session is told the word, with 
     const record = JSON.parse((await Deno.readTextFile(FIXTURE)).trim().split("\n")[0]);
     const notices = join(home, ".loom", "sessions", id, "notices.jsonl");
     await Deno.writeTextFile(notices, JSON.stringify({ ...record, at: Date.now() }) + "\n");
-    await sleep(400);
     assertEquals(reg.stalled(id) !== undefined, true, "the session is parked: " + notices);
 
     const { sock, heard } = await socket();
     try {
-      const said = await heard.until((f) => (JSON.parse(f) as { peer?: string }).peer === "state");
-      assertEquals(
-        said !== null,
-        true,
-        "the connect is answered with the state: heard " +
-          JSON.stringify(heard.frames.map((f) => Object.keys(JSON.parse(f)))),
+      const said = await heard.until(
+        "the connect to be answered with the state",
+        (f) => (JSON.parse(f) as { peer?: string }).peer === "state",
       );
-      const frame = JSON.parse(said!) as Record<string, unknown>;
+      const frame = JSON.parse(said) as Record<string, unknown>;
       assertEquals(Object.keys(frame).sort(), ["peer", "session", "since", "state"], "the shape");
       assertEquals(frame.session, id);
       assertEquals(
@@ -156,15 +155,17 @@ Deno.test("state snapshot: a connect to a PARKED session is told the word, with 
     // open's frame (or joined a machine that only just started tracking it) is not left without a word.
     const again = await socket();
     try {
-      await again.heard.until((f) => (JSON.parse(f) as { peer?: string }).peer === "state");
+      await again.heard.until(
+        "the open's state frame",
+        (f) => (JSON.parse(f) as { peer?: string }).peer === "state",
+      );
       again.heard.forget();
       again.sock.send(JSON.stringify({ type: "watch" }));
       const said = await again.heard.until(
+        "the ask to be answered with the state as it is now",
         (f) => (JSON.parse(f) as { peer?: string }).peer === "state",
-        1500,
       );
-      assertEquals(said !== null, true, "the ask is answered with the state as it is now");
-      assertEquals((JSON.parse(said!) as { state?: string }).state, "parked");
+      assertEquals((JSON.parse(said) as { state?: string }).state, "parked");
     } finally {
       again.sock.close();
     }
@@ -178,10 +179,6 @@ Deno.test("state snapshot: a connect to a PARKED session is told the word, with 
 });
 
 /**
- * THE CLOSED WORD, on the same socket: an agent that goes away is a TRANSITION (`closed`), and asking again
- * afterwards answers with `closed` as a snapshot - the two paths cannot spell one session two ways.
- */
-/**
  * THE CLOSED WORD, on the same socket: an agent that goes away is a TRANSITION (`closed`), and the ask that
  * follows is answered with `closed` as a SNAPSHOT - the two paths cannot spell one session two ways.
  *
@@ -194,9 +191,12 @@ Deno.test("state snapshot: a stopped agent is `closed` on the wire, as a change 
     try {
       // THE PAGE'S OWN FIRST TWO FRAMES: the open's snapshot, then the ask.
       sock.send(JSON.stringify({ type: "watch" }));
-      const first = await heard.until((f) => (JSON.parse(f) as { peer?: string }).peer === "state");
+      const first = await heard.until(
+        "the open's state frame",
+        (f) => (JSON.parse(f) as { peer?: string }).peer === "state",
+      );
       assertEquals(
-        (JSON.parse(first!) as { state?: string }).state,
+        (JSON.parse(first) as { state?: string }).state,
         "idle",
         "a settled session, at the connect",
       );
@@ -209,23 +209,21 @@ Deno.test("state snapshot: a stopped agent is `closed` on the wire, as a change 
         true,
         "the agent went away",
       );
-      const moved = await heard.until((f) => {
+      await heard.until("the transition to say `closed`", (f) => {
         const p = JSON.parse(f) as { peer?: string; state?: string };
         return p.peer === "state" && p.state === "closed";
       });
-      assertEquals(moved !== null, true, "the transition says `closed`");
       assertEquals(reg.row(id)!.state, "closed", "and the list's row says it too");
       // AND A PAGE THAT ARRIVES NOW - or asks again - is told `closed` AT ONCE, which is the half of this card
       // the owner asked for: no live agent, and the row says so rather than drawing nothing.
       heard.forget();
       sock.send(JSON.stringify({ type: "watch" }));
-      const asked = await heard.until((f) => {
+      const asked = await heard.until("the ask to be answered with `closed`", (f) => {
         const p = JSON.parse(f) as { peer?: string; state?: string };
         return p.peer === "state" && p.state === "closed";
-      }, 1500);
-      assertEquals(asked !== null, true, "the ask is answered with `closed`");
+      });
       assertEquals(
-        Object.keys(JSON.parse(asked!)).sort(),
+        Object.keys(JSON.parse(asked)).sort(),
         ["peer", "session", "since", "state"],
         "the same four fields, and no banner",
       );
@@ -260,18 +258,12 @@ Deno.test("one word: a session waiting on the model says thinking, not running",
       try {
         // THE TURN, through the socket the page uses - and the endpoint holds it open there.
         sock.send(JSON.stringify({ type: "send", text: "what does src/dates.py do?" }));
-        const said = await heard.until((f) => {
+        const said = await heard.until("the transition to say thinking", (f) => {
           const p = JSON.parse(f) as { peer?: string; state?: string };
           return p.peer === "state" && p.state === "thinking";
         });
         // THE WORD, AS THE WIRE SAYS IT: the root's own status, not a projection of it.
-        assertEquals(
-          said !== null,
-          true,
-          "the transition says thinking: heard " +
-            JSON.stringify(heard.frames.map((f) => (JSON.parse(f) as { state?: string }).state)),
-        );
-        assertEquals((JSON.parse(said!) as { state?: string }).state, "thinking");
+        assertEquals((JSON.parse(said) as { state?: string }).state, "thinking");
         // AND IT IS NOT THE COARSER WORD: a frame that says `running` here is the defect (a model call is the only
         // thing outstanding, so `running` would be a claim about a tool that is not executing).
         assertEquals(
@@ -283,10 +275,11 @@ Deno.test("one word: a session waiting on the model says thinking, not running",
         const { nodes, deliver } = runPage({ here: id });
         deliver({ type: "state", items: [], context: 0, contextLimit: 0 });
         sock.send(JSON.stringify({ type: "watch" }));
-        const snap = await heard.until((f) =>
-          (JSON.parse(f) as { peer?: string }).peer === "state"
+        const snap = await heard.until(
+          "the watch's state frame",
+          (f) => (JSON.parse(f) as { peer?: string }).peer === "state",
         );
-        deliver(JSON.parse(snap!));
+        deliver(JSON.parse(snap));
         assertEquals(nodes.status.textContent, "thinking", "the status row says the server's word");
       } finally {
         sock.close();
@@ -322,17 +315,11 @@ Deno.test("one word: a session running a tool says running, and not thinking", a
     const { sock, heard } = await socket();
     try {
       sock.send(JSON.stringify({ type: "send", text: "run the thing" }));
-      const said = await heard.until((f) => {
+      const said = await heard.until("the transition to say running", (f) => {
         const p = JSON.parse(f) as { peer?: string; state?: string };
         return p.peer === "state" && p.state === "running";
       });
-      assertEquals(
-        said !== null,
-        true,
-        "the transition says running: heard " +
-          JSON.stringify(heard.frames.map((f) => (JSON.parse(f) as { state?: string }).state)),
-      );
-      assertEquals((JSON.parse(said!) as { state?: string }).state, "running");
+      assertEquals((JSON.parse(said) as { state?: string }).state, "running");
       assertEquals(
         heard.frames.some((f) => (JSON.parse(f) as { state?: string }).state === "thinking"),
         false,
@@ -341,8 +328,11 @@ Deno.test("one word: a session running a tool says running, and not thinking", a
       const { nodes, deliver } = runPage({ here: id });
       deliver({ type: "state", items: [], context: 0, contextLimit: 0 });
       sock.send(JSON.stringify({ type: "watch" }));
-      const snap = await heard.until((f) => (JSON.parse(f) as { peer?: string }).peer === "state");
-      deliver(JSON.parse(snap!));
+      const snap = await heard.until(
+        "the watch's state frame",
+        (f) => (JSON.parse(f) as { peer?: string }).peer === "state",
+      );
+      deliver(JSON.parse(snap));
       assertEquals(nodes.status.textContent, "running", "the status row says the server's word");
     } finally {
       sock.close();
@@ -433,7 +423,6 @@ async function withWordSession(
       await new Promise<void>((ok, bad) => {
         sock.onopen = () => ok();
         sock.onerror = () => bad(new Error("the session's socket was refused"));
-        setTimeout(() => bad(new Error("the session's socket never opened")), 5000);
       });
       return { sock, heard };
     };

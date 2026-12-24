@@ -15,11 +15,10 @@ import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { AUTH } from "./authed.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
+import { until } from "./poll.ts";
 
 const MARK = "tick-waste-mark";
 const RELAYED: Record<string, string> = { [VIA_RELAY_HEADER]: MARK };
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-
 async function withLoombot(
   fn: (c: {
     base: string;
@@ -124,11 +123,15 @@ Deno.test("tick waste: a page on a session with no conversation is projected onc
     await new Promise((resolve, reject) => {
       sock.onopen = resolve;
       sock.onerror = () => reject(new Error("the page's socket was refused"));
-      setTimeout(() => reject(new Error("the page's socket never opened")), 8000);
     });
     sock.send(JSON.stringify({ type: "watch" }));
-    // DRAWN ONCE, then changes that must find the same empty key.
-    await sleep(400);
+    // DRAWN ONCE, then changes that must find the same empty key. A relayed socket hears a state word on open
+    // and one answering `watch`, so the second means the watch has been read too.
+    const said = (key: string) => text.filter((f) => key in JSON.parse(f)).length;
+    await until(
+      "the frame drawn and the watch answered",
+      () => said("items") >= 1 && said("peer") >= 2,
+    );
     const before = c.items();
     for (let i = 0; i < 5; i++) await changed(c.reg);
     assertEquals(
