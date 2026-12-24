@@ -82,6 +82,10 @@ export class El {
       remove: (...cs: string[]): void => {
         this.className = read().filter((c) => !cs.includes(c)).join(" ");
       },
+      toggle: (c: string, on?: boolean): void => {
+        const cur = read().filter((x) => x !== c);
+        this.className = (on ?? !read().includes(c)) ? [...cur, c].join(" ") : cur.join(" ");
+      },
     };
   }
   /** A REAL TOOLTIP, which the page sets on a thumbnail, on the status row and on a stalled card cell.
@@ -152,6 +156,9 @@ export class El {
     this.children.push(c);
     c.parentNode = this;
     return c;
+  }
+  append(...nodes: El[]): void {
+    for (const n of nodes) this.appendChild(n);
   }
   replaceChild(nu: El, old: El): El {
     this.children[this.children.indexOf(old)] = nu;
