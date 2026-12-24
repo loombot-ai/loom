@@ -114,10 +114,16 @@ Deno.test("an awaited value answers its own call, unchanged, and nothing else ar
     assertStringIncludes(JSON.stringify(shape.value), "isPromise");
     assertStringIncludes(JSON.stringify(shape.value), "true");
     assert(shape.background === undefined && shape.resources === undefined);
-    // NOTHING else, over a window long enough for a stray message to land: claiming a promise is what
-    // stops it being delivered, and these three bodies claimed all three of theirs.
-    await new Promise((r) => setTimeout(r, 500));
-    assertEquals(heard(said), "", "an awaited value must not also arrive as a message");
+    // NOTHING else: claiming a promise is what stops it being delivered, and these three bodies claimed all
+    // three of theirs. A value nobody awaits is delivered when it settles, in order, so one dropped AFTER
+    // them is the event that ends the window: a stray from the three would be heard before it.
+    await repl.run(`sh("echo the-last-one"); return "";`, "e4", { waitMs: 50, wake: NEVER });
+    await until("the dropped value", () => heard(said).includes("the-last-one"));
+    assertEquals(
+      said.length,
+      1,
+      "an awaited value must not also arrive as a message: " + heard(said),
+    );
   });
 });
 
