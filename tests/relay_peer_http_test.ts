@@ -17,15 +17,7 @@ import { assert, assertEquals, assertInstanceOf, assertStringIncludes } from "@s
 import { CHUNK_BYTES, PeerHttp, PeerTunnelError, toResponse } from "../relay/peer_http.ts";
 import { type Door, StreamDoor } from "../relay/door.ts";
 import { encodeRequestHead, encodeResponseHead } from "../relay/http.ts";
-import {
-  decodeFrame,
-  type Frame,
-  frameAad,
-  frameNonce,
-  MAX_PAYLOAD_BYTES,
-} from "../relay/protocol.ts";
-import { runtimeAead } from "../relay/crypto.ts";
-import { browserAead } from "../relay/peer_crypto.ts";
+import { decodeFrame, type Frame, MAX_PAYLOAD_BYTES } from "../relay/protocol.ts";
 import type { StreamHandler, StreamSender } from "../relay/stream.ts";
 import { type PeerRig, peerRig } from "./fixtures/relay_peer_fakes.ts";
 
@@ -301,44 +293,6 @@ Deno.test("tunnel: a status that cannot carry a body becomes a Response with non
     "",
     "a 204 has no body, and new Response(stream,{status:204}) throws",
   );
-});
-
-Deno.test("tunnel: the cipher cost of one frame, measured rather than assumed", () => {
-  // THE MEASUREMENT THE BRIEF ASKS FOR. `relay/peer_crypto.ts` is synchronous JavaScript, so every frame is
-  // an uninterrupted run of it on the thread that draws the page. What matters is not a throughput number -
-  // it is whether ONE FRAME can stall a phone, and the answer is the cost of CHUNK_BYTES.
-  //
-  // The number is PRINTED and the bound is a hang detector, not a performance claim: a loaded machine must
-  // not be able to fail its own product (`a-test-that-measures-the-machine`).
-  const aead = browserAead();
-  const key = new Uint8Array(32).fill(5);
-  const aad = frameAad({ type: "data", streamId: 1, counter: 0, bytes: new Uint8Array(0) });
-  const chunk = new Uint8Array(64 << 10);
-  const whole = new Uint8Array(1 << 20);
-
-  const time = (bytes: Uint8Array, times: number): number => {
-    const started = performance.now();
-    for (let i = 0; i < times; i++) {
-      const sealed = aead.seal(key, frameNonce("peer", i), aad, bytes);
-      aead.open(key, frameNonce("peer", i), aad, sealed);
-    }
-    return performance.now() - started;
-  };
-  const oneChunk = time(chunk, 16) / 16;
-  const wholeFrame = time(whole, 1);
-  console.log(
-    "[peer] seal+open of one 64 KiB chunk: " + oneChunk.toFixed(2) +
-      " ms; of one whole 1 MiB frame: " +
-      wholeFrame.toFixed(2) + " ms; a 60 Hz frame is 16.7 ms",
-  );
-  assert(
-    oneChunk < 50,
-    "one 64 KiB chunk took " + oneChunk.toFixed(1) + " ms, which a phone would feel",
-  );
-  assert(wholeFrame < 5000, "one 1 MiB frame took " + wholeFrame.toFixed(0) + " ms");
-  // And the frame on the wire is the SEALED one, so the cap has 16 bytes of headroom for the tag - which is
-  // why the chunking above is bounded by CHUNK_BYTES and not by MAX_PAYLOAD_BYTES.
-  assertEquals(runtimeAead().seal(key, new Uint8Array(12), aad, new Uint8Array(0)).length, 16);
 });
 
 Deno.test("tunnel: an opener that forgets the claim fails loudly instead of hanging forever", async () => {

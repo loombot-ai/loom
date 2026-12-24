@@ -1351,16 +1351,18 @@ Deno.test("mcp: a url that REFUSES the handshake is reported, with no second tra
   // With no SSE fallback the refusal it would have swallowed has to be reported WELL, so this pins the
   // report. An endpoint answering the handshake POST with 405 is what a plain web server does, and what a
   // server speaking only the deprecated HTTP+SSE transport does. It also pins the fallback's ABSENCE: with
-  // one, this failure arrives as whatever the SSE attempt threw, after a second handshake. A suite cannot
-  // see 15 wasted seconds; it can see the wording and the clock.
+  // one, this failure arrives as whatever the SSE attempt threw, after a second handshake.
+  let handshakes = 0;
   const refuser = Deno.serve(
     { port: 0, onListen: () => {} },
-    () => new Response("nope", { status: 405 }),
+    () => {
+      handshakes++;
+      return new Response("nope", { status: 405 });
+    },
   );
   const url = `http://127.0.0.1:${(refuser.addr as Deno.NetAddr).port}/mcp`;
   const bridge = { mount: () => {}, unmount: () => {} } as unknown as ToolBridge;
   try {
-    const t0 = Date.now();
     const err = await assertRejects(
       () => mountMcpServer(bridge, "refuser", { url }, { owner: UNOWNED }),
       Error,
@@ -1376,8 +1378,7 @@ Deno.test("mcp: a url that REFUSES the handshake is reported, with no second tra
       !err.message.includes("did not respond within"),
       `a refusal must not be reported as a deadline: ${err.message}`,
     );
-    // One handshake, not two: a refusal is immediate, so anything near 2s means something waited.
-    assert(Date.now() - t0 < 2_000, `the refusal was not immediate: ${Date.now() - t0}ms`);
+    assertEquals(handshakes, 1, "one handshake, and no second transport tried");
   } finally {
     await refuser.shutdown();
   }

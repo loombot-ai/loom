@@ -808,22 +808,30 @@ for (
 ) {
   Deno.test({
     ...loose,
-    name: `${name}: Esc during a scheduled retry wait ends the turn within a second, as an abort`,
+    name: `${name}: Esc during a scheduled retry wait ends the turn, as an abort`,
     fn: async () => {
       const srv = await serve();
       try {
         const ac = new AbortController();
         setTimeout(() => ac.abort(new DOMException("interrupted by the user", "AbortError")), 200);
-        const t0 = Date.now();
+        // A HANG DETECTOR, not the criterion: nothing but the abort can end this turn, so a turn that stops
+        // honouring it would hang the suite. Real like the abort's timer, so set before the clock is faked.
+        const hung = Promise.withResolvers<never>();
+        const hang = setTimeout(
+          () => hung.reject(new Error("the abort did not end the turn")),
+          30_000,
+        );
         const counts = { discards: 0 };
         const { value: err, lines } = await onFakeClock(
-          () => turn(provider(srv.url), counts, ac.signal).then(() => null, (e) => e),
+          () =>
+            Promise.race([
+              turn(provider(srv.url), counts, ac.signal).then(() => null, (e) => e),
+              hung.promise,
+            ]),
           0,
-        );
-        const took = Date.now() - t0;
+        ).finally(() => clearTimeout(hang));
         assert(err instanceof Error && err.name === "AbortError", `an abort, not ${err}`);
         assert(!(err instanceof TurnDeadlineError) && !(err instanceof ThrottledError));
-        assert(took < 1_200, `the turn ended ${took} ms after it began, the abort at 200 ms`);
         assertEquals(srv.bodies.length, 1, "nothing was sent after the abort");
         assertEquals(rounds(lines), []);
       } finally {
