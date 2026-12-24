@@ -456,7 +456,6 @@ class El extends Shared {
     this.textContent = deTagged(v);
   }
 }
-const fakeEl = (tag: string): El => new El(tag);
 
 /**
  * THE APP, AS THE PAGE MEETS IT: one request in, one frame out.
@@ -808,12 +807,12 @@ async function runPage(
 ) {
   const els = new Map<string, El>();
   const byId = (id: string): El => {
-    if (!els.has(id)) els.set(id, fakeEl("#" + id));
+    if (!els.has(id)) els.set(id, new El("#" + id));
     return els.get(id) as El;
   };
   // THE BODY GOES IN THE SAME MAP as everything else, or a test that asks for it by name gets a second,
   // empty node and asserts nothing about the page.
-  const body = fakeEl("body");
+  const body = new El("body");
   els.set("body", body);
   // THE TWO FACTS A REAL DOCUMENT GIVES THE PAGE and a fake DOM has to give it too: whether this tab is
   // HIDDEN (a background tab gets no dial), and the event that says it stopped being one.
@@ -826,9 +825,9 @@ async function runPage(
     body,
     hidden: false,
     addEventListener: (name: string, fn: (e?: DocEvent) => void) => void (docListeners[name] = fn),
-    createElement: (tag: string) => fakeEl("<" + tag + ">"),
+    createElement: (tag: string) => new El("<" + tag + ">"),
     createTextNode: (t: string) => {
-      const n = fakeEl("#text");
+      const n = new El("#text");
       n.textContent = t;
       return n;
     },

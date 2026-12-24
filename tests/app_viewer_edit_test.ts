@@ -1508,9 +1508,9 @@ function wants(n: El, sel: string): boolean {
   const tag = /^([a-z]+)/.exec(sel)?.[1];
   const cls = /\.([a-z-]+)/.exec(sel)?.[1];
   const attr = /\[([a-z-]+)\]/.exec(sel)?.[1];
-  if (tag && n.id !== "<" + tag + ">") return false;
+  if (tag && n.tag !== "<" + tag + ">") return false;
   if (cls && !n.classes.has(cls)) return false;
-  if (attr && !(attr in n.attrs)) return false;
+  if (attr && n.getAttribute(attr) === null) return false;
   return true;
 }
 
@@ -1526,8 +1526,6 @@ class El extends Shared {
   scrollTop = 0;
   innerHTML = "";
   type = "";
-  /** Every attribute the page set, by name, which `wants` matches a selector's `[attr]` against. */
-  attrs: Record<string, string> = {};
   /**
    * WHAT A HEADING FOUND IN THE RENDERING ANSWERS TO (`#view.querySelector`, app.js `jumpTo`): recorded,
    * not a real scroll. Absent on the page's own chrome, which is one reason the lookup is scoped to #view.
@@ -1542,16 +1540,9 @@ class El extends Shared {
   get classes(): Set<string> {
     return new Set(this.className.split(/\s+/).filter((c) => c !== ""));
   }
-  get parent(): El | null {
-    return this.parentNode;
-  }
   /** The listeners the page registered ON this element (the crumb's delegated click), by event name. */
   get listeners(): Record<string, (e?: Frame) => void> {
     return Object.fromEntries(this.elListeners);
-  }
-  override setAttribute(k: string, v: string): void {
-    super.setAttribute(k, v);
-    this.attrs[k] = v;
   }
   /** This node or the nearest ancestor `sel` names — how a click inside a link finds the link. */
   closest(sel: string): El | null {
@@ -1565,7 +1556,6 @@ class El extends Shared {
     this.parentNode?.removeChild(this);
   }
 }
-const fakeEl = (id: string): El => new El(id);
 
 interface FakeEditor {
   path: string;
@@ -1760,15 +1750,15 @@ async function runPage(
 ) {
   const els = new Map<string, El>();
   const el = (id: string): El => {
-    if (!els.has(id)) els.set(id, fakeEl(id));
+    if (!els.has(id)) els.set(id, new El(id));
     return els.get(id)!;
   };
-  const body = fakeEl("body");
+  const body = new El("body");
   const document = {
     getElementById: el,
     body,
     title: "",
-    createElement: (tag: string) => fakeEl("<" + tag + ">"),
+    createElement: (tag: string) => new El("<" + tag + ">"),
     // THE FILE SCREEN'S SCROLLER (`scroller` in app.js): `main` has no id, so the page finds it here,
     // and the tree's section and #view are found by id as everywhere else in this rig.
     querySelector: (sel: string) => (sel === "main" ? el("main") : null),
@@ -1792,7 +1782,7 @@ async function runPage(
     if (!m) return null;
     const ids: string[] = view.innerHTML.match(/\bid="([^"]*)"/g) ?? [];
     if (!ids.includes('id="' + m[1] + '"')) return null;
-    const c = fakeEl("id:" + m[1]);
+    const c = new El("id:" + m[1]);
     c.scrollIntoView = () => void scrolled.push(m[1]);
     return c;
   };
@@ -2161,7 +2151,8 @@ Deno.test("viewer page: a PDF and an image never import CodeMirror, and offer no
   });
   assertEquals(p.counts.imports, 0, "a PDF imported code.js — the 735 KB bundle");
   assert(
-    p.el("pdf").classes.has("on") && p.el("pdf").attrs.src.startsWith("doc.pdf?v="),
+    p.el("pdf").classes.has("on") &&
+      (p.el("pdf").getAttribute("src") ?? "").startsWith("doc.pdf?v="),
     JSON.stringify(p.el("pdf")),
   );
   assert(!p.body.classes.has("can-edit"), "a PDF offers Edit");
@@ -2958,7 +2949,7 @@ Deno.test("viewer page: a markdown link opens the file HERE, and nothing navigat
 Deno.test("viewer page: a save anchor is not a link — its press is the browser's", async () => {
   const p = await runPage();
   await p.up({ ...TS, kind: "code" });
-  const save = fakeEl("<a>");
+  const save = new El("<a>");
   save.setAttribute("href", "blob:http://127.0.0.1:1/9e0c4f");
   save.setAttribute("download", "a.ts");
   save.setAttribute("rel", "noopener");
@@ -2975,7 +2966,7 @@ Deno.test("viewer page: a save anchor is not a link — its press is the browser
   );
   // AND A URL IS STILL THE PANEL'S ACT: the guard is the save's own attribute, not a page that stopped
   // handling links — the markdown-link rule has to survive it.
-  const link = fakeEl("<a>");
+  const link = new El("<a>");
   link.setAttribute("href", "https://example.com/y");
   assertEquals(
     await p.clickOn(link),
@@ -3124,7 +3115,7 @@ function anchorFrom(html: string, text: string, kind: "path" | "url" = "path"): 
       "a url must open in its own tab or not at all: <a " + attrs + ">",
     );
   }
-  const a = fakeEl("<a>");
+  const a = new El("<a>");
   for (const [, k, v] of attrs.matchAll(/([a-z-]+)="([^"]*)"/g)) a.setAttribute(k, v);
   return a;
 }
@@ -3395,7 +3386,7 @@ Deno.test("viewer page: a markdown link inside a list item opens — the rows ar
     html: md,
   });
   const link = anchorFrom(md, "a link");
-  const li = fakeEl("<li>");
+  const li = new El("<li>");
   li.appendChild(link);
   p.el("view").appendChild(li);
   await p.clickOn(link);

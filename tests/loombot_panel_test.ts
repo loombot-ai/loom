@@ -67,7 +67,10 @@ function fakeDom() {
     onsubmit?: (e: { preventDefault: () => void }) => void;
     /** RECORDED, not parsed: a test reads back exactly the bytes the page would have parsed. */
     innerHTML = "";
-    /** NO INLINE STYLE: nothing here is laid out, so the composer bar's layout pass (`syncBarSpace`) stays off. */
+    /**
+     * NO INLINE STYLE: nothing here is laid out, and `syncBarSpace`
+     * (`client/panel.js`) returns early on an element without one.
+     */
     override style = undefined as unknown as Record<string, string>;
     /**
      * What a browser would answer for this element's box, and ZERO unless a test sets it. Nothing here is
