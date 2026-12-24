@@ -321,6 +321,13 @@ export class Pty {
 
   static async open(opts: PtyOptions): Promise<Pty> {
     const ttyFile = join(opts.cwd, TTY_FILE);
+    // AN EARLIER PTY'S FILE NAMES ITS DEVICE, NOT THIS ONE'S: a caller that opens two ptys in one folder
+    // (`atTerminal` four times in one workdir) would read the old file before this shell overwrote it, and
+    // wait for raw mode on — and close the session of — a device that is not this pty's. Measured 2026-12-23:
+    // `tests/sessions_test.ts` timed out "loom never entered raw mode" in 2 of 8 full-suite runs.
+    await Deno.remove(ttyFile).catch((e) => {
+      if (!(e instanceof Deno.errors.NotFound)) throw e;
+    });
     // `tty` and `stty` run INSIDE the pty, and before the exec: the size is the pty's own by then.
     const line = "tty > " + shq(ttyFile) + "; stty rows " + opts.rows + " cols " + opts.cols +
       "; exec " + opts.argv.map(shq).join(" ");
@@ -353,6 +360,11 @@ export class Pty {
     }
     pty.#read();
     return pty;
+  }
+
+  /** The device this pty's shell reported — the one `waitRaw` reads and `close` waits on. */
+  get device(): string {
+    return this.#tty;
   }
 
   /** The pid of the `script` wrapper — what a test asserts on when it asks who outlived the test. */
