@@ -101,6 +101,35 @@ Deno.test("exit codes: a usage error thrown from the parser is 2, printed as one
   assertEquals(err.includes("harness fault"), false, err);
 });
 
+Deno.test("exit codes: a second positional is a usage error, 2, and no conversation is written", async () => {
+  // `loom fix the bug` sent "fix" and dropped the rest. The message is ONE argument (`loom "fix the bug"`).
+  const dir = await scratchDir("loom-exit-words-");
+  const script = join(dir, "script.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ final: "DONE" }]));
+  const out = await new Deno.Command(Deno.execPath(), {
+    args: [
+      "run",
+      "-A",
+      join(root, "loom", "main.ts"),
+      "--provider",
+      "scripted:" + script,
+      "fix",
+      "the",
+      "bug",
+    ],
+    cwd: dir,
+    stdin: "null",
+    stdout: "piped",
+    stderr: "piped",
+  }).output();
+  const err = new TextDecoder().decode(out.stderr);
+  assertEquals(out.code, 2, err);
+  assertStringIncludes(err, '"fix the bug"');
+  assertEquals(err.includes("harness fault"), false, err);
+  const sessions = await Deno.stat(join(dir, ".loom", "sessions")).then(() => true, () => false);
+  assertEquals(sessions, false, "no session was opened");
+});
+
 withPty(
   "exit codes: the control — a conversation ended with Ctrl-D, nothing injected, exits 0",
   async () => {

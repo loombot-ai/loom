@@ -3509,6 +3509,42 @@ Deno.test("eviction tells the agent, and only live children are candidates", asy
   }
 });
 
+Deno.test("eviction orders by when each child went quiet, however far the clock moves during the sort", async () => {
+  // The comparator used to read `quietForSec`, which reads `Date.now()`, on every comparison: a clock that
+  // moved between two reads could rank the later-quiet child first. Here the clock jumps a second per read
+  // while the first child went quiet half a second before the second, so only an order taken from the
+  // handoff times themselves picks the first.
+  const workdir = await scratchDir("loom-evict-clock-");
+  const rollout = new Rollout({
+    maxContext: DEFAULT_MAX_CONTEXT,
+    workdir,
+    provider: new ScriptedProvider([{ final: "idle" }]),
+    maxProcesses: 6,
+  });
+  const realNow = Date.now;
+  try {
+    const root = begin(rollout, "go");
+    const first = await rollout.spawn({ name: "one", task: "x" }, root);
+    const second = await rollout.spawn({ name: "two", task: "x" }, root);
+    await waitFor(() => first.status === "idle" && second.status === "idle", 5000);
+    const base = realNow();
+    first.lastHandoff = { ...first.lastHandoff!, at: base - 1500 };
+    second.lastHandoff = { ...second.lastHandoff!, at: base - 1000 };
+    let reads = 0;
+    Date.now = () => base + 1000 * reads++;
+    try {
+      await rollout.spawn({ name: "three", task: "x" }, root);
+    } finally {
+      Date.now = realNow;
+    }
+    assert(first.terminal, "the child quiet longest is the victim");
+    assert(!second.terminal, "and the other one is left");
+  } finally {
+    Date.now = realNow;
+    await rollout.close();
+  }
+});
+
 Deno.test("a budget exhausted with no idle children does not advise purging a finished one", async () => {
   // `purge a finished child` was in this message and could never help: `procSpent` counts only
   // `!c.terminal` children, so a finished child has already released its budget and purging one changes

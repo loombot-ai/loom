@@ -233,6 +233,13 @@ async function main(): Promise<number> {
     console.log(USAGE);
     return 0;
   }
+  // ONE message argument, as the usage says: joining several would let the shell reword it (a `*` expanded, a
+  // run of spaces collapsed) before loom saw it, so the words are refused and the quoted form is named.
+  if (args._.length > 1) {
+    throw new UsageError(
+      `one message argument, quoted: loom "${args._.join(" ")}". Run 'loom --help' for usage.`,
+    );
+  }
   // The message a person would have typed first; sent by the TUI once it is up (`chat`).
   const firstMessage = (args._[0] as string | undefined) ?? "";
 

@@ -4,7 +4,8 @@
  * The TUI sends it as if it had been typed (`chat` in loom/cli/tui.tsx), the conversation stays open for the
  * next line, and `--resume <id> "message"` continues a conversation with it.
  *
- * Run under the pty fixture (tests/fixtures/tui_pty.ts), and skipped, said out loud, where no pty can be had.
+ * The conversations run under the pty fixture (tests/fixtures/tui_pty.ts), skipped, said out loud, where no pty can
+ * be had; a pipe on stdin needs none.
  */
 import { assert, assertEquals } from "@std/assert";
 import { join } from "@std/path";
@@ -132,6 +133,57 @@ Deno.test({
     const users = all[0].lines.filter((m) => m.role === "user").map((m) => textOf(m.content));
     assertEquals(users, ["first question", "more one", "second question", "more two"]);
   },
+});
+
+/** `loom <args>` with `input` piped on stdin (no terminal): its exit code and stdout. */
+async function piped(dir: string, args: string[], input: string) {
+  const child = new Deno.Command(Deno.execPath(), {
+    args: ["run", "-A", "--config", join(root, "deno.json"), MAIN, ...args],
+    cwd: dir,
+    env: { NO_COLOR: "1" },
+    stdin: "piped",
+    stdout: "piped",
+    stderr: "piped",
+  }).spawn();
+  const w = child.stdin.getWriter();
+  await w.write(new TextEncoder().encode(input));
+  await w.close();
+  const out = await child.output();
+  const dec = new TextDecoder();
+  return { code: out.code, out: dec.decode(out.stdout), err: dec.decode(out.stderr) };
+}
+
+Deno.test("first message: a pipe on stdin is read as typed lines, and its end ends the conversation", async () => {
+  const dir = await scratchDir("loom_first_message_pipe_");
+  const script = join(dir, "script.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ text: "ANSWER" }, { text: "ANSWER" }]));
+  const r = await piped(dir, ["--provider", "scripted:" + script], "hello\nsecond\n");
+  assertEquals(r.code, 0, r.err);
+  const [conv, ...rest] = await conversations(dir);
+  assertEquals(rest.length, 0, "one conversation");
+  assertEquals(
+    conv.lines.filter((m) => m.role === "user").map((m) => textOf(m.content)),
+    ["hello", "second"],
+    "each piped line is a message, in order",
+  );
+});
+
+Deno.test('first message: `loom "/help"` runs the command, and sends no message', async () => {
+  const dir = await scratchDir("loom_first_message_command_");
+  const script = join(dir, "script.json");
+  await Deno.writeTextFile(script, JSON.stringify([{ text: "ANSWER" }]));
+  const r = await piped(dir, ["--provider", "scripted:" + script, "/help"], "");
+  assertEquals(r.code, 0, r.err);
+  assert(
+    r.out.includes("/prompt  the agent's whole context"),
+    "the /help report is drawn: " + r.out,
+  );
+  const stored = await conversations(dir).catch(() => []);
+  assertEquals(
+    stored.flatMap((c) => c.lines).filter((m) => m.role === "user"),
+    [],
+    "nothing was sent to the model",
+  );
 });
 
 removeScratchAtEnd();
