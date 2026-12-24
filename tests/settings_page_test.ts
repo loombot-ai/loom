@@ -32,6 +32,7 @@ import { clientBundle, withoutComments, withoutExports } from "../tools/page_bui
 import { MACHINE_SETTINGS_PAGE, SETTINGS_PAGE } from "../shared/settings_view.ts";
 import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { minified } from "./css_rules.ts";
+import { El } from "./fixtures/loombot_page.ts";
 
 /** THE PANEL AS BOTH BUILDS COMPILE IT. */
 const PANEL = withoutExports(
@@ -46,73 +47,13 @@ const PANEL = withoutExports(
 // `tools/client_build.ts`, and what the difference between the two homes comes down to is one three-line function.
 // The EDGE's document and its bundle are `tests/client_build_test.ts`'s subject.
 
-interface El {
-  tag: string;
-  className: string;
-  classList: {
-    contains: (c: string) => boolean;
-    add: (...cs: string[]) => void;
-    remove: (...cs: string[]) => void;
-  };
-  textContent: string;
-  title: string;
-  hidden?: boolean;
-  children: El[];
-  dataset: Record<string, string>;
-  appendChild: (c: El) => void;
-  setAttribute: (k: string, v: string) => void;
-  getAttribute: (k: string) => string | null;
-  onclick?: (e?: unknown) => void;
-  onmousedown?: (e: { preventDefault: () => void }) => void;
-}
-
 /**
  * ENOUGH DOM FOR THE PANEL'S CHROME AND THE VIEW - and, unlike the devices rig's, a `location` whose `hash`
  * FIRES `hashchange` when it changes, which is the one behaviour this file is about (the browser does it;
  * the code depends on it rather than duplicating it with a handler of its own).
  */
 function rig(startHash: string, startPath = "/client/") {
-  const make = (tag: string): El => {
-    const attrs = new Map<string, string>();
-    let own = "";
-    const el: El = {
-      tag,
-      className: "",
-      title: "",
-      children: [],
-      dataset: {},
-      get textContent() {
-        return own;
-      },
-      set textContent(t: string) {
-        own = t;
-        el.children.length = 0;
-      },
-      appendChild(c: El) {
-        el.children.push(c);
-      },
-      setAttribute(k: string, v: string) {
-        attrs.set(k, v);
-      },
-      getAttribute: (k: string) => attrs.get(k) ?? null,
-      // THE CLASS LIST, which a real element always has and which the page's shut reads (it takes the
-      // press mark back off the door). Backed by `className` so the two cannot disagree, as in a DOM.
-      classList: {
-        contains: (c: string) => el.className.split(/\s+/).includes(c),
-        add: (...cs: string[]) => {
-          const cur = el.className.split(/\s+/).filter((c) => c !== "");
-          for (const c of cs) if (!cur.includes(c)) cur.push(c);
-          el.className = cur.join(" ");
-        },
-        remove: (...cs: string[]) => {
-          el.className = el.className.split(/\s+/).filter((c) => c !== "" && !cs.includes(c)).join(
-            " ",
-          );
-        },
-      },
-    };
-    return el;
-  };
+  const make = (tag: string): El => new El(tag);
   const byId = new Map<string, El>();
   const onDoc: Record<string, ((e: unknown) => void)[]> = {};
   const document = {
@@ -333,7 +274,7 @@ Deno.test("the settings page: the fragment opens it AS THE SCREEN, and the bar's
   // door read as a dead button from then on.
   r.byId.get("provbtn")!.className = "open current";
   const writes = r.hashWrites();
-  r.byId.get("settingsclose")!.onclick!();
+  r.byId.get("settingsclose")!.onclick!({ preventDefault() {} });
   assertEquals(pageShown(r), false, "the bar's close left the settings page showing");
   assertEquals(panelShown(r), true, "the bar's close did not bring the drawer back");
   assertEquals(
@@ -364,7 +305,7 @@ Deno.test("the settings page: the settings ADDRESS shows it, and the close leave
   // land on the settings place: a settings address that opened the app with the settings shut would be the one way
   // serving it could be worse than a 404.
   assertEquals(pageShown(r), true, "the settings address did not show the page");
-  r.byId.get("settingsclose")!.onclick!();
+  r.byId.get("settingsclose")!.onclick!({ preventDefault() {} });
   assertEquals(
     pageShown(r),
     false,
