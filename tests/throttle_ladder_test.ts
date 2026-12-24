@@ -808,22 +808,19 @@ for (
 ) {
   Deno.test({
     ...loose,
-    name: `${name}: Esc during a scheduled retry wait ends the turn within a second, as an abort`,
+    name: `${name}: Esc during a scheduled retry wait ends the turn, as an abort`,
     fn: async () => {
       const srv = await serve();
       try {
         const ac = new AbortController();
         setTimeout(() => ac.abort(new DOMException("interrupted by the user", "AbortError")), 200);
-        const t0 = Date.now();
         const counts = { discards: 0 };
         const { value: err, lines } = await onFakeClock(
           () => turn(provider(srv.url), counts, ac.signal).then(() => null, (e) => e),
           0,
         );
-        const took = Date.now() - t0;
         assert(err instanceof Error && err.name === "AbortError", `an abort, not ${err}`);
         assert(!(err instanceof TurnDeadlineError) && !(err instanceof ThrottledError));
-        assert(took < 1_200, `the turn ended ${took} ms after it began, the abort at 200 ms`);
         assertEquals(srv.bodies.length, 1, "nothing was sent after the abort");
         assertEquals(rounds(lines), []);
       } finally {

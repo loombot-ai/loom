@@ -212,32 +212,22 @@ Deno.test("withTurnDeadline: retries:0 opts out, and still reports the deadline"
 Deno.test("withTurnDeadline: a user interrupt is NOT retried, and lands AT ONCE", async () => {
   const p = new WedgedProvider();
   const outer = new AbortController();
-  const t0 = Date.now();
   const pending = withTurnDeadline((signal) => p.generate([], [], { signal }), {
     ms: 10_000, // far away: only the abort can end this, so a retry could only come from the abort
     signal: outer.signal,
     label: "the model",
   }).then(() => null, (e: Error) => e);
-  await new Promise((r) => setTimeout(r, 10));
+  await until("the call to start", () => p.calls === 1);
   outer.abort(new DOMException("interrupted by the user", "AbortError"));
+  // AT ONCE — the assertion that makes this a test of the RELAY and not just of the error type: the caller's
+  // abort reaches the request in the same tick. A shared controller that does not relay `opts.signal` leaves
+  // the request running until the deadline fires, and every assertion below still passes — that is Ctrl-C
+  // not working for the rest of the deadline (`FIRST_EVENT_MS`, 120s, on the real default).
+  assertEquals(p.aborts, 1, "the caller's signal must reach the call when it is aborted");
   const err = await pending;
-  const ms = Date.now() - t0;
   assertEquals(p.calls, 1, "an interrupt must not start a second provider call");
   assert(err instanceof DOMException, `the abort must propagate unwrapped, got ${err}`);
   assertEquals(err.name, "AbortError");
-  // PROMPTLY — the assertion that makes this a test of the RELAY and not just of the error type.
-  //
-  // Added because a mutant survived without it: sharing one controller across attempts instead of
-  // relaying `opts.signal` leaves the caller's abort unable to reach the request, so the call sat until
-  // the 10s deadline fired and only THEN noticed the signal was aborted. Every other assertion here
-  // passed — same DOMException, same call count — and the only symptom was the test taking 10s.
-  //
-  // That is Ctrl-C not working: the user presses it and the turn keeps running for the rest of the
-  // deadline. On the real default (`FIRST_EVENT_MS`, 120s) that is three minutes of an interrupt being ignored.
-  assert(
-    ms < 1_000,
-    `the interrupt took ${ms}ms to land — the caller's signal is not reaching the call`,
-  );
 });
 
 Deno.test("withTurnDeadline: an already-aborted caller signal starts nothing more", async () => {

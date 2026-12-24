@@ -4,7 +4,7 @@
 // from the parent costs a whole cached prefix and reports nothing; a compactor charged to the agent
 // budget starves compaction exactly when it is needed; and a summary taken from the handoff would
 // arrive head+tail-truncated at `maxInlineBytes` with a marker where the middle used to be.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { walk } from "../loom/cli/commands.ts";
 import { systemStatus } from "../loom/cli/status.ts";
 import { fakeSession, sendAndSettle, testProvider } from "./rollout_fixtures.ts";
@@ -624,14 +624,13 @@ Deno.test("a fork whose provider call FAILS ends the compaction at once, not at 
     resume.push({ role: "assistant", content: "a" + i + " " + "x".repeat(9000) });
     resume.push({ role: "user", content: "u" + i });
   }
-  const t0 = Date.now();
-  const mainAt: number[] = [];
+  let mainCalls = 0;
   const provider = {
     generate(_m: ChatMessage[], _t: unknown[], opts: GenerateOptions = {}) {
       if (opts.purpose === "compaction") {
         return Promise.reject(new Error("prompt is too long: 205000 tokens > 200000 maximum"));
       }
-      mainAt.push(Date.now() - t0);
+      mainCalls++;
       return Promise.resolve({ text: "done", toolCalls: [], usage: { input: 20_000, output: 10 } });
     },
   };
@@ -645,15 +644,13 @@ Deno.test("a fork whose provider call FAILS ends the compaction at once, not at 
   });
   try {
     await runToPark(rollout, "go");
-    assertEquals(mainAt.length, 1, "the root made its one turn");
-    assert(
-      mainAt[0] < 3_000,
-      "the root waited " + mainAt[0] + "ms on a compactor that had already failed",
-    );
+    assertEquals(mainCalls, 1, "the root made its one turn");
     // ...and the failure still degraded the way every compaction failure does: to the archive pointer.
     assertEquals(rollout.root!.compactions, 1);
     const log = await Deno.readTextFile(join(rollout.root!.logDir, "log", "handoff.log"));
     assertStringIncludes(log, "prompt is too long");
+    // ENDED BY ITS OWN FAILURE, not by the clock: a compactor its clock ran out on is `stopped`.
+    assertMatch(log, /the compactor w-\d+ is failed after/, "the compactor ended itself");
   } finally {
     await rollout.close();
     await Deno.remove(workdir, { recursive: true }).catch(() => {});

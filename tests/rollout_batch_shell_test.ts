@@ -66,19 +66,22 @@ Deno.test("batch: SLOW + SLOW — one shared wait, and still no promotion", asyn
   // Same reason as FAST + FAST above for taking the DEFAULT wait: this asserts that nothing is
   // promoted, and a `look` boundary inside the ~2 ms gap between the two siblings finishing is enough
   // to promote one. At `replWaitMs: 200` that fired 2 runs in 20; at the default, 0 in 30, with the
-  // wall clock unchanged (741 ms median, 1027 ms worst — both far inside the 6 s bound below).
-  const t0 = Date.now();
+  // wall clock unchanged (741 ms median, 1027 ms worst).
   const { result } = await run([
     {
       tools: [
         {
           name: "repl_run",
-          args: { code: "await new Promise(r=>setTimeout(r,600)); return 'A'" },
+          args: {
+            code:
+              "await Deno.writeTextFile('a', ''); let met = false; for (let i = 0; i < 3000 && !met; i++) { met = await Deno.stat('b').then(() => true, () => false); if (!met) await new Promise(r=>setTimeout(r,10)); } await new Promise(r=>setTimeout(r,600)); return met ? 'A met' : 'A alone'",
+          },
         },
         {
           name: "repl_run",
           args: {
-            code: "await new Promise(r=>setTimeout(r,600)); return 'B'",
+            code:
+              "await Deno.writeTextFile('b', ''); let met = false; for (let i = 0; i < 3000 && !met; i++) { met = await Deno.stat('a').then(() => true, () => false); if (!met) await new Promise(r=>setTimeout(r,10)); } await new Promise(r=>setTimeout(r,600)); return met ? 'B met' : 'B alone'",
             name: "two",
             create: true,
           },
@@ -87,15 +90,14 @@ Deno.test("batch: SLOW + SLOW — one shared wait, and still no promotion", asyn
     },
     { final: "ok" },
   ]);
-  const ms = Date.now() - t0;
   const seen = agentSaw(result.transcript);
-  assertStringIncludes(seen, "A");
-  assertStringIncludes(seen, "B");
   assert(
     !metaText(result.transcript).includes("still running"),
     "an empty queue and no sibling answer means WAIT, not promote",
   );
-  assert(ms < 6000, `two 1.8s bodies must overlap in one wait, took ${ms}ms`);
+  // EACH WAITS FOR THE OTHER TO HAVE STARTED, so both meet only if they ran at once.
+  assertStringIncludes(seen, "A met");
+  assertStringIncludes(seen, "B met");
 });
 
 Deno.test("batch: OVER THE BACKSTOP + slow — the hang guard promotes both", async () => {
