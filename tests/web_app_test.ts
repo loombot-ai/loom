@@ -16,8 +16,7 @@ import {
 } from "./fixtures/loombot_page.ts";
 
 /**
- * ONE FRAME OF THE POOL, by the app it was opened for (and, when it matters, the session): what
- * `nodes.appframe` was before card t20261025-165029-f0bb replaced the one iframe with a pool. The page
+ * ONE FRAME OF THE POOL, by the app it was opened for (and, when it matters, the session). The page
  * BUILDS each frame (openApp -> makeFrame, document.createElement), so a frame exists only once its app
  * has been opened, and it is findable by the two attributes the page writes on it. The tests here open
  * apps at session "x" unless they say otherwise, so the session defaults to it.
@@ -34,18 +33,17 @@ function frameOf(
 }
 
 /**
- * THE APP PANEL: a tab opens its app BESIDE the conversation rather than in another browser tab (Xiaohu,
- * 2026-09-23), driven through the page's own click handler -- the only way to tell "opened the panel" from
- * "navigated away" is whether the click was cancelled.
+ * THE APP PANEL: a tab opens its app BESIDE the conversation rather than in another browser tab, driven
+ * through the page's own click handler; whether the click was cancelled is what tells "opened the panel"
+ * from "navigated away".
  *
- * A TAB OPENS OR SWITCHES TO ITS APP -- NOTHING ELSE (unified-panels (b), Xiaohu 2026-09-27). Clicking the
- * selected tab does nothing WHILE THE FRAME IS THE APP, which is what this test pins; the one case where it
- * does something is a frame that has walked away, and that is the test below. The top row's x is the one
- * control that closes, and after it any tab opens again. The frame stays loaded through a close, so reopening
- * is instant. A modified click is the browser's.
+ * A tab opens or switches to its app and nothing else: clicking the selected tab does nothing while the
+ * frame IS the app (a frame that walked away is the test below). The top row's x is the one control that
+ * closes, and after it any tab opens again; the frame stays loaded through a close, so reopening is
+ * instant. A modified click is the browser's.
  *
- * MUTANTS, each confirmed to fail here: a toggle in openApp (the second click folds); #appclose not
- * wired (the close does nothing); its mousedown or the tab's not cancelled (the press takes the caret).
+ * Mutants this fails: a toggle in openApp (the second click folds); #appclose not wired; its mousedown
+ * or the tab's not cancelled (the press takes the caret).
  */
 Deno.test("web: a tab opens its app and nothing else -- the selected tab does nothing, x closes, a modified click is the browser's", async () => {
   const { nodes, body, store, focused } = runPage({
@@ -74,9 +72,9 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   // "no write at all", which is the one answer these assertions must not confuse with a real one.
   await new Promise((r) => setTimeout(r, 0));
   assertEquals(body.dataset.app, "on");
-  // ONE FRAME PER OPEN APP (card t20261025-165029-f0bb): built on first open, named for the display it is
-  // (data-app AND data-session -- two sessions can hold an app of one name, and those are two documents),
-  // and it is the frame on screen because it is the only one.
+  // ONE FRAME PER OPEN APP: built on first open, named for the display it is (data-app AND data-session --
+  // two sessions can hold an app of one name, and those are two documents), and it is the frame on screen
+  // because it is the only one.
   const frame = () => frameOf({ nodes }, "tally")!;
   assertEquals(frame()!.src, "/session/x/app/tally/");
   assertEquals(frame()!.getAttribute("data-session"), "x");
@@ -121,8 +119,7 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
     "the frame stays LOADED, so reopening is instant",
   );
   // AND THERE IS NOTHING FOR A NEXT LOAD TO FIND, for any app: the fold is a surface fact, held in memory
-  // for the rest of the visit and gone with the document (card t20261025-022128-31f0; the visit tests below
-  // are where the folding and the reloading are measured).
+  // for the rest of the visit and gone with the document (the visit tests below measure folding and reloading).
   assertEquals(
     store.get("loom.apps.x"),
     JSON.stringify({ v: 2, apps: ["tally"], opened: null }),
@@ -140,26 +137,17 @@ Deno.test("web: a tab opens its app and nothing else -- the selected tab does no
   assertEquals(focused, [], "no part of this ever asked for the caret");
 });
 /**
- * **THE TAB OF THE APP ALREADY ON SCREEN IS THE WAY BACK FOR A FRAME THAT WALKED AWAY** (board card
- * t20261009-191431-65a0). Our pages build no hrefs, but an APP can still navigate ITSELF: a form submit is
- * allowed by the sandbox, and so is any location write in the app's own code. The panel assigns `src` only
- * when the app CHANGES, so openApp asks where the frame actually IS (frameIsHome) and points it at the app
- * when it is somewhere else.
+ * The tab of the app already on screen is the way back for a frame that walked away. An app can
+ * navigate itself (the sandbox allows a form submit and a location write), and the panel assigns `src`
+ * only when the app CHANGES, so openApp asks where the frame actually IS (`frameIsHome`) and points it
+ * at the app when it is elsewhere. The selected tab still does nothing, including no load
+ * (`El.srcWrites`), while the frame IS the app. A folded panel keeps its frame loaded, so an app that
+ * wandered while hidden comes back to the APP.
  *
- * WHAT IS MEASURED: the selected tab still does NOTHING while the frame IS the app -- ruling (b), including
- * that no load is asked for, which is `El.srcWrites` below -- and it re-points the frame at the app when the
- * frame is somewhere else. The FOLDED case is in here too, because a fold keeps its frame loaded: an app that
- * wandered while the panel was hidden must come back to the APP and not to its wander.
- *
- * THE TWO CASES THAT CANNOT BE ASKED, stated rather than assumed: a frame with NO window to ask (this rig
- * never had one, and neither has a frame that has not loaded) counts as home, and a location that CANNOT BE
- * READ is a frame from another origin, which is a departure like any other.
- *
- * MUTANTS, each confirmed to fail here: the assignment made UNCONDITIONAL (a fold then LOADS, which is the
- * one thing foldApp's own comment says a fold must not do -- the last assertion here); `frameIsHome` dropped
- * from openApp's early return (a walked-away frame can never come home); the same-app case left out of the
- * assignment (the frame stays where it wandered); and the caught throw dropped, which escapes openApp as a
- * rejected promise and takes the page's own click handler with it.
+ * A frame with no window to ask counts as home, and a location that cannot be read is another origin,
+ * so a departure. Mutants this fails: the assignment made unconditional (a fold then LOADS); `frameIsHome`
+ * dropped from the early return; the same-app case left out; the caught throw dropped (it escapes
+ * openApp as a rejected promise and takes the click handler with it).
  */
 Deno.test("web: the tab of the app already on screen brings a frame that walked away back to the app", async () => {
   const { nodes, body } = runPage({ apps: [{ name: "tally", player: true, viewers: 1 }] });
@@ -179,10 +167,10 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
     await new Promise((r) => setTimeout(r, 0));
   };
   /**
-   * WHERE THE FRAME IS, as its own window answers: the app's URL, or anywhere else. AN APP PAGE CARRIES THE
-   * PAGE CONTRACT (`loombot/routes.ts` appPageSnippet defines `window.loomApp`), which is how the panel tells
-   * a page it pointed at an app from an error body served in its place (card t20261027-145404-6a9e) — so a
-   * fake that models "the frame IS the app" has to carry the mark, exactly as the served page does.
+   * WHERE THE FRAME IS, as its own window answers: the app's URL, or anywhere else. An app page carries the
+   * page contract (`loombot/routes.ts` appPageSnippet defines `window.loomApp`), which is how the panel tells
+   * an app page from an error body served in its place, so a fake that models "the frame IS the app" carries
+   * the mark too.
    */
   const frameAt = (pathname: string, built?: string) => {
     frame()!.contentWindow = {
@@ -226,9 +214,9 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
   assertEquals(body.dataset.app, "on");
 
   // AND FROM A CROSS-ORIGIN WANDER, where the location cannot even be READ: the throw is the answer, not a
-  // reason to leave the frame alone. Both shapes are here -- a window whose location cannot be touched at
-  // all, and the one Chrome really gives (measured 2026-10-09: `location` itself is readable and the PROPERTY
-  // read throws, which is why both reads sit inside frameIsHome's guard).
+  // reason to leave the frame alone. Both shapes are here: a window whose location cannot be touched at all,
+  // and Chrome's (`location` is readable and the PROPERTY read throws, which is why both reads sit inside
+  // frameIsHome's guard).
   frame()!.contentWindow = {
     get location() {
       throw new Error("SecurityError");
@@ -294,33 +282,22 @@ Deno.test("web: the tab of the app already on screen brings a frame that walked 
 });
 
 /**
- * **A FRAME MUST NEVER PERSIST ON A BAD DOCUMENT** (card t20261027-145404-6a9e). Xiaohu's phone: the app
- * panel was blank — "there was NOTHING, not even the navigation bar" — and the viewer's header and menu are
- * markup INSIDE its own document, so what he was looking at was a frame holding a body that was not the app's
- * page (a 404/502 served AT THE APP'S ADDRESS, or a blank). That document has no listener, so the
- * announcement meant for it — a postMessage — reached nothing, and the strip could not compare its way out
- * either: its identity is the app's BYTES, which had not changed. So the panel asks the document what it is
- * (`frameIsHome` -> the page contract's `window.loomApp`), and a frame that fails the question is pointed at
- * the app's address again.
+ * A frame must never persist on a bad document: a 404/502 served at the app's address, or a blank,
+ * has no listener, so a postMessage meant for it reaches nothing, and the strip cannot compare its way
+ * out because the app's BYTES have not changed. The panel asks the document what it is (`frameIsHome`
+ * -> the page contract's `window.loomApp`) and points a frame that fails at the app's address again.
+ * The announcement repairs the frame ONCE; a second one does not storm (a page without the contract
+ * would otherwise be reloaded by every push).
  *
- * MEASURED HERE: the announcement repairs the frame ONCE, and a second announcement does not storm (a page
- * without the contract — an old cached one — would otherwise be reloaded by every push).
- */
-/**
- * **WHAT A FRAME DISPLAYS MUST BE THE BYTES ITS TAG NAMES** (card t20261027-145404-6a9e). Equal bytes give an
- * equal tag across a restart, so the strip's reload rule — the one that re-points a frame when the app's
- * bytes MOVE — fires and finds nothing to do while the document in the frame is an older page: a page from
- * before the handlers a person is pressing. The record's `etag` is born from the strip and says what the APP
- * is, not what this frame LOADED, so the two books only disagree where nobody was looking. The page reports
- * the tag it was built from (`loomApp.built`, spliced by loombot, `appPageSnippet(tag)`), and the panel asks
- * the DOCUMENT.
+ * What a frame displays must be the bytes its tag names: equal bytes give an equal tag across a
+ * restart, so the strip's reload rule finds nothing to do while the frame holds an older page. The
+ * record's `etag` says what the APP is, not what this frame LOADED, so the page reports the tag it was
+ * built from (`loomApp.built`, spliced by `appPageSnippet(tag)`) and the panel asks the DOCUMENT.
  */
 Deno.test("web: a re-show does NOT ask a frame to prove its bytes - the strip owns the reload (2026-10-27)", async () => {
-  // XIAOHU'S FLASH: hiding the panel and opening it again reloaded the frame (a blank page, then the app),
-  // while switching between apps did not. The cause was a second owner of one repair: this path asked the
-  // document for its byte tag on every RE-SHOW, so any disagreement between the two spellings reloaded a
-  // frame that was already right. The strip's own rule (a moved etag re-points the frame) is the owner;
-  // what a re-show needs to know is only that the frame still holds an app page at its entry address.
+  // Hiding the panel and opening it again must not reload the frame. The strip's own rule (a moved etag
+  // re-points the frame) owns that repair; a re-show only needs to know that the frame still holds an app
+  // page at its entry address, so it does not ask the document for its byte tag.
   const page = runPage({
     apps: [{ name: "tally", player: true, viewers: 1, version: 3, etag: '"tag-b"' }],
   });
@@ -373,16 +350,11 @@ Deno.test("web: a frame holding something that is not the app's page is re-point
 });
 
 /**
- * A PHONE'S CONVERSATION COMES BACK AT THE BOTTOM (reported from a phone, 2026-09-30).
- *
- * On a phone an open app covers the conversation (body[data-app="on"] #log is display:none in web.ts), and
- * a box that is not rendered has no scroll position at all -- so folding the app brought the person back at
- * the TOP of a long conversation, a long scroll away from where they were. foldApp now puts the page at the
- * bottom, and ONLY on a phone: on a desktop the log never left, so scrolling there would yank a reader who
- * was up in the history -- the bug in the other direction, which is why the two widths are asserted against
- * each other rather than the phone one alone.
- *
- * MUTANT, confirmed to fail: dropping the onPhone() guard from foldApp -- the desktop case records a scroll.
+ * A phone's conversation comes back at the bottom. On a phone an open app hides the conversation
+ * (body[data-app="on"] #log is display:none), and a box that is not rendered has no scroll position, so
+ * foldApp puts the page at the bottom -- ONLY on a phone: on a desktop the log never left, and scrolling
+ * would yank a reader who was up in the history. That is why the two widths are asserted against each
+ * other. Dropping the onPhone() guard from foldApp fails this (the desktop case records a scroll).
  */
 Deno.test("web: folding the app brings a phone's conversation back at the bottom, and leaves a desktop's alone", async () => {
   const apps = [{ name: "paper", player: true, viewers: 1, version: 1, reveal: 0 }];
@@ -417,21 +389,17 @@ Deno.test("web: folding the app brings a phone's conversation back at the bottom
 });
 
 /**
- * A FOLD THAT HIDES NOTHING MOVES NOBODY (Xiaohu, 2026-10-09, relay on a phone only: "every few seconds the
- * history jumps back to the end and I have to scroll up again").
+ * A fold that hides nothing moves nobody. drawTabs calls foldApp when a selected app has left the
+ * strip, and the nudge makes that periodic, so an unconditional scroll would keep moving a reader who
+ * was up in a log that was on screen the whole time.
  *
- * drawTabs calls foldApp when an app that was selected has left the strip, and the nudge is what makes
- * that periodic. On a phone a foldApp that scrolled to the bottom UNCONDITIONALLY would move a reader who was
- * up in a log that had been on screen the whole time (the panel was already folded). The scroll sits behind
- * onPhone().
- *
- * THREE CLAIMS, each one a mutant confirmed to fail here:
+ * Three claims, each with a mutant this fails:
  *   1. a reader who was UP when the panel went up comes back at THEIR offset, never at the live edge
  *      (mutant: reading hiddenAtBottom as true -- [[0, 5000]] where this says [[0, 3000]]);
  *   2. a fold that hides nothing moves nobody, even with an offset remembered for it
  *      (mutant: dropping `wasShowing` -- the redraw leaves a second [0, 3000] behind);
- *   3. and the reported bug itself, the reader sent to the live edge
- *      (mutant: the original unconditional `if (onPhone()) scrollTo(0, scrollHeight)`).
+ *   3. the reader is not sent to the live edge
+ *      (mutant: an unconditional `if (onPhone()) scrollTo(0, scrollHeight)`).
  */
 Deno.test("web: a fold that hides nothing, and a reader who was up, are both left alone", async () => {
   const apps = [{ name: "paper", player: true, viewers: 1, version: 1, reveal: 0 }];
@@ -448,7 +416,7 @@ Deno.test("web: a fold that hides nothing, and a reader who was up, are both lef
   page.nodes.appclose.onclick!({ preventDefault: () => {} });
   assertEquals(page.body.dataset.app, "off", "the panel is folded");
   assertEquals(page.scrolls, [[0, 3000]], "a fold puts a reader who was up back where they were");
-  // THE NUDGE THAT FINDS THE APP GONE: the answer no longer lists it, which is what a phone sees whenever an
+  // THE NUDGE THAT FINDS THE APP GONE: the answer does not list it, which is what a phone sees whenever an
   // app's server restarts or its registration goes.
   apps.length = 0;
   await page.nudge();
@@ -457,17 +425,12 @@ Deno.test("web: a fold that hides nothing, and a reader who was up, are both lef
 });
 
 /**
- * THE REVEAL: an app loom was ASKED for opens itself, and nothing else does.
- *
- * Xiaohu, 2026-09-24: "when user ask loom to open a loom app, can we open it by default, instead of asking
- * the user to click the view button?" The panel restored only an app this browser had opened before
- * (localStorage, and only once the read at load proved it exists), so a new app always waited for a click.
- *
- * loombot CANNOT tell "the human asked" from "the agent decided": a board app re-registers on every move and
- * a sub-agent starts apps for its own reasons, so mounting on any registration or any version bump would
- * yank the panel around. The APP knows — the file viewer sets the flag on every show({path}), because that
- * call IS the human asking — so the signal rides on the push as a COUNT (loombot/registered.ts) and this page
- * acts on the count moving while it was watching.
+ * THE REVEAL: an app loom was ASKED for opens itself, and nothing else does. loombot cannot tell "the
+ * human asked" from "the agent decided" (a board app re-registers on every move, a sub-agent starts apps
+ * for its own reasons), so mounting on any registration would yank the panel around. The APP knows --
+ * the file viewer sets the flag on every show({path}), because that call IS the human asking -- so the
+ * signal rides on the push as a COUNT (loombot/registered.ts) and this page acts on the count moving
+ * while it was watching.
  */
 Deno.test("web reveal: a push that says the human asked mounts an app nobody clicked, switches from the one that was open, and survives a fold", async () => {
   const apps = [
@@ -532,9 +495,9 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   apps[1].reveal = 1;
   await nudge();
   assertEquals(tally()!.src, "/session/x/app/tally/");
-  // AND THE SWITCH KEEPS THE DOCUMENT IT SWITCHED AWAY FROM (card t20261025-165029-f0bb): the viewer's
-  // frame is built and loaded and now HIDDEN -- not emptied, not re-pointed, still the document the
-  // reveal gave it, ?v=3 and all. The next reveal of it shows that document again, instantly.
+  // AND THE SWITCH KEEPS THE DOCUMENT IT SWITCHED AWAY FROM: the viewer's frame is built, loaded and
+  // HIDDEN -- not emptied, not re-pointed, still the document the reveal gave it, ?v=3 and all. The next
+  // reveal of it shows that document again, instantly.
   assertEquals(viewer()!.hidden, true, "the app switched away from keeps its frame");
   assertEquals(viewer()!.src, "/session/x/app/viewer/?v=3", "kept whole -- nothing was re-pointed");
   assertEquals(nodes.appframes.children.length, 2, "two open apps, two frames");
@@ -562,24 +525,16 @@ Deno.test("web reveal: a push that says the human asked mounts an app nobody cli
   assertEquals(focused, [], "no part of this ever asked for the caret");
 });
 /**
- * **A VISIT BEGINS ON THE CONVERSATION** (card t20261025-022128-31f0; Xiaohu, 2026-10-24: "opening a session
- * often lands him on the BOARD app frame instead of the conversation").
+ * A visit begins on the conversation. Durable state is what the APP knows; surface state is what this
+ * visit chose. The board's `showing` (which card is selected) is durable and the app's; a frame being
+ * open is not. So `visitApp` in `client/conversation.js` holds which app each session's frame has open
+ * IN THIS DOCUMENT, in memory only: a load starts empty, a switch carries it across, a fold writes `null`
+ * for the session it folded, and the durable half is not touched at all (every `store` assertion).
  *
- * THE ONE SENTENCE: DURABLE STATE IS WHAT THE APP KNOWS; SURFACE STATE IS WHAT THIS VISIT CHOSE. The board's
- * `showing` -- which card is selected -- belongs to the APP and is durable; a frame being open does not. So
- * `visitApp` in `client/conversation.js` holds which app each session's frame has open IN
- * THIS DOCUMENT, in memory and nowhere else. A load starts empty, a switch carries it across, a fold writes
- * `null` for the session it folded, and THE DURABLE HALF IS NOT TOUCHED AT ALL -- which is what every
- * `store` assertion below is for.
- *
- * THE MUTANTS, each confirmed to fail here: a visit that restores frame openness (read the key back at
- * load — test 1, on both homes); a fold that forgets within the visit (`visitApp[appOwner] = null`
- * dropped — test 3); a switch that does not carry the visit's frame (`nextApp` left null — test 2 at "back
- * to x"); the arriving strip treated as a reveal (`drewStrip = false` dropped in `switchTo` — test 2 at
- * "y lands folded", whose app carries the count it was started with); the surface record written down
- * (`visitApp` persisted — every `store` assertion). The durable half and the app's own document are
- * measured in a browser (`test/browser-test/lib/frame_visit.ts`): the board still opens on the card it
- * remembered, after all of this.
+ * Mutants this fails: restoring frame openness at load (test 1, both homes); `visitApp[appOwner] = null`
+ * dropped (test 3); `nextApp` left null on a switch (test 2 at "back to x"); `drewStrip = false` dropped
+ * in `switchTo` (test 2 at "y lands folded"); `visitApp` persisted (every `store` assertion). The durable
+ * half is measured in a browser (`test/browser-test/lib/frame_visit.ts`).
  */
 const appOf = (name: string, extra: Record<string, unknown> = {}) => ({
   id: name,
@@ -587,8 +542,8 @@ const appOf = (name: string, extra: Record<string, unknown> = {}) => ({
   player: true,
   viewers: 0,
   version: 1,
-  // The BYTES' IDENTITY loombot now serves beside the version (card t20261025-201529-5968); absent on the
-  // entries of tests that pin the no-tag fallback.
+  // The BYTES' IDENTITY loombot serves beside the version; absent on the entries of tests that pin the
+  // no-tag fallback.
   etag: undefined as string | undefined,
   reveal: 0,
   ...extra,
@@ -658,18 +613,11 @@ Deno.test("web visit: a load lands on the CONVERSATION with every frame folded, 
 });
 
 /**
- * **A RELOAD IS THE SAME VISIT, AND A FOLD STAYS FOLDED** (card t20261028-033140-b374). The record a page
- * writes down has two halves: which apps were OPEN (`apps`), and which one was ON SCREEN (`opened`). A
- * person who pressed Hide leaves `opened: null` with the app still open — so the load must bring the FRAME
- * back and not the screen.
- *
- * MUTANT, and it is the bug this test exists for: a restore routed through `openApp` (which mounts AND
- * shows) landed with the app on screen on every refresh. Measured in a real Chrome against the real panel
- * page before the fix (test/browser-test/panel_fold_reload_repro.ts, claims 4 and 5): `data-app` "on" at the
- * FIRST strip of the new document, before any announcement arrived, with the record still saying folded.
- *
- * THE FRAME IS THE HALF WORTH KEEPING: its document is what holds the app's own read, so pressing the tab is
- * a display swap rather than a cold load — that is why the restore mounts at all.
+ * A reload is the same visit, and a fold stays folded. The record has two halves: which apps were OPEN
+ * (`apps`) and which one was ON SCREEN (`opened`). After Hide it says `opened: null` with the app still
+ * open, so the load brings the FRAME back and not the screen. The frame is worth keeping because its
+ * document holds the app's own read, so pressing the tab is a display swap rather than a cold load.
+ * Routing the restore through `openApp` (which mounts AND shows) fails this.
  */
 Deno.test("web visit: a record that says FOLDED lands folded — the frame is mounted and the panel is not", async () => {
   for (const path of ["/session/x", "/server/dev1/session/x"]) {
@@ -731,9 +679,9 @@ Deno.test("web visit: a switch is not a put-away — the frame this visit opened
     "y lands folded — its app carries the reveal count it was started with, which is not this visit's ask",
   );
 
-  // AND THE AWAY-LEG KEPT THE DOCUMENT (card t20261025-165029-f0bb): the frame is keyed to x, and a strip
-  // that names no app -- y's -- is not witness over it. Still in the pool, still the bytes it was opened
-  // at, behind a panel that y arrived with FOLDED -- nothing here has anything to hide it from.
+  // AND THE AWAY-LEG KEPT THE DOCUMENT: the frame is keyed to x, and a strip that names no app -- y's -- is
+  // no witness over it. Still in the pool, still the bytes it was opened at, behind a panel that y arrived
+  // with FOLDED.
   assertEquals(frameOf(page, "viewer")!.src, "/session/x/app/viewer/", "and never re-pointed");
 
   // BACK TO X: AS THIS VISIT LEFT IT — open again, and the frame is the SAME DOCUMENT, not a rebuild: the
@@ -794,8 +742,8 @@ Deno.test("web visit: a fold is remembered for the rest of the visit, and a relo
   await settled();
   assertEquals(first.body.dataset.app, "on");
 
-  // A RELOAD: the same storage, a NEW document - and the open app COMES BACK (Xiaohu, 2026-10-27:
-  // a reload is the SAME visit; the tab disappearing on a refresh was the bug).
+  // A RELOAD: the same storage, a NEW document -- and the open app COMES BACK, because a reload is the
+  // same visit.
   const second = runPage({ here: "x", apps, store });
   await settled();
   assertEquals(second.body.dataset.app, "on", "a reload comes back to the app that was open");
@@ -852,21 +800,13 @@ Deno.test("web visit: an app list for the session just LEFT cannot open the one 
 });
 
 /**
- * THE TAB YOU ARE LOOKING AT LOOKS SELECTED (Xiaohu, 2026-09-25): "It is not intuitive to tell which is the
- * one the user is viewing, so I often have to click each to find out. Instead of showing the number of
- * viewers, can we just use a different background colour". His strip read "paper 0 viewers" beside
- * "viewer 1 viewer", styled identically.
+ * The tab you are looking at looks selected: aria-current="true", on at most one tab -- the app in the
+ * panel, and only while the panel is on screen. shared/theme.ts gives [aria-current="true"] the accent
+ * band, so every menu says "this is the current one" the same way. It moves on every path that changes
+ * what is on screen without waiting for a read, and a re-read keeps it.
  *
- * Selected = aria-current="true", on at most one tab: the app in the panel, and only while the panel is on
- * screen. ONE MARKER (card t20261021-063446-f637): the "here" class went with the per-menu rule that carried
- * the background -- shared/theme.ts gives [aria-current="true"] the accent band, so the switcher, the agent
- * menu on a row and an app's own header menu all say "this is the current one" the same way. It moves on
- * every path that changes what is on screen WITHOUT waiting for a read, and a re-read keeps it.
- *
- * MUTANTS, each confirmed to fail here: markTabs() dropped from openApp (the open assertion); dropped from
- * foldApp (the fold assertion); dropped from the end of drawTabs (the redraw assertion); "&& appShowing()"
- * dropped from markTabs (the fold assertion); the live-player label put back as the count (the label
- * assertion).
+ * Mutants this fails: markTabs() dropped from openApp, from foldApp, or from the end of drawTabs;
+ * "&& appShowing()" dropped from markTabs; the live-player label shown as a count.
  */
 Deno.test("web tabs: the tab on screen is the selected one — open, switch, fold, unfold, reveal, and through a redraw", async () => {
   const apps = [
@@ -886,9 +826,8 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
   assertEquals(tabs().length, 2);
   assertEquals(selected(), [], "nothing open: nothing selected");
 
-  // THE LABEL AND THE TOOLTIP: a tab carries its name and nothing about the audience -- not in the label
-  // (2026-09-25) and not in the tooltip either (2026-10-20). The dot is what says something, and it says
-  // whether the app's CHANNEL is up.
+  // THE LABEL AND THE TOOLTIP: a tab carries its name and nothing about the audience, in neither. The dot
+  // is what says something, and it says whether the app's CHANNEL is up.
   assertEquals(textOf(tabs()[0]), "paper", "no '0 viewers' in the label");
   assertEquals(textOf(tabs()[1]), "viewer", "no '1 viewer' in the label");
   assertEquals(tabs()[0].title, "paper \u00b7 click to show", "and no count in the tooltip either");
@@ -904,8 +843,8 @@ Deno.test("web tabs: the tab on screen is the selected one — open, switch, fol
   assertEquals(selected(), ["paper"], "the opened app's tab is selected at once");
 
   // SWITCH: one settle for the platform's microtask, then the swap -- of frames AND of the tab. The frame
-  // this swap moves OFF screen is kept, document and all (card t20261025-165029-f0bb): a switch is a
-  // display swap, and nothing is re-pointed.
+  // this swap moves OFF screen is kept, document and all: a switch is a display swap, and nothing is
+  // re-pointed.
   click(1);
   await new Promise((r) => setTimeout(r, 0));
   const viewer = () => frameOf({ nodes }, "viewer")!;
@@ -984,9 +923,8 @@ Deno.test("web tabs: the tab shows the title, and a rename relabels in place wit
   const tabs = () => nodes.tabs.children;
   assertEquals(tabs()[0].children[1].textContent, "Draft 1", "the title, not the name");
   assertEquals(tabs()[1].children[1].textContent, "viewer", "no title: the name");
-  // THE TOOLTIP NAMES THE APP, because the label is the title (the file viewer's is just the file). The
-  // VIEWER COUNT LEFT IT ON 2026-10-20 -- it went from the label to the tooltip in September and is now
-  // nowhere on a tab, because nothing acts on it and it is not a warning.
+  // THE TOOLTIP NAMES THE APP, because the label is the title (the file viewer's is just the file). No
+  // viewer count is on a tab, because nothing acts on it and it is not a warning.
   // MUTANT: tabTip without the app's name -- fails here.
   assertEquals(tabs()[0].title, "paper \u2014 Draft 1 \u00b7 click to show");
   assertEquals(tabs()[1].title, "viewer \u00b7 click to show", "no title: just the name");
@@ -1012,19 +950,15 @@ Deno.test("web tabs: the tab shows the title, and a rename relabels in place wit
   assertEquals(tabs()[0].getAttribute("aria-current"), "true", "still the selected tab");
 });
 /**
- * THE FRAME FOLLOWS ITS APP'S BYTES, NOT THE VERSION'S DIRECTION (card t20261025-201529-5968). The strip
- * carries each app's ETag beside the version, and the TAG -- not the direction -- is what a redraw reloads
- * an open frame on: loombot keeps no memory across a restart (ruling 2), so the next life counts from 1 under
- * a frame standing on 3, and an upward-only check would strand the frame on the old bytes. Equal bytes give
- * an equal tag across a restart, so a restart that touched nothing reloads nothing; a version move with no
- * tag change (a rename's shape) reloads nothing; and an answer with no tag at all -- an older loombot, an edge
- * on the bundle it was released with -- is decided by the version.
+ * The frame follows its app's BYTES, not the version's direction. The strip carries each app's ETag,
+ * and the tag is what a redraw reloads an open frame on: loombot keeps no memory across a restart, so the
+ * next life counts from 1 under a frame standing on 3. Equal bytes give an equal tag, so a restart that
+ * touched nothing reloads nothing; a version move with no tag change (a rename) reloads nothing; and an
+ * answer with no tag at all (an older loombot) is decided by the version.
  *
- * MUTANTS, each confirmed to fail here: the reload keyed on ANY version move instead of the tag (the
- * version-move-without-a-tag case reloads); the tag compared against the strip's own entry rather than the
- * record's frozen stamp (the entry is always the new value, so every real change is missed and the restart
- * case never reloads); the record's stamp never updated (the next redraw reloads again -- the unchanged
- * case shows it).
+ * Mutants this fails: reloading on ANY version move; comparing the tag against the strip's own entry
+ * rather than the record's frozen stamp (the restart case never reloads); never updating the record's
+ * stamp (the unchanged case reloads again).
  */
 Deno.test("web app bytes: a frame follows its app's ETag across a restart, and only a tag change reloads", async () => {
   const apps = [
@@ -1099,15 +1033,10 @@ Deno.test("web app bytes: a frame follows its app's ETag across a restart, and o
   );
 });
 /**
- * ONE DOT, TWO STATES, AND NO WORDS. A tab is a dot, a label and a tooltip: the dot says whether the app's
- * channel is up, and the person reading it is told NOTHING about the audience. The count is out of the
- * tooltip too (Xiaohu, 2026-10-20, asking a second time: in September "instead of showing the number of
- * viewers, can we just use a different background colour", and now "I do not see what player gone and no
- * player mean -- a broken connection showing orange is enough").
- *
- * **THE FACTS ARE UNTOUCHED AND STILL DECIDE THINGS**: `player` and `viewers` are in loombot's `/apps`
- * payload, the redial and the channel's last-page call read them, and this page has only stopped PRINTING
- * them. MUTANT: the status span back in (the label assertions), or a third dot class (the class ones).
+ * One dot, two states, and no words: the dot says whether the app's channel is up, and nothing about
+ * the audience, not even in the tooltip. `player` and `viewers` are still in loombot's `/apps` payload
+ * and still decide the redial and the channel's last-page call; this page only does not print them.
+ * Mutants: the status span back in (the label assertions), or a third dot class (the class ones).
  */
 Deno.test("web tabs: one dot with two states, and a viewed app whose channel is down is still selected", async () => {
   const { nodes } = runPage({
@@ -1139,14 +1068,11 @@ Deno.test("web tabs: one dot with two states, and a viewed app whose channel is 
   assertEquals(live.getAttribute("aria-current"), null);
 });
 /**
- * A RESTART IS A START (2026-09-29). loombot drops an app's registration with its server and counts the next
- * life from zero, so a page that kept the first life's high-water mark (1 or more) swallowed the restart's 1 —
- * measured in Chrome: a restarted app never opened itself on a page that had watched it before. The mark is
- * now forgotten when the app leaves the strip, and reset when the count goes DOWN between reads (a restart
- * faster than the read, which never shows the app gone). The first-strip baseline still holds.
- *
- * MUTANTS, each confirmed to fail here: drop the forget-when-gone loop in drawTabs (the vanish case); drop
- * the count-went-down reset (the fast-restart case); drop the drewStrip guard (the fresh page).
+ * A restart is a start: loombot counts the next life of an app from zero, so the page forgets an app's
+ * high-water mark when it leaves the strip, and resets it when the count goes DOWN between reads (a
+ * restart faster than the read). The first-strip baseline still holds. Mutants this fails: the
+ * forget-when-gone loop in drawTabs dropped (the vanish case); the count-went-down reset dropped (the
+ * fast-restart case); the drewStrip guard dropped (the fresh page).
  */
 Deno.test("web reveal: an app that leaves and comes back reveals again, and so does one whose count went down", async () => {
   const apps: {
@@ -1263,14 +1189,13 @@ Deno.test("web reveal: a version bump on an app nobody opened mounts nothing, an
 });
 
 /**
- * THE LIST CONTROL ON A DESKTOP (unified-panels (a), Xiaohu 2026-09-27: the rail goes). #menu at the top row's
- * left end shows and hides the workspace list -- body data-side, which the CSS turns into a pushed column or
- * none -- says what a press will do (title and aria-label) and whether the list is shown (aria-expanded), and
- * keeps the choice as loom.side, the key the rail used. Only "hidden" is stored, and the rail's stored "rail"
- * still means hidden, so nobody's collapsed list springs open at the upgrade. A desktop never opens the drawer.
+ * The list control on a desktop: #menu at the top row's left end shows and hides the workspace list
+ * (body data-side, which the CSS turns into a pushed column or none), says what a press will do (title
+ * and aria-label) and whether the list is shown (aria-expanded), and keeps the choice as loom.side. Only
+ * "hidden" is stored, and a stored "rail" also means hidden. A desktop never opens the drawer.
  *
- * MUTANTS, each confirmed to fail here: the click not writing loom.side (the reload half); aria-expanded not
- * following (the announcement); "rail" not read as hidden (the upgrade line); the mousedown not cancelled.
+ * Mutants this fails: the click not writing loom.side (the reload half); aria-expanded not following;
+ * "rail" not read as hidden; the mousedown not cancelled.
  */
 Deno.test("web: the list control shows and hides the session list on a desktop, announced, remembered as loom.side", () => {
   assertStringIncludes(
@@ -1330,9 +1255,9 @@ Deno.test("web: on a phone the list is a drawer that starts closed; the scrim, a
   const p = runPage({ store, width: 390 });
   const m = p.nodes.menu;
   const drawer = () => p.body.dataset.drawer;
-  // WHAT THE STORE HELD BEFORE THE DRAWER WAS TOUCHED. It is not empty: the page notes its own load
-  // count and the reader's place in the same Map (client/panel.js, 2026-10-09). What this test is about
-  // is that the drawer adds NOTHING to it, so the comparison is against this, not against empty.
+  // WHAT THE STORE HELD BEFORE THE DRAWER WAS TOUCHED. It is not empty: the page notes its own load count
+  // and the reader's place in the same Map (client/panel.js). The drawer adds NOTHING to it, so the
+  // comparison is against this, not against empty.
   const stored = [...store.entries()];
   assertEquals(drawer(), "closed", "a phone starts with the drawer closed");
   assertEquals(m.getAttribute("aria-expanded"), "false");
@@ -1468,10 +1393,9 @@ Deno.test("web: the top row names the current SESSION with its own status dot", 
     "loom \u00b7 work/loom \u00b7 waits for input",
     "and the tooltip says where it works and what the dot means",
   );
-  // AND THE SAME WORDS SIT ON THE LINE ITSELF (#where), because the phone stylesheet HIDES the name: a
-  // tooltip that went off screen with the text it explains would be no tooltip at all (Xiaohu, 2026-10-02).
-  // Compared against the name's own title rather than retyped, so the two cannot drift apart -- the literal
-  // above is what pins the words.
+  // AND THE SAME WORDS SIT ON THE LINE ITSELF (#where), because the phone stylesheet HIDES the name, and a
+  // tooltip that went off screen with the text it explains would be no tooltip at all. Compared against the
+  // name's own title rather than retyped, so the two cannot drift apart.
   assertEquals(
     p.nodes.where.title,
     p.nodes.wherename.title,
@@ -1480,16 +1404,12 @@ Deno.test("web: the top row names the current SESSION with its own status dot", 
 });
 
 /**
- * THE APP MENU: one control in the row, and every exit a menu has.
+ * The app menu: one button whatever the number of apps (a row of tabs runs out of width on a phone),
+ * and it NAMES the app on screen, so the row answers "what am I looking at" without being opened.
  *
- * One button whatever the number of apps, because a row of tabs runs out of width on a phone (a 34-character
- * filename in a tab pushed the controls towards the edge, reported 2026-09-30), and it NAMES the app on screen,
- * so the row still answers "what am I looking at" without being opened.
- *
- * MUTANTS, each confirmed to fail here: the button not toggling (aria-expanded stuck); the label left at
- * "Apps" while an app is on screen; data-apps never set (the control shows with an empty menu); a pick not
- * closing the menu; Hide not closing it; Escape or the outside pointerdown dropped; the containment test
- * dropped, so a pointer down INSIDE the menu closes it before the row's own handler runs.
+ * Mutants this fails: the button not toggling (aria-expanded stuck); the label left at "Apps" while an
+ * app is on screen; data-apps never set; a pick, or Hide, not closing the menu; Escape or the outside
+ * pointerdown dropped; the containment test dropped (a pointer down INSIDE the menu closes it first).
  */
 Deno.test("web app menu: one button names the app, and the menu closes on every exit", async () => {
   const apps = [
@@ -1545,9 +1465,9 @@ Deno.test("web app menu: one button names the app, and the menu closes on every 
   );
   assertEquals(label(), "Apps", "with nothing on screen the button goes back to offering the menu");
 
-  // ESCAPE, the keyboard exit — and it is the DOCUMENT's, not the window's (2026-10-09): the menu is a layer
-  // on the one escape stack (client/panel.js escLayers), whose single listener is registered on the document,
-  // so that is where a browser's keydown meets it. See the next test for what the ranking buys.
+  // ESCAPE, the keyboard exit, is the DOCUMENT's, not the window's: the menu is a layer on the one escape
+  // stack (client/panel.js escLayers), whose single listener is on the document. See the next test for what
+  // the ranking buys.
   click(nodes.appmenubtn);
   fire("keydown", { key: "Escape" });
   assertEquals(open(), false, "Escape shuts it");
@@ -1566,18 +1486,12 @@ Deno.test("web app menu: one button names the app, and the menu closes on every 
   assertEquals(open(), false, "a press anywhere else shuts it");
 
   // AND THE APP PANEL, which is a SEPARATE DOCUMENT: a pointer down in there never reaches the window
-  // listener above. This is the report that put the second path in (the menu stayed open over an app the
-  // human had clicked into, while the same press on the banner or the chat shut it).
-  //
-  // **IT IS A MESSAGE, and this page never reaches into the frame.** A listener attached through
-  // `appFrame.contentDocument` works only while the frame is SAME-ORIGIN — the very thing a PUBLISHED app
-  // stops being. The app's own document posts `{type:"loom/panel-dismiss"}` (the line loombot splices into
-  // every page it serves) and this page filters it.
-  //
-  // EVERY WAY OF GETTING THE FILTER WRONG IS BELOW, because a dismiss that fires on any message at all is a
-  // menu that shuts whenever some other window happens to post: another window's source, another origin, a
-  // different type, and a string instead of an object.
-  // MUTANT: drop the source or the origin check, or re-attach a listener in the frame's document.
+  // listener above. It arrives as a MESSAGE, and this page never reaches into the frame: a listener via
+  // `appFrame.contentDocument` works only while the frame is same-origin, which a published app is not.
+  // The app's document posts `{type:"loom/panel-dismiss"}` (loombot splices the line into every page) and
+  // this page filters it. Every wrong filter is below, because a dismiss on any message shuts the menu
+  // whenever another window posts: another source, another origin, another type, a string. Mutant: drop
+  // the source or the origin check, or attach a listener in the frame's document.
   const frameWindow = {};
   // THE FRAME THE POOL BUILT for the app this test opened above -- provenance is checked against the
   // frames the panel actually keeps, not against a node a fixture happens to have.
@@ -1615,35 +1529,21 @@ Deno.test("web app menu: one button names the app, and the menu closes on every 
 });
 
 /**
- * ESCAPE CLOSES ONE LAYER, AND THE APP MENU IS THE ONE ON TOP (2026-10-09). The app menu and the phone's
- * drawer can be open at once — a tab pressed in the menu switches the app UNDER a drawer that stayed open,
- * which is why the menu is one of the drawer's exits at all — and until this landed ONE press closed BOTH:
- * the app menu's listener was on the window and the drawer's on the document, with no order between them.
- * Both are layers on the one stack now (client/panel.js escLayers: the menu is PAGE_JS's own row at rank 80,
- * the drawer's at 60), and the ranks are paint order — the menu is at the end of the body, over the scrim.
+ * Escape closes one layer, and the app menu is the one on top. The app menu and the phone's drawer can
+ * be open at once (a tab pressed in the menu switches the app under a drawer that stayed open); both are
+ * layers on one stack (client/panel.js escLayers: the menu at rank 80, the drawer at 60), and the ranks
+ * are paint order. Registering the app menu under the drawer's rank fails this.
  *
- * MUTANT, confirmed to fail: registering the app menu at a rank UNDER the drawer's, which closes the drawer
- * first and leaves the menu hanging over the page it was opened from.
- */
-/**
- * **ONE MENU AT A TIME, AND A PRESS INSIDE THE APP REACHES WHICHEVER ONE IS OPEN** (card
- * t20261021-063446-f637: "three dropdown menus, three different designs", and "the menu inside an app does
- * not collapse when he clicks elsewhere").
+ * One menu at a time, and a press inside the app reaches whichever one is open. This page's Apps
+ * switcher and the agent menu on a workspace row are two pieces of code in two files, so "only one is
+ * open" is kept in one place (client/panel.js menuLayer/shutMenu). A click in the app's frame is a
+ * pointerdown in a separate document, so the row menu is shut through the same
+ * `{type:"loom/panel-dismiss"}` message the switcher uses.
  *
- * Three menus exist: this page's Apps switcher, the agent menu on a workspace row, and an app's own header
- * menu in the app's frame. The first two are in THIS document and are two pieces of code in two files, so
- * "only one is open" and "the press that dismisses lands on the open one" cannot be a rule each of them keeps
- * by hand -- they register in one place (client/panel.js menuLayer/shutMenu) and this is what that buys.
- *
- * AND THE DISMISS THAT ARRIVES AS A MESSAGE, which is the half a fake DOM would never have found: a click in
- * the app's frame is a pointerdown in a SEPARATE DOCUMENT, so no click of this page's ever fires for it. The
- * row menu is shut through the same `{type:"loom/panel-dismiss"}` message the switcher uses -- one mechanism,
- * not a second -- so what the person does INSIDE the app does not leave it hanging.
- *
- * MUTANTS, each confirmed to fail here: drop `shutMenu("session")` from the row trigger (both menus open at
- * once); drop `shutMenu("apps")` from setAppMenu (the same, the other way round); put the panel-dismiss
- * handler back to `if (appMenuOpen()) closeAppMenu()` (the row menu stays open over the app); drop the
- * sessionmenu escLayer (Escape is eaten by the drawer under it, or by nothing).
+ * Mutants this fails: `shutMenu("session")` dropped from the row trigger, or `shutMenu("apps")` from
+ * setAppMenu (both menus open at once); the panel-dismiss handler reduced to
+ * `if (appMenuOpen()) closeAppMenu()` (the row menu stays open over the app); the sessionmenu escLayer
+ * dropped (Escape is eaten by the drawer under it, or by nothing).
  */
 Deno.test("web menus: one open at a time, Escape shuts the row menu, and a press in the app shuts it too", async () => {
   const apps = [{ name: "tally", player: true, viewers: 0 }];
@@ -1759,14 +1659,11 @@ Deno.test("web app menu: no apps, no control", async () => {
     "and the open menu closes rather than showing a rule alone",
   );
 });
-// **A NEW DOCUMENT OF THE PAGE IS A READER ARRIVING** (phone report, 2026-10-09: "刷新页面后聊天历史翻到了最开始，不是最后"):
-// a FRESH DOCUMENT must go to the NEWEST message, and a reader who has scrolled up must not be pulled back to
-// it by the frames that follow.
-//
-// MUTANTS, each run and RED against this test: the page opening with `atBottom` false (the first
-// assertion), and the state render scrolling whoever is there instead of only a reader at the bottom (the
-// second). A SECOND document of the same tab in the same sessionStorage opens at the newest message too,
-// because the page remembers no place across documents.
+// **A NEW DOCUMENT OF THE PAGE IS A READER ARRIVING**: a fresh document goes to the NEWEST message, and a
+// reader who has scrolled up is not pulled back to it by the frames that follow. A second document of the
+// same tab opens at the newest message too, because the page remembers no place across documents.
+// MUTANTS: the page opening with `atBottom` false (the first assertion), and the state render scrolling
+// whoever is there instead of only a reader at the bottom (the second).
 Deno.test("web: a page the browser loaded lands on the newest message", async () => {
   const apps = [{ name: "paper", player: true, viewers: 1, version: 1, reveal: 0 }];
   const store = new Map<string, string>(); // ONE tab: the same sessionStorage across both documents
@@ -1803,18 +1700,12 @@ Deno.test("web: a page the browser loaded lands on the newest message", async ()
   );
 });
 /**
- * **A PAGE CARRIED AS A FRAME SCROLLS ITS OWN TRANSCRIPT AND NEVER READS THE SHELL** (card
- * t20261028-043441-1e6c).
- *
- * The document does not scroll at all: the shell is a grid and
- * the transcript is its own scroll container, so the reader's place means the same thing inside a frame as
- * in a tab, and no window outside the transcript can be the one the reader is scrolling. What this pins is
- * that the page neither READS the parent nor ASKS it to scroll, whichever way the reader moves.
- *
- * MUTANTS, each confirmed to fail here: the parent read back into the reader readings (the follow would
- * land on the shell and `page.scrolls` would be empty at the live edge); the parent listened to (its
- * scroll event would be the one that says the reader is up); the transcript's own scrollTop not used (the
- * reader's place would read 0, and a reader who was up would be followed to the edge).
+ * A page carried as a frame scrolls its own transcript and never reads the shell. The document does not
+ * scroll: the shell is a grid and the transcript is its own scroll container, so the reader's place
+ * means the same inside a frame as in a tab. The page neither READS the parent nor ASKS it to scroll.
+ * Mutants this fails: the parent read back into the reader readings (`page.scrolls` empty at the live
+ * edge); the parent's scroll listened to; the transcript's own scrollTop not used (a reader who was up
+ * would be followed to the edge).
  */
 Deno.test("a page carried as a frame scrolls its own transcript, and never reads its shell's window", () => {
   const frame = {
@@ -1878,9 +1769,8 @@ Deno.test("web top row: the apps menu is the apps and Hide, no tab carries an ar
   );
   // THE MARKUP. The top row carries the list control and ONE app control; the apps and the one action are in
   // that control's menu, which sits at the END of the body so document order paints it over the app panel
-  // (no z-index anywhere on this page — tests/web_test.ts asserts the zero).
-  // THE SLICE ENDS AT THE WELCOME, which is what follows the row in the body now (2026-10-22): `#log` is one
-  // element further on, and a slice that ran to it would put the greeting inside "the top row".
+  // (no z-index anywhere on this page -- tests/web_test.ts asserts the zero). The slice ends at the welcome,
+  // which follows the row in the body; `#log` is one element further on.
   const top = PAGE.slice(PAGE.indexOf('<div id="top">'), PAGE.indexOf('<div id="welcome"'))
     .replace(/<!--[\s\S]*?-->/g, "");
   const atTop = (id: string) => top.indexOf('id="' + id + '"');

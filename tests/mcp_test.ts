@@ -64,11 +64,8 @@ async function until(ok: () => Promise<boolean> | boolean, budgetMs = 30_000) {
   while (!(await ok()) && performance.now() < by) await realSleep(20);
 }
 
-// The legacy positional array spec is gone from the TYPE, not merely unused. It used to build a spec
-// whose `env` and `cwd` came from `opts` INSTEAD of the spec, so the two shapes took their environment
-// from different places; no production caller ever passed one, and the 8 test call sites that did now
-// pass `{command, args}`. This is the pin: restore the union and the expected error disappears, which
-// fails `deno check` here rather than silently readmitting the shape.
+// A server spec is an object, never a positional array, and the TYPE says so: restoring the union makes
+// the expected error below disappear, which fails `deno check` here.
 // @ts-expect-error a server spec is an object, never a positional array
 const _noPositionalSpec: Parameters<typeof mountMcpServer>[2] = ["deno", SERVER];
 
@@ -469,11 +466,9 @@ Deno.test("mcp: ...and NOT readable when the server writes outside the grants", 
 });
 
 Deno.test("mcp: session wiring points an MCP child's TMPDIR at the run dir", async () => {
-  // The two tests above prove the mechanism; this proves the Session SUPPLIES it, because a regression
-  // there would be invisible until a real server returned a path. It mounts through `bridge.mcp.mount` —
-  // the door `startWorker.mcp` reaches, `#mountServer` — a server whose command first dumps its
-  // environment, and reads TMPDIR from the dump. (It used to grep session.ts for
-  // `TMPDIR: this.rollout.tmpDir`, which any rename of that line breaks.)
+  // The two tests above prove the mechanism; this proves the Session SUPPLIES it. It mounts through
+  // `bridge.mcp.mount` (the door `startWorker.mcp` reaches, `#mountServer`) a server whose command first
+  // dumps its environment, and reads TMPDIR from the dump.
   const workdir = await scratchDir("loom-mcp-tmpdir-");
   const dump = join(workdir, "env.txt");
   const session = await Session.open({
@@ -490,11 +485,9 @@ Deno.test("mcp: session wiring points an MCP child's TMPDIR at the run dir", asy
     });
     const tmp = (await Deno.readTextFile(dump)).split("\n").find((l) => l.startsWith("TMPDIR="));
     assertEquals(tmp, "TMPDIR=" + session.rollout.tmpDir, "the server must get the RUN's temp dir");
-    // AND THE RUN'S TEMP DIR IS *INSIDE* THE RUN (2026-10-01): `<runDir>/tmp`, made when the run starts. It
-    // used to be a `loom-run-…` folder under the OS temp root, which nothing swept once the run was killed —
-    // 259 of them were measured sitting there, one holding 3.86M files — and the sweep that existed for them
-    // had to guess "is this run over?" from a pid and an age. Inside the run there is nothing to guess:
-    // `prune_runs` deletes the run folder whole, this with it (see the prune test that pins that).
+    // AND THE RUN'S TEMP DIR IS *INSIDE* THE RUN: `<runDir>/tmp`, made when the run starts, so
+    // `prune_runs` deletes it with the run folder and nothing has to guess whether a run is over (the prune
+    // test pins that).
     assertEquals(
       session.rollout.tmpDir,
       join(session.runDir, "tmp"),
@@ -512,12 +505,11 @@ Deno.test("mcp: session wiring points an MCP child's TMPDIR at the run dir", asy
 });
 
 Deno.test("mcp: LOOM_APP_DATA_DIR is set ONLY for a server that declared durable data", async () => {
-  // THE VARIABLE'S ABSENCE IS THE SIGNAL (2026-10-01, `tracking:one-library-and-sessions-instead-of-workspaces`).
-  // An app INHERITS what any process inherits and is TOLD only what it could not derive. Per-run state is the
-  // first kind — `TMPDIR`, the test above — and durable data is the second: it is passed only to a mount that
-  // declared it (`spec.data`, whose one caller is `startWorker.mcp(name, command, args, { data: true })`), and
-  // the harness CREATES the directory it passes, because a variable naming a directory nobody made is one an
-  // app cannot use. `home` is a temp dir: this must never touch the real `~/.loom`.
+  // THE VARIABLE'S ABSENCE IS THE SIGNAL. An app INHERITS what any process inherits and is TOLD only what
+  // it could not derive. Per-run state is the first kind (`TMPDIR`, the test above); durable data is the
+  // second: it is passed only to a mount that declared it (`spec.data`, from
+  // `startWorker.mcp(name, command, args, { data: true })`), and the harness CREATES the directory it
+  // passes. `home` is a temp dir: this must never touch the real `~/.loom`.
   const home = await scratchDir("loom-mcp-home-");
   const workdir = await scratchDir("loom-mcp-appdata-");
   const dump = join(workdir, "env.txt");
@@ -560,17 +552,15 @@ Deno.test("mcp: LOOM_APP_DATA_DIR is set ONLY for a server that declared durable
 });
 
 Deno.test("mcp: a server that handshakes then goes SILENT is bounded, not left for 60s", async () => {
-  // Reported in a code review and downgraded there as "not a hang" — but it is 4x the bound this file
-  // deliberately chose, on the path immediately after the one that was bounded, and `HANDSHAKE_MS`'s own
-  // docstring gives the reason it matters: 60s "reads as loom being wedged" rather than as a bad
-  // argument. Measured before the fix: the SDK's 60s default. After: 17.0s against a 15s bound.
+  // The tool listing has its own bound: the SDK's 60s default "reads as loom being wedged" rather than as
+  // a bad argument (`HANDSHAKE_MS`'s docstring).
   //
-  // THE SHIPPED BOUND, ON A FROZEN CLOCK. Two bounds sit on this mount and they are NOT the same wait: the
-  // handshake's window contains a CHILD PROCESS START (`deno run` coming up, 1.5-3.8s measured on a loaded
-  // machine), the listing's is a server that already answered `initialize`. With the clock frozen the
-  // handshake cannot fire however slowly the child starts, and the clock moves only once the fixture has
-  // HEARD `tools/list` — the SDK sets that request's timer as it queues it, so the timer exists by then.
-  // So the property is pinned to the millisecond: still waiting 1ms before `HANDSHAKE_MS`, given up at it.
+  // THE SHIPPED BOUND, ON A FROZEN CLOCK. The two bounds on this mount are not the same wait: the
+  // handshake's window contains a CHILD PROCESS START (seconds on a loaded machine), the listing's is a
+  // server that already answered `initialize`. With the clock frozen the handshake cannot fire however
+  // slowly the child starts, and the clock moves only once the fixture has HEARD `tools/list` (the SDK
+  // sets that request's timer as it queues it). So the property is pinned to the millisecond: still
+  // waiting 1ms before `HANDSHAKE_MS`, given up at it.
   const deaf = fromFileUrl(new URL("./fixtures/deaf_mcp_server.ts", import.meta.url));
   const logDir = await scratchDir("loom-mcp-deaf-log-");
   const log = async () => await Deno.readTextFile(join(logDir, "stderr")).catch(() => "");
@@ -628,22 +618,15 @@ Deno.test("mcp: a server that handshakes then goes SILENT is bounded, not left f
 });
 
 Deno.test("mcp: a mount that fails AFTER connecting does not leak the child", async () => {
-  // The connection is live from `connect` onward, so anything failing later — `tools/list` on a server
-  // that handshakes and then breaks — would leave a child process running with nothing holding a
-  // reference: the caller sees only the throw and never gets an `McpConnection` to close.
+  // The connection is live from `connect` onward, so anything failing later (`tools/list` on a server that
+  // handshakes and then breaks) would leave a child running that nothing references: the caller sees only
+  // the throw and never gets an `McpConnection` to close.
   //
-  // Counted with `pgrep -P <us> -f half_mcp_server`: children of THIS process whose command line is
-  // the fixture, and nothing else. A bare `-P` was the bug — it counts EVERY child of the test
-  // process, and `deno test --parallel` runs all 40 test files in ONE process (measured: three files
-  // reported the same `Deno.pid`). So a neighbouring file spawning a repl, a shell worker or an MCP
-  // child anywhere in its own 10 s window landed in this count, and the assertion failed here while
-  // naming a leak that never happened. Reproduced deliberately: sampling `before`, then having a
-  // neighbour fork three `sleep`s, fails with "left 3 child process(es) running"; two concurrent
-  // suites on this machine reproduced the real thing at "left 1".
-  //
-  // `-P` AND `-f` together are what make it isolated (verified: both must match), and the fixture
-  // name cannot collide with another test's children. Polled rather than checked once, since a
-  // SIGTERM'd child is reaped asynchronously.
+  // Counted with `pgrep -P <us> -f half_mcp_server`: `deno test --parallel` runs every test file in ONE
+  // process, so a bare `-P` would count a neighbouring file's repls, shell workers and MCP children and
+  // name a leak that never happened. `-P` AND `-f` together isolate the count, and the fixture name cannot
+  // collide with another test's children. Polled rather than checked once, since a SIGTERM'd child is
+  // reaped asynchronously.
   const halfChildren = async () => {
     const out = await new Deno.Command("pgrep", {
       args: ["-P", String(Deno.pid), "-f", "half_mcp_server"],
@@ -739,8 +722,8 @@ Deno.test("mcp: a REMOTE server mounts over Streamable HTTP and its tool is call
 });
 
 Deno.test("mcp: a server entry with neither command nor url is refused by NAME", async () => {
-  // A config mistake must not read as a broken harness. `{}` used to reach `StdioClientTransport` as
-  // `command: undefined` and fail somewhere inside the SDK.
+  // A config mistake must not read as a broken harness: `{}` is refused before it can reach
+  // `StdioClientTransport` as `command: undefined`.
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir: await scratchDir("loom-mcp-bad-"),
@@ -781,10 +764,9 @@ Deno.test("mcp: a server mounts from a COMMAND, with no config file anywhere", a
       args: ["run", "-A", SERVER],
     });
     assert(names(tools).includes("add"), "a command must mount: got " + JSON.stringify(tools));
-    // Nothing on disk declared it — the mount is the only reason it exists.
-    // `.loom` is the RUN's, not a declaration: the run's scratch is `<runDir>/tmp` and it is made when the
-    // run starts (2026-10-01), so a workdir that holds only the run folder and the scripted provider's file
-    // is still a workdir holding no config at all.
+    // Nothing on disk declared it -- the mount is the only reason it exists. `.loom` is the RUN's, not a
+    // declaration (the run's scratch is `<runDir>/tmp`), so a workdir holding only the run folder and the
+    // scripted provider's file holds no config at all.
     assertEquals(
       [...Deno.readDirSync(workdir)].map((e) => e.name).sort(),
       [".loom", "script.json"],
@@ -797,9 +779,8 @@ Deno.test("mcp: a server mounts from a COMMAND, with no config file anywhere", a
 });
 
 Deno.test("mcp: a mount with neither command nor url is refused before anything spawns", async () => {
-  // The shape that used to mean "look it up in the declared set". With discovery gone there is nothing
-  // to look up, so it must be a clear refusal rather than `command: undefined` reaching the SDK — and
-  // the message has to name the verb that does work, since this is the old call an agent will retry.
+  // A bare name with no command or url must be a clear refusal rather than `command: undefined` reaching
+  // the SDK, and the message names the verb that does work, since this is a call an agent will retry.
   const workdir = await scratchDir("loom-mcp-nospec-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -823,31 +804,14 @@ Deno.test("mcp: a mount with neither command nor url is refused before anything 
 });
 
 /**
- * What bounds a mount now, and why the old answer could not survive option A.
+ * What bounds a mount: every command reaches the harness because agent code named it, so the bound is
+ * uniform. A `command` needs `allowSh` because the harness spawns it at `-A`; a `url` does not,
+ * because there is no network capability to gate (network denial is the container's job, not loom's).
+ * So a `--no-repl-sh` run cannot start a local server at all. The tests below pin refused, allowed, and
+ * the remote path that works under both flags; they assert conduct, not the spelling of the check.
  *
- * A DECLARED server would be exempt if the bound were who WROTE `<entry>/mcp.json` rather than what it runs.
- * That rule needs a declared set to be about, and there is none — every command reaches the harness because
- * agent code named it — so the bound is uniform: a `command` needs `allowSh` because the harness spawns it
- * at `-A`, and a `url`
- * does not, because there is no network capability to gate — network denial is the container's job,
- * not loom's.
- *
- * That is a REGRESSION in reach and it is deliberate: a `--no-repl-sh` run can no longer start a local
- * server at all. The three tests below pin all three halves — refused, allowed, and the remote path that
- * still works under both flags — because the middle one is the one a "tidy the condition" change breaks.
- *
- * (The predecessor of these also documented a worse failure: a test that asserted this rule by GREPPING
- * `session.ts` for "allowSh". It tested spelling, not conduct, and its premise was wrong, so it pinned
- * the hole OPEN — an attempt to add the gate failed it. Behaviour, always.)
- */
-/**
- * The `allowSh` gate on an INLINE `command`, and the declared path it must not break.
- *
- * Two comments — `js_repl.ts` mountServer and `bridge.ts` /mcp/mount — told readers this gate existed,
- * both pointing at `Session.#mountServer` for the rule, while no check was ever written. Under
- * `--no-repl-sh` a repl has no `--allow-run` and `sh` is not even defined, yet an inline `command` was
- * spawned by the harness (which runs `-A`): a complete escape of the flag whose purpose is "this run
- * may not start processes". Documented security is worse than absent security, because it is believed.
+ * The `allowSh` gate on an INLINE `command`: under `--no-repl-sh` a repl has no `--allow-run` and `sh`
+ * is not defined, so a command the harness spawned at `-A` would be a complete escape of the flag.
  */
 Deno.test("mcp: a command is refused when subprocesses are denied", async () => {
   const workdir = await scratchDir("loom-gate-");
@@ -947,12 +911,10 @@ async function scriptFile(dir: string, steps: unknown[]): Promise<string> {
 }
 
 Deno.test("mcp: an inline URL is NOT gated — the gate is about SPAWNING, by decision", async () => {
-  // Xiaohu's call: taking the network down must not take an app's tools with it, and a run that must
-  // not reach the network is confined by its CONTAINER rather than by a flag here. So the decision
-  // stands on its own: `allowSh` gates a
-  // `command` because the HARNESS spawns one at `-A`, and a `url` is not spawned, so nothing gates
-  // it. The mutation this defends against is "tidy the condition to cover `url` as well", which
-  // would deny a remote server to exactly the runs that most want tools without subprocesses.
+  // Taking the network down must not take an app's tools with it; a run that must not reach the network
+  // is confined by its CONTAINER rather than by a flag here. `allowSh` gates a `command` because the
+  // HARNESS spawns one at `-A`, and a `url` is not spawned, so nothing gates it. Tidying the condition to
+  // cover `url` would deny a remote server to exactly the runs that most want tools without subprocesses.
   const { startHttpMcpServer } = await import("./fixtures/http_mcp_server.ts");
   const remote = startHttpMcpServer();
   const workdir = await scratchDir("loom-gate-url-");
@@ -1072,22 +1034,14 @@ Deno.test("mcp: a dotted tool name is reported and listed in the bracket form th
 });
 
 Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and all", async () => {
-  // The DEFECT this pins, and it was a documented intention. Both mount verbs returned bare NAMES, and
-  // `mountMcp` said so in its own doc comment: "Returns the tool names, so the surface is learned from
-  // the call that created it ... why neither needs a follow-up `help`." Measured cost, 2026-09-22: an
-  // agent mounted a Slack channel server, saw one tool called `post`, inferred from the NAME that it took
-  // text — `post` also takes `paths`, file attachments — reimplemented uploading against the MCP server by
-  // hand, passed `channel_id` where the parameter is `channelId`, and the ignored key meant the file was
-  // created and never shared. Twice the human said he could not see the screenshots.
+  // A mount reports the surface it created, signatures and all: a bare tool NAME invites an agent to
+  // guess its parameters (`post` also takes `paths`; the key is `channelId`, not `channel_id`), and a
+  // guess that is ignored fails silently.
   //
   // `sameAsHelp` is the assertion that cannot drift: the report is built from the help text of the
-  // FUNCTION OBJECTS the mount installed, so a second private formatter — however carefully copied —
-  // fails here the moment it differs by one byte.
-  //
-  // It also pins a second defect the specs fixed. The repl used to seed its catalogue with
-  // `{server, name}` STUBS so the namespace was callable on the next line, and a stub carries no
-  // `inputSchema` — so `help` in the SAME exec as the mount rendered `mini.add()`, parameters and all
-  // missing, until the asynchronous catalogue push replaced it. Both probes below run in that exec.
+  // FUNCTION OBJECTS the mount installed, so a second private formatter fails here the moment it differs
+  // by one byte. Both probes below run in the SAME exec as the mount, so `help` there must already carry
+  // each tool's `inputSchema`.
   const workdir = await scratchDir("loom-mount-report-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1132,19 +1086,11 @@ Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and 
   }
 });
 Deno.test("mcp: help(workers.<name>) names the server's LOG FOLDER, and the folder is really there", async () => {
-  // **A capability that had to be rebuilt somewhere else rather than lost in the rename.**
-  // `workers.get(id).describe().logDir` was how an agent found where a worker's output went, and the handle
-  // it hung off is deleted — so an agent left to construct `<run>/mcp/<name>/` by hand would get it wrong,
-  // which is the failure `logDir` itself was added for (`logPath` once advertised `w-2.log` while the
-  // output was in `w-2-default.log`).
-  //
-  // It lives in `help(workers.<name>)` because it is decided at mount time and never changes: static, so
-  // documentation rather than state, which is the rule that keeps `help` from becoming a listing verb.
-  //
-  // Two halves, and the second is what makes it more than a string test: the path is REPORTED BY THE
-  // HARNESS (`/mcp/mount` -> `McpLayer.logDir` -> the connection that holds it), and the folder it names
-  // has to exist with the server's stderr in it. A mutant that drops the plumbing and lets the repl derive
-  // a plausible path fails the second half.
+  // `help(workers.<name>)` names where the worker's output goes. It lives in help because it is decided
+  // at mount time and never changes: documentation rather than state. Two halves: the path is REPORTED BY
+  // THE HARNESS (`/mcp/mount` -> `McpLayer.logDir` -> the connection that holds it), and the folder it
+  // names exists with the server's stderr in it; a repl that derived a plausible path itself fails the
+  // second half.
   const workdir = await scratchDir("loom-mcp-logdir-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1219,18 +1165,11 @@ Deno.test("mcp: help(startWorker) names EVERY verb, and the mcp one describes MC
 });
 
 Deno.test("caps: --no-repl-sh stops execution, and the repl's network is UNRESTRICTED", async () => {
-  // The pair of facts the docs state, tested together because the POINT is the contrast. There is one
-  // capability flag and it is a boundary: `allowSh`. The network is not a flag at all, so
-  // **the repl gets a plain `--allow-net`**, and a `fetch` to an arbitrary host succeeds even in the
-  // most restricted run loom can still produce.
-  //
-  // That second half is this test's reason to exist. A narrowing to
-  // `--allow-net=127.0.0.1:<bridge port>` — the shape a per-port grant would take — makes THIS fetch, a
-  // live listener on a different loopback port, fail with `NotCapable`. Asserting the permission through a real fetch
-  // rather than by reading the argv is deliberate: argv is a copy of the rule, and the OS is the rule.
-  //
-  // Stating a capability in prose and not testing it is how the `allowSh` comment came to describe a
-  // check nobody had written; the same applies to a capability whose flag was just deleted.
+  // One capability flag, `allowSh`, and it is a boundary. The network is not a flag, so the repl gets a
+  // plain `--allow-net` and a `fetch` to an arbitrary host succeeds even in the most restricted run. A
+  // narrowing to `--allow-net=127.0.0.1:<bridge port>` makes THIS fetch, to a live listener on another
+  // loopback port, fail with `NotCapable`. Asserted through a real fetch rather than the argv: argv is a
+  // copy of the rule, and the OS is the rule.
   const workdir = await scratchDir("loom-caps-");
   // A server that IS listening, so a REACHED is a real round trip and a refusal can only be the
   // sandbox rather than a dead port.
@@ -1289,18 +1228,11 @@ Deno.test("caps: --no-repl-sh stops execution, and the repl's network is UNRESTR
 });
 
 Deno.test("mcp: a worker's FIRST help(workers) says how to START a server, since none is listed", async () => {
-  // WHY THIS IS PINNED: an `available:` listing existed because a server an agent could HAVE would
-  // otherwise be invisible; with discovery gone there is nothing to list, and what has to survive is the
-  // WORKER BEING TOLD how to start one.
-  //
-  // The reason: a run read `help(workers)`, saw nothing advertised, concluded `startWorker` could not reach
-  // MCP, wrote that into a library entry as a dated fact, and hand-rolled a JSON-RPC stdio client to work
-  // around a feature it already had. A listing was one mitigation; naming the VERB and pointing at the
-  // library is the one that survives, and it does not depend on anything being declared.
-  //
-  // The system prompt carries the same sentence (rollout_surface_test asserts it there). Both, because
-  // they fail differently: the prompt is read once at the start, `help(workers)` is what an agent reaches
-  // for at the moment it wants a tool.
+  // `help(workers)` tells the worker how to start an MCP server: with nothing advertised, an agent
+  // concludes `startWorker` cannot reach MCP and hand-rolls a JSON-RPC client. Naming the VERB and pointing
+  // at the library does not depend on anything being declared. The system prompt carries the same sentence
+  // (rollout_surface_test asserts it there); both, because the prompt is read once at the start and
+  // `help(workers)` at the moment an agent wants a tool.
   const workdir = await scratchDir("loom-avail-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1330,17 +1262,12 @@ Deno.test("mcp: a worker's FIRST help(workers) says how to START a server, since
 });
 
 Deno.test("mcp: the handshake is bounded, and a failed mount leaves no child", async () => {
-  // Measured before this deadline existed, and the two transports failed differently:
-  //   a live-but-mute command (`sh -c "exec sleep 200"`) took 60s — the SDK's own request timeout
-  //   an http endpoint that accepts and never answers was UNBOUNDED: still blocked at 417s, and the
-  //   repl running it had to be killed
-  // Both read as loom being wedged rather than as a bad argument, which is the whole failure this
-  // bounds. The SHIPPED deadline, on a frozen clock that moves only once the child exists.
+  // Without this deadline the two transports fail differently: a live-but-mute command waits out the
+  // SDK's own 60s request timeout, and an http endpoint that accepts and never answers is UNBOUNDED.
   const bridge = { mount: () => {}, unmount: () => {} } as unknown as ToolBridge;
-  // A DURATION NOBODY ELSE IS SLEEPING FOR. `sleep 200` is how everyone waits, so the scan below used to match
-  // any neighbouring agent's `sleep 200` and report a leak this mount never had — the same defect that failed
-  // a gate on `seq 1 60` (`tests/spawned.ts`, `processesMatching`). The seconds are the only place an identity
-  // can go, because macOS `sleep` takes no second argument.
+  // A DURATION NOBODY ELSE IS SLEEPING FOR: the scan below must not match a neighbouring agent's
+  // `sleep 200` (`tests/spawned.ts`, `processesMatching`). The seconds are the only place an identity can
+  // go, because macOS `sleep` takes no second argument.
   const secs = await unusedSleepSeconds(20_000, 9_000);
   const time = new FakeTime();
   try {
@@ -1374,13 +1301,13 @@ Deno.test("mcp: the handshake is bounded, and a failed mount leaves no child", a
   } finally {
     time.restore();
   }
-  // And the child must be gone: `connect` never returned, so no McpConnection exists for the caller
-  // to close, and nothing else holds a reference. Measured before the fix: the process survived the
-  // failed mount for the rest of the session, invisible to every listing since a server is not a
-  // worker. Polled, because reaping is not synchronous with the throw.
+  // And the child must be gone: `connect` never returned, so no McpConnection exists for the caller to
+  // close, and a server is not a worker, so no listing would show it. Polled, because reaping is not
+  // synchronous with the throw.
+  //
   // MATCHED ON THIS RUN'S OWN DURATION, and not restricted to our surviving tree: `exec sleep` REPLACES the
-  // shell, and a child that outlives the process that spawned it is reparented to init — which is precisely
-  // the leak being asserted about, so a tree-only scan would be blind to it.
+  // shell, and a child that outlives its spawner is reparented to init -- the very leak being asserted
+  // about, so a tree-only scan would be blind to it.
   const left = async () => await processesMatching(`sleep ${secs}`);
   const by = Date.now() + 5_000;
   while (Date.now() < by && (await left()).length > 0) await new Promise((r) => setTimeout(r, 50));
@@ -1458,21 +1385,13 @@ Deno.test("mcp: a url that REFUSES the handshake is reported, with no second tra
 });
 
 Deno.test("stopWorker: a SERVER comes off, loaded code does not, and twice is harmless", async () => {
-  // The verb had NO behavioural coverage before this: a grep for it found the help text, the reserved-name
-  // list and the prompt, and nothing that ever called it. So the commit that renamed it is also where the
-  // test that it WORKS got written — from agent code, against a real stdio server.
+  // `stopWorker`, from agent code against a real stdio server. It stops workers only: loaded code has no
+  // stop, so `stopWorker("pdf")` answers `false` and `tools.pdf` is still callable afterwards
+  // (`repl_stop` is what reclaims what a module holds).
   //
-  // REWRITTEN BY `tracking:tools-and-workers-split`, and the change is a claim, not a spelling: this verb
-  // used to take a module too, and dropping one took its NAME while its timers, sockets and children kept
-  // running — a call that reported success for something it had not done. There is no stop for loaded code
-  // now, so the assertion is the opposite: `stopWorker("pdf")` answers `false` and `tools.pdf` is still
-  // callable afterwards. `repl_stop` is what reclaims what it holds.
-  //
-  // The return value is the rest of what is worth pinning. `true` when there was something, `false` when
-  // there was not: an agent that cannot tell "already gone" from "failed" spends a turn deciding, and
-  // dropping the same name twice is exactly what a retry does. The server half is also the half a repl-side
-  // delete cannot do on its own — a server is a child process — so `mountedServers` is checked at the
-  // harness end, where the client actually closes.
+  // The return value is pinned: `true` when there was something, `false` when there was not, so a retry
+  // that drops the same name twice can tell "already gone" from "failed". A server is a child process,
+  // so `mountedServers` is checked at the harness end, where the client actually closes.
   const workdir = await scratchDir("loom-mount-del-");
   await Deno.writeTextFile(join(workdir, "tool.ts"), "export const greet = () => 'hi';");
   const session = await Session.open({
@@ -1562,11 +1481,10 @@ function mcpNotices(transcript: any[]): string[] {
 }
 
 Deno.test("mcp: a server that EXITS on its own tells its owner once, frees its slot, and keeps its record", async () => {
-  // Measured on main before this (2026-09-29), a server that handshakes and then exits — clean or crash:
-  // no message reached the agent; `status` did not exist on it; help(workers) still called it `mcp`; a
-  // call failed only then, with `Not connected`; and its process-budget slot stayed taken until
-  // stopWorker. Each of those is one assertion below. The fixture exits 0.3s after the tool listing, so
-  // both servers are MOUNTED (a mount that fails is its own, older story) and then die by themselves.
+  // A server that handshakes and then exits, clean or crash: a message reaches the agent; `status` says
+  // so; help(workers) shows it; a call fails clearly; and its process-budget slot is freed. Each is one
+  // assertion below. The fixture exits 0.3s after the tool listing, so both servers are MOUNTED and then
+  // die by themselves.
   const workdir = await scratchDir("loom-mcp-exit-");
   const mount = (n: string, code: number) =>
     `await startWorker.mcp("${n}", "deno", ["run", "-A", "${SERVER}", "--exit-after-list", "${code}"]);`;
@@ -1694,22 +1612,15 @@ Deno.test("mcp: loom's OWN close is not an exit — onExit fires for a server th
 });
 
 Deno.test("mcp: closing a server kills its whole process TREE, not just the pid it spawned", async () => {
-  // The third kill path, which had no walk. `client.close()` SIGTERMs then SIGKILLs the process the
-  // transport spawned; anything that process started is reparented to init and keeps running. That is
-  // not a corner case — a real MCP server is commonly a SHELL WRAPPER (measured: slack-mcp execs aim,
-  // which spawns the real node server, and nine orphans accumulated across three versions in one
-  // session), and the worker design makes closes routine rather than rare.
+  // The third kill path: `client.close()` SIGTERMs then SIGKILLs the process the transport spawned, and
+  // anything that process started is reparented to init and keeps running. A real MCP server is commonly
+  // a SHELL WRAPPER, and worker closes are routine, so the tree has to be walked.
   //
-  // The fixture is that shape exactly: a wrapper that starts a helper, records its pid, and then EXECS
-  // the real server — so the helper is a DESCENDANT of the pid the transport knows about, and the
-  // transport cannot reach it. Pid identity is the assertion, the same evidence the merged
-  // leaked-repl-subprocess-trees bug was closed on, and it needs no pgrep pattern: the wrapper tells us
-  // the pid, so nothing here can match a neighbouring test file's children (the whole suite shares one
-  // process under --parallel).
-  //
-  // The helper redirects its own output to /dev/null so it does not hold the server's stdout pipe open:
-  // otherwise the SDK's close waits out two 2s races before SIGKILL, and this test would pay 4s to
-  // measure nothing about the tree.
+  // The fixture is that shape: a wrapper that starts a helper, records its pid, and then EXECS the real
+  // server, so the helper is a descendant the transport cannot reach. Pid identity is the assertion; the
+  // wrapper reports the pid, so nothing here can match a neighbouring test file's children (the suite
+  // shares one process under --parallel). The helper sends its output to /dev/null so it does not hold
+  // the server's stdout pipe open, which would make the SDK's close wait out two 2s races before SIGKILL.
   const dir = await scratchDir("loom-mcp-tree-");
   const pidFile = join(dir, "helper.pid");
   const wrapper = join(dir, "wrapper.sh");
@@ -1720,10 +1631,8 @@ Deno.test("mcp: closing a server kills its whole process TREE, not just the pid 
       "echo $! > " + pidFile + "\n" +
       "exec deno run -A " + SERVER + "\n",
   );
-  // THE KERNEL ANSWERS ABOUT ONE PID; `ps` IS A TABLE THAT FAILS UNDER THE SUITE'S OWN LOAD (2026-11-09: this
-  // line red as `helper N must be running before the close` while the helper was running - the same class the
-  // prune and close fixes came from tonight). Signal 0 alone: a `ps` fallback after it could only turn a
-  // dead pid into "alive".
+  // THE KERNEL ANSWERS ABOUT ONE PID; `ps` IS A TABLE THAT FAILS UNDER THE SUITE'S OWN LOAD. Signal 0
+  // alone: a `ps` fallback after it could only turn a dead pid into "alive".
   const alive = (pid: number): Promise<boolean> => Promise.resolve(pidAlive(pid));
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1846,8 +1755,7 @@ Deno.test("tools and workers: one name lives in BOTH roots, and only worker-over
       '"afterStop":"undefined:hi"',
       "stopping the worker takes the worker only: tools.x is code in this repl and has no stop",
     );
-    // The other direction of the same property, and the one that used to be refused with "already a local
-    // module": a name loaded code holds is no claim on a worker name.
+    // The other direction of the same property: a name loaded code holds is no claim on a worker name.
     assertStringIncludes(
       saw,
       '"serverOverTools":"6:hi"',
@@ -1872,22 +1780,14 @@ Deno.test("tools and workers: one name lives in BOTH roots, and only worker-over
 });
 
 /**
- * A LIVE NAME IS REFUSED, per kind — the claim the `name` describes make, now that they make different ones.
+ * A live name is refused, per kind. Replacing something with NO STATE is a RELOAD; replacing something
+ * with a PROCESS is a KILL, and a kill must be asked for. So a second `startWorker.mcp("probe", …)` is
+ * refused while `workers.probe` keeps the first server, and a module under a loaded name is reloaded;
+ * both halves are asserted, and the `name` parameter's description says the same.
  *
- * Found by printing `help(startWorker.mcp)`: `name` said "a remount replaces it", copied from the module verb
- * where it is TRUE. For `mcp` it was false in the direction that loses data — an agent believing it can swap
- * a server by mounting over it gets an exception, or catches it and keeps calling a stale surface it thinks
- * it upgraded. Measured before the fix: a second `startWorker.mcp("probe", …)` threw `mcp server "probe" is
- * already connected` while `workers.probe` still held the FIRST server five tools, untouched.
- *
- * The rule behind the asymmetry is the one the design states: replacing something with NO STATE is a
- * RELOAD, replacing something with a PROCESS is a KILL, and a kill must be asked for. So both halves are
- * asserted here — refused for the process kinds, reloaded for a module — because a behaviour CLAIM with no
- * assertion is exactly how that string came to rot.
- *
- * `agent` is the fourth kind and reaches the same harness check as `shell` (`Rollout#spawn` refuses a name
- * held by a live worker, asserted in `rollout_surface_test.ts`). It is not spawned here because a sub-agent
- * would take steps from the SHARED scripted provider, which is a race rather than a test.
+ * `agent` is the fourth kind and reaches the same harness check as `shell` (`Rollout#spawn` refuses a
+ * name held by a live worker, asserted in `rollout_surface_test.ts`). It is not spawned here because a
+ * sub-agent would take steps from the SHARED scripted provider, which is a race rather than a test.
  */
 Deno.test("startWorker: a live name is REFUSED for a process kind, and RELOADED for a module", async () => {
   const workdir = await scratchDir("loom-remount-");
@@ -1952,9 +1852,8 @@ Deno.test("startWorker: a live name is REFUSED for a process kind, and RELOADED 
     assertStringIncludes(saw, '"module":"reloaded"', "a module remount is a RELOAD, not a refusal");
     // The refusal cost no subprocess: it happens before anything is spawned.
     assertEquals(session.mountedServers, ["probe"], "a refused mcp mount must spawn nothing");
-    // And the surface Xiaohu was reading when he found this: `help(startWorker.<kind>)`. The two `name`
-    // describes must say DIFFERENT things, because the two kinds DO different things — a copied
-    // "a remount replaces it" is the defect, so its absence is pinned alongside the new claim.
+    // And the surface an agent reads: `help(startWorker.<kind>)`. The two `name` describes say DIFFERENT
+    // things, because the two kinds DO different things; "a remount replaces it" must be absent for mcp.
     assertStringIncludes(
       saw,
       '"helpMcp":true',
@@ -1974,20 +1873,12 @@ Deno.test("startWorker: a live name is REFUSED for a process kind, and RELOADED 
   }
 });
 /**
- * THE BYPASS PATH, which used to be how two owners got onto one name — and cannot be any more.
- *
- * `checkName` is ADVISORY and says so: agent code can reach the repl's own `call` (`js/wire.ts`, the same
- * module instance the repl loaded, reached through `Deno.mainModule` because the child runs from its
- * process's SNAPSHOT of the sources, `repl/child_snapshot.ts` — the credential is no longer in the environment,
- * so this is the way round now; tracking:repl-protocol-shares-stdio) and POST `/mcp/mount` directly, and `Session.#mountServer` cannot consult the repl modules
- * it knows nothing about. That is how the collision stayed reachable when one namespace held both kinds,
- * and it is why the old stop verb asked BOTH owners: measured before the fix, it answered `true` while the
- * server stayed connected and its child ran on.
- *
- * `tracking:tools-and-workers-split` makes the state unreachable rather than handled. Loaded code lives in
- * `tools.*`, so the server this bypass mounts lands in `workers.*` beside it and the two never share an
- * object — no merge to detect, and nothing for the stop verb to ask twice. This test drives the bypass
- * anyway, because a structural claim is worth asserting through the one path that used to break it.
+ * THE BYPASS PATH. `checkName` is advisory: agent code can reach the repl's own `call` (`js/wire.ts`,
+ * through `Deno.mainModule`, since the child runs from its process's snapshot of the sources,
+ * `repl/child_snapshot.ts`) and POST `/mcp/mount` directly, and `Session.#mountServer` knows nothing
+ * of the repl's modules. Loaded code lives in `tools.*` and a server in `workers.*`, so the two never
+ * share an object; this test drives the bypass anyway, because a structural claim is worth asserting
+ * through the path that could break it.
  */
 Deno.test("mcp: even the bridge BYPASS cannot merge a server into loaded code", async () => {
   const workdir = await scratchDir("loom-bypass-");
@@ -2030,8 +1921,7 @@ Deno.test("mcp: even the bridge BYPASS cannot merge a server into loaded code", 
     const saw = agentSaw((await oneTask(session, "probe")).transcript);
     assertStringIncludes(saw, '"posted":true', "the bypass mount must have succeeded");
     assertStringIncludes(saw, '"mod":"function"', "and the loaded code must be untouched by it");
-    // NO MERGE: each root holds exactly its own, which is the state that used to be one namespace with two
-    // owners and no way to tell which half was which.
+    // NO MERGE: each root holds exactly its own.
     assertStringIncludes(
       saw,
       '"server":"add,chart,chart_file,report,rows,shout"',
@@ -2062,23 +1952,14 @@ Deno.test("mcp: even the bridge BYPASS cannot merge a server into loaded code", 
 });
 
 /**
- * `unloadTools(name)` — the undo for loaded code, and the TRAP that makes it necessary.
+ * `unloadTools(name)`: runs the module's `dispose()` if it exports one, then drops the namespace.
+ * Pinned below: a RELOAD runs no cleanup, and only a function export named `dispose` is the cleanup
+ * (no `spec` flag or description decides it).
  *
- * Xiaohu, 2026-09-24: "For tool unload, Let's build unloadTools(name). It runs dispose() if the module has
- * one." Two designs were ruled out before it and both boundaries are pinned below: loom does not run a
- * cleanup on RELOAD (a reload replaces the handle and runs nothing), and it does not read a `spec` flag or a
- * description to decide WHICH function cleans up — only a function export named `dispose`.
- *
- * MEASURED on the running harness, 2026-09-24, and the reason a hand-rolled unload is not enough:
- *
- *     await loadTools("a", "a.ts")       -> tools.a is an object
- *     tools.a.dispose(); delete tools.a  -> tools.a is undefined     (looks right)
- *     await loadTools("b", "b.ts")       -> tools.a is an OBJECT AGAIN, and callable
- *
- * `buildTools` rebuilds the root from `loadedTools`, which still held `a` — so the delete is silently undone
- * and what comes back is the instance whose `dispose` ALREADY RAN. The second load below is therefore the
- * load-bearing step of this test: a version that only checked `typeof tools.a` immediately after the unload
- * would pass against the broken hand-rolled drop and prove nothing.
+ * A hand-rolled `tools.a.dispose(); delete tools.a` is not enough: `buildTools` rebuilds the root from
+ * `loadedTools`, so the next `loadTools("b", …)` brings `tools.a` back -- the instance whose `dispose`
+ * already ran. The second load below is therefore the step that makes this test bite; checking
+ * `typeof tools.a` right after the unload would pass against the broken drop.
  */
 Deno.test("unloadTools: dispose runs FIRST, and a LATER load does not bring the namespace back", async () => {
   const workdir = await scratchDir("loom-unload-");

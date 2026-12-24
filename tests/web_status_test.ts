@@ -1,11 +1,7 @@
 // The status row and the agent card, images in a reply, and the composer's attachments: a pasted image
-// and a pasted PDF, the image cap, and a refused send.
-//
-// SPLIT 2026-10-10 (board t20261009-223009-ad45): the status/images quarter of the web half of
-// `loombot_disk_history_and_push_test.ts`, over the fake DOM in `fixtures/loombot_page.ts`. One test came
-// over from the disk half: 'registry+web: a picture lands on the machinery that made it' reaches both
-// worlds — the registry projects the items and the page draws them — and a page file must not select
-// the disk tests, so what needs the page lives with the page.
+// and a pasted PDF, the image cap, and a refused send, over the fake DOM in `fixtures/loombot_page.ts`.
+// 'registry+web: a picture lands on the machinery that made it' reaches both worlds (the registry
+// projects the items and the page draws them), so it lives with the page.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { join } from "@std/path";
@@ -28,21 +24,12 @@ import { removeScratchAtEnd } from "./fixtures/scratch.ts";
 import { minified } from "./css_rules.ts";
 
 /**
- * A picture is rendered in the turn that MADE it, in the projection and on the page.
- *
- * Xiaohu, 2026-09-23: "I didn't see any of the images in the previous session. Now that I restart, I see
- * many images in the chat history." Two disagreeing render paths were suspected and there is only one —
- * `projectRich`, reached identically for an open agent and a closed one — so those are two views of ONE
- * defect. `machineryFor` advanced its cursor by the machine item's `count`, which counts machinery LINES,
- * across a list that held only machinery MESSAGES. An assistant's tool CALL is a line with no message of
- * its own, so the cursor ran one slot ahead per tool call and, from the SECOND machine item on, read the
- * wrong window: the picture rendered against an item EARLIER than the one it happened in — never at the
- * bottom of a running session where the person who asked for it is looking, and scattered up the history
- * that a restart then scrolls through.
- *
- * MUTANT: filter `machinery` to messages again, dropping the `undefined` slot a tool call rides in. Fails
- * here on both halves — the picture appears on the FIRST machine item and the second has none. Measured
- * against the unfixed code, which is where this test was written.
+ * A picture is rendered in the turn that MADE it, in the projection and on the page. There is one
+ * render path, `projectRich`, for an open agent and a closed one alike. `machineryFor` walks a list
+ * that holds an `undefined` slot for each assistant tool CALL (a line with no message of its own), so
+ * its cursor, which advances by the machine item's `count` of LINES, stays on the right window.
+ * Filtering `machinery` to messages fails both halves here: the picture appears on the FIRST machine
+ * item and the second has none.
  */
 Deno.test("registry+web: a picture lands on the machinery that made it, not an earlier item", async () => {
   const f = await fixture();
@@ -78,11 +65,10 @@ Deno.test("registry+web: a picture lands on the machinery that made it, not an e
     // And the page, because an item is only ever drawn where the payload puts it: the <img> is inside the
     // machinery node of the turn that made it, and nowhere else.
     //
-    // THE PICTURE IS A KEY AND A FILE, NOT BYTES IN THE FRAME (card t20261023-035736-5d77). The item
-    // carries a content-hash name, the page asks the snapshot route for it, and the bytes are in `shown/`
-    // beside the conversation — where `readSnapshot` will find them. All three are asserted, because "by
-    // reference" fails in three separate ways: a data URL left in the frame, a key that names no file, or a
-    // page that builds the URL from something else.
+    // THE PICTURE IS A KEY AND A FILE, NOT BYTES IN THE FRAME. The item carries a content-hash name, the
+    // page asks the snapshot route for it, and the bytes are in `shown/` beside the conversation, where
+    // `readSnapshot` finds them. All three are asserted, because "by reference" fails three ways: a data URL
+    // left in the frame, a key that names no file, or a page that builds the URL from something else.
     const pic = items[4].blocks.find((b) => b.kind === "image");
     assert(pic, "the machinery carries a picture");
     assert("key" in pic, "as a KEY — a block with no key draws nothing at all");
@@ -115,13 +101,9 @@ Deno.test("registry+web: a picture lands on the machinery that made it, not an e
   }
 });
 /**
- * The status line carries the CONTEXT reading, in the CLI's shape, and its WORD is the root's own status.
- *
- * Asked for by Xiaohu, 2026-09: the terminal row showed `ctx 222k/500k 44%` and the page showed nothing, so the
- * one number that says how close a conversation is to compaction was invisible in the browser.
- *
- * The word is the frame's `status`, which IS `root.status` (routes.ts), the word the card, the panel row and
- * the CLI all draw.
+ * The status line carries the CONTEXT reading, in the CLI's shape (`ctx 222k/500k`): the one number that
+ * says how close a conversation is to compaction. Its WORD is the frame's `status`, which IS
+ * `root.status` (routes.ts), the word the card, the panel row and the CLI all draw.
  */
 Deno.test("web status: the context reading is composed like the CLI row, and zeroes are dropped", () => {
   const { deliver, nodes } = runPage();
@@ -139,13 +121,11 @@ Deno.test("web status: the context reading is composed like the CLI row, and zer
     context: 221963,
     contextLimit: 500000,
   });
-  // NO PERCENT since 2026-10-10 (Xiaohu: the pair carries it) - the CLI dropped its own in the same
-  // change, so the pair still has to agree, which is what this test is for.
-  // THE WORD IS THE SERVER'S, DRAWN AS IT IS (the owner, 2026-11-28: "show the server's word, delete both
-  // foldings"). A session waiting on the model says `thinking` - not `running`, which is what the two foldings
-  // produced: `loombot/state.ts` turned `thinking` into `busy` and `client/conversation.js` turned `busy` into
-  // `running`, so the page could not tell a model call from a command. MUTANT: put either folding back and this
-  // line reads "running".
+  // NO PERCENT: the pair carries it, and the CLI prints none either, so the two still agree.
+  // THE WORD IS THE SERVER'S, DRAWN AS IT IS. A session waiting on the model says `thinking`, not
+  // `running`, so the page can tell a model call from a command. MUTANT: fold `thinking` into `busy` in
+  // `loombot/state.ts`, or `busy` into `running` in `client/conversation.js`, and this line reads
+  // "running".
   assertEquals([status.textContent, ctxEl.textContent], ["thinking", "ctx 222k/500k"]);
 
   // THE PAIR THIS EXISTS FOR: a turn in flight that is RUNNING A COMMAND. The root's own word is `running` -- the
@@ -175,9 +155,8 @@ Deno.test("web status: the context reading is composed like the CLI row, and zer
     context: 48153,
     contextLimit: 500000,
   });
-  // AND `waiting` IS ITS OWN WORD ON THE ROW: a root parked in a `wait()` of its own asking is not idling and not
-  // running, and the row says which. (It used to be folded into `idle`, which said NOTHING - the row's one silence,
-  // which now belongs to `idle` alone.)
+  // AND `waiting` IS ITS OWN WORD ON THE ROW: a root parked in a `wait()` of its own asking is not idling
+  // and not running, and the row says which. `idle` alone is the row's silence.
   assertEquals([status.textContent, ctxEl.textContent], ["waiting", "ctx 48.2k/500k"]);
 
   // AT REST the word goes and the number stays: `idle` is the one word this row drops, because idling is
@@ -241,8 +220,7 @@ Deno.test("web status: the agent count is drawn beside ctx, and its card lists t
     ],
     compaction: { count: 3, cache: 0.714 },
   };
-  // A COMMAND-RUNNING turn, so the root's word is `running` -- the word the row used to get wrong by folding it
-  // into `busy` and then spelling that "thinking…".
+  // A COMMAND-RUNNING turn, so the root's word is `running`.
   deliver({
     type: "state",
     items: [],
@@ -336,9 +314,9 @@ Deno.test("web status: the agent count is drawn beside ctx, and its card lists t
 });
 
 Deno.test("web status: the card draws the rows it is sent and one row for the ended ones it is not", () => {
-  // THE PAGE HALF of the 2026-10-05 cut. The cap is loombot's (agent_stats.ts, ENDED_AGENTS_SHOWN) and the
-  // payload carries the number it left out; the card's whole job is to draw that as one row, so a capped
-  // list does not read as a run that only ever had a few agents.
+  // THE PAGE HALF of the ended-agents cap. The cap is loombot's (agent_stats.ts, ENDED_AGENTS_SHOWN) and
+  // the payload carries the number it left out; the card draws that as one row, so a capped list does not
+  // read as a run that only ever had a few agents.
   //
   // MUTANTS, each fails below: drop the endedEarlier block (no summary row at all); draw it
   // unconditionally (the two frames after it grow a row saying "and 0 ended earlier" and then
@@ -428,12 +406,9 @@ Deno.test("web status: the agent card is keyboard-reachable — focusable, descr
   // :focus-within, the same rule as :hover).
   assertStringIncludes(PAGE, '<div id="agents" tabindex="0" aria-describedby="agentcard"');
   assertStringIncludes(PAGE, 'id="agentcard" role="tooltip"');
-  // **A SELECTOR LIST KEEPS ITS SPACES BETWEEN SELECTORS** (2026-12-03): folding the whitespace joins the
-  // comma-separated selectors with nothing between them, which is not what the sheet says. The claim is
-  // that the rule exists for both states; the spelling of the space is not the claim.
-  // **THE RULE IS IN THE SHELL SHEET NOW** (2026-12-05): `#agents` and `#agentcard` are the panel top row, so
-  // the rule moved to panel.css with them. The claim is that it exists for both states - the spelling of the
-  // space between the selectors is not the claim.
+  // THE RULE IS IN THE SHELL SHEET: `#agents` and `#agentcard` are the panel top row, so the rule is in
+  // panel.css with them. The claim is that the rule exists for both states, not how the space between
+  // the selectors is spelled.
   assertStringIncludes(
     minified(SHEET_TEXT.panel),
     "#agents:hover#agentcard,#agents:focus-within#agentcard{display:grid;}",
@@ -515,23 +490,17 @@ Deno.test("web images: a tool-result image draws FOLDED in the machine lane and 
   assertEquals(img.className, "thumb open", "a click expands it");
   click();
   assertEquals(img.className, "thumb", "and a second folds it again");
-  // The CSS that makes the class names mean something. It is in the SHELL sheet (2026-12-05): `.machine`
-  // is the transcript lane, which moved with the panel chrome. The page loads both sheets.
+  // The CSS that makes the class names mean something. It is in the SHELL sheet: `.machine` is the
+  // transcript lane, which belongs to the panel chrome. The page loads both sheets.
   assertStringIncludes(minified(SHEET_TEXT.panel), ".machineimg.thumb{");
   assertStringIncludes(minified(SHEET_TEXT.panel), ".machineimg.thumb.open{");
 });
 
 /**
- * A PICTURE THE MACHINE NO LONGER HAS IS SAID, NOT DRAWN BROKEN.
- *
- * This is the one thing going by reference ADDS, and it is why the fault has a failure mode at all: while
- * the bytes were inlined in the frame they could not be missing, and now `readSnapshot` answers 404 for a
- * key it cannot read (`routes.ts`) — a session folder deleted and replaced, a run directory swept, the
- * `shown/` folder with them. A browser's own answer to a 404 in an `<img>` is a broken-image glyph and no
- * explanation, which is the state this test exists to forbid.
- *
- * MUTANT: drop the `img.onerror` assignment in `conversation.js` and the note never replaces the picture;
- * drop the `!b.key` branch and a frame with `missing` draws no note either. Both were measured by doing it.
+ * A picture the machine does not have is SAID, not drawn broken. `readSnapshot` answers 404 for a key
+ * it cannot read (`routes.ts`) -- a session folder replaced, a run directory swept -- and a browser's own
+ * answer to a 404 in an `<img>` is a broken-image glyph with no explanation. Dropping the `img.onerror`
+ * assignment in `conversation.js`, or the `!b.key` branch (a frame with `missing`), fails this.
  */
 Deno.test("web images: a picture whose snapshot 404s is left as the browser's own broken glyph", async () => {
   const { log, deliver } = runPage({ here: "ws" });
@@ -549,10 +518,9 @@ Deno.test("web images: a picture whose snapshot 404s is left as the browser's ow
   assert(img, "the page asks for the picture first — the key exists, so it tries");
   assertEquals(img.src, "/session/ws/shown/ab12.png");
 
-  // THE 404, as the browser reports it: the bytes are gone under a page that was told they exist.
-  // AND THE PAGE SAYS NOTHING ABOUT IT (Xiaohu, 2026-10-24): an empty box with a question mark is clear
-  // enough for a picture that failed, and a sentence for it is text every reader pays for so that a rare case
-  // can be spelled out. So the <img> STAYS where it is, still failing, and no note takes its place.
+  // THE 404, as the browser reports it: the bytes are gone under a page that was told they exist. AND
+  // THE PAGE SAYS NOTHING ABOUT IT: an empty box is clear enough for a picture that failed, so the <img>
+  // STAYS where it is, still failing, and no note takes its place.
   img.onerror?.();
   assertEquals(
     byTag(log.children[0], "img").length,
@@ -586,9 +554,8 @@ Deno.test("web images: a block with no key draws nothing, and asks for nothing",
     0,
     "no request is made for a picture with no key",
   );
-  // AND NOTHING IS SAID ABOUT IT EITHER (Xiaohu, 2026-10-24): a block that names no picture draws nothing.
-  // The item's own text still reads, and `missing` still travels in the frame - it is the PAGE that no longer
-  // turns it into prose, because an absent picture needs no sentence to explain it.
+  // AND NOTHING IS SAID ABOUT IT EITHER: a block that names no picture draws nothing. The item's own text
+  // still reads, and `missing` still travels in the frame; the page does not turn it into prose.
   assert(
     !textOf(log.children[0]).includes("could not write the snapshot"),
     "and it draws no sentence about what is not there",
@@ -625,22 +592,16 @@ Deno.test("web images: an item that opens with an image keeps its turn marker", 
 });
 
 /**
- * **PASTE (tracking:images-attach-in-markdown-out, step 3), REWRITTEN FOR CARD t20261022-030939-c6a3: THE
- * DRAFT HOLDS THE BYTES, AND NOTHING IS UPLOADED UNTIL THE MESSAGE IS SENT.** Xiaohu pasted an image, did not
- * send it, pressed refresh, and got the words back without the picture — because the draft had kept a POINTER
- * (`{id}` naming a file on the machine) and a restored pointer can only re-GET a path. So a paste is now:
- * a `Blob` into IndexedDB, a `key` into the draft beside the words, and a thumbnail that is `URL.createObjectURL`
- * of those bytes. The machine is told at the SEND, once per attachment, and the ids go into `frame.uploads`.
+ * PASTE: the draft holds the BYTES, and nothing is uploaded until the message is sent. A paste is a
+ * `Blob` into IndexedDB, a `key` into the draft beside the words, and a thumbnail from
+ * `URL.createObjectURL` of those bytes, so a refresh restores the picture without the machine. The
+ * machine is told at the SEND, once per attachment, and the ids go into `frame.uploads`. A real
+ * browser measures the same (`test/browser-test/upload_local.ts`).
  *
- * MEASURED IN A REAL BROWSER as well (`test/browser-test/upload_local.ts`): a paste makes no request at all,
- * the draft holds an 8121-byte `image/png` blob under a key, a REFRESH draws the picture 400x300 from a
- * `blob:` with zero requests, the send makes exactly one POST, and `sent` leaves no bytes behind.
- *
- * MUTANTS, each measured failing here: POSTing the file in `attachOne` again (the paste uploads, and `p.uploads`
- * is not empty); storing `{id}` in `saveChips` (the draft names the machine again, and the reload finds a
- * pointer); drawing the picture from `assetUrl` instead of the blob (no `blob:` src, and a request at the
- * paste); dropping `frame.uploads` from `sendFrame` (the frame carries no id); keeping the bytes after `sent`
- * (the object URL and the record survive, and a message that has gone is still in the draft).
+ * Mutants this fails: POSTing the file in `attachOne` (`p.uploads` not empty); storing `{id}` in
+ * `saveChips` (the reload finds a pointer); drawing from `assetUrl` instead of the blob (no `blob:` src);
+ * dropping `frame.uploads` from `sendFrame`; keeping the bytes after `sent` (the object URL and the
+ * record survive).
  */
 Deno.test("web: a pasted image is BYTES in the draft, and is uploaded only when the message is sent", async () => {
   const store = new Map<string, string>();
@@ -722,9 +683,9 @@ Deno.test("web: a pasted image is BYTES in the draft, and is uploaded only when 
     "the words and the ids of what just went up ride one frame",
   );
   assertEquals(typeof chipFrame.id, "string", "and it names itself, so the answer can be its own");
-  // THE CHIP LEAVES ON THE MACHINE'S WORD, NOT ON THE SOCKET'S (2026-10-21): until the server says it has
-  // taken the message, the chip is still the person's — a refusal would otherwise find the pictures gone with
-  // the words. `sent` echoes the request back, and that echo is the correlation.
+  // THE CHIP LEAVES ON THE MACHINE'S WORD, NOT ON THE SOCKET'S: until the server says it has taken the
+  // message, the chip is still the person's, so a refusal does not find the pictures gone with the
+  // words. `sent` echoes the request back, and that echo is the correlation.
   assertEquals(q.nodes.chips.children.length, 1, "unconfirmed: the chip is still in the composer");
   assert(store.get("loom.chips.w") !== undefined, "and still in the draft");
   q.deliver({ type: "sent", text: "look at this", uploads: ["up1.png"] });
@@ -740,14 +701,9 @@ Deno.test("web: a pasted image is BYTES in the draft, and is uploaded only when 
 });
 
 /**
- * **THE PICKER AT `/` PASTES, AND THAT IS THE POINT OF STEP 3** (card t20261022-043219-09eb): `/` is the
- * session document with no session in it, not a page of its own. What this asserts is exactly what the test
- * above asserts of a conversation -- a chip, a key in the draft and not one request -- because the whole
- * reason the second page was deleted is that it could not do any of it: measured in a browser first, a paste
- * on `/` produced no chip, no draft entry and `p.uploads` stayed empty while the picture went nowhere.
- *
- * MUTANT, and it is the one this card exists for: serve `loombot/home_page.ts` at `/` again and every
- * assertion below fails at once, because that page has no `#chips` element for the paste to land in.
+ * THE PICKER AT `/` PASTES: `/` is the session document with no session in it, so it does what the test
+ * above asserts of a conversation -- a chip, a key in the draft, and not one request. Serving a separate
+ * page at `/` with no `#chips` element fails every assertion below at once.
  */
 Deno.test("web: the PICKER at `/` pastes a picture — a chip, a draft entry, and not one request", async () => {
   const store = new Map<string, string>();
@@ -779,14 +735,11 @@ Deno.test("web: the PICKER at `/` pastes a picture — a chip, a draft entry, an
 });
 
 /**
- * **THE FIRST MESSAGE WITH A PICTURE, ON `/`** (2026-10-22, card t20261022-043219-09eb). A picture cannot be
- * uploaded before the session it belongs to exists, so the press is: create the row and NOTHING ELSE (`hold`),
- * upload under its id, then send words and pictures as ONE ordinary message. That path is
- * `startWithPictures` in `client/conversation.js`, and it is what makes `/` behave like a conversation's own
- * composer instead of dropping the file on the floor.
- *
- * MUTANT: drop `hold` from the request and the machine delivers the words before the ids come back, which is
- * the fault the card was filed for — the first assertion fails.
+ * THE FIRST MESSAGE WITH A PICTURE, ON `/`. A picture cannot be uploaded before its session exists, so
+ * the press creates the row and NOTHING ELSE (`hold`), uploads under its id, then sends words and
+ * pictures as ONE ordinary message (`startWithPictures` in `client/conversation.js`). Dropping `hold`
+ * from the request lets the machine deliver the words before the ids come back; the first assertion
+ * fails.
  */
 Deno.test("web: a first message with a picture asks for the ROW first, then uploads, then sends both", async () => {
   const store = new Map<string, string>();
@@ -805,8 +758,8 @@ Deno.test("web: a first message with a picture asks for the ROW first, then uplo
   await settled();
   // ONE REQUEST, AND IT ASKS FOR THE ROW AND NOTHING MORE: no text delivered, no picture anywhere yet.
   assertEquals(p.starts, [{ text: "look at this", hold: true }]);
-  // THE UPLOAD NAMES THE SESSION THE ROW GAVE IT — the machine's own address, which is the second half of the
-  // fault (a picker used to POST to `/client/upload`, a path the machine answers 404 for).
+  // THE UPLOAD NAMES THE SESSION THE ROW GAVE IT -- the machine's own address, not `/client/upload`,
+  // which the machine answers 404 for.
   assertEquals(p.uploads, ["shot.png"]);
   // AND THE MESSAGE IS HELD AS TEXT AND IDS, in sessionStorage, for the page that opens next to send.
   const held = JSON.parse(store.get("loom.first.20261022T210000")!);
@@ -819,14 +772,10 @@ Deno.test("web: a first message with a picture asks for the ROW first, then uplo
 });
 
 /**
- * **AND THE DEPLOY-ORDER BRANCH IS STILL THERE** (the brief's condition 2). `/` is served to machines of every
- * age, and one that has never heard of `hold` answers `{ok, id}` with no `held` — because it has ALREADY
- * delivered the text itself, exactly as every machine did before 2026-10-22. The pictures cannot join a
- * message that has gone, so they go where the page used to put them: the composer of the session this page is
- * moving to (`handOver`), where one Enter sends them.
- *
- * MUTANT: delete the `!made.held` branch and this test fails on `p.uploads` — the page would upload against a
- * message it cannot change, and the person would lose the picture with no sign of it.
+ * A machine that does not know `hold` answers `{ok, id}` with no `held`, having already delivered the
+ * text itself. The pictures cannot join a message that has gone, so they go to the composer of the
+ * session this page is moving to (`handOver`), where one Enter sends them. Deleting the `!made.held`
+ * branch fails this on `p.uploads`: the page would upload against a message it cannot change.
  */
 Deno.test("web: an OLDER machine that answers without `held` gets the pictures in the session's COMPOSER", async () => {
   const store = new Map<string, string>();
@@ -850,18 +799,15 @@ Deno.test("web: an OLDER machine that answers without `held` gets the pictures i
 });
 
 /**
- * The refusals are WORDS IN THE COMPOSER — and SINCE CARD t20261022-030939-c6a3 ONE OF THEM HAS MOVED. The
- * COUNT cap is still refused at the paste (this page's own arithmetic, nobody to ask). The SIZE and the TYPE
- * are refused at the SEND, because a paste is bytes in this browser now and at the paste there is no server
- * to ask: the machine answers the upload with its own sentence and `send` says it under the composer.
+ * The refusals are WORDS IN THE COMPOSER. The COUNT cap is refused at the paste (this page's own
+ * arithmetic). The SIZE and the TYPE are refused at the SEND, because a paste is bytes in this browser
+ * and only the machine can judge them: it answers the upload with its own sentence and `send` says it
+ * under the composer. A `refused` send comes back into the composer WHOLE, bytes and all, so the person
+ * may press send again.
  *
- * A `refused` send — the socket's answer, after the pictures went up — comes back into the composer WHOLE,
- * and its bytes stay with it: that is what "a refusal means the person may press send again" means.
- *
- * MUTANTS, each measured failing here: `if (!r.ok) return;` in `uploadChips` (the machine's refusal not said,
- * and a frame sent carrying an id nothing minted); `> maxImages` for `>=` — a fifth chip; the `refused` branch
- * removed from onFrame — the message is not restored; `forgetBytes` in the refusal — the person cannot send
- * the picture again; a chip's remove button doing nothing — the count stays.
+ * Mutants this fails: `if (!r.ok) return;` in `uploadChips`; `> maxImages` for `>=` (a fifth chip); the
+ * `refused` branch removed from onFrame; `forgetBytes` in the refusal; a chip's remove button doing
+ * nothing.
  */
 Deno.test("web: the count cap is refused at the paste, the machine's refusal at the send, and a refused send comes back whole", async () => {
   const p = runPage({
@@ -923,7 +869,7 @@ Deno.test("web: the count cap is refused at the paste, the machine's refusal at 
   p.nodes.in.value = "three of them";
   press(p.nodes, "Enter");
   await settled();
-  // NOTHING HAS LEFT THE COMPOSER YET: a send is unconfirmed until the server answers it (2026-10-21).
+  // NOTHING HAS LEFT THE COMPOSER YET: a send is unconfirmed until the server answers it.
   assertEquals(p.nodes.chips.children.length, 3);
   const ids = JSON.parse(p.sent.at(-1)!).uploads;
   assertEquals(ids.length, 3, "three pictures went up, and their ids are what the frame carries");
@@ -951,17 +897,11 @@ Deno.test("web: the count cap is refused at the paste, the machine's refusal at 
 });
 
 /**
- * **A REFUSAL WITH NO REASON WORD IS THE BUG THIS CARD IS ABOUT** (2026-10-25, card
- * t20261025-064420-a7dd). Xiaohu's composer said "not sent: the machine would not take image.png" — the
- * one sentence in the upload path with nothing in it the page could quote as a reason, reached whenever
- * the upload's answer is not a JSON refusal: the machine's route throwing (a bare 500 in text, measured
- * against a real loombot), an edge's error page, an older machine's text 404. The fallback now says what is
- * known and names its branch; a link that fails names itself; and the chip stays either way, with its ×
- * and its bytes, because the next press is the retry.
- *
- * MUTANTS, each measured failing here: "(why=upload-answer)" put back on the fallback sentence — a code on a
- * person's line (owner, 2026-11-24) — and the fallback that names no attachment at all;
- * `forgetBytes` in the upload's catch — the picture's bytes gone with the failed send.
+ * An upload answer the page cannot read (the route throwing a bare 500 in text, an edge's error page, a
+ * text 404) says what is known in words and names no code; a link that fails names itself; and the
+ * chip stays either way, with its × and its bytes, because the next press is the retry. Mutants this
+ * fails: a "(why=...)" code on the person's line; a fallback that names no attachment; `forgetBytes` in
+ * the upload's catch.
  */
 Deno.test("web: an upload answer this page cannot read, and one that never arrives, are refused WITH a reason and the chip stays", async () => {
   // THE ANSWER THAT IS NOT A REFUSAL THIS PAGE CAN READ: the shape a bare 500 or an edge's 502 page takes.
@@ -1029,27 +969,19 @@ Deno.test("web: an upload answer this page cannot read, and one that never arriv
 });
 
 /**
- * **THE ONE UPLOAD THIS PAGE COULD NOT RECOVER FROM** (card t20261027-042210-28cd).
+ * An upload that meets the guard's 401. The same `POST /session/<id>/upload` answers `200` against a
+ * live session cookie and `401 text/plain` against one that is gone, with nothing staged. That is an
+ * ordinary state: a session expires fifteen minutes after it was minted (`sessions.ts`
+ * `SESSION_TTL_MS`; `verify` never extends it) and the table lives in memory, so a restart expires
+ * every page, and on a phone that has been away the press after unlocking is the FIRST request out.
  *
- * MEASURED, against a loombot started for the purpose: the same `POST /session/<id>/upload` answers `200` with a
- * JSON chip against a live session cookie and `401 text/plain` against a session that is gone - and nothing
- * is staged. The state is ordinary rather than exotic: a session expires FIFTEEN MINUTES after it was minted
- * (`sessions.ts` `SESSION_TTL_MS`; `verify` never extends it) and the session table lives in memory, so every
- * loombot restart puts every open page in it too. A page that is being touched recovers on its own tick; on a
- * phone that has been away, the press after unlocking is the FIRST request out.
+ * Every other request goes through `panel.js` `authedFetch` ("a 401 is a session that has run out: sign
+ * in again and ask once more"); the upload goes through `platform.machineFetch`, so it handles the 401
+ * itself. With a device key the 401 becomes a renewal and a second ask (one chip, no sentence); without
+ * one the machine's own words are quoted.
  *
- * Every other request this page makes goes through `panel.js` `authedFetch`, whose whole content is "a 401 is
- * a session that has run out: sign this device in again and ask once more". The upload did not - it goes out
- * through `platform.machineFetch` - so it was the one request that failed where the rest quietly recovered,
- * and the composer said "did not get a readable answer from the machine" about bytes the
- * machine never looked at, while the machine had said exactly what was wrong.
- *
- * BOTH HALVES ARE HELD HERE: with a device key in the browser the 401 becomes a renewal and a second ask (one
- * chip, no sentence); without one there is nothing to renew, and the machine's own words are quoted.
- *
- * MUTANTS, each measured failing here: `uploadFetch` returning the 401 instead of asking again - the message
- * never goes; the page reading `json()` only - the sentence loses the machine's own words; a
- * renewal that succeeds but is not followed by a retry - one attempt, no chip.
+ * Mutants this fails: `uploadFetch` returning the 401 instead of asking again; reading `json()` only
+ * (the machine's words lost); a renewal not followed by a retry.
  */
 Deno.test("web: an upload that meets the guard's 401 is signed in again and asked once more - and says the machine's words when it cannot be", async () => {
   // ① THE BROWSER HAS A DEVICE KEY: the 401 is a session that ran out, not a refusal.
@@ -1119,14 +1051,13 @@ Deno.test("web: an upload that meets the guard's 401 is signed in again and aske
 });
 
 Deno.test("web: a refused send WITHOUT attachments brings back its words and no earlier message's chips", async () => {
-  // A send that cannot reach the agent now comes back as `refused` whatever stopped it (routes.ts), not
-  // only for pasted files. The page restored chips from `lastSent`, which only a send WITH chips set - so
-  // a refused text-only send brought back the pictures of an earlier message that had already gone.
+  // A send that cannot reach the agent comes back as `refused` whatever stopped it (routes.ts), not only
+  // for pasted files, and a refused text-only send must not bring back the pictures of an earlier
+  // message that has already gone (`lastSent` is set only by a send WITH chips).
   //
-  // AND THE REFUSED ONE HAS TO BE THE SECOND MESSAGE TO BE SENT AT ALL, since 2026-10-21: the composer keeps
-  // an unconfirmed message, so a second Enter while the first is in flight is refused here (send()'s
-  // `sending` guard, asserted in the composer test below). So the first message is CONFIRMED first — the
-  // machine taking it is what clears the chip it carried — and the words-only message after it is the one
+  // The composer keeps an unconfirmed message, so a second Enter while the first is in flight is refused
+  // here (send()'s `sending` guard, asserted in the composer test below). So the first message is
+  // CONFIRMED first (which clears the chip it carried) and the words-only message after it is the one
   // that comes back.
   const p = runPage({ here: "w", upload: () => undefined as unknown as Record<string, unknown> });
   p.deliver({ type: "state", items: [], queued: [], maxImages: 4 });
@@ -1134,7 +1065,7 @@ Deno.test("web: a refused send WITHOUT attachments brings back its words and no 
   await settled();
   p.nodes.in.value = "with a picture";
   press(p.nodes, "Enter");
-  // THE PICTURE'S BYTES GO UP FIRST, so the frame is one turn behind the keypress (2026-10-22).
+  // THE PICTURE'S BYTES GO UP FIRST, so the frame is one turn behind the keypress.
   await settled();
   p.deliver({
     type: "sent",
@@ -1160,23 +1091,17 @@ Deno.test("web: a refused send WITHOUT attachments brings back its words and no 
 });
 
 /**
- * **THE COMPOSER IS DISABLED WHILE A MESSAGE IS IN FLIGHT, AND KEEPS ITS TEXT** (2026-10-22, card
- * t20261022-030129-84c5, Xiaohu's own words: "the input not be CLEARED before the message has finished
- * sending — just DISABLE it until then"). What it used to do instead is asserted nowhere now, because it is
- * gone: a second Enter printed "your last message is still on its way to the machine", a sentence nobody
- * asked for, and — with the send state still stuck — it went on printing it for ever.
+ * THE COMPOSER IS DISABLED WHILE A MESSAGE IS IN FLIGHT, AND KEEPS ITS TEXT until the message has been
+ * taken.
  *
- * THE CONFIRMATION IS MATCHED BY THE REQUEST ID the page mints and the server echoes back (`answersOurSend`).
- * The message ECHOED back was the correlation before, and it is a correlation with no owner: two copies of
- * one message are one string. An answer with somebody else's id is not this message's, and an answer with NO
- * id — a loombot older than the page, which the edge client can meet because it is deployed separately from
- * the machine — is still matched on the words.
+ * THE CONFIRMATION IS MATCHED BY THE REQUEST ID the page mints and the server echoes (`answersOurSend`):
+ * two copies of one message are one string, so the words cannot correlate. An answer with somebody
+ * else's id is not this message's; an answer with NO id (a loombot older than the page, which the edge
+ * client can meet because it is deployed separately) is still matched on the words.
  *
- * MUTANTS, each measured failing here: `inp.value = ""` back in send() (the box empties before the ack);
- * the `sending` guard dropped from send() (the second press puts a second frame on the wire); the box left
- * ENABLED in flight (the second press reaches the handler at all); matching on `msg.text` instead of the id
- * (the foreign-id echo below clears a box whose message is still on its way); `setComposerBusy(false)`
- * dropped from the sent branch (the composer never takes another message).
+ * Mutants this fails: `inp.value = ""` in send() (the box empties before the ack); the `sending` guard
+ * dropped (a second frame on the wire); the box left ENABLED in flight; matching on `msg.text` instead
+ * of the id (the foreign-id echo clears the box); `setComposerBusy(false)` dropped from the sent branch.
  */
 Deno.test("web: the composer is disabled in flight and keeps its words; the machine's id clears it", () => {
   const p = runPage({ here: "w" });
@@ -1249,16 +1174,11 @@ Deno.test("web: the composer is disabled in flight and keeps its words; the mach
 
 /**
  * THE WAIT HAS TO END SOMEWHERE, and a socket's death is the only thing that can end it with no answer
- * (client/conversation.js `onClose`). ONE RULE ANSWERS IT NOW (card t20261028-195314-f5bf, finding R3): a
- * frame that HAD left this page is put back on the wire under the id it already has, and the page keeps
- * waiting, because a close does not say whether the machine got it - only that the socket that could have
- * answered is gone. R1 (`loombot/routes.ts` `alreadySent`) is what makes the repeat harmless.
- *
- * WHAT THIS REPLACED, and it is the duplicate the report is about: the words were handed back and the id
- * thrown away, so the next Enter minted a NEW one for a message the machine may already have taken.
- *
- * A frame still in the page's QUEUE is the other half of the same rule and the opposite act: `onOpen` is
- * already carrying it, so nothing is put back and a second copy would be the duplicate this rule removes.
+ * (client/conversation.js `onClose`). A frame that HAD left this page is put back on the wire under the
+ * id it already has, and the page keeps waiting: a close does not say whether the machine got it, only
+ * that the socket that could have answered is gone. `loombot/routes.ts` `alreadySent` makes the repeat
+ * harmless, and a fresh id would be a duplicate. A frame still in the page's QUEUE is the opposite act:
+ * `onOpen` is already carrying it, so nothing is put back.
  */
 Deno.test("web: a socket that dies puts the frame that had gone back under its own id, and leaves the queued one alone", async () => {
   const timers: (() => void)[] = [];
@@ -1309,28 +1229,21 @@ Deno.test("web: a socket that dies puts the frame that had gone back under its o
 });
 
 /**
- * **NOTHING IN THIS STATE MACHINE MAY WAIT FOR EVER** (2026-10-22, card t20261022-030129-84c5; Xiaohu:
- * "you did not set a timeout"). The ack is one local round trip. A link that goes silent — a suspended
- * phone, a tunnel peer gone without a close frame, a NAT that dropped the flow — leaves the socket OPEN from
- * the page's side: `send()` succeeds, no close arrives, and no answer ever does. Measured in the rig
- * (`test/browser-test`, 2026-10-22) against the code before this: the composer refused every later message
- * for as long as the page was open, saying "still on its way" each time.
+ * NOTHING IN THIS STATE MACHINE MAY WAIT FOR EVER. A link that goes silent (a suspended phone, a tunnel
+ * peer gone without a close frame, a NAT that dropped the flow) leaves the socket OPEN from the page's
+ * side: `send()` succeeds and no answer ever comes. So a send not acknowledged FAILS: visibly, with its
+ * words still in the box, and with the composer handed back.
  *
- * So a send not acknowledged FAILS: visibly, with its words still in the box, and with the composer handed
- * back so the next send can be pressed again.
+ * TWO CLOCKS, BOTH ARMED AT THE PRESS. `SEND_DEADLINE_MS` (4 000) does not give up; it ASKS the link
+ * (`linkIsDead`, then `probeLink`). `SEND_CEILING_MS` (15 000, from the Enter) ends in the sentence. On
+ * this home the link is always a link (`client/platform.js`), so nothing is re-sent or re-dialled; this
+ * pins the SHAPE: the two numbers, armed together, nothing armed by asking, the sentence once, and
+ * never a second copy of the message.
  *
- * **IT IS TWO CLOCKS SINCE 2026-10-28, AND BOTH ARE ARMED AT THE PRESS** (cards t20261028-032448-c1de and
- * t20261028-235452-8112). `SEND_DEADLINE_MS` (4 000) does not give up — it ASKS the link (`linkIsDead`, then
- * `probeLink`) — and `SEND_CEILING_MS` (15 000, counted from the Enter) is the one that ends in the sentence.
- * On this home the answer to the question is always "the link is a link" (`client/platform.js`), so nothing is
- * re-sent and nothing is re-dialled here; what this test pins is the SHAPE — the two numbers, armed together,
- * NOTHING armed by asking, and then the sentence once, and never a second copy of the message.
- *
- * AND A CLOCK FROM AN EARLIER SEND CANNOT DISTURB A LATER MESSAGE: each callback carries the id it was armed
- * for and does nothing unless that id is still the one in flight. That is why there is no `clearTimeout` — the
- * guard is the cancellation. It matters more now than it did: the ceiling of an ANSWERED press is still armed
- * for another 11 seconds, and firing it over a later message must not tell that person their message failed.
- * MUTANT: drop the id check and the stale pair fired below speaks for the second message.
+ * A clock from an earlier send cannot disturb a later message: each callback carries the id it was
+ * armed for and does nothing unless that id is still in flight, so the guard is the cancellation and
+ * there is no `clearTimeout`. Dropping the id check makes the stale pair fired below speak for the
+ * second message.
  */
 Deno.test("web: a send the machine never answers fails visibly and gives the composer back", () => {
   const timers: Armed[] = [];
@@ -1461,17 +1374,11 @@ Deno.test("web: a result's metadata is its own small row, not text inside the va
 });
 
 /**
- * THE FRAME'S REFUSAL COUNT IS NOT DRAWN ON THE ROW - and the whole of what crosses is a number.
- *
- * IT WAS DRAWN HERE FOR A DAY. Xiaohu, 2026-10-10: "4 refused" is not worth a place on the status bar, and
- * there is no need for it normally - so the constant counter is the part he had off, and this test pins its
- * ABSENCE over the row the page actually builds. A refusal is read where it happens: one line on loombot's log
- * per refusal, naming the door and why (`loombot/admissions.ts`), pinned end to end in `app_page_token_test.ts`.
- *
- * THE COUNT ITSELF SURVIVES, in the frame (`routes.ts`) as a NUMBER: what reaches a browser, and a
- * screenshot of that browser, cannot be a copy of anything secret - and NOTHING DRAWS IT, which is the
- * property these assertions exist to keep. MUTANTS: give the row an element for it again, or read
- * `msg.refusals` in client/conversation.js, and this test fails on the first assertion or on the row's parts.
+ * The frame's refusal count is NOT drawn on the row. A refusal is read where it happens: one line on
+ * loombot's log per refusal, naming the door and why (`loombot/admissions.ts`, pinned end to end in
+ * `app_page_token_test.ts`). The count still crosses in the frame (`routes.ts`) as a NUMBER -- what
+ * reaches a browser cannot be a copy of anything secret -- and NOTHING DRAWS IT. Giving the row an
+ * element for it, or reading `msg.refusals` in client/conversation.js, fails this.
  */
 Deno.test("web status: the refusal count the frame carries is NOT drawn on the row", () => {
   const { deliver, nodes } = runPage();
@@ -1497,16 +1404,11 @@ Deno.test("web status: the refusal count the frame carries is NOT drawn on the r
 });
 
 /**
- * THE MODEL IS ONE LINE FOR THE SESSION, NOT ONE PER AGENT.
- *
- * Xiaohu, 2026-10-11: "model 是整个 session 的。所以显示一行就好，不要每个 agent 显示一行". The choice is
- * resolved once per SESSION (`loombot/serve.ts` sessionOptionsFor) and every agent of a run shares it, so a
- * line per row would say the same thing N times and imply the rows could differ. It sits directly ABOVE the
- * compaction line, which is a cache-hit rate - and a hit rate is a fact about a model and its provider (the
- * prompt cache TTL and the window are theirs), so the number and the thing it is about read together.
- *
- * MUTANT: move the append inside the loop over `ag.agents`. Three agents then make three model lines and the
- * count below fails; so does moving it below the compaction line, which is the pairing this pins.
+ * THE MODEL IS ONE LINE FOR THE SESSION, NOT ONE PER AGENT. The choice is resolved once per SESSION
+ * (`loombot/serve.ts` sessionOptionsFor) and every agent of a run shares it, so a line per row would
+ * imply the rows could differ. It sits directly ABOVE the compaction line, a cache-hit rate, which is a
+ * fact about a model and its provider. Moving the append inside the loop over `ag.agents` (three model
+ * lines) or below the compaction line fails this.
  */
 Deno.test("web: the agent card names the session model ONCE, above the cache-hit line it explains", () => {
   const { deliver, nodes } = runPage();
@@ -1539,21 +1441,11 @@ Deno.test("web: the agent card names the session model ONCE, above the cache-hit
 });
 
 /**
- * A SESSION THE MACHINE HAS NO AGENT FOR SAYS SO, and the row is never a blank line
- * (card t20261107-033909-4884).
- *
- * THE OWNER'S REPORT: `为什么有时候状态栏会消失？` - the row above the composer sometimes goes away, and a
- * reload brings it back reading `2 agents · ctx 279k/600k`. Reproduced against a real loombot with this page
- * (`test/browser-test/statusrow_stop_repro.ts`): the frame that empties the row is the one
- * `loombot/routes.ts frameTail` builds when the registry holds no live agent for the id - `agents` ABSENT
- * (routes.ts:1433) and `context` 0 (routes.ts:1425) - so the count hides and the reading goes, and with no
- * state frame in hand the word was "" as well. Three empty parts is exactly the state the sheet used to
- * take the row's BOX away for. The reload was the only way back because the page route REOPENS the session
- * (`/session/<id>/ws` -> `registry.open`, routes.ts:2934): one session, a fresh run, its usage read back off disk.
- *
- * SO THE FOURTH STATE IS THIS CARD'S: `closed` has been a state the machine spells since 2026-11-04
- * (`loombot/state.ts` SESSION_STATES: "nobody started it, or it was stopped: there is no agent") and the row
- * said NOTHING for it. MUTANT, confirmed to fail: `wordFor` answering "" for `closed` again.
+ * A SESSION THE MACHINE HAS NO AGENT FOR SAYS SO, and the row is never a blank line. When the registry
+ * holds no live agent for the id, `loombot/routes.ts` `frameTail` builds a frame with `agents` absent
+ * and `context` 0, so the count hides and the reading goes; the word has to carry the state.
+ * `closed` is a state the machine spells (`loombot/state.ts` SESSION_STATES: "nobody started it, or it
+ * was stopped: there is no agent"), and `wordFor` answering "" for it fails this.
  */
 Deno.test("web status: a session with no agent says closed, and says it without a reload", () => {
   const { deliver, nodes } = runPage({ here: "s1" });
@@ -1566,7 +1458,7 @@ Deno.test("web status: a session with no agent says closed, and says it without 
     ],
     compaction: { count: 0, cache: null },
   };
-  // THE ROW AS THE OWNER READ IT AFTER A RELOAD: the count and the reading, and no word - idling is not news.
+  // THE ROW AFTER A RELOAD: the count and the reading, and no word -- idling is not news.
   deliver({
     type: "state",
     items: [],
@@ -1590,17 +1482,11 @@ Deno.test("web status: a session with no agent says closed, and says it without 
 });
 
 /**
- * THE COUNT AND THE READING COME BACK FROM THE FRAME THAT FOLLOWS, with the page still open
- * (card t20261107-033909-4884: "a reload must not be the only way to get it back").
- *
- * THE PATH IS `routes.ts` `push()`: every 250 ms tick rebuilds a session's frame when its KEY moved
- * (`frameFor`), and the tail - the agents and the reading - is IN that key (`frameTail`, routes.ts:1382). So
- * a session that starts again is a frame, and the count is learned from it rather than from a reload. The
- * word comes from the `peer:state` transition that accompanies it.
- *
- * MUTANT, confirmed to fail: leave the aggregate out of the card's signature
- * (`const sig = JSON.stringify([model || null, stalled || null])`), so a count that changes while the row is
- * on screen is never redrawn.
+ * THE COUNT AND THE READING COME BACK FROM THE FRAME THAT FOLLOWS, with the page still open. Every 250
+ * ms `routes.ts` `push()` rebuilds a session's frame when its KEY moved (`frameFor`), and the tail -- the
+ * agents and the reading -- is in that key (`frameTail`), so a session that starts again is a frame. The
+ * word comes from the `peer:state` transition that accompanies it. Leaving the aggregate out of the
+ * card's signature (`const sig = JSON.stringify([model || null, stalled || null])`) fails this.
  */
 Deno.test("web status: the count and the reading come back from the frame that follows, no reload", () => {
   const { deliver, nodes } = runPage({ here: "s1" });
@@ -1656,15 +1542,10 @@ Deno.test("web status: the count and the reading come back from the frame that f
 });
 
 /**
- * A RECONNECT DOES NOT BLANK THE WORD THE ROW ALREADY HAD (card t20261107-033909-4884).
- *
- * `onOpen` used to write `status.textContent = ""` on EVERY open, which is how the row's word was emptied
- * by a redraw: the first paint of a page, a socket the browser re-dialled after a sleep, a tunnel coming
- * back. The word is then refilled by a `peer:state` frame - and a frame is sent ONCE PER TRANSITION
- * (`loombot/state.ts` SessionStates: the first observation is a baseline and sends nothing), so a session that
- * is PARKED and stays parked never sends another one: the word was gone until a reload re-read the row.
- *
- * MUTANT, confirmed to fail: `status.textContent = ""` put back in `onOpen`.
+ * A RECONNECT DOES NOT BLANK THE WORD THE ROW ALREADY HAD. A `peer:state` frame is sent ONCE PER
+ * TRANSITION (`loombot/state.ts` SessionStates: the first observation is a baseline and sends nothing),
+ * so a session that is parked and stays parked never sends another; an `onOpen` that cleared the word
+ * on a re-dial would leave it empty until a reload. MUTANT: `status.textContent = ""` in `onOpen`.
  */
 Deno.test("web status: a reconnect keeps the word the row already had", () => {
   const { deliver, nodes, openSocket } = runPage({ here: "s1" });
@@ -1687,17 +1568,11 @@ Deno.test("web status: a reconnect keeps the word the row already had", () => {
 });
 
 /**
- * A PAGE THAT LOADED AFTER THE STOP LEARNS IT FROM THE ROW, because no frame will ever say it
- * (card t20261107-033909-4884).
- *
- * `loombot/state.ts` SessionStates sends a `peer:state` frame ONCE PER TRANSITION and treats the first
- * observation of a session as a BASELINE - so a page that arrives after the machine went `closed` receives
- * that frame never. The one account left is the session's own ROW, in a `sessions` frame (`panelApplyFrame`)
- * or in the full read (`drawPanel`), and both of them teach `panelStates` through `panelLearnState`. Two
- * lines make that reach the row above the composer: the state is learned for a row this page has not seen
- * (client/panel.js `panelApplyFrame`), and the word is redrawn when a `sessions` frame lands.
- *
- * MUTANTS, both confirmed to fail: `panelLearnState(list[i])` taken out of `panelApplyFrame`'s `at < 0`
+ * A PAGE THAT LOADED AFTER THE STOP LEARNS IT FROM THE ROW, because no `peer:state` frame will ever say
+ * it (the first observation is a baseline). The session's own ROW, in a `sessions` frame
+ * (`panelApplyFrame`) or the full read (`drawPanel`), teaches `panelStates` through `panelLearnState`;
+ * the state is learned for a row this page has not seen, and the word is redrawn when a `sessions` frame
+ * lands. Mutants this fails: `panelLearnState(list[i])` taken out of `panelApplyFrame`'s `at < 0`
  * branch, and `drawWord()` taken out of the `sessions` branch in `frameText`.
  */
 Deno.test("web status: a page that arrives after the stop learns it from the row", () => {
@@ -1722,15 +1597,10 @@ Deno.test("web status: a page that arrives after the stop learns it from the row
   );
 });
 /**
- * THE STATE A CONNECT IS ANSWERED WITH ALONE DRAWS THE WORD (card t20261107-033909-4884).
- *
- * THE MACHINE'S HALF is `loombot/routes.ts` `stateSnapshot`: one `peer:"state"` frame with this session's state
- * at the moment the socket opened, and again when the page asks. THE PAGE'S HALF IS THIS TEST: that frame
- * and NOTHING ELSE - no conversation frame, so `lastStatusMsg` is still null - must put the word on the row.
- *
- * MUTANT, confirmed to fail: `drawWord()` taken out of the `peer:"state"` branch, which is what the page did
- * before this card - the word was drawn only when a conversation frame happened to arrive, so a page that
- * connected to a parked session showed an empty row until something else moved.
+ * THE STATE A CONNECT IS ANSWERED WITH ALONE DRAWS THE WORD. The machine's half is `loombot/routes.ts`
+ * `stateSnapshot`: one `peer:"state"` frame at the moment the socket opened, and again when the page
+ * asks. The page's half is this test: that frame and nothing else (`lastStatusMsg` still null) puts the
+ * word on the row. Taking `drawWord()` out of the `peer:"state"` branch fails this.
  */
 Deno.test("web status: the state a connect is answered with alone draws the word", () => {
   const { deliver, nodes } = runPage({ here: "s1" });
@@ -1747,19 +1617,13 @@ Deno.test("web status: the state a connect is answered with alone draws the word
 // the LAST declaration in the file: one `deno test -A tests/` left 972 directories behind and removed none.
 
 /**
- * ═══ THE SENTENCE MUST BE ABLE TO COME BACK (2026-11-07) ═══
+ * ═══ THE SENTENCE MUST BE ABLE TO COME BACK ═══
  *
- * THE REPORT, with a screenshot: the message IS in the transcript, and the line beside the box still said
- * "no answer from the machine -- your message is still in the box, and Enter sends it again", under a status
- * row reading running · 2 agents · ctx 344k/600k. Intermittent: only when the link is slow, and the message
- * arrived anyway.
- *
- * THE PAGE ACCEPTED ONE RECEIPT AND DREW THE OTHER. The `sent` frame is taken only while `sending` still holds
- * that press (`answersOurSend`: `if (!sending) return false;`); the machine's own copy of the words in
- * `items`/`queued` was drawn and never read as an answer to anything. So a send whose ack was lost kept an id
- * nothing could match, and the ceiling then said a thing the transcript beside it contradicted.
- *
- * THESE FIVE TESTS ARE THE FIX'S SHAPE, and each names the mutant it kills.
+ * A message the transcript already shows is an answer. The `sent` frame is taken only while `sending`
+ * still holds that press (`answersOurSend`), so when its ack is lost the machine's own copy of the
+ * words in `items`/`queued` is what confirms the send; otherwise the ceiling would say "no answer"
+ * beside a transcript that contradicts it. These five tests are that rule, and each names the mutant
+ * it kills.
  */
 Deno.test("web: a message the transcript already shows takes the sentence back, and empties the box", () => {
   // THE CARD'S OWN SHAPE: the echo arrives AFTER the page has given up. MUTANT: drop `retractTheNotice(null)`
@@ -1799,8 +1663,8 @@ Deno.test("web: a message the transcript already shows takes the sentence back, 
 });
 
 Deno.test("web: an echo that arrives before the ceiling means nothing is said at all", () => {
-  // THE ORDER THE OWNER'S SCREENSHOT HAD: transcript first, sentence second. A page whose evidence is already
-  // on screen must not print a claim its own transcript contradicts. MUTANT: drop `theMachineHasIt(held)` from
+  // THE ORDER ON SCREEN: transcript first, sentence second. A page whose evidence is already on screen
+  // must not print a claim its own transcript contradicts. MUTANT: drop `theMachineHasIt(held)` from
   // `giveUpOnSend` and the ceiling speaks over the message it is drawing.
   const timers: Armed[] = [];
   // THE CLOCK IS THE TEST'S: the ceiling is counted from the press with Date.now(), so a wall clock would
