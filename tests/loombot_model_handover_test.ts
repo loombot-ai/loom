@@ -1,8 +1,7 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { dirname } from "@std/path";
 import { fixture, SWITCHED_MAX_CONTEXT } from "./fixtures/loombot_registry.ts";
-
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+import { until } from "./poll.ts";
 
 /**
  * A MODEL CHOSEN FOR A RUNNING SESSION IS ADOPTED AT ITS NEXT TURN - the whole path, through loombot.
@@ -24,8 +23,10 @@ Deno.test("loombot: the choice reaches the running tree at its next turn, and th
     const root = agent.rollout.root!;
     const started = f.reg.model(ws.id);
     agent.send("first");
-    for (let i = 0; i < 100 && agent.busy; i++) await sleep(50);
-    await sleep(250);
+    await until(
+      "the first turn to answer",
+      () => !agent.busy && root.transcript.some((m) => m.content === "one"),
+    );
     assertEquals(f.reg.model(ws.id), started, "a live session reports what it is ON");
 
     const chosen = "openai:switched@http://127.0.0.1:9/v1";
@@ -41,8 +42,10 @@ Deno.test("loombot: the choice reaches the running tree at its next turn, and th
     assertStringIncludes(notices[0].text, "from its next turn");
 
     agent.send("second");
-    for (let i = 0; i < 100 && root.providerSpec !== chosen; i++) await sleep(50);
-    assertEquals(root.providerSpec, chosen, "the next turn runs on the model it was handed");
+    await until(
+      "the next turn to run on the model it was handed",
+      () => root.providerSpec === chosen,
+    );
     assertEquals(
       f.reg.model(ws.id),
       chosen,
