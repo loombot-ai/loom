@@ -497,7 +497,7 @@ export function denoCacheDir(
  * SYNCHRONOUS, because a spawn helper is: `Deno.Command(...).spawn()` wants its argv now, and an `await`
  * in the middle of assembling one is how one test file ends up with two shapes of the same helper.
  *
- * **A LOOMBOT TEST IGNORES THE RETURNED ARGV.** loombot has no `--provider` flag any more (the model is
+ * **A LOOMBOT TEST IGNORES THE RETURNED ARGV.** loombot takes no `--provider` (the model is
  * configured in the panel, and the panel writes this same file), so the loombot tests call this for the
  * FILE and spawn with their own flags; `loom` still takes the name, which is what the return is for.
  */

@@ -92,7 +92,7 @@ async function withServer(
     home,
     workdir: home,
     // THE SAME WIRING main USES, and this is the point: the provider is resolved per session, at creation.
-    // NO `flag` AND NO `provider`: loombot's own command line has no --provider any more (2026-10-05), so the
+    // NO `provider`: loombot's command line takes none, so the
     // file is the whole of where a session's model comes from and there is nothing that could beat it.
     sessionOptions: sessionOptionsFor(agent, { home }),
   });
