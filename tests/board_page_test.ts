@@ -566,14 +566,6 @@ function answerBody(event: string, data: Record<string, unknown>): Record<string
   // THE READ'S OWN STAMP, which a test may move: `at` is the whole of how a kept read decides which of two
   // is newer, so a rig with one fixed clock could not test that rule at all.
   const AT = String(app.over.at ?? "2026-10-05T03:00:00.000Z");
-  // THE CLOSE BUTTON. The REAL board now ENDS on a page's Close (card t20261027-025619-fb7e — it takes
-  // the graceful path: the agent told, the tab unregistered, exit 0), and the page hears the farewell in
-  // the test below. This harness answers `detached` instead, because that frame still exists for what it
-  // honestly describes — an app that only detaches, an older server — and the page must close LOCALLY
-  // and say what it cannot do when it gets one.
-  if (event === "close") {
-    return { action: "detached", data: { reason: "the Close button" } };
-  }
   if (event === "ready" || event === "reload" || event === "refresh") {
     return {
       action: "board",
@@ -1421,9 +1413,8 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
   // on the screen and the failure is drawn beside it — the same rule the block below asserts from the other side.
   assertEquals(p.rows().length, BOARD.length, "the last read is still on the screen");
 
-  // THE PAGE'S CLOSE, ANSWERED `detached` (an app that only detaches; the REAL board ends, and the farewell
-  // test below is that end): the page says what it CANNOT do — edit or save —
-  // and never what it can, and it stays INTERACTIVE, because that app is alive and answers the next read.
+  // THE PAGE'S CLOSE folds the page LOCALLY at once, whatever the app answers: the page says what it CANNOT
+  // do — edit or save — and never what it can, and it stays INTERACTIVE while the app is alive.
   p.els("close").fire("click");
   await p.settle();
   assertEquals(p.asked().map((a) => a.event), ["ready", "refresh", "ready", "close"]);
@@ -1436,7 +1427,7 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
     p.els("note").text().trim() !== "",
     "the page says what it can no longer do, where a person is looking",
   );
-  // AND THE PAGE STILL WORKS: a refresh after the detach is answered, not a 404.
+  // AND THE PAGE STILL WORKS: a refresh after the Close is answered, not a 404.
   p.els("refresh").fire("click");
   await p.settle();
   assertEquals(p.rows().length, BOARD.length, "the board is still being served");
@@ -1445,9 +1436,7 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
 /**
  * THE FAREWELL IS WHAT A CLOSE ENDS WITH NOW (card t20261027-025619-fb7e): `player_left` rides on the
  * request the page asked while the app ended (`channel.ts` `unmount`), so the page that pressed Close is
- * TOLD — the terminal sentence, with the reason — instead of inferring it from a 404. The test above is
- * the other frame: an app that only detaches (`detached`), which the page still handles by closing
- * locally and saying what it cannot do.
+ * TOLD — the terminal sentence, with the reason — instead of inferring it from a 404.
  */
 Deno.test("board page: a farewell riding on a request draws the terminal state, with the reason", async () => {
   const p = await runPage();

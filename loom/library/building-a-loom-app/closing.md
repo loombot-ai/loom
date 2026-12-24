@@ -17,12 +17,9 @@ in `channel.ts`; `--durable` for an `app_mcp` app):
 - **Not durable (the default; a game, a one-off tally)** — the tab IS the app. A page's Close ends it:
   the shape below, exit and all, and starting it again is the agent's verb.
 - **Durable (`--durable`; the board, the file viewer)** — the app is a FIXTURE backed by records that
-  outlive it. A page's Close DETACHES THAT PAGE: the page is answered `detached {reason}` and says so
-  ("this page is detached; the app stays running"), while the server stays registered, the tab stays in
-  the strip, and the next open of the tab needs nobody. Nothing is notified — a page going away is
-  nothing at all. THE AGENT'S OWN CLOSE IS THE SAME UNDER BOTH: a rule answering a `send`, and
-  `stopWorker`, end any app. Whether a durable app should even OFFER a close is a question for the tab,
-  not the panel.
+  outlive it, and a page's Close ends it all the same: apps die with loombot, and the agent starts what it
+  needs next. THE AGENT'S OWN CLOSE IS THE SAME UNDER BOTH: a rule answering a `send`, and `stopWorker`,
+  end any app.
 
 - **Where:** at the end of the app's own header or button row — the viewer puts **Close** after Edit/Save/
   Cancel, the tic-tac-toe example puts **Quit** after its game buttons.

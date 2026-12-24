@@ -1032,19 +1032,9 @@ function handle(action, data) {
   }
   // `app_replaced` (loombot swapped this app's bytes) IS DELIBERATELY NOT ANSWERED HERE. What it carried was
   // loombot's own count of registrations; the show frame describing the swap follows as a re-read.
-  if (action === "detached") {
-    // THE PAGE'S CLOSE, DECLINED BY THE APP (the durable viewer, card t20261025-061114-f6b7): the server
-    // answers the request with this frame and ends nothing. THE PAGE STILL CLOSES LOCALLY (card
-    // t20261027-025619-fb7e): the frame is deregistered and the panel folds through the page contract's
-    // one verb (`loomApp.close`, spliced in by loombot), so the button works whatever the app decides.
-    // The sentence says what this page CANNOT do, never what it can.
-    closeLocally();
-    say("this page is detached — it cannot edit or save; Close folded the panel here", "");
-    return;
-  }
   if (action === "player_left") {
     // THE APP IS OVER, and this frame rides on a request that was being answered when the app ended
-    // (`unmount`) — it is NOT the answer to this page's Close. A viewer the agent stopped, one that
+    // (`unmount`). A viewer the agent stopped, one that
     // crashed, or a session that ended pushes this farewell at nobody, and the page learns it from a
     // `404 no such app` on its next request — `unreachable` above.
     ended(d.reason);

@@ -189,9 +189,8 @@ function isSpeculative(headers: Headers): boolean {
  *      already drawn that state may skip the read — that is what turns a save's own change into ONE
  *      request instead of two — and a page that ignores it, or an app that keeps no number, reads on
  *      every notice exactly as before. It is the one thing that can be carried without being understood.
- *   3. THE LOCAL CLOSE. A page's Close is a REQUEST to its app (`__event` `close`), and the app may decline
- *      it — a DURABLE app answers `detached` and keeps running — or may not be reachable at all. Either
- *      way the human pressed Close, and the panel can deregister this frame and fold: it is the PARENT,
+ *   3. THE LOCAL CLOSE. A page's Close is a REQUEST to its app (`__event` `close`), and the app may not be
+ *      reachable at all. Either way the human pressed Close, and the panel can deregister this frame and fold: it is the PARENT,
  *      so only a message can ask it. `window.loomApp.close()` is that one verb: it posts
  *      `{type:"loom/app-close"}`, answers whether there WAS a panel to tell (a standalone tab has none),
  *      and never asks the app anything. A page that cannot reach its app is exactly the case it exists
@@ -236,7 +235,7 @@ export function appPageSnippet(tag?: string): string {
     "     (building-a-loom-app/README.md, THE PAGE CONTRACT, rule 7).",
     "",
     "     THE LOCAL CLOSE. `window.loomApp.close()` is the page's whole half of a Close that cannot go",
-    "     through the app -- the channel is down, or the app is durable and declines with `detached`. It",
+    "     through the app -- the channel is down. It",
     "     posts `{type:'loom/app-close'}` to the parent, which deregisters this frame and folds the panel,",
     "     and answers whether there WAS a parent to tell (a standalone tab has none). It never asks the",
     "     app anything: the point is that the page can close its own frame without one. */",
