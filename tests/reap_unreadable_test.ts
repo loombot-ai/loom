@@ -5,7 +5,7 @@
  * when that `ps` failed, so a teardown that walks BEFORE it kills — `reapTree`, `tools/orphans.ts`'s
  * `killTree` — killed its ROOT ALONE and reported success. A test then passed on a half kill because the
  * walk it rested on had failed instead of found nothing. The same shape was a real product bug the same
- * night one layer up in `loom/doctor.ts` (`snapshot()` collapsed "I could not ask" into `[]` and the sweep
+ * night one layer up in `loom/doctor.ts` (its process-table read collapsed "I could not ask" into `[]` and the sweep
  * pruned every pidfile of a live run); the doctor's `snapshotOrNull` fixed that, and this is the rule
  * arriving where the killing happens.
  *

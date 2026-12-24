@@ -30,7 +30,8 @@ import {
   walkDescendants,
 } from "../loom/proctree.ts";
 import { type ProviderEntry, writeConfig } from "../loom/providers/config.ts";
-import { forgetSpawn, recordSpawn } from "../loom/doctor.ts";
+import { forgetSpawn, type Proc, recordSpawn, snapshotOrNull } from "../loom/doctor.ts";
+import { until } from "./poll.ts";
 import { AWS_WALL } from "./fixtures/fake_rejecting_providers.ts";
 import { takeEnvWindow } from "./fixtures/env_window.ts";
 
@@ -513,4 +514,20 @@ export function scriptedProvider(
     providers: { [name]: { protocol: "scripted", model: script, ...entry } },
   }, { home });
   return ["--provider", name];
+}
+
+/**
+ * THE PROCESS TABLE, asked again until `ps` answers. A `ps` that fails under the suite's load prints nothing,
+ * and an empty table read as "not in the table" turns a live pid into a killed one; `snapshotOrNull` says
+ * `undefined` for "could not ask", so only a table that DID answer is returned.
+ */
+export async function procTable(): Promise<Proc[]> {
+  let procs: Proc[] | undefined;
+  await until(
+    "a readable process table",
+    async () => (procs = await snapshotOrNull()) !== undefined,
+    () => "ps never answered with a table",
+    { timeoutMs: 20_000, everyMs: 50 },
+  );
+  return procs!;
 }

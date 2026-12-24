@@ -169,11 +169,6 @@ export async function snapshotOrNull(): Promise<Proc[] | undefined> {
   }
 }
 
-/** The snapshot, or `[]` when it could not be read — for callers that only ENUMERATE and report. */
-export async function snapshot(): Promise<Proc[]> {
-  return await snapshotOrNull() ?? [];
-}
-
 /** `[[dd-]hh:]mm:ss` to seconds. */
 export function ageSeconds(etime: string): number {
   const [days, rest] = etime.includes("-") ? etime.split("-") : ["0", etime];

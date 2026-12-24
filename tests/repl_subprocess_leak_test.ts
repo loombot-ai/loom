@@ -3,9 +3,9 @@ import { join } from "@std/path";
 import { Repl } from "../loom/repl/repl.ts";
 // `spawnsDir` is imported from `doctor.ts` on purpose: the record's code lives in `spawns.ts` now and the
 // doctor RE-EXPORTS it, so this also holds the re-export that `tests/spawned.ts` depends on.
-import { recordSpawn, snapshot, spawnsDir, sweepDeadRuns } from "../loom/doctor.ts";
+import { recordSpawn, spawnsDir, sweepDeadRuns } from "../loom/doctor.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
-import { reapTree, unusedSleepSeconds } from "./spawned.ts";
+import { procTable, reapTree, unusedSleepSeconds } from "./spawned.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 import { NEVER } from "./fixtures/never.ts";
 
@@ -105,7 +105,7 @@ async function pathFreeOrphan(command: string): Promise<number> {
   assert(Number.isInteger(pid) && pid > 0, "the spawner must report a pid");
   // The reparenting is the OS to do, and `ps` has to see it before any verdict means anything.
   for (let i = 0; i < 40; i++) {
-    const p = (await snapshot()).find((x) => x.pid === pid);
+    const p = (await procTable()).find((x) => x.pid === pid);
     if (p && p.ppid <= 1) return pid;
     await new Promise((r) => setTimeout(r, 50));
   }
@@ -189,7 +189,7 @@ Deno.test("a command the repls sh spawns is recorded, with a marker and a live p
       alive(pid),
       "pid " + pid + " is recorded and must still be running, or nothing can sweep it",
     );
-    const seen = (await snapshot()).find((p) => p.pid === pid);
+    const seen = (await procTable()).find((p) => p.pid === pid);
     assert(seen !== undefined, "the recorded pid is not a process any more");
     assert(
       seen.command.includes(marker),
@@ -229,7 +229,7 @@ Deno.test("sweepDeadRuns reclaims a recorded spawn that argv cannot prove", asyn
     recorded = await pathFreeOrphan(command);
     control = await pathFreeOrphan(command);
     for (const pid of [recorded, control]) {
-      const seen = (await snapshot()).find((x) => x.pid === pid);
+      const seen = (await procTable()).find((x) => x.pid === pid);
       assert(seen !== undefined && seen.ppid <= 1, "pid " + pid + " must be a real orphan by now");
       assert(
         !seen.command.includes(workdir),

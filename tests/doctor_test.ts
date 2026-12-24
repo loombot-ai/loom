@@ -9,14 +9,13 @@ import {
   pruneSpawnFile,
   recordSpawn,
   render,
-  snapshot,
-  snapshotOrNull,
   sweepDeadRuns,
 } from "../loom/doctor.ts";
 import { descendants } from "../loom/proctree.ts";
 import {
   assertTreeWalked,
   pidAlive,
+  procTable,
   reapTree,
   unusedSleepSeconds,
   withSpawned,
@@ -87,36 +86,21 @@ async function orphan(marker: string): Promise<number> {
   await until(
     "pid " + pid + " to be parentless (ppid <= 1)",
     async () => {
-      const p = (await snapshot()).find((x) => x.pid === pid);
+      const p = (await procTable()).find((x) => x.pid === pid);
       return !!p && p.ppid <= 1;
     },
     async () =>
       "ps shows pid " + pid + " as " +
-      JSON.stringify((await snapshot()).find((x) => x.pid === pid) ?? "(absent)") +
+      JSON.stringify((await procTable()).find((x) => x.pid === pid) ?? "(absent)") +
       " — an orphan is a process nothing will reap, so its parent must be gone before any verdict means anything",
     { timeoutMs: 20_000, everyMs: 25 },
   );
   return pid;
 }
 
-/**
- * IS THE PID IN THE PROCESS TABLE — the table the doctor itself reads, which is what these assertions are about.
- *
- * AN UNREADABLE TABLE IS NOT AN ANSWER. A `ps` that fails under the suite's load prints nothing, `snapshot()`
- * turns that into `[]`, and "not in the table" then read as "killed": the doctor tests failed "a piped report
- * killed pid N" / "an answer that is not `y` must kill nothing" with the pid alive. So the table is read with
- * `snapshotOrNull`, which says `undefined` for "could not ask", and asked again until it answers; a pid absent
- * from a table that DID answer is gone.
- */
+/** IS THE PID IN THE PROCESS TABLE — the table the doctor itself reads, which is what these assertions are about. */
 async function alive(pid: number): Promise<boolean> {
-  let procs: Proc[] | undefined;
-  await until(
-    "a readable process table",
-    async () => (procs = await snapshotOrNull()) !== undefined,
-    () => "ps never answered with a table",
-    { timeoutMs: 20_000, everyMs: 50 },
-  );
-  return procs!.some((p) => p.pid === pid);
+  return (await procTable()).some((p) => p.pid === pid);
 }
 
 const find = (fs: ReturnType<typeof classify>, pid: number) => fs.find((f) => f.proc.pid === pid);
@@ -200,7 +184,7 @@ Deno.test("an orphan carrying a marker is found, costed, and offered for the swe
   let pid = 0;
   try {
     pid = await orphan(run + "/cdp-arch");
-    const procs = await snapshot();
+    const procs = await procTable();
     // protect: [] so nothing but the RULES can keep a process out of the kill set.
     const findings = classify(procs, { roots: [workdir], protect: [] });
     const f = find(findings, pid);
@@ -268,7 +252,7 @@ Deno.test("a stopped process with a LIVE parent is a parked job: reported, expla
           try {
             Deno.kill(child, "SIGSTOP");
           } catch { /* it exited: the assertion below says so */ }
-          procs = await snapshot();
+          procs = await procTable();
           state = procs.find((x) => x.pid === child)?.state ?? "";
           if (/^[Tt]/.test(state)) break;
           await new Promise((r) => setTimeout(r, 50));
@@ -354,7 +338,7 @@ Deno.test("nothing a stranger owns is ever claimed, and an unmarked suspect is r
   let pid = 0;
   try {
     pid = await orphan("/Users/nobody/.deno/bin/deno run -A their_own_work.ts");
-    const procs = await snapshot();
+    const procs = await procTable();
     const findings = classify(procs, { roots: [workdir], protect: [] });
     const f = find(findings, pid);
     assert(
@@ -409,7 +393,7 @@ Deno.test("the startup sweep takes a dead run's leftover and spares a live run's
           "the dead run's leftover, the live run's leftover and the live voucher, in ONE snapshot, " +
             "with both leftovers parentless",
           async () => {
-            procs = await snapshot();
+            procs = await procTable();
             const d = procs.find((p) => p.pid === doomed);
             const s = procs.find((p) => p.pid === spared);
             return !!d && d.ppid <= 1 && !!s && s.ppid <= 1 &&
@@ -459,7 +443,7 @@ Deno.test("the startup sweep takes a dead run's leftover and spares a live run's
  * A SWEEP THAT COULD NOT READ THE MACHINE SWEEPS NOTHING — and leaves a LIVE run's records alone.
  *
  * MEASURED BY FAULT INJECTION, card t20261109-193121-73a8. With a `ps` earlier on PATH that exits 1,
- * `snapshot()` answered `[]` and `sweepDeadRuns` read that as "nothing on this machine is alive": it
+ * the table read answered `[]` and `sweepDeadRuns` read that as "nothing on this machine is alive": it
  * killed nothing (and `tests/doctor_test.ts:348` reported the sweep as broken), and then the
  * record-pruning loop found no owner for ANY record and rewrote those files as if every owner were gone
  * — a live run's pidfile, deleted by a sweep nobody had told anything. This function DELETES, so the
@@ -628,7 +612,7 @@ Deno.test("withSpawned kills the whole tree even when the body throws", async ()
     async (p) => {
       shell = p.pid;
       for (let i = 0; i < 40; i++) {
-        sleeper = (await snapshot()).find((x) => x.ppid === shell)?.pid ?? 0;
+        sleeper = (await procTable()).find((x) => x.ppid === shell)?.pid ?? 0;
         if (sleeper) break;
         await new Promise((r) => setTimeout(r, 50));
       }
@@ -750,12 +734,12 @@ async function orphanListening(marker: string, port: number): Promise<number> {
   await until(
     "pid " + pid + " to be parentless (ppid <= 1)",
     async () => {
-      const p = (await snapshot()).find((x) => x.pid === pid);
+      const p = (await procTable()).find((x) => x.pid === pid);
       return !!p && p.ppid <= 1;
     },
     async () =>
       "ps shows pid " + pid + " as " +
-      JSON.stringify((await snapshot()).find((x) => x.pid === pid) ?? "(absent)"),
+      JSON.stringify((await procTable()).find((x) => x.pid === pid) ?? "(absent)"),
     { timeoutMs: 20_000, everyMs: 25 },
   );
   return pid;
@@ -897,7 +881,7 @@ Deno.test("the advice under an orphan is a command that WORKS — by pid, and ne
   const port = await freePort();
   const pid = await orphanListening(fakeRun() + "/cdp-arch", port);
   try {
-    const procs = await snapshot();
+    const procs = await procTable();
     // THE PRECONDITION IS AWAITED AS A FACT, NOT INTENDED. A `freed port` line can only be honest about a
     // process that WAS listening, and a loop that gives up silently turns a slow start into a red 40 lines
     // later that names the port instead of the cause. Same hazard as the answer above: an unasserted
