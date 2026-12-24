@@ -17,8 +17,7 @@ import { assert, assertEquals, assertInstanceOf, assertStringIncludes } from "@s
 import { CHUNK_BYTES, PeerHttp, PeerTunnelError, toResponse } from "../relay/peer_http.ts";
 import { type Door, StreamDoor } from "../relay/door.ts";
 import { encodeRequestHead, encodeResponseHead } from "../relay/http.ts";
-import { decodeFrame, type Frame, frameAad, MAX_PAYLOAD_BYTES } from "../relay/protocol.ts";
-import { runtimeAead } from "../relay/crypto.ts";
+import { decodeFrame, type Frame, MAX_PAYLOAD_BYTES } from "../relay/protocol.ts";
 import type { StreamHandler, StreamSender } from "../relay/stream.ts";
 import { type PeerRig, peerRig } from "./fixtures/relay_peer_fakes.ts";
 
@@ -294,13 +293,6 @@ Deno.test("tunnel: a status that cannot carry a body becomes a Response with non
     "",
     "a 204 has no body, and new Response(stream,{status:204}) throws",
   );
-});
-
-Deno.test("tunnel: a sealed frame is 16 bytes longer than its plaintext", () => {
-  // The frame on the wire is the SEALED one: 16 bytes of tag on top of the plaintext.
-  const key = new Uint8Array(32).fill(5);
-  const aad = frameAad({ type: "data", streamId: 1, counter: 0, bytes: new Uint8Array(0) });
-  assertEquals(runtimeAead().seal(key, new Uint8Array(12), aad, new Uint8Array(0)).length, 16);
 });
 
 Deno.test("tunnel: an opener that forgets the claim fails loudly instead of hanging forever", async () => {

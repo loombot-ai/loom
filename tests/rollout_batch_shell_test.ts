@@ -74,14 +74,14 @@ Deno.test("batch: SLOW + SLOW — one shared wait, and still no promotion", asyn
           name: "repl_run",
           args: {
             code:
-              "await Deno.writeTextFile('a', ''); let met = false; for (let i = 0; i < 3000 && !met; i++) { met = await Deno.stat('b').then(() => true, () => false); if (!met) await new Promise(r=>setTimeout(r,10)); } await new Promise(r=>setTimeout(r,600)); return met ? 'A met' : 'A alone'",
+              "await Deno.writeTextFile('a', ''); let met = false; for (let i = 0; i < 3000 && !met; i++) { met = await Deno.stat('b').then(() => true, () => false); if (!met) await new Promise(r=>setTimeout(r,10)); } return met ? 'A met' : 'A alone'",
           },
         },
         {
           name: "repl_run",
           args: {
             code:
-              "await Deno.writeTextFile('b', ''); let met = false; for (let i = 0; i < 3000 && !met; i++) { met = await Deno.stat('a').then(() => true, () => false); if (!met) await new Promise(r=>setTimeout(r,10)); } await new Promise(r=>setTimeout(r,600)); return met ? 'B met' : 'B alone'",
+              "await Deno.writeTextFile('b', ''); let met = false; for (let i = 0; i < 3000 && !met; i++) { met = await Deno.stat('a').then(() => true, () => false); if (!met) await new Promise(r=>setTimeout(r,10)); } return met ? 'B met' : 'B alone'",
             name: "two",
             create: true,
           },

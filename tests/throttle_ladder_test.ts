@@ -814,11 +814,22 @@ for (
       try {
         const ac = new AbortController();
         setTimeout(() => ac.abort(new DOMException("interrupted by the user", "AbortError")), 200);
+        // A HANG DETECTOR, not the criterion: nothing but the abort can end this turn, so a turn that stops
+        // honouring it would hang the suite. Real like the abort's timer, so set before the clock is faked.
+        const hung = Promise.withResolvers<never>();
+        const hang = setTimeout(
+          () => hung.reject(new Error("the abort did not end the turn")),
+          30_000,
+        );
         const counts = { discards: 0 };
         const { value: err, lines } = await onFakeClock(
-          () => turn(provider(srv.url), counts, ac.signal).then(() => null, (e) => e),
+          () =>
+            Promise.race([
+              turn(provider(srv.url), counts, ac.signal).then(() => null, (e) => e),
+              hung.promise,
+            ]),
           0,
-        );
+        ).finally(() => clearTimeout(hang));
         assert(err instanceof Error && err.name === "AbortError", `an abort, not ${err}`);
         assert(!(err instanceof TurnDeadlineError) && !(err instanceof ThrottledError));
         assertEquals(srv.bodies.length, 1, "nothing was sent after the abort");
