@@ -4530,6 +4530,68 @@ Deno.test("provider api: an entry whose pii name has NO VALUE says so, in the pa
   });
 });
 
+Deno.test("provider api: a pii list that cannot be read is a sentence in the notices, not a throw", async () => {
+  // A `~/.loom/pii.json` whose entry name is not one made `piiRead` throw; `describe` threw with it, and
+  // `describe` is built in every push (`routes.ts` `pushClients` -> `JSON.stringify(provider.state())`) -
+  // every push logged `[loombot] push failed` and sent nothing, so the panel froze with nothing on it to say
+  // why. The sentence `piiRead` wrote travels in `notices` now: with a `default` naming an entry (the key is
+  // read) and with NO default, where `resolveSpec` reads the list itself for the de-facto triple.
+  const VAR = "LOOM_PROVIDER_PAGE_BAD_PII";
+  const BAD = "bad key name";
+  await withServer(async (c) => {
+    const at = piiPath(c.home)!;
+    writeConfig({
+      default: "silicon:some-model",
+      providers: {
+        silicon: {
+          protocol: "openai",
+          model: "some-model",
+          baseUrl: "https://api.siliconflow.com/v1",
+          keyEntry: VAR,
+        },
+      },
+    }, { home: c.home });
+    await Deno.writeTextFile(
+      at,
+      JSON.stringify([{ name: BAD, literal: "sk-whatever-0123456789" }]),
+    );
+    const res = await c.req("/apis/provider");
+    assertEquals(res.status, 200, "the state answers: " + res.body);
+    const state = res.json as Record<string, unknown>;
+    const notices = state.notices as string[];
+    assertEquals(notices.length, 1, "one notice: " + JSON.stringify(notices));
+    assertStringIncludes(notices[0], JSON.stringify(BAD), "the sentence quotes the bad name");
+    assertStringIncludes(notices[0], "pii.json");
+    assertEquals((state.key as { set: boolean }).set, false, "and no key reads as set");
+    // NO `default`: `resolveSpec` reads the list itself (`fromEnvironment`) and the state still answers.
+    writeConfig({ providers: {} }, { home: c.home });
+    const bare = await c.req("/apis/provider");
+    assertEquals(bare.status, 200, "no default: " + bare.body);
+    const bareNotices = (bare.json as Record<string, unknown>).notices as string[];
+    assert(
+      bareNotices.some((n) => n.includes(JSON.stringify(BAD))),
+      "and its sentence is in the notices: " + JSON.stringify(bareNotices),
+    );
+    // A GOOD LIST IS QUIET AGAIN - read per lookup, no restart.
+    writeConfig({
+      default: "silicon:some-model",
+      providers: {
+        silicon: {
+          protocol: "openai",
+          model: "some-model",
+          baseUrl: "https://api.siliconflow.com/v1",
+          keyEntry: VAR,
+        },
+      },
+    }, { home: c.home });
+    await Deno.remove(at);
+    assertEquals(addPii(VAR, "sk-present-0123456789", at).code, 0);
+    const after = (await c.req("/apis/provider")).json as Record<string, unknown>;
+    assertEquals((after.notices as string[]).length, 0, "a pii list that reads says nothing");
+    clearProviderRegistry();
+  });
+});
+
 Deno.test("provider api: a key typed on the page is WRITTEN TO THE PII LIST FIRST, and the config names it", async () => {
   // **THE WHOLE PATH, END TO END**: the key row's 'add new…' sends the name and the value; the route
   // writes `~/.loom/pii.json` (`addPii`, 0600) and only then the config's `keyEntry` - so the config holds a

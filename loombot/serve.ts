@@ -1104,7 +1104,13 @@ export async function main(argv: string[]): Promise<number> {
     // A WARNING RATHER THAN A REFUSAL: a loombot with no usable key still serves the page, the sessions that
     // do not need one, and the sheet where the model is chosen. What this line must not do is let somebody
     // discover it as a 401 in a conversation.
-    const bootKey = missingKeyEntry(bootChoice.choice.entry);
+    // A pii list that cannot be read is said and not thrown: the same sentence the settings page shows.
+    let bootKey: string | undefined;
+    try {
+      bootKey = missingKeyEntry(bootChoice.choice.entry);
+    } catch (e) {
+      console.error("[loombot] " + (e instanceof Error ? e.message : String(e)));
+    }
     if (bootKey) {
       console.error(
         "[loombot] " +
