@@ -16,6 +16,7 @@ import { addPii, editPii, piiPath } from "../loom/pii.ts";
 import { clearProviderRegistry, loadConfig } from "../loom/providers/config.ts";
 
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import { FakeTime } from "@std/testing/time";
 import { AgentWorker, render, toolSchemas } from "../loom/worker/agent.ts";
 // THE VERB LIST IS DERIVED IN EVERY TEST BELOW, never retyped: a hard-coded copy of the list is what
 // would not notice a verb leaving it. The loops that pinned "every verb answers help", "every documented
@@ -2874,6 +2875,54 @@ Deno.test("interrupt: Esc aborts the turn in flight and the session survives", a
     await rollout.close();
   }
 });
+
+for (const ending of ["an interrupt", "a provider error"]) {
+  Deno.test(`progress: the once-a-second signal stops when the turn ends in ${ending} and the worker parks`, async () => {
+    // The elapsed clock (`agent.ts` `PROGRESS_TICK_MS`) is for an OPEN call. Both endings park in `read()`
+    // inside the turn's catch, and a parked worker has no clock to show.
+    let fail: (e: Error) => void = () => {};
+    let calls = 0;
+    const provider: Provider = {
+      attachmentLimits: TEST_LIMITS,
+      generate: (_t, _s, opts) => {
+        calls++;
+        return new Promise((_res, rej) => {
+          fail = rej;
+          opts?.signal?.addEventListener("abort", () => rej(opts.signal!.reason));
+        });
+      },
+    };
+    const workdir = await scratchDir("loom-progress-");
+    let ticks = 0;
+    const time = new FakeTime();
+    const rollout = new Rollout({
+      maxContext: DEFAULT_MAX_CONTEXT,
+      workdir,
+      provider,
+      onProgress: () => ticks++,
+    });
+    try {
+      const root = rollout.start();
+      root.send("something slow");
+      for (let i = 0; i < 100 && calls === 0; i++) await time.tickAsync(0);
+      assertEquals(calls, 1, "one provider call, open");
+      const before = ticks;
+      await time.tickAsync(3000);
+      assertEquals(ticks - before, 3, "one signal per second of an open call");
+      if (ending === "an interrupt") root.interrupt();
+      else fail(new Error("boom"));
+      for (let i = 0; i < 100 && root.status !== "idle"; i++) await time.tickAsync(0);
+      assertEquals(root.status, "idle", "parked");
+      const parked = ticks;
+      await time.tickAsync(3000);
+      assertEquals(ticks - parked, 0, "parked, no signal");
+      assertEquals(calls, 1, "and no second call");
+    } finally {
+      time.restore();
+      await rollout.close();
+    }
+  });
+}
 
 Deno.test("interrupt: it comes back to the PROMPT, even with a child filling the queue", async () => {
   // The reported bug, and the reason Ctrl-C looked broken: the interrupted loop called `read()`,

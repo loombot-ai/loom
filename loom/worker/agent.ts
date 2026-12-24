@@ -1696,8 +1696,8 @@ export class AgentWorker extends Worker {
       // The row redraws when the store commits and nothing commits during a silent wait, so without
       // this the number would freeze at its first value — correct only when it is not needed. The
       // interval lives HERE rather than in the TUI for the reason `tui.tsx` has none: it exists only
-      // while a provider call is open, so it cannot repaint the live region while you type. Cleared in
-      // the same `finally` that clears the timer, or a pending interval keeps the process alive.
+      // while a provider call is open, so it cannot repaint the live region while you type. Always cleared,
+      // or a pending interval keeps the process alive.
       // Not a poll under `loom/AGENT.md`'s rule: what changes is the elapsed seconds, a clock a person
       // reads, and the passing of time sends no event to react to.
       const ticker = this.init.onProgress
@@ -1937,6 +1937,9 @@ export class AgentWorker extends Worker {
         // A turn that ANSWERED ends any refusal: it describes the last call, not the conversation.
         this.#refusal = undefined;
       } catch (e) {
+        // The call is over, and the two exits below that park in `read()` would otherwise tick on: a parked
+        // worker has no clock to show, and the `finally` runs only once `read()` returns.
+        if (ticker !== undefined) clearInterval(ticker);
         this.#inFlight = undefined;
         this.#inFlightSince = undefined;
         // Whatever this call ended in is the one `refusal` describes — set again below if it is one.
@@ -2013,7 +2016,7 @@ export class AgentWorker extends Worker {
       } finally {
         // ALWAYS, including on a throw: a pending interval keeps the process alive, which would make a
         // short run hang after its work was done — the same trap `withTurnDeadline` documents
-        // for its timer. Two hand-placed clears in divergent branches is the shape that leaks one.
+        // for its timer. The catch clears it sooner, before it parks; this covers every other way out.
         if (ticker !== undefined) clearInterval(ticker);
       }
       const shown = turn.text ? this.init.shownFor?.(turn.text) : undefined;
