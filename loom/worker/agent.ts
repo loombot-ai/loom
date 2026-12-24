@@ -1696,9 +1696,8 @@ export class AgentWorker extends Worker {
       // The row redraws when the store commits and nothing commits during a silent wait, so without
       // this the number would freeze at its first value — correct only when it is not needed. The
       // interval lives HERE rather than in the TUI for the reason `tui.tsx` has none: it exists only
-      // while a provider call is open, so it cannot repaint the live region while you type. Cleared in
-      // the catch before it parks, and in the `finally` for every other way out, or a pending interval keeps the
-      // process alive.
+      // while a provider call is open, so it cannot repaint the live region while you type. Always cleared,
+      // or a pending interval keeps the process alive.
       // Not a poll under `loom/AGENT.md`'s rule: what changes is the elapsed seconds, a clock a person
       // reads, and the passing of time sends no event to react to.
       const ticker = this.init.onProgress

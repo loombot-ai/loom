@@ -2876,15 +2876,7 @@ Deno.test("interrupt: Esc aborts the turn in flight and the session survives", a
   }
 });
 
-for (
-  const [ending, end] of [
-    ["an interrupt", (root: ReturnType<Rollout["start"]>) => root.interrupt()],
-    [
-      "a provider error",
-      (_root: ReturnType<Rollout["start"]>, fail: (e: Error) => void) => fail(new Error("boom")),
-    ],
-  ] as const
-) {
+for (const ending of ["an interrupt", "a provider error"]) {
   Deno.test(`progress: the once-a-second signal stops when the turn ends in ${ending} and the worker parks`, async () => {
     // The elapsed clock (`agent.ts` `PROGRESS_TICK_MS`) is for an OPEN call. Both endings park in `read()`
     // inside the turn's catch, and a parked worker has no clock to show.
@@ -2912,12 +2904,15 @@ for (
     try {
       const root = rollout.start();
       root.send("something slow");
-      while (calls === 0) await time.tickAsync(0);
+      for (let i = 0; i < 100 && calls === 0; i++) await time.tickAsync(0);
+      assertEquals(calls, 1, "one provider call, open");
       const before = ticks;
       await time.tickAsync(3000);
       assertEquals(ticks - before, 3, "one signal per second of an open call");
-      end(root, fail);
-      while (root.status !== "idle") await time.tickAsync(0);
+      if (ending === "an interrupt") root.interrupt();
+      else fail(new Error("boom"));
+      for (let i = 0; i < 100 && root.status !== "idle"; i++) await time.tickAsync(0);
+      assertEquals(root.status, "idle", "parked");
       const parked = ticks;
       await time.tickAsync(3000);
       assertEquals(ticks - parked, 0, "parked, no signal");
