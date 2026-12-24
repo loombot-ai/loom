@@ -32,6 +32,7 @@ import { PairCode } from "../loombot/pair_code.ts";
 import { serveRegistry } from "../loombot/serve.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { PANEL_JS } from "./page_script.ts";
+import { El } from "./fixtures/loombot_page.ts";
 import { removeScratchAtEnd, scratchDir } from "./fixtures/scratch.ts";
 
 /** ONE DEVICE: a P-256 keypair generated the way the page generates it, and the public half as the wire wants it. */
@@ -489,77 +490,15 @@ Deno.test("devices: the panel is a page under /settings, and the words about wha
 // PANEL_JS is a string in a template literal, so deno check never compiles it and this is the walk that does.
 // ==================================================================================================
 
-interface El {
-  tag: string;
-  className: string;
-  textContent: string;
-  title: string;
-  hidden?: boolean;
-  disabled?: boolean;
-  children: El[];
-  dataset: Record<string, string>;
-  appendChild: (c: El) => void;
-  /**
-   * THE TWO THAT REORDER AND REMOVE, which the panel's patch needs and a browser always had: a redraw that
-   * only ever appended could not show a row leaving, and one that only ever emptied and rebuilt is the cost
-   * this patch exists to remove (client/panel.js panelReconcile).
-   */
-  insertBefore: (c: El, ref: El | null) => El;
-  removeChild: (c: El) => El;
-  setAttribute: (k: string, v: string) => void;
-  getAttribute: (k: string) => string | null;
-  /** Every real element has one, and the sheet's fit writes to it (client/panel.js sheetFit): a fake missing a
-   *  property the DOM always has is a fake that fails for the wrong reason. */
-  style: Record<string, string>;
-  onclick?: (e?: unknown) => void;
-  onmousedown?: (e: { preventDefault: () => void }) => void;
-}
-
-/** Enough DOM for the panel's chrome and this section: elements, their text, and the attributes they set. */
+/**
+ * Enough DOM for the panel's chrome and this section: the suite's shared element (`tests/fixtures/loombot_page.ts`
+ * `El`) and a document that makes them.
+ */
 function fakeDom() {
-  const make = (tag: string): El => {
-    const attrs = new Map<string, string>();
-    let own = "";
-    const el: El = {
-      tag,
-      className: "",
-      title: "",
-      children: [],
-      dataset: {},
-      get textContent() {
-        return own;
-      },
-      set textContent(t: string) {
-        own = t;
-        el.children.length = 0;
-      },
-      appendChild(c: El) {
-        el.children.push(c);
-      },
-      insertBefore(c: El, ref: El | null) {
-        const at = ref === null ? -1 : el.children.indexOf(ref);
-        el.children.splice(at < 0 ? el.children.length : at, 0, c);
-        return c;
-      },
-      removeChild(c: El) {
-        el.children.splice(el.children.indexOf(c), 1);
-        return c;
-      },
-      setAttribute(k: string, v: string) {
-        attrs.set(k, v);
-      },
-      getAttribute: (k: string) => attrs.get(k) ?? null,
-      style: {},
-    };
-    return el;
-  };
+  const make = (tag: string): El => new El(tag);
   const byId = new Map<string, El>();
   const document = {
     createElement: make,
-    // **A FRAGMENT IS A NODE THAT HOLDS CHILDREN AND IS NOT ONE** (2026-12-03): `Row` takes its action line as
-    // whatever the caller hands it, and a caller with several presses hands a fragment - so a fake document that
-    // cannot make one is a rig that cannot run the page. It is a plain node here; what matters is that its children
-    // are the strip's children, which is what `appendChild` on the row does.
     createDocumentFragment: () => make("#fragment"),
     createTextNode: (t: string) => {
       const n = make("#text");
@@ -573,16 +512,10 @@ function fakeDom() {
   return { document, byId, make };
 }
 
-/**
- * THE PAGE'S ONE CARD, found from <body>: its elements are created by the script, so the rig's own id map (which
- * a test fills by hand) does not have them. ONE helper for every dialog, because there is one card
- * (client/panel.js dialogBuild).
- */
+/** THE PAGE'S ONE CARD, found from <body>: `client/panel.js` `dialogBuild` makes its elements. */
 function card(d: ReturnType<typeof fakeDom>) {
   const walk = (n: El): El[] => [n, ...n.children.flatMap(walk)];
-  const cover = walk(d.document.body as unknown as El).find((n) =>
-    n.className.split(" ")[0] === "dialogcover"
-  );
+  const cover = walk(d.document.body).find((n) => n.className.split(" ")[0] === "dialogcover");
   const inside = cover ? walk(cover) : [];
   const byId = (id: string) => inside.find((n) => n.getAttribute("id") === id);
   return {
@@ -871,7 +804,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
       JSON.stringify(line.children.map((c: { className: string }) => c.className)),
   );
   assertEquals(revokeButton.textContent, "revoke", "the row's own verb is the question's door");
-  revokeButton.onclick!();
+  revokeButton.onclick!({ preventDefault() {} });
   assertEquals(calls.length, 0, "asking sends NOTHING");
   // THE QUESTION NAMES THE ROW THE WAY THE ROW NAMES ITSELF (card t20261106-151811-c2ab): this device is the one
   // making the request, so it is 'this browser' here and in the list - not the label the door gave it.
@@ -893,7 +826,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
     "boxed, and in the danger ink: the press takes something away",
   );
   // AND THE PRESS IN THE CARD IS THE WRITE.
-  card(d).go!.onclick!();
+  card(d).go!.onclick!({ preventDefault() {} });
   await new Promise((resolve) => setTimeout(resolve, 50));
   // ONE ROUTE, ONE METHOD, THE ID IN THE BODY - never in a URL, which is the rule every write here follows.
   assertEquals(calls.length, 1, "one request");
@@ -928,7 +861,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   panel.drawDevices({ ok: true, live: 1, devices: [held] });
   // **AND THE WHOLE-LIST VERB ASKS IN THE SAME CARD, AND SAYS HOW MANY** (2026-11-27): the card covers the list,
   // so 'every device' is a number nobody can check while the question is on the screen.
-  d.byId.get("devrevokeall")!.onclick!();
+  d.byId.get("devrevokeall")!.onclick!({ preventDefault() {} });
   assertEquals(calls.length, 0, "asking sends NOTHING");
   assertEquals(card(d).title!.textContent, "revoke every device");
   assertStringIncludes(
@@ -936,7 +869,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
     "1 device can no longer open this machine",
     "the number is in the sentence",
   );
-  card(d).go!.onclick!();
+  card(d).go!.onclick!({ preventDefault() {} });
   await new Promise((resolve) => setTimeout(resolve, 50));
   assertEquals(calls[0].url, "/apis/devices/revoke-all");
   assertEquals(calls[0].method, "POST");
