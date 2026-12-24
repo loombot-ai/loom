@@ -461,15 +461,15 @@ Deno.test("close: in prod there is NO route and NO control — the release keeps
   }
 });
 
+/** A press, as the shared `El`'s `onclick` takes one. */
+const PRESS = { preventDefault() {} };
+
 /**
  * ENOUGH DOM for the panel: the suite's shared element (`tests/fixtures/loombot_page.ts` `El`), a document that
  * makes them, and the page's one card found from <body>. `document` is not global in Deno, and what is being
  * observed is what the script BUILT. The shared `El` has no `parentNode` and no `select()`, which this file's
  * confirm card does not reach.
  */
-/** A press, as the shared `El`'s `onclick` takes one. */
-const PRESS = { preventDefault() {} };
-
 function fakeDom() {
   const make = (tag: string) => new El(tag);
   const byId = new Map<string, El>();
