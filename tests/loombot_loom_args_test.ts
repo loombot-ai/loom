@@ -123,8 +123,6 @@ Deno.test("loombot: a flag that is not its own is refused with WHERE THAT THING 
       "IS the directory you started loombot in",
     ],
     [["--scope=/tmp"], "--scope is not a loombot flag", "WorkingDirectory"],
-    [["--provider", "bedrock:x"], "--provider is not a loombot flag", "configured in the panel"],
-    [["--provider=bedrock:x"], "--provider is not a loombot flag", "~/.loom/config.json"],
     [["--model", "x"], "--model is not a loombot flag", "chosen in the panel"],
     [
       ["--max-context", "400000"],

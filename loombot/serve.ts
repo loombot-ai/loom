@@ -161,7 +161,7 @@ const WHERE_THINGS_LIVE =
  * THE FLAGS THAT ARE NOT LOOMBOT'S, each with the sentence that says where the setting it names LIVES.
  *
  * REFUSED RATHER THAN ANSWERED WITH "unknown option". Each name is one a person who knows `loom` reaches for,
- * and "unknown option --provider" is true, useless, and one step away from the fix, which is a PLACE TO GO
+ * and "unknown option --model" is true, useless, and one step away from the fix, which is a PLACE TO GO
  * rather than a flag to spell differently. Checked against the RAW words before anything parses them,
  * because none of these is declared in this file.
  *
@@ -173,10 +173,6 @@ const ELSEWHERE: Record<string, string> = {
     "loombot: --scope is not a loombot flag — the scope IS the directory you started loombot in." +
     "\n    cd ~/work && loombot" +
     "\n  A service manager writes the same thing as WorkingDirectory=/home/you/work in the unit.",
-  provider:
-    "loombot: --provider is not a loombot flag — it and the model are configured in the panel." +
-    "\n  Open this loombot's page at /settings and press 'add model': it goes in ~/.loom/config.json," +
-    "\n  and the NEXT session picks it up with no restart.",
   model:
     "loombot: --model is not a loombot flag — the model is chosen in the panel, with the provider" +
     '\n  it goes to. Both land in ~/.loom/config.json as an ENTRY, and the file\'s "default" names' +
@@ -466,8 +462,7 @@ function noModelAtLoombot(why: { path?: string; name?: string }): string {
  *
  *     the file's `default`  >  nothing at all
  *
- * **THERE IS NO FLAG ANY MORE**: `--provider` is refused by name (`ELSEWHERE`), and
- * the panel WRITES the file this reads, so "which model is this machine on" has one answer a person can go
+ * **THERE IS NO FLAG**: the panel WRITES the file this reads, so "which model is this machine on" has one answer a person can go
  * and look at - and a save in the page is that same answer changing under a running daemon.
  *
  * IT ANSWERS WITH THE WHOLE CHOICE rather than the spec string, because the ENTRY rides with it: the window
@@ -484,7 +479,7 @@ function noModelAtLoombot(why: { path?: string; name?: string }): string {
  */
 export function sessionProvider(opts: { home?: HomeArg; model?: string } = {}): SpecChoice {
   // **THE WORDS ARE LOOMBOT'S OWN** (`noModelAtLoombot`): the shared message teaches `--provider`, which this
-  // door refuses by name, and this is the first thing a person with nothing configured reads.
+  // door does not take, and this is the first thing a person with nothing configured reads.
   // **THE RESOLUTION IS THE SHARED ONE** (`config.ts` `chooseProvider`, which the CLI and `loom acp` call
   // too): a stored choice is written in the flag spelling (`registry.setModel`), so a one-off
   // `PROTOCOL:MODEL` reads no config file. NO ENVIRONMENT TRIPLE (`env: none`): a server does not adopt a
@@ -995,11 +990,6 @@ export async function main(argv: string[]): Promise<number> {
       // THE SAME ORIGIN THE RELAY ABOVE DIALS WITH, read once at the top of this function: the panel's
       // account view, a sign-in and a sign-out are all about the stack this machine is on.
       accountAt,
-      // NO `provider`, AND NOW NO SUCH OPTION AT ALL: it was "the model the COMMAND
-      // LINE forced", loombot's command line has no --provider to force one with (`ELSEWHERE`), and the panel is
-      // the one place a model is chosen. So the option itself is gone from `serveRegistry` (`routes.ts`),
-      // along with the panel notice about a flag beating the file that only it could produce - the choice is
-      // the file's, and there is nothing left to disagree with it.
       // What other NAMES this server answers to. An empty list is the loopback names alone, which is the
       // whole of what a loombot with no tunnel in front needs.
       publicHosts,

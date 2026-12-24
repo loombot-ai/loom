@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **`loombot --provider` gets the same refusal as any other name loombot does not take**, which lists what it
+  does take and says the model and provider are configured in the panel.
 - **The file viewer writes through to the file: no Save.** What the human types is written to the file on show
   (debounced, atomic, at the version on show; a stale edit is dropped and its page re-synced), every page gets
   the new text, and whatever is on show — text, a read-only file, a folder, a PDF, an image — follows the disk
