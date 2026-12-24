@@ -21,6 +21,7 @@
 // handed to it is a ReferenceError the test sees at once. `location` and a socket are deliberately NOT among
 // the parameters: a page that goes back to a socket fails here rather than on somebody's phone.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { El as Shared } from "./fixtures/loombot_page.ts";
 import {
   event,
   type Game,
@@ -63,46 +64,16 @@ function fakeStorage(seed: Record<string, string> = {}): FakeStorage {
   };
 }
 
-// ── the fake DOM: exactly what app.js touches, and nothing else ───────────────────────────────────────
-/** One node. `onclick` is a property rather than a listener because that is how the page wires a cell. */
-interface El {
-  tag: string;
-  children: El[];
-  textContent: string;
-  disabled: boolean;
-  dataset: Record<string, string>;
-  onclick: (() => void) | null;
-  style: { props: Record<string, string>; setProperty(name: string, value: string): void };
-  appendChild(node: El): void;
-}
-
-function fakeEl(tag: string): El {
-  let text = "";
-  const el = {
-    tag,
-    children: [] as El[],
-    disabled: false,
-    dataset: {} as Record<string, string>,
-    onclick: null as (() => void) | null,
-    style: {
-      props: {} as Record<string, string>,
-      setProperty(name: string, value: string) {
-        this.props[name] = value;
-      },
-    },
-    appendChild(node: El) {
-      el.children.push(node);
-    },
-  } as unknown as El;
-  // SETTING IT CLEARS THE CHILDREN, as a browser does — the page relies on that to empty the grid.
-  Object.defineProperty(el, "textContent", {
-    get: () => text,
-    set: (v: string) => {
-      text = v;
-      (el.children as El[]).length = 0;
-    },
-  });
-  return el;
+// ── the fake DOM: the suite's shared element, plus the one thing app.js asks of it beyond that ───────────
+class El extends Shared {
+  declare children: El[];
+  /** A cell is pressed with no event: the page wires it as `onclick` and reads nothing off the press. */
+  declare onclick?: () => void;
+  /** The grid's width arrives as a custom property (`--n`), which only `setProperty` writes. */
+  props: Record<string, string> = {};
+  override style = {
+    setProperty: (name: string, value: string) => void (this.props[name] = value),
+  } as unknown as Record<string, string>;
 }
 
 /**
@@ -266,13 +237,13 @@ async function runPage(storage: FakeStorage = fakeStorage(), path = "/session/w/
 
   const els = new Map<string, El>();
   const byId = (id: string): El => {
-    if (!els.has(id)) els.set(id, fakeEl("#" + id));
+    if (!els.has(id)) els.set(id, new El("div"));
     return els.get(id) as El;
   };
   const docListeners: Record<string, () => void> = {};
   const document = {
     getElementById: byId,
-    createElement: (tag: string) => fakeEl("<" + tag + ">"),
+    createElement: (tag: string) => new El(tag),
     addEventListener: (name: string, fn: () => void) => void (docListeners[name] = fn),
     hidden: false,
   };
@@ -312,7 +283,7 @@ async function runPage(storage: FakeStorage = fakeStorage(), path = "/session/w/
     /** The grid, as text: one entry per cell, "" for an empty square. */
     cells: () => byId("board").children.map((b) => b.textContent),
     /** The width the page told the grid it has, in columns — the state's `size`, and nothing else. */
-    columns: () => byId("board").style.props["--n"],
+    columns: () => byId("board").props["--n"],
     /** One square's cell, by the name the rules and the agent both speak. */
     square: (name: string): El | undefined =>
       byId("board").children.find((b) => b.dataset.square === name),
