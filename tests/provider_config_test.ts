@@ -45,7 +45,7 @@ import {
   writeConfig,
   writeProvider,
 } from "../loom/providers/config.ts";
-import { makeProvider } from "../loom/providers/factory.ts";
+import { makeProvider, makeProviderFrom } from "../loom/providers/factory.ts";
 import { ADAPTER_KEY_VARS, mustScrub } from "../loom/providers/keyvars.ts";
 import { addPii, editPii, piiPath } from "../loom/pii.ts";
 import { withEnvWindow } from "./fixtures/env_window.ts";
@@ -751,51 +751,32 @@ Deno.test("loombot resolves a session's MODEL from the file, and names the FILE 
   });
 });
 
-Deno.test("the protocols a form may OFFER are the offered list, and every protocol the file ACCEPTS is one factory.ts dispatches on", async () => {
-  // TWO LISTS, and the difference between them is a fact since 2026-10-05: `PROVIDER_PROTOCOLS` is what an
-  // entry's `protocol` field may SAY, and `PROVIDER_OFFERED_PROTOCOLS` is what a MENU may draw. A protocol in the
-  // first and not the second is one a file may hold and a person must not be handed - today that is
-  // `scripted` alone, the tests' and the gym's deterministic protocol.
-  //
-  // A SOURCE SCAN, and knowingly: `factory.ts` exports no list (it cannot be edited from here either), so
-  // its dispatch - `inner`'s `spec.startsWith("<protocol>:")` chain and `fromEntry`'s `case "<protocol>":`
-  // switch - IS the definition. THREE directions are checked, because the three ways to be wrong cost
-  // different things: an OFFERED protocol with no adapter is a broken button; a protocol the file ACCEPTS and
-  // nothing dispatches on is an entry that saves and then fails; and a prefix `factory.ts` dispatches on
-  // that the file refuses is a provider nobody can configure.
-  const factory = await Deno.readTextFile(new URL("../loom/providers/factory.ts", import.meta.url));
-  const dispatches = (protocol: string) =>
-    factory.includes('startsWith("' + protocol + ':")') ||
-    factory.includes('case "' + protocol + '":');
+Deno.test("every protocol the file accepts is one the factory builds, from an entry and from a prefix", async () => {
+  // `PROVIDER_PROTOCOLS` is what an entry's `protocol` may say and `PROVIDER_OFFERED_PROTOCOLS` what a menu may
+  // draw; `scripted` is accepted and never offered. A protocol the file accepts and the factory does not build
+  // is an entry that saves and then fails. A build may still refuse for its own reason (no codex sign-in, no
+  // script); what it must not say is that it does not know the protocol.
   for (const protocol of PROVIDER_OFFERED_PROTOCOLS) {
     assert(
-      dispatches(protocol),
-      "factory.ts dispatches on no " + protocol + ", so a menu must not offer it",
+      (PROVIDER_PROTOCOLS as readonly string[]).includes(protocol),
+      protocol + " is offered and refused",
     );
   }
+  const unknown = (m: string) => m.includes("unknown protocol") || /^bad provider: \S+$/.test(m);
   for (const protocol of PROVIDER_PROTOCOLS) {
-    assert(
-      dispatches(protocol),
-      "the file ACCEPTS " + protocol + " but factory.ts dispatches on no such prefix",
-    );
-  }
-  const dispatched = new Set(
-    [...factory.matchAll(/spec\.startsWith\("([a-z]+):"\)/g)].map((m) => m[1]),
-  );
-  // THE SCAN FOUND SOMETHING TO CHECK AGAINST: the one-off chain is still there. It is the FOUR protocols and
-  // nothing else since 2026-10-05 - a service with a name of its own is the `openai` protocol plus the endpoint
-  // its entry names, so it has no prefix to dispatch on and no `case` in `fromEntry`.
-  assert(
-    dispatched.size >= PROVIDER_OFFERED_PROTOCOLS.length,
-    "the scan found nothing to check against",
-  );
-  assert(dispatched.has("scripted"), "the one-off chain the hermetic tests run on is still there");
-  for (const name of dispatched) {
-    assert(
-      (PROVIDER_PROTOCOLS as readonly string[]).includes(name),
-      "factory.ts dispatches on " + name +
-        ", which PROVIDER_PROTOCOLS refuses - a provider nobody can configure",
-    );
+    const builds = [
+      () =>
+        makeProviderFrom({ name: "probe", protocol, baseUrl: "http://127.0.0.1:9" }, "probe:model"),
+      () => makeProvider(protocol + ":model"),
+    ];
+    for (const build of builds) {
+      try {
+        await build();
+      } catch (e) {
+        const message = String((e as Error).message);
+        assert(!unknown(message), protocol + " is accepted and not built: " + message);
+      }
+    }
   }
 });
 

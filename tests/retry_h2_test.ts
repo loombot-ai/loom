@@ -1,4 +1,5 @@
 import { assert, assertEquals } from "@std/assert";
+import { BedrockProvider } from "../loom/providers/bedrock.ts";
 import { isDeadHttp2Stream } from "../loom/providers/retry.ts";
 
 // The exact errors `@smithy/node-http-handler`'s H2 transport constructs when a stream produces no
@@ -65,42 +66,30 @@ Deno.test("retry: a non-Error is handled without throwing", () => {
   }
 });
 
-Deno.test("retry: the strategy RETRIES a dead H2 stream that Smithy would have given up on", async () => {
-  // End to end through the real Smithy machinery: build the strategy bedrock.ts builds, hand it the
-  // error the transport throws, and check a retry token comes back rather than a refusal.
-  //
-  // This is the fix's actual claim. `isDeadHttp2Stream` being right proves nothing on its own — the
-  // classification has to reach the decision, and that decision lives in the SDK.
-  // The BARE specifier, resolved through `deno.json` — the same import `bedrock.ts` uses. This test
-  // asserts on the behaviour of the SDK version loom actually ships with, so naming a version here at
-  // all would let the two drift apart silently: the test would keep passing against a version nothing
-  // uses. It was `npm:@smithy/util-retry@4`, which was closer but still a second place a version was
-  // written (and added a duplicate lockfile entry, the visible symptom). `no-import-prefix` is the
-  // lint rule that says so, and it is right.
+Deno.test("retry: the client bedrock.ts builds RETRIES a dead H2 stream that Smithy would have given up on", async () => {
+  // Through the strategy the real provider installs, so this pins the wiring and the behaviour together:
+  // `isDeadHttp2Stream` being right proves nothing unless the classification reaches the SDK's decision.
+  // The bare specifier is the one `bedrock.ts` imports, so the baseline is the SDK version loom ships.
   const { ConfiguredRetryStrategy } = await import("@smithy/util-retry");
-  const { isDeadHttp2Stream } = await import("../loom/providers/retry.ts");
+  const provider = new BedrockProvider("test-model", 16, false, {
+    region: "us-west-2",
+    credentials: () => Promise.resolve({ accessKeyId: "AKIDTEST", secretAccessKey: "test" }),
+  });
+  const client = await provider.bedrockClient();
+  // deno-lint-ignore no-explicit-any
+  const config = (client as any).config;
+  const ours = typeof config.retryStrategy === "function"
+    ? await config.retryStrategy()
+    : config.retryStrategy;
+  client.destroy();
 
-  // The same override bedrock.ts installs, re-declared here so the test exercises the MECHANISM
-  // without constructing a Bedrock client (which would resolve a region and credentials).
-  class H2Aware extends ConfiguredRetryStrategy {
-    // deno-lint-ignore no-explicit-any
-    override refreshRetryTokenForRetry(token: any, errorInfo: any) {
-      if (errorInfo.errorType === "CLIENT_ERROR" && isDeadHttp2Stream(errorInfo.error)) {
-        errorInfo = { ...errorInfo, errorType: "TRANSIENT" };
-      }
-      return super.refreshRetryTokenForRetry(token, errorInfo);
-    }
-  }
-
-  // Cast because `RetryErrorInfo.error` is typed `SdkError` (`$metadata`, `$response`, ...) while the
-  // H2 transport throws a PLAIN Error with none of it — which is precisely why Smithy cannot classify
-  // it and why this fix exists. Faking an SdkError here would test a shape that never occurs.
+  // A PLAIN Error, cast because `RetryErrorInfo.error` is typed `SdkError`: the H2 transport throws none
+  // of `$metadata` or `$retryable`, which is why Smithy cannot classify it.
   // deno-lint-ignore no-explicit-any
   const goaway = new Error("Unexpected error: http2 request did not get a response") as any;
   const scope = "test";
 
-  // BASELINE: the unmodified strategy, which is what shipped before this fix. A CLIENT_ERROR is
-  // refused, and that refusal is the lost turn.
+  // BASELINE: the stock strategy refuses a CLIENT_ERROR, and that refusal is a lost turn.
   const plain = new ConfiguredRetryStrategy(10, () => 1);
   let plainRefused = false;
   try {
@@ -113,8 +102,7 @@ Deno.test("retry: the strategy RETRIES a dead H2 stream that Smithy would have g
   }
   assert(plainRefused, "premise: stock Smithy refuses to retry this error");
 
-  // AND THE FIX: the same error, the same classification, now retried.
-  const ours = new H2Aware(10, () => 1);
+  // The provider's strategy retries the same error with the same classification.
   const token = await ours.refreshRetryTokenForRetry(
     await ours.acquireInitialRetryToken(scope),
     { error: goaway, errorType: "CLIENT_ERROR" },
@@ -122,7 +110,7 @@ Deno.test("retry: the strategy RETRIES a dead H2 stream that Smithy would have g
   assert(token, "the dead-stream error must now yield a retry token");
   assertEquals(token.getRetryCount(), 1);
 
-  // And a REAL client error is still refused — the override must not have opened the floodgates.
+  // And a real client error is still refused.
   let stillRefuses = false;
   try {
     await ours.refreshRetryTokenForRetry(
@@ -134,36 +122,6 @@ Deno.test("retry: the strategy RETRIES a dead H2 stream that Smithy would have g
     stillRefuses = true;
   }
   assert(stillRefuses, "a genuine client error must still fail fast");
-});
-
-Deno.test("retry: bedrock.ts is actually WIRED to the H2-aware strategy", async () => {
-  // The mutant this exists for: reverting bedrock.ts to a stock `ConfiguredRetryStrategy` left every
-  // other test in this file green, because they re-declare the subclass locally and never touch the
-  // wiring. A fix unreachable from production is not a fix.
-  //
-  // A SOURCE assertion, which needs justifying. The client is built inside a private method
-  // (`#bedrock`), its config resolves region and credentials, and `BedrockProvider` takes no injected
-  // client — so there is no way to observe the real strategy without either credentials or adding a
-  // seam to production for a test's benefit. Between a test that cannot run in CI and a crude one that
-  // catches the regression, the crude one wins. What the strategy DOES is covered behaviourally above;
-  // this only pins that bedrock.ts still reaches for it.
-  const src = await Deno.readTextFile(new URL("../loom/providers/bedrock.ts", import.meta.url));
-  assert(
-    // Two steps since the retry line names its failure (the delay callback reads the strategy's `lastFailure`):
-    // `const strategy = new H2AwareRetryStrategy(...)`, then `retryStrategy: strategy`. The behavioural witness
-    // of the same wiring is stream_stall_bedrock_test's "each SDK retry line names the error", through the real provider.
-    /const strategy[^=]*=\s*new H2AwareRetryStrategy\(/.test(src) &&
-      /retryStrategy:\s*strategy\b/.test(src),
-    "bedrock.ts no longer installs H2AwareRetryStrategy — a dead H2 stream is fatal again",
-  );
-  assert(
-    /class H2AwareRetryStrategy extends ConfiguredRetryStrategy/.test(src),
-    "H2AwareRetryStrategy must still extend ConfiguredRetryStrategy, or it loses loom's backoff",
-  );
-  assert(
-    /isDeadHttp2Stream\(errorInfo\.error\)/.test(src),
-    "the override must consult isDeadHttp2Stream",
-  );
 });
 
 Deno.test("h2: the GOAWAY refusal itself is transient", () => {

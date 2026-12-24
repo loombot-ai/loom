@@ -577,7 +577,8 @@ export class BedrockProvider implements Provider {
    * returns, exposed so a caller (or a test) can inspect the transport it was built with, which is
    * otherwise a private fact: `bedrock_http1_endpoint_test.ts` reads `config.requestHandler` off it to
    * pin that a bare endpoint keeps the SDK's H2 default, `#http=1.1` gets `NodeHttpHandler`, and a
-   * provider with no endpoint at all is untouched.
+   * provider with no endpoint at all is untouched; `retry_h2_test.ts` reads `config.retryStrategy` to pin
+   * that the client retries a dead H2 stream.
    *
    * Building it is what `#bedrock()` already does lazily, so this costs a client construction at most
    * (measured 1.3 ms) and nothing when one exists.
