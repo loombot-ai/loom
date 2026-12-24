@@ -387,32 +387,18 @@ let linkGen = 0;
  * A FUNCTION OF ITS OWN because this is a decision, and this page is otherwise only reachable from a browser:
  * `tests/upload_across_refresh_test.ts` drives it, the way `renewalGuard` is driven by its own.
  *
- * =========== AND IT IS THE ONLY ONE (2026-10-28, finding R6 of `docs/relay-review-2026-10-28.md`) ===========
+ * THE ONLY ONE (finding R6 of `docs/relay-review-2026-10-28.md`). It takes the link as its argument so a test can
+ * hold it, and every caller in this file asks it: `send` TWICE (a request's door, and the flush `joined` wakes into
+ * a queue again), `askForLease` (the renewal's own re-dial: the arm keeps the socket and asks for a dial only when
+ * there is no link left to keep), `linkIsDead`, `resumeOnVisible`, and the two that ask about a link a stream can
+ * ride: `whenHandshaken` (a socket built at a link-up must not wait for the next tick when the link is already
+ * handshaken) and `handshakeAnswered` (the status handler's drain, the one place this page learns the handshake
+ * has landed). `joined` and `ready` are two different facts. Nothing else in this file spells `ready === true`: a
+ * new caller asks `upNow`. `relinkNow` is not a caller: it asks the one act (`redialNow`) for a link, and the act
+ * asks this predicate.
  *
- * This expression was written five times under four names - `tunnelUp` here, `upNow` below, and twice inline
- * (inside a refused dial's budget and inside an expired handshake clock, both of which this card deletes), with a
- * fifth copy in `linkDead`'s own prose. `upNow`'s comment claimed it had been "named once"; three other copies
- * stayed, so the page had four opinions about one question, and `tunnelUp`'s `held !== undefined` was an opinion
- * the other three did not have - exactly the drift a merge removes. THE PREDICATE IS THIS FUNCTION, it is
- * `upNow`, it takes the link as its argument so a test can hold it, and every caller in this file asks it:
- * `send` TWICE (a request's door, and the flush `joined` wakes into a queue again), `askForLease` (the
- * renewal's own re-dial: the arm keeps the socket and asks for a dial only when there is no link left to
- * keep), `linkIsDead`, and `resumeOnVisible`. Nothing else in this file may spell `ready === true` again,
- * and `tests/client_one_rule_test.ts` checks the spelling (a caller of `upNow` needs no permission).
- *
- * AND TWO MORE ASK IT ABOUT A LINK A STREAM CAN RIDE (2026-11-07, card: the phone's connect/disconnect loop):
- * `whenHandshaken` (the fork's own answer: a socket built at a link-up must not wait for the next tick of a
- * clock when the link is already handshaken) and `handshakeAnswered` (the status handler's drain, which is the
- * one place this page learns the handshake has landed). They are the same question the two above ask - is there
- * a link NOW - and they exist because `joined` and `ready` are two different facts.
- *
- * `relinkNow` WAS NAMED HERE AND IT IS NOT ONE OF THEM: it asks the one act (`redialNow`) for a link, and
- * the act is what asks this predicate. A name in this list that does not call it is drift.
- *
- * ONE SPELLING IS NOT THIS PREDICATE AND IS NOT A DUPLICATE OF IT: `renewalGuard.due` and `absentStep` read the
- * PHASE off a STATUS (`phase !== "ready"`), which is a report about the peer rather than a link in hand. Those
- * are the sixth and seventh readers of the same word, they are pushed by `relay/peer.ts`, and they are listed
- * and left alone in the report this card ends with.
+ * `renewalGuard.due` and `absentStep` read the PHASE off a STATUS (`phase !== "ready"`), a report pushed by
+ * `relay/peer.ts` about the peer rather than a link in hand, so they are not this predicate.
  */
 export function upNow(held) {
   return held !== null && held !== undefined && held.ready === true;

@@ -160,15 +160,11 @@ it had been told; it was wrong to treat one report as a fact.
 - **ONE PREDICATE ANSWERS "IS THERE A LINK?" AND NOTHING ELSE SPELLS IT** (finding R6 of
   `docs/relay-review-2026-10-28.md`). `upNow(held)` - `held !== null && held !== undefined && held.ready ===
   true` - is the only place in `platform.relay.js` that may read `ready`; `send`, `linkIsDead` and
-  `resumeOnVisible` all ask it. **NO UNIT TEST IN THIS TREE SEES A FIFTH
-  SPELLING** - it is behaviourally identical until the day it is not - which is why
-  `tests/client_one_rule_test.ts` reads the source instead of running it. Add a caller, ask the predicate.
+  `resumeOnVisible` all ask it. Add a caller, ask the predicate.
 - **ONE ACT PUTS A LINK BACK, AND ONE COUNTER COUNTS IT** (2026-10-28, finding R5). `redialNow()` is the only
   place that stops a client and dials a new one; `dropRefusedClient()` is the only place that writes
   `client = null`; and `relinks` (on `globalThis.__dial`) is the one number for how many times this page has
-  re-dialled. FOUR places used to do it in three spellings, and two had each drifted a different way: `readAgain`
-  stopped the client and then re-asked a guard it had just cleared, and the renewal's arm dropped the reference
-  **without** stopping the peer, leaving a socket nothing would close. WHAT STAYS SEPARATE IS THE TRIGGER, because
+  re-dialled. WHAT STAYS SEPARATE IS THE TRIGGER, because
   `absentStep` and `resumeStep` answer genuinely different questions - one is "what did the relay answer", the
   other "what does the link look like now" - and merging THEM would change when a page says something.
 - **ONE CLOCK, AND IT IS THE RELAY'S** (2026-10-29, card t20261029-022715-5649). The page had a ten-second
