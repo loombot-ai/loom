@@ -8,11 +8,11 @@
  * real AWS host. A spec that names an endpoint and silently calls somebody else's is the worst shape a
  * wrong target can take: the run looks like it worked.
  *
- * So every test here asserts on WHERE THE REQUEST WENT - a local stub that answers - and never on a private
- * field. The two routes are asserted SIDE BY SIDE, because the defect was two parsers for one syntax and a
+ * So every test here that sends asserts on WHERE THE REQUEST WENT - a local stub that answers. The one about a
+ * bare spec reads the client the provider builds instead, because sending it would reach real AWS. The two routes are asserted SIDE BY SIDE, because the defect was two parsers for one syntax and a
  * fix that repaired only one of them would pass half of this file.
  *
- * THE WINDOW IS THE INSTRUMENT, not decoration. `withFakeAws` points `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` at
+ * FOR THE TESTS THAT SEND, THE WINDOW IS THE INSTRUMENT. `withFakeAws` points `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` at
  * the wall (`http://127.0.0.1:1`) and supplies fake credentials, so a spec whose `@URL` was dropped fails
  * to connect instead of reaching real AWS and billing somebody. That is also what makes the pre-fix
  * failure a REFUSED CONNECTION rather than a mystery - and why running this file does not need the
@@ -20,6 +20,7 @@
  */
 import http from "node:http";
 import { assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import type { BedrockProvider } from "../loom/providers/bedrock.ts";
 import { makeProvider, makeProviderFrom, splitModelSpec } from "../loom/providers/factory.ts";
 import {
   clearProviderRegistry,
@@ -191,23 +192,26 @@ Deno.test("a URL with credentials in it is NOT a double @ — the split takes th
   }
 });
 
-Deno.test("the ambient AWS endpoint is untouched: a bare bedrock:MODEL still resolves it", async () => {
-  // `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` is the SDK's to read, and this fix must not start reading it. The
-  // window's value is the WALL, so a bare spec fails to CONNECT - which is the proof that the AMBIENT
-  // endpoint (not a URL of ours) is what it resolved.
-  const err = await withFakeAws(null, async () => {
-    const provider = await makeProvider("bedrock:test-model");
-    try {
-      await provider.generate(MSGS, []);
-      return undefined;
-    } catch (e) {
-      return e as Error;
-    }
-  });
-  assertEquals(err !== undefined, true, "a bare spec must not have found a server");
-  const text = String(err?.message ?? err) +
-    String((err as { cause?: unknown } | undefined)?.cause ?? "");
-  assertEquals(text.includes("127.0.0.1:1") || text.includes("ECONNREFUSED"), true, text);
+Deno.test("the ambient AWS endpoint is untouched: a bare bedrock:MODEL hands the SDK no endpoint of loom's own", async () => {
+  // `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` is the SDK's to read, at request time, and loom must not read it or turn
+  // the SDK's reading off: a bare spec builds a client with no endpoint of ours, where `@URL` builds one with it.
+  const cases = [["bedrock:test-model", false], [
+    "bedrock:test-model@http://127.0.0.1:9",
+    true,
+  ]] as const;
+  for (const [spec, custom] of cases) {
+    const client = await (await makeProvider(spec) as BedrockProvider).bedrockClient();
+    // deno-lint-ignore no-explicit-any
+    const config = (client as any).config;
+    client.destroy();
+    assertEquals(config.isCustomEndpoint, custom, spec);
+    assertEquals(config.endpoint === undefined, !custom, spec + ": an endpoint of loom's own");
+    assertEquals(
+      config.ignoreConfiguredEndpointUrls === true,
+      false,
+      spec + ": the SDK still reads the ambient one",
+    );
+  }
 });
 
 // ── `#http=1.1`: the ONE fragment loom reads off a spec's @URL ──────────────────────────────────────

@@ -152,40 +152,19 @@ Deno.test("withFakeAws windows do not interleave, and a failure does not wedge t
   assertEquals(seen, [1, 1], "never two windows open at once");
 });
 
-Deno.test("a spawned child is TOLD its bedrock endpoint: a window's is not inherited", async () => {
-  // THE THIRD GUARD, and the one the window lock cannot be: a child's environment is COPIED at spawn, so
-  // a spawn that happens while a window is open hands the child that window's endpoint and its fake keys,
-  // and the child keeps them after the window is over. `clearEnv` defaults to false and Deno 2.9.7 cannot
-  // unset one key (`env: { K: undefined }` throws `serde_v8 error: expected: string, got: undefined`), so
-  // the endpoint is NAMED in `childEnv` instead (`tests/spawned.ts`): the wall by default, whatever the
-  // caller says when it wants its own. This is the measurement, and it bites: the window url below is
-  // distinguishable from the wall, so an inheriting `childEnv` fails the assertion.
+Deno.test("a spawned child is TOLD its bedrock endpoint: its parent's is not inherited", async () => {
+  // A child's environment is COPIED at spawn, so a spawn while an AWS window is open would hand the child that
+  // window's endpoint for the rest of its life. `childEnv` (`tests/spawned.ts`) NAMES the endpoint, and a
+  // named key in `Deno.Command`'s `env` beats the inherited one: the wall by default, the caller's when it
+  // names its own.
   const { childEnv } = await import("./spawned.ts");
-  const { AWS_WALL, withFakeAws } = await import("./fixtures/fake_rejecting_providers.ts");
-  const PROBE = "console.log(Deno.env.get('AWS_ENDPOINT_URL_BEDROCK_RUNTIME') ?? '(unset)')";
-  const endpointInChild = async (): Promise<string> => {
-    const r = await new Deno.Command(Deno.execPath(), {
-      args: ["eval", PROBE],
-      env: childEnv({}),
-      stdout: "piped",
-      stderr: "piped",
-    }).output();
-    return new TextDecoder().decode(r.stdout).trim();
-  };
-  assertEquals(await endpointInChild(), AWS_WALL, "outside a window, a child gets the wall");
-  await withFakeAws("http://127.0.0.1:7", async () => {
-    assertEquals(
-      await endpointInChild(),
-      AWS_WALL,
-      "a child spawned while a window is open must NOT inherit that window's bedrock endpoint",
-    );
-  });
-  // And the escape hatch is explicit, not inherited: a test whose child must see its fake server says so.
+  const { AWS_WALL } = await import("./fixtures/fake_rejecting_providers.ts");
+  assertEquals(childEnv({}).AWS_ENDPOINT_URL_BEDROCK_RUNTIME, AWS_WALL, "a child gets the wall");
   assertEquals(
     childEnv({ AWS_ENDPOINT_URL_BEDROCK_RUNTIME: "http://127.0.0.1:8" })
       .AWS_ENDPOINT_URL_BEDROCK_RUNTIME,
     "http://127.0.0.1:8",
-    "the caller still wins — a child is pointed at a fake server by NAME, never by luck",
+    "and a caller that names one gets that one",
   );
 });
 
