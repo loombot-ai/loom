@@ -13,6 +13,7 @@
 import { walkDescendants } from "../../loom/proctree.ts";
 import { reapTree, withSpawned } from "../spawned.ts";
 import { killTree, main as orphansMain, orphanRows, sweep } from "../../tools/orphans.ts";
+import { sweepStaleRunDirs } from "../../loom/tmpdir.ts";
 
 const [which, rawArgs, resultFile] = Deno.args;
 const args = JSON.parse(rawArgs ?? "{}");
@@ -24,6 +25,7 @@ const cases: Record<string, () => Promise<unknown>> = {
   orphanRows: () => orphanRows(),
   sweep: () => sweep(args.rows),
   orphansMain: () => orphansMain(args.argv),
+  sweepStaleRunDirs: () => sweepStaleRunDirs({ root: args.root }),
   withSpawned: () =>
     withSpawned(
       "sh",

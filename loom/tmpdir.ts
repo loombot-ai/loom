@@ -299,7 +299,9 @@ export async function sweepStaleRunDirs(opts: SweepOpts = {}): Promise<SweepResu
 
   // ONE `ps` for the whole sweep, and it is the evidence the whole thing rests on: with no snapshot,
   // "the owner is gone" cannot be said, so nothing is removed.
-  const procs = opts.procs !== undefined ? opts.procs : await psOrNull();
+  const procs = opts.procs !== undefined
+    ? opts.procs
+    : (await (await import("./doctor.ts")).snapshotOrNull()) ?? null;
   if (procs === null) {
     out.kept.push({ dir: root, why: "no ps snapshot: nothing can be proved dead" });
     return out;
@@ -382,17 +384,6 @@ export function namedIn(argv: string, dir: string): boolean {
     if (next === undefined || !/[0-9A-Za-z._-]/.test(next)) return true;
   }
   return false;
-}
-
-async function psOrNull(): Promise<Proc[] | null> {
-  try {
-    const { snapshot } = await import("./doctor.ts");
-    const procs = await snapshot();
-    // `snapshot()` answers `[]` when `ps` itself failed, which is not the same as an empty machine.
-    return procs.length > 0 ? procs : null;
-  } catch {
-    return null;
-  }
 }
 
 /**

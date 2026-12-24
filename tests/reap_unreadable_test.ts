@@ -396,3 +396,16 @@ Deno.test("orphans.killTree: the walk's answer is part of the result, for a youn
     await killAndWait(kid ? [kid] : []);
   }
 });
+
+/** A ps that exits 1 is no snapshot: the sweep removes nothing and says why. */
+Deno.test("tmpdir sweep: a ps that cannot answer removes no run dir, and says so", async () => {
+  const root = await scratchDir("fake-ps-sweep-");
+  await Deno.mkdir(root + "/loom-run-0000deadbeef");
+  const out = await valueIn("exit 1", "sweepStaleRunDirs", { root });
+  assertEquals(out.removed, [], "nothing can be proved dead");
+  assertEquals(
+    out.kept,
+    [{ dir: root, why: "no ps snapshot: nothing can be proved dead" }],
+    JSON.stringify(out),
+  );
+});

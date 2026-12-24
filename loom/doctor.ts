@@ -455,15 +455,14 @@ async function protectedPids(procs: Proc[]): Promise<number[]> {
 
 /** A snapshot, classified, with this process's own tree protected and dead runs' records loaded. */
 async function scan(
-  opts: { workdir: string; dir?: string; procs?: Proc[] },
+  { workdir, dir, procs }: { workdir: string; dir?: string; procs: Proc[] },
 ): Promise<Finding[]> {
-  const procs = opts.procs ?? await snapshot();
   const byPid = new Map(procs.map((p) => [p.pid, p]));
   // A record whose owner is still alive is a LIVE run's bookkeeping, not a leak — the hazard the
   // slack-mcp fix hit when its first version swept another tailer's live server.
-  const records = readRecords(opts.dir).filter((r) => r.owner > 0 && !byPid.has(r.owner));
+  const records = readRecords(dir).filter((r) => r.owner > 0 && !byPid.has(r.owner));
   return classify(procs, {
-    roots: await ownRoots(opts.workdir),
+    roots: await ownRoots(workdir),
     protect: await protectedPids(procs),
     records,
   });
