@@ -41,13 +41,14 @@ function chunked(line: string, max: number): string[] {
  * Per-payload context budget, INCLUDING the truncation notice — head and tail are shares of this one
  * number, not two budgets each worth it.
  *
- * 8 KiB, doubled from 4 KiB when the cap was made to mean what it says. Head+tail were each capped at
- * the full value, so a large payload delivered ~8,243 bytes at the 4 KiB setting; fixing that without
- * moving the default would have HALVED what every existing caller actually received, which is a
- * behaviour change dressed as a bug fix. 8 KiB keeps the delivered budget where it has been all along
- * (~2,000 tokens) and makes the cap honest at the same time.
+ * 16 KiB, about 4,000 tokens. The cap decides how much of a large result the agent sees in the call
+ * that produced it: past the cap it gets a preview and a log path, and reading the middle costs another
+ * turn. A source file, a test log or a search result is routinely a few KB past a smaller cap; for scale,
+ * Claude Code hands back up to 30,000 characters of a bash command's output. The price is tokens: a
+ * capped payload costs up to the cap on every later request while it stays in the transcript, and only a
+ * payload that reaches the cap pays all of it.
  */
-export const DEFAULT_MAX_INLINE_BYTES = 8 * 1024;
+export const DEFAULT_MAX_INLINE_BYTES = 16 * 1024;
 export const DEFAULT_MAX_INLINE_IMAGES = 4;
 
 /**
@@ -227,10 +228,9 @@ export class OutputBuffer {
    * The cap SPLIT across the two ends, because the cap is a promise about how much
    * context one payload can cost and head+tail must therefore fit inside it TOGETHER.
    *
-   * They were each capped at the full `#cap`, so the setting named half of what it delivered: at the 4096
-   * default a large payload returned 8,243 bytes. Not a rounding error — a caller sizing a context
-   * budget from the setting was wrong by 2x. `tui.tsx` documents the same 8 KiB today (`maxInlineBytes`,
-   * the number `DEFAULT_MAX_INLINE_BYTES` above sets), because the two moved together.
+   * They were each capped at the full `#cap`, so the setting named half of what it delivered: at a 4096
+   * cap a large payload returned 8,243 bytes. Not a rounding error — a caller sizing a context
+   * budget from the setting was wrong by 2x.
    *
    * Head takes the larger share: it holds the start of the value, which is where a JSON object says
    * what it is, and where a stack trace names the error. The tail exists because the OUTCOME is

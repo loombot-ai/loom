@@ -19,7 +19,7 @@
 // that marker rides in `GenerateOptions` — out of band, so it cannot perturb a single cached byte.
 //
 // **The report is the compactor's last prose-only assistant turn, NOT its handoff blocks.** A
-// handoff is flushed through `OutputBuffer`, which caps at `maxInlineBytes` (8 KB by default) and
+// handoff is flushed through `OutputBuffer`, which caps at `maxInlineBytes` (`DEFAULT_MAX_INLINE_BYTES` by default) and
 // replaces the middle with a marker. A summary is allowed to be far bigger than that — the cap is
 // half of what it replaces — so taking the handoff would silently truncate exactly the message this
 // design exists to stop truncating silently. The handoff is used for what it is reliable at: waking

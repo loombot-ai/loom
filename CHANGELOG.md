@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **The repl's inline output cap is 16 KiB** (`DEFAULT_MAX_INLINE_BYTES`, was 8 KiB): a result up to
+  16 KiB arrives whole, and the prompt and `help(search)` now derive the number they state from the constant.
 - **A system-library entry, `reading-a-trace`, reads a trace by step.** Its `trace.ts` (`loadTools('trace', …)`)
   gives `steps`, `flags` and `step` over an ATIF trajectory, a loom `trace.jsonl` / `history-<n>.jsonl` (gzipped or
   not), any JSON of `{role, content}` messages, or a run folder, told apart by the data; it imports nothing, so it

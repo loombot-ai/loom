@@ -18,6 +18,7 @@ import { grepHint, HITS_PER_FILE, makeSearch } from "../loom/search.ts";
 import { read } from "../loom/repl/js/fileverbs.ts";
 import { setChildLimits } from "../loom/repl/sendable.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
+import { DEFAULT_MAX_INLINE_BYTES } from "../loom/worker/output.ts";
 
 async function fixture(): Promise<string> {
   const d = await Deno.realPath(await scratchDir("searchfx-"));
@@ -715,10 +716,10 @@ Deno.test("one shape: only `lib` and `score` differ between a code file, an entr
 });
 
 // A 300-CASE FILE IN ONE ENTRY: measured on 0.3.20, a search of such an entry folder returned 400 hit lines and
-// 59 KB, past the ~8 KB the repl shows of a value, so the agent saw a preview and a pointer to a log. A file
+// 59 KB, past what the repl shows of a value, so the agent saw a preview and a pointer to a log. A file
 // carries its first HITS_PER_FILE matching lines and `more`, the count of the rest — so the file still says
 // how many matched — and `truncated` says a cap cut. MUTANT: return every hit and the size bound is red.
-Deno.test("a file with hundreds of matching lines: its first HITS_PER_FILE hits, `more` counting the rest, under 8 KB", async () => {
+Deno.test("a file with hundreds of matching lines: its first HITS_PER_FILE hits, `more` counting the rest, under the output cap", async () => {
   const d = await Deno.realPath(await scratchDir("searchcases-"));
   const entry = join(d, "lib", "precedents-entry");
   await Deno.mkdir(entry, { recursive: true });
@@ -742,7 +743,7 @@ Deno.test("a file with hundreds of matching lines: its first HITS_PER_FILE hits,
   assertEquals(file.more, 300 - HITS_PER_FILE, "and the file still says how many matched");
   assertEquals(r.truncated, true, "a cut is never silent");
   const bytes = new TextEncoder().encode(JSON.stringify(r)).length;
-  assert(bytes < 8_000, `the result fits the repl's ~8 KB preview: ${bytes} B`);
+  assert(bytes < DEFAULT_MAX_INLINE_BYTES, `the result fits the repl's preview: ${bytes} B`);
   // A file under the cap is untouched: every hit, and no `more`.
   const few = await inDir(d, (search) => search("Read before", { in: "lib/precedents-entry" }));
   assertEquals(few.files.map((f) => [f.hits.length, f.more]), [[1, undefined]]);

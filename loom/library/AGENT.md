@@ -6,7 +6,7 @@ as_of: 2026-10-21
 
 # `loom/library/` — the system library, and the contract it is read through
 
-**Before changing anything under `loom/library/`: lead every entry file with what to do and keep it under 8 KiB (the next section), edit entries HERE because the public library repo is a mirror, and run the checks in "What to run" below before calling it done.** The rest of the contract is in files beside this one, by what you are touching: how each reader sees this tree, `_removed/`, and what makes a file an entry — [AGENT-readers.md](AGENT-readers.md); which folders live here, the root `README.md`'s pinned sentence, and writing an entry (`keywords`, CJK, deletion) — [AGENT-editing.md](AGENT-editing.md); the programs in this tree and the task board — [AGENT-programs.md](AGENT-programs.md); what was refuted and where it went — [AGENT-refuted.md](AGENT-refuted.md); the 2026-10-21 audit — [AGENT-audit.md](AGENT-audit.md) and its verdicts, [AGENT-audit-verdicts.md](AGENT-audit-verdicts.md).
+**Before changing anything under `loom/library/`: lead every entry file with what to do and keep it under the repl's output cap (the next section), edit entries HERE because the public library repo is a mirror, and run the checks in "What to run" below before calling it done.** The rest of the contract is in files beside this one, by what you are touching: how each reader sees this tree, `_removed/`, and what makes a file an entry — [AGENT-readers.md](AGENT-readers.md); which folders live here, the root `README.md`'s pinned sentence, and writing an entry (`keywords`, CJK, deletion) — [AGENT-editing.md](AGENT-editing.md); the programs in this tree and the task board — [AGENT-programs.md](AGENT-programs.md); what was refuted and where it went — [AGENT-refuted.md](AGENT-refuted.md); the 2026-10-21 audit — [AGENT-audit.md](AGENT-audit.md) and its verdicts, [AGENT-audit-verdicts.md](AGENT-audit-verdicts.md).
 
 **This directory is not documentation beside the code. It IS the code**: the tree every agent's system prompt is
 built from, and the tree an agent starts programs out of. The map of the harness around it is `loom/README.md`
@@ -22,10 +22,10 @@ Two readers, two different rules, and they are not the same code — get them st
 
 What each reader does with `_removed/`, a new folder versus a bare file, the standing cost of descriptions, where `AGENT.md` sits, and why two rows are named `library`: [AGENT-readers.md](AGENT-readers.md).
 
-## An entry file is read in ONE `read()`: what to do first, under 8 KiB, details in files beside it
+## An entry file is read in ONE `read()`: what to do first, under the output cap, details in files beside it
 
 **The first paragraph says what to do and names the sub-entries or files to read next. Keep every `README.md`
-and `AGENT.md` at or under the repl's output cap (`DEFAULT_MAX_INLINE_BYTES`, 8 KiB, `loom/worker/output.ts`)
+and `AGENT.md` at or under the repl's output cap (`DEFAULT_MAX_INLINE_BYTES`, `loom/worker/output.ts`)
 so one `read()` returns it whole, and move details into separate files linked from the README.** Past the cap
 a reader gets a head+tail preview, and the middle of the file is a log path most readers never open. Measured
 in one agent run: three of three agents read only the first 80 lines of a 125-line, 9.3 KB entry README and

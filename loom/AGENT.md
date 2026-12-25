@@ -549,5 +549,5 @@ went to `_removed/` on 2026-10-20.)
   repo. Read it there; the loom half of that fact is the `trace_sink.ts` bullet above. (The inventory's
   `home` is the directory of an entry's FIRST path token, which is how this one landed here.)
 - **`simplification-opportunities`** is a WORK LIST, not a record, and most of its ranked rows have landed
-  since; `worker/agent.ts:180` still hard-codes "about 8 KB survives as a head+tail preview". Its `ChatMessage = Record<string, any>` note was
+  since. Its `ChatMessage = Record<string, any>` note was
   partly answered by `loom/content.ts` `contentText`, the ONE flattener.

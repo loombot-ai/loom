@@ -59,7 +59,7 @@ and it does not grow when you start a worker or load a module's tools.
   parent takes another turn, parks, or is woken. `parked` means work continues below me; `idle`
   means the whole subtree stopped, and only `idle` is reaped, evicted, or ends a rollout.
 - **Bounded context by construction** — output over `maxInlineBytes` becomes a head+tail preview
-  plus a file path, spilled to disk **as lines arrive** (so a gigabyte of prints costs ~8 KB of
+  plus a file path, spilled to disk **as lines arrive** (so a gigabyte of prints costs a preview's worth of
   memory). One subprocess budget — `maxProcesses` — covers repls **and** workers of all three kinds;
   loaded tools start no process, so they cost nothing.
 - **`loom` CLI** — runs in the **current directory** (the workdir), writes
