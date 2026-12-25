@@ -29,10 +29,11 @@
 // a leftover's pgid now names the repl it came from. The rule here is unchanged; it judges what `ps` shows.)
 //
 // WHY A BARE `sleep` CANNOT BE SOMETHING A PERSON STARTED. Three things have to hold at once:
-//   - THE WHOLE ARGV IS `sleep <n>` (see `PLAIN_SLEEP`). Matching is on the command LINE, never on the process
-//     NAME — `pkill` matches the name and was measured tonight to match nothing useful at all. So the argv of
-//     a shell running a sleep (`/bin/sh -c sleep 3671; :`), a `grep sleep 3671`, and a `while :` loop that
-//     happens to contain one are all different rows and none of them matches.
+//   - THE WHOLE ARGV IS `sleep <n>`, or its multi-call coreutils form (see `PLAIN_SLEEP`). Matching is on
+//     the command LINE, never on the process NAME — `pkill` matches the name and was measured tonight to
+//     match nothing useful at all. So the argv of a shell running a sleep (`/bin/sh -c sleep 3671; :`), a
+//     `grep sleep 3671`, and a `while :` loop that happens to contain one are all different rows and none
+//     of them matches.
 //   - ITS PARENT IS GONE. A `sleep` somebody is WAITING on always has a live parent: the shell that runs it
 //     in the foreground, the subshell that runs it in a background job (`(sleep 1h; make) &` — the subshell
 //     is the sleep's parent, and it is alive until the sleep ends), or the `sh -c` of a script. Reparenting
@@ -69,14 +70,18 @@ const MARKED = [
 ];
 
 /**
- * A PLAIN `sleep` AND NOTHING ELSE: `sleep 3671`, or `/bin/sleep 3671` after a redirect-free exec.
+ * A PLAIN `sleep` AND NOTHING ELSE: `sleep 3671`, or `/bin/sleep 3671` after a redirect-free exec — or,
+ * where `sleep` is a shebang script for a multi-call coreutils (`#!/usr/bin/coreutils
+ * --coreutils-prog-shebang=sleep`, as on Amazon Linux 2023), the argv the kernel builds from that line:
+ * `/usr/bin/coreutils --coreutils-prog-shebang=sleep /usr/bin/sleep 3671`.
  *
  * ANCHORED AT BOTH ENDS, which is the whole safety of the class: `/bin/sh -c sleep 3671; :`, `grep sleep
  * 3671`, and a `while :; do sleep 3671; done` loop all have "sleep 3671" in their command line and none of
  * them is a row this matches. Exactly one numeric argument, because macOS `sleep` rejects a second one and a
  * process with two is not the `sleep` this is about.
  */
-const PLAIN_SLEEP = /^(?:\/[^\s]+\/)?sleep \d+$/;
+const PLAIN_SLEEP =
+  /^(?:(?:\/[^\s]+\/)?coreutils --coreutils-prog-shebang=sleep )?(?:\/[^\s]+\/)?sleep \d+$/;
 
 /** Anything younger than this is probably a build someone started a moment ago. */
 export const MIN_AGE_S = 600;

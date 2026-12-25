@@ -559,7 +559,11 @@ Deno.test("--watch: a click that PERSISTS state does not republish the page unde
   }
 });
 
-/** Every live process whose command line is exactly `cmd`, as `{pid, ppid}`. Scoped by a unique marker. */
+/**
+ * Every live process whose command line is exactly `cmd`, or ends in `/<cmd>` — what a shebang `sleep` for
+ * a multi-call coreutils runs as (`/usr/bin/coreutils --coreutils-prog-shebang=sleep /usr/bin/sleep 30.1234`).
+ * As `{pid, ppid}`. Scoped by a unique marker.
+ */
 async function processesRunning(cmd: string): Promise<{ pid: number; ppid: number }[]> {
   const out = await new Deno.Command("ps", {
     args: ["-Ao", "pid=,ppid=,command="],
@@ -568,7 +572,9 @@ async function processesRunning(cmd: string): Promise<{ pid: number; ppid: numbe
     .output();
   return new TextDecoder().decode(out.stdout).split("\n").flatMap((l) => {
     const m = l.trim().match(/^(\d+)\s+(\d+)\s+(.*)$/);
-    return m && m[3] === cmd ? [{ pid: Number(m[1]), ppid: Number(m[2]) }] : [];
+    return m && (m[3] === cmd || m[3].endsWith("/" + cmd))
+      ? [{ pid: Number(m[1]), ppid: Number(m[2]) }]
+      : [];
   });
 }
 
