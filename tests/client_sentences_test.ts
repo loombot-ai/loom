@@ -1,5 +1,5 @@
 /**
- * ONE RULE: A SENTENCE NAMES WHAT THE PAGE KNOWS (card t20261028-195314-6256, findings R10 and R11).
+ * ONE RULE: A SENTENCE NAMES WHAT THE PAGE KNOWS (findings R10 and R11).
  *
  * Two sentences were wrong in the same way, and neither was a copy-paste: each was written for the path that
  * existed when it was written, and a LATER path reused it rather than earning its own words.
@@ -85,7 +85,7 @@ async function source(name: string): Promise<string> {
 
 Deno.test("THE RELAY'S OWN WORDS REACH THE PERSON - verbatim, off the close they came on (R11)", async () => {
   const p = await page();
-  // THE ONE CLOSE THAT IS SAID IS A PERSON'S PRESS (card t20261103-162746-54c1): `DISCONNECTED_CLOSE` (4007), the
+  // THE ONE CLOSE THAT IS SAID IS A PERSON'S PRESS: `DISCONNECTED_CLOSE` (4007), the
   // account page disconnecting THIS tab. The words this page can reach the screen with are the relay's, and
   // there is exactly one of them.
   const said = "your account page disconnected this tab";
@@ -368,7 +368,7 @@ Deno.test("a machine that is CONNECTED and did not answer is said in its own wor
   // AND THE TWO FACTS KEEP TWO LINES: the same shape with the absent machine's words is still `no-machine`.
   const absent: Status = { phase: "stopped", why: NO_DEVICE_CLOSE.reason };
   assertEquals(p.leavingFor(absent), "no-machine");
-  // THE ABSENT MACHINE'S OWN LINE IS THIS PAGE'S WORDS NOW (card t20261123-212727-7052): the relay's sentence is a
+  // THE ABSENT MACHINE'S OWN LINE IS THIS PAGE'S WORDS NOW: the relay's sentence is a
   // claim about a moment of its socket list, and a person read it as "your machine is not running".
   assertEquals(p.absentSentence(absent), p.UNREACHABLE_SENTENCE);
   assert(

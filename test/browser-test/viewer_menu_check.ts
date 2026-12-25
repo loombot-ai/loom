@@ -1,7 +1,7 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE VIEWER'S MENU AND ITS BACK, MEASURED IN A REAL BROWSER ON A REAL LOOMBOT (card t20261105-225359-8b14,
- * filed by the owner with a screenshot: the \`⋯\` panel cut off, and Back doing nothing when the last thing
+ * THE VIEWER'S MENU AND ITS BACK, MEASURED IN A REAL BROWSER ON A REAL LOOMBOT (filed by the owner with a
+ * screenshot: the \`⋯\` panel cut off, and Back doing nothing when the last thing
  * was a file).
  *
  *     deno run -A test/browser-test/viewer_menu_check.ts [--port 7801] [--rig <dir>] [--evidence <dir>]

@@ -1,7 +1,7 @@
 #!/usr/bin/env -S deno run -A
 /**
- * ONE ROW PATCHED AGAINST TWENTY REBUILT, MEASURED AT 390x844 IN A REAL BROWSER (card
- * t20261022-t20261023-031657-add6, step 3).
+ * ONE ROW PATCHED AGAINST TWENTY REBUILT, MEASURED AT 390x844 IN A REAL BROWSER
+ * (step 3).
  *
  * THE DECISION THIS ANSWERS: a `sessions` frame now carries the row that moved, so the page no longer reads
  * the list — but if applying one row cost what rebuilding twenty costs, the bytes saved would be spent again

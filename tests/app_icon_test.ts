@@ -78,7 +78,7 @@ function spacingOnStrip(
 }
 
 /**
- * **THE APP MENU, AND IT IS THE SAME DISCIPLINE ONE PIECE OF CHROME LATER** (card t20261020-181818-5573).
+ * **THE APP MENU, AND IT IS THE SAME DISCIPLINE ONE PIECE OF CHROME LATER**.
  * The viewer's header had four buttons; they became ONE menu button whose panel holds Back, Refresh, Edit and
  * Close. loombot's own two menus then disagreed about what a panel IS — the Apps menu is one rounded box with
  * plain rows, the agent menu draws every row as its own bordered box — and a third, written on its own, would

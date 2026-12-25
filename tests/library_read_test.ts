@@ -1,4 +1,4 @@
-// The library's LISTINGS, and there is ONE walker behind them (card `t20261108-222122-10d2`):
+// The library's LISTINGS, and there is ONE walker behind them:
 // `subEntries` (loom/library.ts) — a folder per row, `path · name · description · as_of`. The prompt's
 // `### The entries that ship with loom` section renders those rows as bullets, `read(<folder>)` renders
 // them as its `Sub-entries (N):` block, and the public library page renders them under "In this entry".
@@ -93,7 +93,7 @@ Deno.test("search listing: DERIVED per call — mid-run writes and deletes both 
 });
 
 Deno.test("the prompt's section IS subEntries' rows: one folder one bullet, and read(folder) agrees", async () => {
-  // THE ONE-WALKER ASSERTION (card `t20261108-222122-10d2`). The prompt's list is COMPARED with
+  // THE ONE-WALKER ASSERTION. The prompt's list is COMPARED with
   // `subEntries(system)` row for row, and with what `read(<folder>)` prints — the same three renderings of
   // one function's answer. MUTANT: put a second walk back into `libraryContext` (the deleted `listEntries`,
   // one line per entry FILE, or any walk that counts a folder once per file) and `beta` — which holds both

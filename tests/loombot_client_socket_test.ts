@@ -49,7 +49,7 @@ const RELAYED: Record<string, string> = { [VIA_RELAY_HEADER]: MARK };
  *
  * THE REGISTRY IS HANDED TO THE TEST TOO (`reg`), because one thing about this socket is only reachable
  * through the server's own state: an app registering under a session is what moves that session's strip, and
- * the strip's nudge is one of the two this file is about (2026-10-19, card t20261019-213042-a6d0).
+ * the strip's nudge is one of the two this file is about.
  */
 async function withLoombot(
   what: (base: string, reg: Registry, home: string) => Promise<void>,
@@ -162,7 +162,7 @@ function nextPageEvent(socket: WebSocket, ms = 5000, only?: string): Promise<unk
 }
 
 Deno.test("client socket: the PICKER's socket is /ws — this machine's own page, and the cookie is the key", async () => {
-  // `/` IS THE SESSION DOCUMENT NOW (2026-10-22, card t20261022-043219-09eb), so the page served at `/`
+  // `/` IS THE SESSION DOCUMENT NOW, so the page served at `/`
   // opens `contentBase() + "/ws"` — nothing in front of it. Before that route existed the picker retried a
   // socket that could never answer, for ever, on the one screen everybody starts from.
   //
@@ -195,7 +195,7 @@ Deno.test("client socket: the PICKER's socket is /ws — this machine's own page
       body: JSON.stringify({ text: "a session the machine's own page started" }),
     });
     assertEquals(made.status, 200, await made.clone().text());
-    // AND THE FRAME CARRIES THE ROW THAT MOVED, WITH ITS `rev` (card t20261023-031657-add6): a page answering
+    // AND THE FRAME CARRIES THE ROW THAT MOVED, WITH ITS `rev`: a page answering
     // a bare name has to read the whole list, so one status flip would cost O(N) bytes and O(N) DOM. What the
     // frame carries is still nothing a snapshot does not also carry — `Registry.list` puts the same row, with
     // the same number, in `GET /apis/sessions`.
@@ -296,7 +296,7 @@ Deno.test("client socket: the words are the vocabulary, and each one names its o
   // and the rule for one is in `loombot/routes.ts` beside them (delete the event: is the client WRONG without
   // it, or only late?).
   //
-  // THE THIRD ARRIVED ON 2026-10-19 (card t20261019-213042-a6d0) by that rule and under it: a page that never
+  // THE THIRD ARRIVED ON 2026-10-19 by that rule and under it: a page that never
   // heard `apps` is LATE — its strip moves at the next read — and not WRONG, and the word is spoken on a
   // CONVERSATION socket alone, which is the only socket that is on a session at all.
   const words: string[] = [CLIENT_EVENT_SESSIONS, CLIENT_EVENT_PROVIDER, CLIENT_EVENT_APPS];
@@ -347,8 +347,7 @@ Deno.test("client socket: a session created without hold is announced under its 
 });
 
 /**
- * **A REMOVAL CANNOT BE DESCRIBED BY A ROW, SO THE FRAME HAS TO SAY IT** (2026-10-22, card
- * t20261022-t20261023-031657-add6).
+ * **A REMOVAL CANNOT BE DESCRIBED BY A ROW, SO THE FRAME HAS TO SAY IT**.
  *
  * With a name, a deleted session disappeared because the next FULL READ did not contain it. A page that
  * patches rows has nothing to compare against — no row can arrive to mean "no row" — so the frame carries
@@ -386,7 +385,7 @@ Deno.test("client socket: a DELETED session is announced as gone, so no read is 
 });
 
 /**
- * **A PAGE ASKS TO BE NUDGED ON THE SOCKET IT ALREADY HOLDS** (2026-10-19, card t20261019-213042-a6d0).
+ * **A PAGE ASKS TO BE NUDGED ON THE SOCKET IT ALREADY HOLDS**.
  *
  * This is the shape that let a session page stop polling without a second socket, a new path or a new
  * admission — and it is a change in what loombot DOES, not only in what the client says: the page sends `watch`

@@ -665,8 +665,8 @@ Deno.test("prompt: every bound verb is NAMED, since help() needs a name to look 
 });
 
 // THE TOOL LINE ITSELF: `repl_run`'s own description is what an agent reads while it is CHOOSING the tool,
-// so what it carries is the POINTER — reach for `search`, and it needs no quoting (t20261019-055831-dbf5
-// measured a session running 44 shell `grep -n PATTERN <one file>` and pointing search at a single file
+// so what it carries is the POINTER — reach for `search`, and it needs no quoting (a session was
+// measured running 44 shell `grep -n PATTERN <one file>` and pointing search at a single file
 // ZERO times).
 //
 // WHAT IT DOES NOT CARRY: the four things search can be pointed at, and the four jobs that are not its.
@@ -699,7 +699,7 @@ Deno.test("prompt: the tool line points at search, and search's own help says wh
 });
 
 Deno.test("prompt: each verb's help is the prompt's text, byte for byte", async () => {
-  // XIAOHU'S CALL, 2026-10-21 (t20261021-002200-79a8): print `help(verb)` into the prompt instead of
+  // XIAOHU'S CALL, 2026-10-21: print `help(verb)` into the prompt instead of
   // hand-writing a summary of it. The summary was 941 bytes on ONE line of 1,234 characters; it said less
   // than the helps do, and every sentence in it paraphrased a fact that lives in `verbspecs.ts` — a
   // paraphrase that could disagree with `help(read)` while neither side looked wrong. That drift cost this
@@ -974,7 +974,7 @@ Deno.test("prompt: every skill is LISTED, with a path", async () => {
   const ctx = libraryContext();
 
   // `read`, in the root AND the listing line: Browsing what is inside an entry is search's listing.
-  // THE PATH IS A FOLDER since card `t20261108-222122-10d2`: `read(<folder>)` returns the entry's own
+  // THE PATH IS A FOLDER: `read(<folder>)` returns the entry's own
   // text and what is directly under it, so the listing names the folder and the agent has one call to make.
   assertStringIncludes(ctx, "await read('<folder>')", "reading is the verb it already has");
   assertStringIncludes(ctx, "await search({ in: '<folder>', depth: 1 })");
@@ -1016,14 +1016,14 @@ Deno.test("prompt: every skill is LISTED, with a path", async () => {
 });
 
 Deno.test("prompt: the entry names are asked for BY NAME, so a changed list cannot move them", async () => {
-  // THE LINES THIS PINS ONCE WROTE `ENTRY_FILES[0]` AND `ENTRY_FILES[1]` (card t20261018-191257-a822): a
+  // THE LINES THIS PINS ONCE WROTE `ENTRY_FILES[0]` AND `ENTRY_FILES[1]`: a
   // positional index into a list whose MEANING is the name. Appending a third entry name left the index
   // correct - which is exactly what made it dangerous - and REORDERING the list silently changed what
   // the sentence meant, with nothing able to tell that it once wanted a different file. The names below are
   // therefore pinned as LITERALS: a re-index that lands on a different name fails here, rather than
   // redefining the prompt's own account of what an entry is.
   //
-  // THE LIST IS TWO NAMES SINCE 2026-11-08 (card t20261108-193153-57a1): an entry's own file is
+  // THE LIST IS TWO NAMES SINCE 2026-11-08: an entry's own file is
   // `README.md`, and `AGENT.md` is the file beside code, read before CHANGING it. The prompt names BOTH
   // and they are different files, which is the sharpest form of this test's own point - two constants
   // that must never be the same one.
@@ -1512,7 +1512,7 @@ Deno.test("loadTools: the RESULT is each tool's signature, arguments and descrip
 });
 
 Deno.test("help: a LOADED verb prints only arguments a caller can pass, and the printed call works", async () => {
-  // t20261009-185511-aee4. The board's specs listed the options BAG as a positional, so help printed
+  // The board's specs listed the options BAG as a positional, so help printed
   // `board.show(id, opts?, { dir? })` — a token between the id and the object it named, which reads as an
   // argument of its own and which no caller can supply a value for. This is the reading a caller actually
   // does: parse the line help prints, check every positional name is one the verb's own schema declares,
@@ -1582,7 +1582,7 @@ Deno.test("help: a LOADED verb prints only arguments a caller can pass, and the 
           if (fields.length || args.length === 0) args.push(opts);
           try {
             const got = await tools.board[verb](...args);
-            // The reading verbs answer { broken, records } since t20260710-000000-0720; create answers the record.
+            // The reading verbs answer { broken, records }; create answers the record.
             const rows = (got && got.records) || (Array.isArray(got) ? got : null);
             const one = rows === null ? got : rows.find((r) => r.id === id);
             if (!one) throw new Error('nothing carrying the id came back: ' + JSON.stringify(got));
@@ -3939,7 +3939,7 @@ Deno.test('prod mode: only "1" enables it, silence is a checkout and a bundle is
     undefined,
     "a checkout that sets nothing must change nothing",
   );
-  // NOTHING set, A BUNDLE: A RELEASE (card t20261029-013212-1c76). This is the rule the published 0.3.2 went
+  // NOTHING set, A BUNDLE: A RELEASE. This is the rule the published 0.3.2 went
   // without: silence read as "no decision" and nothing on an installed machine sets `LOOM_PROD`, so it served
   // the dev page, TERMINATE LOOMBOT and all. `bundled` is passed explicitly because THIS process runs out of
   // the checkout, where `BUNDLED` (`loom/root.ts`) is false; `true` is what `<root>/loombot.js` under

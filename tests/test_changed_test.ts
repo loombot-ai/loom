@@ -332,7 +332,7 @@ Deno.test("the tasks: `test` is the selection, `test:all` is the whole suite, `c
   };
   const tasks = cfg.tasks;
   assertEquals(tasks["test:changed"], "deno run -A tools/test_changed.ts");
-  // THE DEFAULT IS THE SELECTION, and this is the point of the card (t20261108-042014-c746): the DEFAULT
+  // THE DEFAULT IS THE SELECTION, and this is the point of the card: the DEFAULT
   // outranks a sentence in a brief, so what a lane gets by typing the task with no arguments must be the
   // cheap thing. Both names run this file — one entry point, two spellings, so they cannot drift apart.
   assertEquals(tasks.test, "deno run -A tools/test_changed.ts");
@@ -507,9 +507,9 @@ Deno.test("deno.json reaches the live tests only from `test:live`, BY NAME", asy
 });
 
 Deno.test("the type check a run already covers is SKIPPED AND NAMED, not silently dropped", () => {
-  // CARD `t20261013-204500-c31a`, in one assertion. `loom/sessions.ts` is reached by the test the walk
+  // In one assertion: `loom/sessions.ts` is reached by the test the walk
   // selects, so `plan` leaves it out of `check` -- that is the deliberate speed choice, and it stays.
-  // What the card is about is that nothing SAID so: the report looked the same whether the file had been
+  // What matters is that nothing SAID so: the report looked the same whether the file had been
   // checked or not. `skipped` is what lets it say so, and this pins that the set is real and disjoint.
   const p = plan(["loom/sessions.ts"], GRAPH, TESTS);
   assert(p.run.size > 0, "the case needs a file the walk reaches: this one selected nothing");
@@ -535,7 +535,7 @@ Deno.test("the type check a run already covers is SKIPPED AND NAMED, not silentl
 });
 
 // ---------------------------------------------------------------------------------------------------
-// THE DEFAULT IS THE SELECTION (card t20261108-042014-c746). `deno task test` runs only what a change
+// THE DEFAULT IS THE SELECTION. `deno task test` runs only what a change
 // can affect; the WHOLE suite keeps its own name, `test:all`, and is what the push hook's gate runs.
 //
 // THE ASSERTIONS BELOW ARE THE ONES THE CARD NAMES AS THE GATE: a known module selects its known test

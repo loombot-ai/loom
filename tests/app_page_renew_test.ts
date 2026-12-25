@@ -1,4 +1,4 @@
-// THE SHARED APP-PAGE LAYER'S ANSWER TO A 401 (card t20261027-145404-6a9e).
+// THE SHARED APP-PAGE LAYER'S ANSWER TO A 401.
 //
 // Xiaohu's phone: the viewer's taps were dead, and the page said nothing. The cause was not WebKit and not
 // the DOM: loombot's session cookie has an ABSOLUTE life (`sessions.ts` `SESSION_TTL_MS`, 15 minutes), and

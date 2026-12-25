@@ -30,7 +30,7 @@ import { join } from "@std/path";
 import type { ChatMessage } from "../loom/providers/types.ts";
 import { stored } from "../loom/worker/agent.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
-// THE GAP PROBE AND THE KEYBOARD RESIZE (card t20261024-183405-a7de): the rig below, with the bar,
+// THE GAP PROBE AND THE KEYBOARD RESIZE: the rig below, with the bar,
 // the form in it, the address search and a mutable innerHeight that a soft keyboard needs to say.
 import { renderAs, runPage, textOf } from "./fixtures/loombot_page.ts";
 
@@ -96,7 +96,7 @@ Deno.test("web: an image block reaches the browser as a SNAPSHOT KEY, where the 
 
   // THE BROWSER GETS A KEY, AND THE STORE GETS THE BYTES.
   //
-  // THIS IS THE WHOLE FIX (card t20261023-035736-5d77): a frame carries an item per message and every
+  // THIS IS THE WHOLE FIX: a frame carries an item per message and every
   // frame carries EVERY item, so a data URL here meant every picture, in full, on every frame of every
   // turn — 65 MB for one frame of a 500-item session with thirteen screenshots in it. The bytes leave the
   // transcript through the store and the page fetches them from `/session/<id>/shown/<key>`, once, cached a year.
@@ -317,7 +317,7 @@ Deno.test("web: the page derives its socket path, so one renderer serves both bi
     'openConversationSocket(socketBase() + "/ws")',
     "the page derives its own socket path and hands it to the platform",
   );
-  // THE SPELLING MOVED WHEN THE RULE DID (2026-11-08, card t20261107-235135-2747): the transport's origin
+  // THE SPELLING MOVED WHEN THE RULE DID: the transport's origin
   // prefix is `client/platform.shared.js` `socketUrl` now, because the relay home spelled the same line and a
   // fix reached one of them. The PROPERTY is what this line was always about, so it is asserted against the
   // call rather than the expression: the page's own `path` is handed to the one function that prefixes it.
@@ -757,8 +757,7 @@ Deno.test("the page source keeps its template literal intact", () => {
  */
 
 /**
- * THE COMPOSER IS A ROW OF THE SHELL, AND THE TRANSCRIPT RESERVES NOTHING FOR IT (card
- * t20261028-043441-1e6c).
+ * THE COMPOSER IS A ROW OF THE SHELL, AND THE TRANSCRIPT RESERVES NOTHING FOR IT.
  *
  * A BAND IS THE WORKAROUND FOR A BOX THAT OVERLAPS, and the overlap makes the composer jump while a response
  * streams: measured in headless Chrome at 390x844 (test/browser-test/composer_jump_rig.ts), an 844 -> 700
@@ -788,11 +787,11 @@ Deno.test("the composer is a row of the shell, so the transcript reserves no roo
       "separate elements, 2026-10-09; the refusal count's own write went with the part, 2026-10-10), from " +
       "the agent count showing or hiding, from the chip row, from the composer's refusal line, and from the " +
       "app panel folding, and from a session switch emptying the word and the context reading at once " +
-      "(2026-10-22, card t20261021-041736-11b3: a switch is a move inside the document now, so those " +
+      "(2026-10-22: a switch is a move inside the document now, so those " +
       "two writes are this page own) — the eight things that resize the bar (the last " +
       "is 2026-10-02: on a phone the panel has #bar display:none, so folding it puts back on screen a bar whose " +
-      "height nobody has reserved room for yet) — from the keyboard resize (2026-10-24, card " +
-      "t20261024-183405-a7de: the band is rewritten before the re-follow decides from it) — and from the " +
+      "height nobody has reserved room for yet) — from the keyboard resize (2026-10-24: " +
+      "the band is rewritten before the re-follow decides from it) — and from the " +
       "COMPOSER'S OWN FOCUSOUT (2026-11-07: a soft keyboard cannot go away while the element it was opened " +
       "for still holds the caret, so that is the one signal a browser always delivers when the keys close, " +
       "and a correction riding only visualViewport events -- which an ignored interactive-widget means it may " +
@@ -809,7 +808,7 @@ Deno.test("the composer is a row of the shell, so the transcript reserves no roo
 // showing its last good draw. Asserted against the page SOURCE, because there is no DOM here; the server
 // half of the same property is driven through real sockets in `app_route_test.ts`.
 /**
- * **THE SHELL IS A GRID AND THE DOCUMENT DOES NOT SCROLL** (card t20261028-043441-1e6c).
+ * **THE SHELL IS A GRID AND THE DOCUMENT DOES NOT SCROLL**.
  *
  * Xiaohu's report is the composer moving while a long response streams, and the mechanism is the document:
  * #top and #bar were the only boxes out of flow, both fixed to the layout viewport, and the page followed
@@ -900,7 +899,7 @@ Deno.test("web css: nothing in the transcript dims with OPACITY -- the top row w
 });
 
 /**
- * THE SCROLL CONTAINER IS DECLARED ONCE, IN THE SHEET EVERY PANEL DOCUMENT HAS (card t20261108-043648-5961).
+ * THE SCROLL CONTAINER IS DECLARED ONCE, IN THE SHEET EVERY PANEL DOCUMENT HAS.
  * It shipped in THIS sheet, and an app page in the panel is a DOCUMENT OF ITS OWN: the file viewer and the
  * board both render markdown through `loom/library/file-viewer/render.ts`, and neither loads SHEET_TEXT.product.
  * Measured on the panel at 390x844 before the move: a 620px table in a 366px #view, #view scrollWidth 620
@@ -1141,8 +1140,8 @@ Deno.test("web: the composer row is the input and no button at all", () => {
 Deno.test("web: the status line ships EMPTY, and a script that never ran does not pretend to load", () => {
   // MEASURED FROM AN IPHONE (2026-09-30): the status line was missing while the composer looked perfect,
   // because #status is filled BY the page's module and a module that never ran leaves it empty. The answer
-  // then was to ship a word in the markup, `loading…`. THAT WORD WAS A LIE (card t20261207-002211-b709,
-  // 2026-12-06): `client/platform.relay.js:2612` records what it looked like in production — `page sat at
+  // then was to ship a word in the markup, `loading…`. THAT WORD WAS A LIE (2026-12-06):
+  // `client/platform.relay.js:2612` records what it looked like in production — `page sat at
   // 'loading…' with its account line still the built one` — a page whose script had FAILED claiming it was
   // still loading. A broken page must look broken. So the element ships, empty, and the script is what
   // fills it; the row is visible by the element's own box, not by a sentence nobody can trust.
@@ -1663,7 +1662,7 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
   // #ask[hidden], #row[hidden] line beside the markup it is about.
 });
 
-// **THE GAP BETWEEN THE COMPOSER AND THE KEYBOARD** (card t20261024-183405-a7de, Xiaohu, from a phone).
+// **THE GAP BETWEEN THE COMPOSER AND THE KEYBOARD** (Xiaohu, from a phone).
 //
 // The mechanism is iOS-local -- a soft keyboard reshapes the viewport the page is laid out in -- and
 // headless Chrome has no soft keyboard, so the phone is the oracle and the probe (behind
@@ -1810,7 +1809,7 @@ Deno.test("a keyboard resize does not un-follow the bottom, and the follow moves
   assertEquals(p.scrolls.length, before + 1, "the resize re-followed the live edge");
   assertEquals(p.scrolls[p.scrolls.length - 1], [0, 3000], "onto the transcript's end");
   // AND NOTHING RESERVED ROOM FOR THE COMPOSER while all of that happened, because there is no overlap to
-  // reserve for: the composer is the shell's last row (card t20261028-043441-1e6c).
+  // reserve for: the composer is the shell's last row.
 });
 
 Deno.test("a reader who left the edge is not re-followed by a resize", () => {
@@ -1836,8 +1835,7 @@ Deno.test("a reader who left the edge is not re-followed by a resize", () => {
 });
 
 /**
- * **A SESSION SWITCH IS A NEW DOCUMENT, SO THE ARRIVING TRANSCRIPT'S FIRST STICK IS NOT CONDITIONAL**
- * (card t20261104-174810-7101).
+ * **A SESSION SWITCH IS A NEW DOCUMENT, SO THE ARRIVING TRANSCRIPT'S FIRST STICK IS NOT CONDITIONAL**.
  *
  * `atBottom` is a MEASUREMENT of the reader in whatever transcript is on screen (`panel.js` readerMoved), and
  * a switch empties the transcript and draws another one in the same box. So there are two races:

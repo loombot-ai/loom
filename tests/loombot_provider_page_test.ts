@@ -160,7 +160,7 @@ Deno.test("provider api: the state offers the protocols the factory dispatches o
 
 Deno.test("provider api: with nothing configured the PAGE works, the empty state is IN it, and the form is in the sheet", async () => {
   await withServer(async (c) => {
-    // THE FORM IS IN THE SAME DOCUMENT NOW (card t20261022-t20261023-024629-d583), inside the sheet, and the
+    // THE FORM IS IN THE SAME DOCUMENT NOW, inside the sheet, and the
     // sheet arrives OPEN on a machine with no model - which is why the empty state is the FIRST PICTURE and
     // not something a script has to reveal. Before the unification it was a page of its own at /settings, and
     // a session page carried the state and the way to fix it but not the fix itself.
@@ -1004,7 +1004,7 @@ const CONFIGURED_STATE = {
 };
 
 Deno.test("panel: nothing configured STAYS on the page the server served, and so does a configured machine", async () => {
-  // **THE FIRST RUN DOES NOT NAVIGATE** (card t20261022-t20261023-024629-d583): a first run has to be told how
+  // **THE FIRST RUN DOES NOT NAVIGATE**: a first run has to be told how
   // to fix itself, and THE SERVER SENDS THE SHEET OPEN (`provider_api.ts` `NO_MODEL_YET` -> `page_assets.ts`
   // `servedPage`), so a script that also navigated would be a second answer to a question the bytes have
   // already settled. What this test pins is that neither the empty machine nor the configured one moves - and
@@ -4311,7 +4311,7 @@ Deno.test("panel + api: a SAVE closes the editor, says WHAT it saved, and marks 
 });
 
 Deno.test("provider api: a SAVE verifies the ENTRY IT WROTE — the file's default is not its answer", async () => {
-  // THE CARD'S OWN ACCEPTANCE (t20261021-015002-90a9, 2026-10-21): two configured models, the DEFAULT HEALTHY
+  // THE ACCEPTANCE (2026-10-21): two configured models, the DEFAULT HEALTHY
   // and the EDITED ONE BROKEN. Saving the broken one must report a FAILURE THAT NAMES THE BROKEN ONE - not
   // 'verified', and not an answer from the healthy one.
   //
@@ -4419,7 +4419,7 @@ Deno.test("provider api: a SAVE verifies the ENTRY IT WROTE — the file's defau
 });
 
 Deno.test("provider api: an entry whose pii name has NO VALUE says so, in the panel's words — and the page can fix it", async () => {
-  // **ONE NOTICE, IN THE PAGE'S WORDS** (card t20261108-160706-4711): the
+  // **ONE NOTICE, IN THE PAGE'S WORDS**: the
   // entry names a pii entry this machine has no value for, so a session would be called with whatever
   // resolution fell through to and answer `401 Token is invalid`. It names the pii entry and the fix - the
   // key box on this page, or `loom pii add NAME KEY` - and it says no `keyEntry` mechanism and no restart.

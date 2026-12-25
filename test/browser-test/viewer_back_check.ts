@@ -1,4 +1,4 @@
-// ── THE OWNER'S WALK: A FOLDER, A FILE, THE CRUMB, AND THE MENU'S BACK (card t20261108-081151-a766) ──
+// ── THE OWNER'S WALK: A FOLDER, A FILE, THE CRUMB, AND THE MENU'S BACK ──
 //
 // After the stacking fix (e9dbdbf, card 8b14) the MENU became reachable and Back still does not move: the
 // owner read "going back…" in `#status` for a minute while nothing happened, with the crumb reading
@@ -80,7 +80,7 @@ async function makeWorkspace(): Promise<void> {
 
 // ── the canned model: a `repl_run` per MARKER, each starting the REAL viewer and showing one path ──────
 //
-// **THE TURN IS PICKED BY WHAT THE PERSON SAID, NOT BY A REQUEST COUNT** (card t20261111): the rig runs TWO
+// **THE TURN IS PICKED BY WHAT THE PERSON SAID, NOT BY A REQUEST COUNT**: the rig runs TWO
 // sessions — the second is the owner's "刚打开app", whose viewer is a NEW LIFE with an EMPTY `drawn` map
 // while the browser's localStorage still holds the first session's file — and a counter would be a guess
 // about every other call loom might make (a title, a compaction) against this one server. So each session's
@@ -809,7 +809,7 @@ async function walkKeptInPanel(
   };
 }
 
-/** THE LISTING'S OWN CLAIMS (card t20261108-084109): one path, no ".." row, at either width. */
+/** THE LISTING'S OWN CLAIMS: one path, no ".." row, at either width. */
 async function listing(
   view: Chrome,
   inFrame: boolean,
@@ -896,8 +896,8 @@ async function openMenuOf(view: Chrome, w: Where): Promise<boolean> {
 }
 
 /**
- * **THE OWNER'S FRESH OPEN, END TO END: TWO APP LIVES, ONE SESSION, ONE BROWSER** (card t20261111 —
- * "刚打开app没有上一个页面的时候back应该是灰色。现在可以点，显示的是refused: this path is not one the viewer
+ * **THE OWNER'S FRESH OPEN, END TO END: TWO APP LIVES, ONE SESSION, ONE BROWSER**
+ * ("刚打开app没有上一个页面的时候back应该是灰色。现在可以点，显示的是refused: this path is not one the viewer
  * showed you").
  *
  * THE STATE IS REACHED THE WAY HE REACHES IT, not constructed. A read is kept under `app:<the URL's /session/
@@ -1002,7 +1002,7 @@ async function freshOpen(
   };
 }
 /**
- * **A POPSTATE NAMING A VIEW THIS DOCUMENT NEVER SHOWED** (card t20261111, defect b).
+ * **A POPSTATE NAMING A VIEW THIS DOCUMENT NEVER SHOWED** (defect b).
  *
  * The browser's entries OUTLIVE a document at the same address — a reload keeps its own entry's `state` —
  * so a traversal can hand this page a `loomView` from the document it replaced. The rig makes that entry
@@ -1417,7 +1417,7 @@ try {
   }
 
   if (want("f")) {
-    // ── F: THE OWNER'S FRESH OPEN (card t20261111) ─────────────────────────────────────────────────────
+    // ── F: THE OWNER'S FRESH OPEN ─────────────────────────────────────────────────────
     //
     // A READ IS KEPT UNDER THE SESSION (`app:<the URL's /session/ segment>:viewer:read`), so it survives the app's
     // own restart — which is the pair the owner hit. The restart is driven the way a person drives one: a
@@ -1551,7 +1551,7 @@ try {
       cell(
         "F" + realm + w,
         "a fresh app with no previous page: the menu's Back is DISABLED and a press asks the app for " +
-          "nothing, " + realm + " at " + w + "x" + h + " (the owner's 刚打开app, card t20261111)",
+          "nothing, " + realm + " at " + w + "x" + h + " (the owner's 刚打开app)",
         fresh.ok === true && fresh.keptAfterRestart === "/loom/cli/keep.md",
         { ...fresh, keptKey },
       );
@@ -1559,7 +1559,7 @@ try {
       cell(
         "G" + realm + w,
         "a popstate naming a view this document never showed asks the app for NOTHING and says nothing, " +
-          realm + " at " + w + "x" + h + " (card t20261111, the owner's refusal)",
+          realm + " at " + w + "x" + h + " (the owner's refusal)",
         stale.ok === true,
         stale,
       );

@@ -1,4 +1,4 @@
-// THE RUN FOLDER SHAPES A DOOR MAKES, AND WHETHER ANY OF THEM CAN BE UPLOADED (`t20261019-051424-28aa`).
+// THE RUN FOLDER SHAPES A DOOR MAKES, AND WHETHER ANY OF THEM CAN BE UPLOADED.
 //
 //   * A run kept genuinely outside `.loom` — `--session /tmp/notes.jsonl` keeps its runs beside that file —
 //     UPLOADS: `keyOf` names it by its own folder name and the route's `-` session slot takes it.
@@ -63,7 +63,7 @@ function traceService() {
       const url = new URL(req.url);
       const auth = req.headers.get("authorization") ?? "";
       const parts = url.pathname.split("/").filter((p) => p !== "").map(decodeURIComponent);
-      // THE MACHINE PREFIX IS PART OF THE ADDRESS (2026-11-08, card t20261108-195036-075d): this stand-in serves
+      // THE MACHINE PREFIX IS PART OF THE ADDRESS: this stand-in serves
       // what `apps/loom-account/src/traces.ts` serves, and those routes answer under `/apis/traces` now.
       if (parts[0] !== "apis" || parts[1] !== "traces") {
         return new Response("no", { status: 404 });

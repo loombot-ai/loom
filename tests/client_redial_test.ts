@@ -1,5 +1,4 @@
-// WHAT A REFUSED DIAL OWES THE ACCOUNT (cards t20261024-185833-2804, t20261024-050844-59c9, and
-// t20261029-022715-5649).
+// WHAT A REFUSED DIAL OWES THE ACCOUNT.
 //
 // A page that decides a dial failed has decided something only the relay knows, so nothing here is about a
 // clock. What this file pins:
@@ -99,7 +98,7 @@ const CREDENTIAL: Credential = {
 
 /**
  * The browser as a page that has just loaded finds it: THE MACHINE IN THE ADDRESS, and one lease for it in the
- * store every tab shares (card t20261031-194335-9947): a pair kept per tab is lost when the browser discards
+ * store every tab shares: a pair kept per tab is lost when the browser discards
  * the tab, and that tab then cannot ask for a new lease at all.
  */
 function storeHolding(credential: Credential) {
@@ -187,7 +186,7 @@ Deno.test("client: a credential that is FINE asks the account nothing, and its a
     true,
     "a credential that needed nothing is not a failure: " + JSON.stringify(fine),
   );
-  // AND THERE IS NO SENTENCE ON THIS PATH AT ALL (card t20261028-195314-6256). The page cannot know the RELAY refused
+  // AND THERE IS NO SENTENCE ON THIS PATH AT ALL. The page cannot know the RELAY refused
   // anything here - the credential in its hand is FINE, and a refused handshake carries no reason - so nothing
   // is claimed, and no caller can claim it on this path's behalf.
   assertEquals(

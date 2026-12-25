@@ -1,4 +1,4 @@
-// `keywords:` in an entry's front matter (card t20261107-041750-8f8c). THE FIELD'S JOB, stated so it cannot rot:
+// `keywords:` in an entry's front matter. THE FIELD'S JOB, stated so it cannot rot:
 // `search` matches file TEXT literally, so RECALL was already complete; a keyword buys RANK — the reader's word is
 // not the prose's word (presence / heartbeat / liveness / 心跳 are one subject, and an entry about presence says
 // only the first), and the field is how the entry the word is ABOUT outranks one that merely mentions it.
@@ -18,7 +18,7 @@
 //   5. THE SHIPPED TREE  loom/library parses completely (by the predicate a commit runs), and 心跳 finds the
 //                        presence entry.
 //   6. ONE TOKEN         a CJK word is ONE token on both sides, so `search(["心跳"])` ranks the rows it finds; it
-//                        returned them UNRANKED until the tokenizer fix (card t20261107-054120-c3f1).
+//                        returned them UNRANKED until the tokenizer fix.
 //
 //   deno test -A tests/library_keywords_test.ts
 import { assert, assertEquals } from "@std/assert";
@@ -231,7 +231,7 @@ Deno.test("the shipped library parses completely, and 心跳 finds the presence 
 });
 
 Deno.test("one string is ONE token: a CJK keyword ranks the SAME through the literal and the word form", async () => {
-  // MEASURED BEFORE THE FIX (card t20261107-054120-c3f1): `search("心跳")` ranked 5, 1, 1 and
+  // MEASURED BEFORE THE FIX: `search("心跳")` ranked 5, 1, 1 and
   // `search(["心跳"])` returned the SAME rows UNRANKED — no `score`, path order. `tokens()` split on
   // `[^a-z0-9]+`, so a CJK word tokenized to `[]` on BOTH sides: the query's word list came back EMPTY (every
   // row scored 0, and `rankEntries` keeps only `score > 0`) and every document's CJK text was dropped from the

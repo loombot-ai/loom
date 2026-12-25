@@ -3,8 +3,8 @@
 // `client/platform.relay.js` `appFrameAddress` builds `/server/<id>` + the machine's own app path, and the
 // service worker (`relay/peer/sw_source.ts`) takes the `/server/<id>` back off and carries the rest to the
 // machine. Two regexes, one address, and NOTHING RUNS BOTH OF THEM: the page is in a browser and the worker is
-// in a worker, so a test is the only place the pair can be tried against each other (card
-// t20261022-032133-ed06, and the same reason `tests/client_renewal_gate_test.ts` exists for `renewalGuard`).
+// in a worker, so a test is the only place the pair can be tried against each other
+// (and the same reason `tests/client_renewal_gate_test.ts` exists for `renewalGuard`).
 import { assert, assertEquals } from "@std/assert";
 import {
   CARRIED_FRAME,
@@ -29,7 +29,7 @@ async function platform(): Promise<{
   g.LOOM_ACCOUNT_ORIGIN = "https://account.test";
   g.LOOM_CAPS_DEVICES = false;
   // THE ONE FACT THE ADDRESS IS BUILT FROM IS THE PATH: this page standing at `/server/<id>/session/<id>`, which
-  // is the shape the edge serves the document at (card t20261031-194335-9947) and the shape `contentBase` reads
+  // is the shape the edge serves the document at and the shape `contentBase` reads
   // (`location.pathname`). Stubbed rather than emulated: what is under test is the ADDRESS, not a browser.
   //
   // AND THE STORE IS DELIBERATELY EMPTY: a stub that answered `sessionStorage` (`loom.client.device`) would
@@ -54,7 +54,7 @@ async function platform(): Promise<{
 }
 
 /**
- * **THE EDGE'S DEVICE PREFIX IS THE PAGE'S, NOT THE MACHINE'S** (2026-10-24, card t20261023-235935-762c).
+ * **THE EDGE'S DEVICE PREFIX IS THE PAGE'S, NOT THE MACHINE'S**.
  *
  * `contentBase()` is `location.pathname`, and under the relay client that is `/server/<id>/session/<id>`, so every
  * address this page builds from it begins with the device pair. It went down the tunnel still spelled
@@ -71,12 +71,12 @@ Deno.test("the machine never sees the edge's device prefix: a shown picture, an 
   assertEquals(
     machinePath("/server/" + DEVICE + "/session/" + SESSION + "/shown/abc.png"),
     "/session/" + SESSION + "/shown/abc.png",
-    "the picture a block names, which is the one this card is about",
+    "the picture a block names",
   );
   assertEquals(
     machinePath("/server/" + DEVICE + "/session/" + SESSION + "/upload/x"),
     "/session/" + SESSION + "/upload/x",
-    "an upload from the picker, which is the case t20261022-043219-09eb added",
+    "an upload from the picker",
   );
   assertEquals(
     machinePath("/server/" + DEVICE + "/apis/sessions"),
@@ -97,8 +97,7 @@ Deno.test("the machine never sees the edge's device prefix: a shown picture, an 
 });
 
 /**
- * A ROW'S OWN VERBS ARE THE MACHINE'S PATH, ON BOTH HOMES, AND THE RELAY MUST NOT REWRITE THEM (card
- * t20261024-035214-0959).
+ * A ROW'S OWN VERBS ARE THE MACHINE'S PATH, ON BOTH HOMES, AND THE RELAY MUST NOT REWRITE THEM.
  *
  * `client/panel.js` builds every per-session verb as `/session/<id>/<verb>` — stop, rename, model, and now `open`,
  * which is the ask a switch makes for a row that says it is closed. Those are LOOMBOT's paths already
@@ -553,7 +552,7 @@ Deno.test("every other path on the origin is left to the network, and a POST is 
 /**
  * ── THE APP'S DATA, WHICH IS THE OTHER HALF OF "ONE CARRIAGE" ────────────────────────────────────────────
  *
- * An app is fetch-first (card t20261024-022904-fb60): its data is one POST to its own `__event` path, and
+ * An app is fetch-first: its data is one POST to its own `__event` path, and
  * the whole argument for putting that path under the app's directory is that THIS worker already carries
  * that prefix. If a POST were not carried, the app's data would need a second mechanism - which is the
  * socket this design deleted.
@@ -607,7 +606,7 @@ Deno.test("a POST to anything but the app's data path is left to the network", a
 });
 
 /**
- * THE WHOLE OF WHAT THIS WORKER REGISTERS, AND THERE ARE THREE (card t20261028-172947-31f9). The `push` handler
+ * THE WHOLE OF WHAT THIS WORKER REGISTERS, AND THERE ARE THREE. The `push` handler
  * and the press on its banner are DELETED - the notification moved off the relay with `/push/key` and
  * `/push/wake`, and a pure push worker at loombot.ai is a separate card. `addEventListener` here records EVERY
  * name the source registers, so a listener that came back under any spelling fails this and not a grep.

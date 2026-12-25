@@ -1247,7 +1247,7 @@ Deno.test("e2e: a skill listed in the prompt can be READ straight from its path"
   // lives outside the workdir, so it is also the read-grant check.
   const workdir = await scratchDir("loom-read-e2e-");
   const code = [
-    // THE PATH THE PROMPT GIVES IS THE FOLDER (card `t20261108-222122-10d2`), and `read(<folder>)`
+    // THE PATH THE PROMPT GIVES IS THE FOLDER, and `read(<folder>)`
     // returns the entry's own text plus what is directly under it — so this is the prompt's own call.
     `const body = await read(${JSON.stringify(BUILTIN_DIR + "web-research")});`,
     'return "chars:" + body.length + " mentions-captcha:" + body.includes("CAPTCHA");',

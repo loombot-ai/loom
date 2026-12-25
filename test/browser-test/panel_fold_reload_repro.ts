@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * **THE FOLD A RELOAD PUTS BACK** — card t20261028-033140-b374. Xiaohu: he presses Hide on the app panel,
+ * **THE FOLD A RELOAD PUTS BACK**. Xiaohu: he presses Hide on the app panel,
  * refreshes the page, and the app is on screen again ("it comes back every time on the relay client and
  * never on the local one"). THIS RIG IS THE REPRODUCTION AND NOTHING ELSE.
  *

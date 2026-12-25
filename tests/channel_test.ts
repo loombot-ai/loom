@@ -81,14 +81,14 @@ interface Fake {
    * How long this route takes to ANSWER an unregister, in ms — 0 unless a test sets it.
    *
    * The record above is written when the answer is written, so a delay is what makes an AWAITED
-   * unregister (card t20261026-194612-b639) distinguishable from a fire-and-forget one: a caller that
+   * unregister distinguishable from a fire-and-forget one: a caller that
    * did not wait has already moved on when the record lands.
    */
   unregisterDelayMs: number;
   notesNow: () => number;
   /**
    * Every frame the channel sent down a player socket — what a browser would have received. `rev` is
-   * kept because it is on EVERY one of them: the app's state version (card t20261024-061042-9b1e).
+   * kept because it is on EVERY one of them: the app's state version.
    */
   frames: { action: string; data?: Record<string, unknown>; rev?: number; parts?: string[] }[];
   stop(): Promise<void>;
@@ -288,7 +288,7 @@ async function rig(
  * Two claims, and they are separate. **The reconnect**: a channel that takes 1000 as "do not dial back in"
  * sits there dead, so the next page load gets a working-LOOKING app whose clicks reach nobody.
  *
- * **IT IS NOT A DEPARTURE** (card t20261024-022904-fb60): pages are requests, loombot keeps no count of them
+ * **IT IS NOT A DEPARTURE**: pages are requests, loombot keeps no count of them
  * and closes no app socket at all — so this is the code for a close the channel did not cause, and
  * `watching` is left exactly as it was, because a close is no evidence about who is on a page.
  *
@@ -336,7 +336,7 @@ Deno.test("channel: a CLEAN close is one line in the log, and it dials back in",
  *
  * `live` is about the socket to loombot, and that stays UP while nobody is on the page: the channel redials
  * within milliseconds of any close it did not cause (the test above). `watching` has TWO answers and no
- * third (card t20261024-022904-fb60) — a page's REQUEST is the only word there is, and it is positive only.
+ * third — a page's REQUEST is the only word there is, and it is positive only.
  * With pages as requests loombot has no departure to announce, so nothing can say FALSE, and before the first request the answer is `undefined`:
  * UNKNOWN, which is not the same as NO.
  */
@@ -405,7 +405,7 @@ Deno.test("channel: a clean close is reported in the log, hands the app nothing,
 /**
  * ANYTHING BUT 1000 IS loombot GOING AWAY, and the ladder that follows is the DIAL half only: three
  * attempts at 250/500/1000ms — riding out a loombot that is restarting — and then THE APP CLOSES WITH
- * LOOMBOT (Xiaohu's ruling, card t20261027-030142-88f8, reversing f6b7's re-registration ladder): a
+ * LOOMBOT (Xiaohu's ruling, reversing f6b7's re-registration ladder): a
  * registration lives in loombot's memory and nowhere else, so a loombot that came back could not serve the
  * old one, and a process that re-registered anyway would be a page on a strip nobody can see.
  *
@@ -467,7 +467,7 @@ Deno.test(
 );
 
 /**
- * THE DISTINCTION THE RULING DRAWS (card t20261027-030142-88f8): a loombot that goes away ends the app,
+ * THE DISTINCTION THE RULING DRAWS: a loombot that goes away ends the app,
  * but the app's OWN unmount must never read as one. The unmount round-trip is the graceful path —
  * farewell, close 1000, the tail — and the process ends because the CALLER ends it, not because a
  * socket close looked like a death. MUTANT: the death exit firing on the unmount's own close.
@@ -720,7 +720,7 @@ Deno.test("channel: close() notifies WHY first, says goodbye to the page, unregi
 /**
  * ── THE FETCH SEAM, ON THE CHANNEL'S SIDE ──────────────────────────────────────────────────────────────
  *
- * A page is fetch-first (card t20261024-022904-fb60): it POSTs an event to loombot, loombot asks the app over
+ * A page is fetch-first: it POSTs an event to loombot, loombot asks the app over
  * this player socket with a correlation id, and the frame the app sends back IS the HTTP answer. Two rules
  * make that work, and both are here rather than in loombot:
  *
@@ -799,8 +799,7 @@ Deno.test("channel: push() inside a request carries no reply and its own parts, 
 });
 
 /**
- * **EVERY FRAME CARRIES THE NUMBER AND THE NAMES, AND NEITHER IS A SIDE EFFECT OF WRITING A FRAME**
- * (card t20261024-061052-2740).
+ * **EVERY FRAME CARRIES THE NUMBER AND THE NAMES, AND NEITHER IS A SIDE EFFECT OF WRITING A FRAME**.
  *
  * A page keeps the `rev` of the last answer it drew (so the echo of its own save costs nothing) and reads
  * the parts it draws among `parts` — so both have to be on the `ack` as well as on a push: the `ack` is
@@ -869,7 +868,7 @@ Deno.test("channel: every frame carries the revision and the named parts, and ne
 });
 
 /**
- * **THE SHUTDOWN ORDER** (card t20261026-194612-b639): an intentional ending TELLS LOOMBOT, and does not
+ * **THE SHUTDOWN ORDER**: an intentional ending TELLS LOOMBOT, and does not
  * resolve until loombot has answered.
  *
  * This is the half that needs no reaper: a graceful stop that finishes its own paperwork cannot leave a

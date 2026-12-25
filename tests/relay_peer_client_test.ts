@@ -1,7 +1,7 @@
 /**
  * THE RELAY CLIENT'S OWN LINK - `relay/peer/client.ts`, WHICH HAD NO TEST IN THIS REPOSITORY AT ALL until this
  * file (the only one was loom-hq's `relay_client_transport_test.ts`, in the other repo). That absence is
- * finding 9 of card t20261020-191350-4a16: this file chooses its own liveness numbers - a 30-second heartbeat
+ * why this file exists: it chooses its own liveness numbers - a 30-second heartbeat
  * and a 75-second idle timeout, against the wire's `HEARTBEAT_MS` and `IDLE_TIMEOUT_MS` (90_000) - and with no
  * test under the file, "these numbers disagree" is an untested behaviour change rather than a decision.
  *
@@ -203,7 +203,7 @@ Deno.test("client: it is the RELAY's pong that keeps the phone alive, not anythi
 });
 
 Deno.test("client: a page can ASK whether its link is a link, and HEAR the relay's answer", async () => {
-  // THE PLUMBING CARD t20261028-042133-a642 NEEDS, at the layer that owns the wire. `LoomClient.ping` is the
+  // THE PLUMBING A LINK PROBE NEEDS, at the layer that owns the wire. `LoomClient.ping` is the
   // SAME text the heartbeat sends (`relay/peer.ts` `sendText("ping")`), asked on demand instead of on a
   // timer, and `onRelayText` is how a caller hears the edge's answer. The relay answers in its own runtime
   // (`loom-hq/apps/loom-relay/object.ts` property 2), so this count moves without the machine being involved
@@ -255,7 +255,7 @@ Deno.test("client: a hearer that THROWS does not stop the hearers after it, nor 
 });
 
 /**
- * THE PAGE'S BEAT IS THE WIRE'S, AND THE WIRE'S IS THIRTY SECONDS (card t20261104-061435-ecbb).
+ * THE PAGE'S BEAT IS THE WIRE'S, AND THE WIRE'S IS THIRTY SECONDS.
  *
  * THE CARD ASKED WHETHER `LINK_PING` COULD BE DELETED, on the belief that "the page pings every four seconds"
  * (`object.ts` said so, and so did a comment in loom-hq's own relay test). MEASURED ON THE DEPLOYED RELAY,

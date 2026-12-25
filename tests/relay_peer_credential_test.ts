@@ -80,12 +80,12 @@ function fetcher(answers: readonly { readonly status: number; readonly body: unk
 }
 
 Deno.test("credential: the ticket is read from the link and NEVER kept", async () => {
-  // ONE SPELLING (card t20261031-194335-9947): `?t=` is what the account mints.
+  // ONE SPELLING: `?t=` is what the account mints.
   assertEquals(ticketFromSearch("?t=abc123"), "abc123");
   assertEquals(ticketFromSearch("?t="), null);
   assertEquals(ticketFromSearch(""), null);
   assertEquals(ticketFromSearch("?other=1"), null);
-  // AND THE SHAPE THE PANEL IS SERVED AT IS A DIFFERENT ONE (card t20261031-194335-9947): `/server/<device>/`,
+  // AND THE SHAPE THE PANEL IS SERVED AT IS A DIFFERENT ONE: `/server/<device>/`,
   // which is where the page takes its machine from - and from nowhere else.
   assertEquals(deviceFromPanelPath("/server/" + DEVICE + "/"), DEVICE);
   assertEquals(deviceFromPanelPath("/server/" + DEVICE), DEVICE);
@@ -123,7 +123,7 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
   assertEquals(fetcher1.seen[0].url, ACCOUNT + "/apis/client/ticket");
   // AND THE BODY CARRIES AN EMPTY `clientId`, WHICH IS A CLAIM AND NOT AN OMISSION: this tab held no credential
   // for that machine, so it has nothing to replace - and saying so is the whole wire (Xiaohu's option 2,
-  // 2026-10-20, card t20261020-071636-ed90).
+  // 2026-10-20).
   assertEquals(fetcher1.seen[0].body, { ticket: "SECRET-TICKET", clientId: "" });
   writeCredential(kept, claimed.credential);
   // WHAT IS IN THE STORE IS THE CREDENTIAL AND NOT THE TICKET: the ticket is a live secret for a few minutes
@@ -134,7 +134,7 @@ Deno.test("credential: the ticket is read from the link and NEVER kept", async (
 });
 
 /**
- * THE OTHER HALF OF THE WIRE, AND THE WHOLE OF XIAOHU'S OPTION 2 (2026-10-20, card t20261020-071636-ed90): a
+ * THE OTHER HALF OF THE WIRE, AND THE WHOLE OF XIAOHU'S OPTION 2: a
  * tab that already holds a credential FOR THIS MACHINE sends its `clientId` along with the ticket, so the
  * account revokes that row as it issues the new one and ONE TAB HOLDS ONE SLOT however many times its Connect
  * is pressed. What finds that credential is the page's own read of `sessionStorage` before it claims
@@ -288,8 +288,8 @@ Deno.test("credential: TWO MACHINES IN ONE BROWSER, and neither one overwrites t
   );
   assertEquals(readCredential(kept, two.deviceId), two);
   // AND THERE IS NOTHING TO READ WITHOUT A DEVICE: the parameter is required (2026-11-04), so a nameless
-  // read is not a call that exists - the pointer this once followed was a STORED DEVICE ID, deleted by card
-  // t20261031-194335-9947, and the legacy plain key it fell back to is read by nothing at all.
+  // read is not a call that exists - the pointer this once followed was a STORED DEVICE ID, now deleted, and the
+  // legacy plain key it fell back to is read by nothing at all.
   // FORGETTING ONE LEAVES THE OTHER, and forgets only what it was asked to.
   clearCredential(kept, one.deviceId);
   assertEquals(readCredential(kept, one.deviceId), null);
@@ -299,7 +299,7 @@ Deno.test("credential: TWO MACHINES IN ONE BROWSER, and neither one overwrites t
 });
 
 /**
- * THE MINT WITH NOTHING PRESSED (card t20261031-194335-9947). A browser whose store was cleared asks the
+ * THE MINT WITH NOTHING PRESSED. A browser whose store was cleared asks the
  * account for a ticket for the machine in its ADDRESS - its session cookie is the entitlement - and the
  * exchange turns it into a lease. It is the ONE call in this file that is credentialed, and it answers a
  * TICKET rather than a lease because the EXCHANGE is where the account counts slots and replaces the row this

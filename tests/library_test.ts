@@ -98,7 +98,7 @@ Deno.test("skills: the prompt names the roots AND lists every skill with its pat
       `no per-workdir root is named unless a caller names one: ${rootsNamed(ctx)}`,
     );
     assertStringIncludes(ctx, "reading-code", "every skill is named");
-    // THE LISTED PATH IS THE FOLDER since card `t20261108-222122-10d2`: `read(<folder>)` is the call,
+    // THE LISTED PATH IS THE FOLDER: `read(<folder>)` is the call,
     // and it returns the entry's own text plus what is directly under it.
     assertStringIncludes(
       ctx,

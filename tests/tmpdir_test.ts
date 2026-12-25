@@ -2,7 +2,7 @@
  * `loom/tmpdir.ts`'s own claims: that a removal handed off OUTLIVES the process that started it, and that
  * the quit's budget is derived from the rate removal actually runs at.
  *
- * The 2026-10-21 leak (t20261021-003316): `TMP_REMOVE_MS` was sized from "~34,000 files/s" — a number
+ * The 2026-10-21 leak: `TMP_REMOVE_MS` was sized from "~34,000 files/s" — a number
  * measured on medium files — while a run's scratch is thousands of tiny ones, which remove at ~2,200-2,700
  * entries/s. So a 33,509-entry tree needed ~13 s and a 93,778-entry one ~38 s against a 1 s budget, and
  * nothing held the directory: the abandoned removal simply died with the `Deno.exit` behind it. 778 MB of

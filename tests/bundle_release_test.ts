@@ -135,7 +135,7 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loombot b
     // loombot carries its pages as a module (page_assets.json): the version answer proves the graph loaded.
     const d = await deno(["run", "-A", join(staged.dir, "loombot.js"), "--version"], work);
     assertEquals(d.code, 0, d.err);
-    // **WHAT A PERSON INSTALLS SERVES A RELEASE PAGE** (card t20261029-013212-1c76). Everything above proves
+    // **WHAT A PERSON INSTALLS SERVES A RELEASE PAGE**. Everything above proves
     // the bundle RUNS; this asks which page it SERVES. It is the artifact, a real process, a real cookie and
     // the bytes a browser would be handed: no in-process `servedPage` call, because what is asked is WHICH
     // ANSWER the running program has, not what the function does with it.

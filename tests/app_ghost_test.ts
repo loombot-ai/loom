@@ -1,5 +1,5 @@
 /**
- * THE GHOST REGISTRATION (card t20261026-194612-b639) — the two halves, MEASURED.
+ * THE GHOST REGISTRATION — the two halves, MEASURED.
  *
  * Captured live on 2026-10-26 at 19:39: the viewer MCP was SIGTERM'd mid-life, its unregister POST lost
  * the race with its own exit, and loombot kept the registration. Every re-registration after that was
@@ -409,7 +409,7 @@ Deno.test("the reap: one agent's corpse is not another agent's registration (rul
 });
 
 /**
- * **A FRESH SERVER TAKES A CORPSE OVER AT ONCE, AS A REPLACEMENT** (card t20261026-194612-b639): the
+ * **A FRESH SERVER TAKES A CORPSE OVER AT ONCE, AS A REPLACEMENT**: the
  * version counts on from where the dead one left it, the credential a page already holds is the one
  * handed back, and identical bytes keep the number still — because a takeover is a server changing, not
  * a page's assets changing.
@@ -444,8 +444,7 @@ Deno.test("a fresh server takes a dead registration over at once, carrying the b
 });
 
 /**
- * **A CORPSE'S DYING BREATH MUST NOT KILL ITS SUCCESSOR** — the other half of the shutdown order (card
- * t20261026-194612-b639).
+ * **A CORPSE'S DYING BREATH MUST NOT KILL ITS SUCCESSOR** — the other half of the shutdown order.
  *
  * Awaiting the unregister is what removes the ghost, and it creates one new window: the POST can now
  * arrive AFTER the same agent has already mounted the app's next server. Owner alone would be enough for
@@ -477,7 +476,7 @@ Deno.test("a dead server's late unregister cannot delete the server that replace
 
 /**
  * **A BLIP IS NOT A DEATH** — the test that makes "a LIVE server's registration is never reaped" mean
- * something (card t20261026-194612-b639).
+ * something.
  *
  * "Live the whole time" is nearly vacuous: nothing ever armed a timer, so nothing could fire. The shape
  * that can drop a live registration is the one the channel produces on purpose — the socket closes and
@@ -512,7 +511,7 @@ Deno.test("a server that redials inside the bound keeps its registration", async
 
 /**
  * **A REGISTRATION MADE AFTER THE SOCKET DIED IS A NEW LIFE, NOT A CORPSE** — the third condition in
- * `RegisteredApps.corpse`, and the one nothing else can see (card t20261026-194612-b639).
+ * `RegisteredApps.corpse`, and the one nothing else can see.
  *
  * A server that has just registered has not dialled yet: for a few milliseconds it looks exactly like a
  * dead one. So the reap asks WHEN the socket went and WHEN the registration was made, and the dead

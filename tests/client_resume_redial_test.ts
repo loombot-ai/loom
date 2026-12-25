@@ -1,5 +1,4 @@
-// THE PAGE THAT COMES BACK TO A PERSON'S SCREEN, AND EVERY EVENT THAT DECIDES ITS LINK
-// (cards t20261026-052016-e2b7, t20261028-042133-a642, and t20261029-022715-5649).
+// THE PAGE THAT COMES BACK TO A PERSON'S SCREEN, AND EVERY EVENT THAT DECIDES ITS LINK.
 //
 // THE MECHANISM, AND WHY THE FIX IS THE CLIENT'S: iOS suspends the page, its socket dies without a close event,
 // and the resumed page holds a transport that says `ready` and carries nothing - while a page that RELOADS joins
@@ -9,7 +8,7 @@
 // that bites it is `relay_worker_test.ts` "a redial under its own tag retires the vanished twin and takes the
 // place".
 //
-// NO CLOCK IS ASKED ANYTHING (card t20261029-022715-5649). What the gate takes is the link's state, read at the
+// NO CLOCK IS ASKED ANYTHING. What the gate takes is the link's state, read at the
 // instant the browser reports the return.
 //
 // THE MUTANTS THIS FILE EXISTS TO FAIL, named so a reviewer can check them one at a time:
@@ -63,7 +62,7 @@ interface ResumePage {
   ABSENT_REREADS: number;
   /** The gap before that read. */
   ABSENT_GAP_MS: number;
-  /** The words a person reads once that read was answered the same way (card t20261123-212727-7052). */
+  /** The words a person reads once that read was answered the same way. */
   UNREACHABLE_SENTENCE: string;
   /**
    * THE GATE: TWO QUESTIONS AND NO CLOCK. `up` is a handshaken link, `dialing` is one in flight NOW - and
@@ -95,7 +94,7 @@ interface ResumePage {
   startRemote(): void;
   onSaid(fn: (what: { ok: boolean }) => void): void;
   /**
-   * THE LINK COMING UP, AS AN EVENT (card t20261101-013054-4075): every time a connection is joined, for the life
+   * THE LINK COMING UP, AS AN EVENT: every time a connection is joined, for the life
    * of the page, with the NUMBER of that connection. A hearer that arrives after the link is answered at once.
    */
   onLinkUp(fn: (gen: number) => void): void;
@@ -151,7 +150,7 @@ Deno.test("client: the resume gate asks the link two questions, and neither of t
     "../client/platform.relay.js?page=resume-decisions"
   ) as unknown as ResumePage;
   // TWO INPUTS: is a link handshaken, and is a dial in flight NOW. There is no third, and the absence the page
-  // came back from is NOT one of them (card t20261029-022715-5649 deleted the wall that measured it).
+  // came back from is NOT one of them (nothing measures it).
   //
   // MUTANT: a THIRD PARAMETER - an absence, a moment, a deadline - put back on this signature. A gate that can
   // be asked "how long were you away" has a clock in it again, which is the thing this card is about.
@@ -295,7 +294,7 @@ Deno.test(
         // BACKOFF. "Waiting" is therefore NOT a dial in flight (`dialingNow` is false for it), the ONE
         // predicate says the link is dead, and the page dials.
         //
-        // NOT "hold" (card t20261028-042133-a642, case (a)): "the peer's own reconnect is already handling it"
+        // NOT "hold" (case (a)): "the peer's own reconnect is already handling it"
         // is FALSE for a suspended page - the reconnect runs and gives up inside the suspension, and the page
         // sits with nothing dialling.
         const step = rig.page.resumeOnVisible();
@@ -463,7 +462,7 @@ Deno.test(
         const store = new FakeStore();
         const doc = new FakeDocument();
         g.document = doc;
-        // THE BROWSER'S STORE, AND THE MACHINE IN THE ADDRESS (card t20261031-194335-9947): the lease is in
+        // THE BROWSER'S STORE, AND THE MACHINE IN THE ADDRESS: the lease is in
         // `localStorage` under the device's own key, and the page reads the device off `location.pathname`.
         // `sessionStorage` is installed as a SEPARATE, EMPTY store so a page that still looked there would find
         // nothing and take the no-lease branch - which is what this rig would then be testing.
@@ -480,7 +479,7 @@ Deno.test(
         g.WebSocket = FakeWebSocket;
         const { jwk } = await newLeaseKey();
         const deviceId = browserDeviceIdOfKey(RIG_DEVICE_KEY, RIG_PORT) ?? "";
-        // AND THE TWO FIELDS `openConversationSocket` BUILDS ITS URL FROM (card t20261101-013054-4075): the relay page
+        // AND THE TWO FIELDS `openConversationSocket` BUILDS ITS URL FROM: the relay page
         // reads `location.protocol` and `location.host` for the same reason `platform.js` does, and a rig without them
         // would make the socket's URL the string "ws://undefined/..." rather than the address the page would build.
         g.location = {
@@ -501,7 +500,7 @@ Deno.test(
         doc.visibilityState = "hidden";
         doc.fire();
         const step = page.resumeOnVisible();
-        // AND IT DIALS (card t20261028-042133-a642, case (b)). A page that
+        // AND IT DIALS (case (b)). A page that
         // holds a lease, no link and nothing dialling is the state a page that GAVE UP is in - and the whole
         // promise of the card is that such a page ends up with a working link instead of a person's refresh.
         assertEquals(step.act, "redial", "nothing held and nothing dialling is a dead link");
@@ -719,7 +718,7 @@ Deno.test(
 );
 
 /**
- * A LINK COMING UP IS AN EVENT, AND EVERY PATH THAT BRINGS ONE UP FIRES IT (card t20261101-013054-4075).
+ * A LINK COMING UP IS AN EVENT, AND EVERY PATH THAT BRINGS ONE UP FIRES IT.
  *
  * THE CARD'S ARGUMENT, IN ONE TEST. A page has two ways of being given a link: a LOAD (`startRemote`) and a
  * RECONNECT - a repair (`relinkNow`), a return (`resumeOnVisible`), a redial - which puts a new connection under

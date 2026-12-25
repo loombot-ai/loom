@@ -30,7 +30,7 @@ const read = (path: string) => Deno.readTextFile(new URL("../" + path, import.me
 Deno.test("the mark is the owner's, and both forms keep the drawing entire", () => {
   // WHAT THE FUNCTIONS RETURN, AND NOT WHAT THE LITERAL SAYS (owner, 2026-12-06: 钉字面量的 test 应该删).
   // `LOOMBOT_SVG` is an implementation - a `String.raw` literal whose comment had to move out of it so the
-  // page bundle could carry the mark (card t20261207-023345-73a7) - and an assertion about its bytes pins
+  // page bundle could carry the mark - and an assertion about its bytes pins
   // that shape rather than the drawing. The two FORMS are what a page and a tab actually receive, and they
   // are what is asserted here.
   for (const part of SHAPE) {
@@ -240,7 +240,7 @@ Deno.test("the list control wears the mark instead of the ☰, and the button st
   // the expanded state in step (drawMenu, client/panel.js); none of the four may be dropped in markup.
   //
   // ONE PAGE SINCE 2026-10-23: the settings address is this document, and the row was its own copy of the
-  // control until the sheet replaced it (card t20261022-t20261023-024629-d583).
+  // control until the sheet replaced it.
   const pages = ["shared/web_page_html.ts"];
   for (const path of pages) {
     const src = await read(path);

@@ -5,8 +5,8 @@
  *
  *  - the TABLE, which pins what the classifier answers for each kind of file. It is written as the ROW
  *    Xiaohu measured, not as a description of the code: `.ts`, `.json` and `.html` are the three files a
- *    boolean could not answer for (card t20261018-183634-0fba, `## Two findings from 2026-10-18`).
- *  - the DRIFT test, which is criterion (d) of that card: the expectation for `read()` is not written
+ *    boolean could not answer for (`## Two findings from 2026-10-18`).
+ *  - the DRIFT test: the expectation for `read()` is not written
  *    down here at all, it is `classify` itself, called on the same bytes in this process — so a `read`
  *    that answers "is this text" some other way fails even when both answers look reasonable alone.
  *

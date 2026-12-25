@@ -1,5 +1,4 @@
-// THE PLATFORM WITH THE LINK QUESTION UNDER A TEST'S CONTROL (cards t20261028-042133-a642 and
-// t20261028-032448-c1de).
+// THE PLATFORM WITH THE LINK QUESTION UNDER A TEST'S CONTROL.
 //
 // WHY A STUB AND NOT THE LOCAL PLATFORM. The send half of card c1de is a page behaviour - "at the send
 // timeout, if the link is dead, dial and re-send ONCE" - and the page is `client/conversation.js`, which is
@@ -15,10 +14,10 @@
 //   alive    what the ping answers; `true` is a link that carries nothing YET but is reachable
 //   silent   the ping is NEVER answered -- the one case the real platform promises cannot happen, and the
 //            one the page must survive anyway: a composer waiting on a callback that never comes is the one
-//            thing `client/conversation.js` never does (card t20261028-235452-8112)
+//            thing `client/conversation.js` never does
 //   redials  how many times the page asked for a fresh dial, counted here because that is the act under test
 //   riding   whether the socket the page holds is riding the connection that is up now: what `ridingLiveLink`
-//            answers, and the one thing a rebuild turns on (card t20261101-013054-4075)
+//            answers, and the one thing a rebuild turns on
 //   upHeard  every hearer the page registered with `onLinkUp`, in order - a test fires one by calling it, which
 //            is how "the link came up" is made to happen without a relay underneath
 //
@@ -62,7 +61,7 @@ export function relinkNow() {
 }
 
 /**
- * THE LINK COMING UP, AND WHETHER WHAT THE PAGE HOLDS IS ON IT (card t20261101-013054-4075).
+ * THE LINK COMING UP, AND WHETHER WHAT THE PAGE HOLDS IS ON IT.
  *
  * `onLinkUp` COLLECTS rather than calls, because on this rig nothing brings a link up: a test does, by firing
  * the hearer it finds here - and the COUNT of hearers is itself an assertion ("the page subscribes once, at

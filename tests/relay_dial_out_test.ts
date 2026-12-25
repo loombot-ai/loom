@@ -471,7 +471,7 @@ Deno.test("client: losing the connection ends every session, and the redial foll
 // "NOTHING IS SENT ON A BEAT" just below, which is the new intended truth.
 
 Deno.test("client: A MACHINE WITH NOBODY LOOKING ASKS ONE FREE QUESTION AND NOTHING ELSE", () => {
-  // THE CARD THAT TOOK THE BEAT AWAY (t20261104-064308-d5a4) AND THE ONE THAT GAVE THE PROBE BACK (2026-11-06).
+  // THE CARD THAT TOOK THE BEAT AWAY AND THE ONE THAT GAVE THE PROBE BACK (2026-11-06).
   // The beat was 5,760 frames a day - a ping every HEARTBEAT_MS, each one a wake-up and a billable request -
   // spent so that a green dot would already be fresh if somebody happened to look. That is still gone: no
   // presence ping, no session traffic, one minute of a rig's time and nothing on the wire but the probe.
@@ -948,7 +948,7 @@ Deno.test("dial-out: the NEXT dial offers the newest list, and the dial already 
     "the first dial offered what it was built with",
   );
   // THE WIRE AGES AND THE CALLER HANDS OVER A NEWER ONE (the lease inside the list is a signed statement with
-  // an `exp` in it, and `loombot/relay.ts` is what renews it - card t20261019-030658-bf89).
+  // an `exp` in it, and `loombot/relay.ts` is what renews it).
   const newer = [...ADMISSION.protocols, "loom-lease.v1.newer.wire"];
   r.client.offer(newer);
   // THE DIAL ALREADY OUT IS NOT TOUCHED: an offer only decides what the NEXT one is given, which is what

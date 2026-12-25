@@ -32,7 +32,7 @@ import { El as Shared } from "./fixtures/loombot_page.ts";
 import { AUTH, authedFetch, opened } from "./authed.ts";
 // THE EDGE'S OWN PATTERN, imported rather than copied: a relayed page may reach what the relay's worker
 // CARRIES and nothing else, and a rig with its own copy of the regex would go on passing after the edge
-// changed (card t20261028-010039-c7a2).
+// changed.
 import { CARRIED_FRAME } from "../relay/peer/sw_source.ts";
 import { fromFileUrl, join } from "@std/path";
 import {
@@ -110,7 +110,7 @@ Deno.test("viewer files: a path resolves to the REAL file, and only inside the w
     );
     await assertRejects(() => resolveInWorkspace(out + "/there.txt", a), Refused, "outside");
     await assertRejects(() => resolveInWorkspace("nope.txt", a), Refused, "no such file");
-    // A DIRECTORY RESOLVES NOW (card t20261026-023551-35ae): resolveInWorkspace answers WHERE, and the
+    // A DIRECTORY RESOLVES NOW: resolveInWorkspace answers WHERE, and the
     // caller decides file or folder by kind.
     assertEquals((await resolveInWorkspace("sub", a)).abs, a + "/sub");
     await assertRejects(() => resolveInWorkspace("", a), Refused, "show needs a path");
@@ -120,7 +120,7 @@ Deno.test("viewer files: a path resolves to the REAL file, and only inside the w
 });
 
 /**
- * A REFUSAL IS WRITTEN TWICE, because it has two readers (t20261009-201706-c56d). The agent reads the
+ * A REFUSAL IS WRITTEN TWICE, because it has two readers. The agent reads the
  * tool result and can run `ls`; the human reads the page's status line — a click on a broken markdown
  * LINK lands there — and "Check the path with `ls`" is not a sentence they can act on. The voice is picked
  * at the boundary that hands the sentence over (`refusalText`), never by matching on the text.
@@ -149,7 +149,7 @@ Deno.test("viewer files: a refusal carries both voices, and the human's tells th
 });
 
 /**
- * A PICTURE IN A DOCUMENT IS READ THROUGH THE SAME GATE A LINK IS (t20261009-201706-c56d). A relative
+ * A PICTURE IN A DOCUMENT IS READ THROUGH THE SAME GATE A LINK IS. A relative
  * `src` sent to the browser is a request to LOOMBOT for a file in the workspace, which loombot has never heard
  * of — its answer was a 404 in the middle of the page — and the page has no route to ask through. So the
  * html the page is handed is where the bytes go, as a data: URL, and what cannot be read as a picture is
@@ -215,7 +215,7 @@ async function refusal(fn: () => Promise<unknown>): Promise<Refused> {
 Deno.test("viewer files: binary and oversize are not renderable; non-UTF-8 is not editable", async () => {
   const d = await tmp();
   try {
-    // **`Undisplayable` IS NOT A `Refused`** (card t20261028-002834-882a): both of these are answered with
+    // **`Undisplayable` IS NOT A `Refused`**: both of these are answered with
     // the download frame by `show`, so what each carries is one reason clause and a size,
     // which is what that frame states.
     await Deno.writeFile(d + "/bin", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]));
@@ -547,7 +547,7 @@ function fakeRoute(token: string, regDelayMs = 0) {
           reveal: body.reveal === true,
           title: body.title ?? null,
         });
-        // THE ROUND-TRIP, HELD OPEN (t20261019-000143-f36c): the registration is RECORDED above and its
+        // THE ROUND-TRIP, HELD OPEN: the registration is RECORDED above and its
         // ANSWER is held back for `regDelayMs` — that is the window the card names, the bridge holding the
         // label while the app still believes it has not been told — and the test below FORCES it rather
         // than waiting for a loaded machine to lose the race.
@@ -972,7 +972,7 @@ Deno.test("viewer server: getView says what is on show — path, kind, lines, ed
 });
 
 /**
- * **NOTHING IS REFUSED FOR WHAT IT CANNOT DISPLAY** (card t20261028-002834-882a). A binary file and a file
+ * **NOTHING IS REFUSED FOR WHAT IT CANNOT DISPLAY**. A binary file and a file
  * over the cap get one answer — the DOWNLOAD frame, whose `download` is the token the page asks the bytes with. The one refusal left on this path is a
  * SAVE to a path the app did not serve for editing, which is about a write and not about rendering.
  */
@@ -1017,7 +1017,7 @@ Deno.test("viewer server: what it cannot display answers the DOWNLOAD frame, and
 });
 
 /**
- * **THE BYTES, ASKED FOR — one chunk at a time, over the app's own channel** (card t20261028-010039-c7a2).
+ * **THE BYTES, ASKED FOR — one chunk at a time, over the app's own channel**.
  *
  * This is the shape a RELAYED page can use: `__event` is CARRIED from a phone to this machine
  * (`relay/peer/sw_source.ts` `CARRIED_FRAME`), while `http://127.0.0.1:<port>/d/<token>` names the READER's
@@ -1174,7 +1174,7 @@ Deno.test("viewer server: every show lands — another file, read-only, at a lin
 
 /**
  * "HAS A PAGE EVER SPOKEN" IS ONE JUDGEMENT IN ONE PLACE, and a `show` result's last sentence is where it
- * shows (t20261009-193432-d5f1). Whether there is a SOCKET to push on is a
+ * shows. Whether there is a SOCKET to push on is a
  * different question: the channel can be up with no page in front of it, which is the case the sentence
  * exists for. `channel.watching()` has two answers, and so the sentence has two: a page has spoken, or nothing has
  * spoken yet.
@@ -1193,7 +1193,7 @@ Deno.test("viewer server: 'nobody is looking' comes from watching(), not from wh
     await page.next("show");
     const second = await r.call({ path: "a.md" });
     assert(!second.text.includes("No page"), second.text);
-    // AND A PAGE GOING AWAY CHANGES NOTHING (card t20261024-022904-fb60): pages are requests and loombot
+    // AND A PAGE GOING AWAY CHANGES NOTHING: pages are requests and loombot
     // counts none, so there is no departure to see. THE WAITING IS THE ASSERTION: two reads over 600ms, and
     // neither may say "No page".
     await page.close();
@@ -1211,7 +1211,7 @@ Deno.test("viewer server: 'nobody is looking' comes from watching(), not from wh
 // ── a BACK may name what a CLICK may not ─────────────────────────────────────────────────────────────
 
 /**
- * A FILE IS A PLACE TO COME BACK TO (card t20261105-225359-8b14): `open_path` with `back: true` is checked
+ * A FILE IS A PLACE TO COME BACK TO: `open_path` with `back: true` is checked
  * against every path this app has PUT ON THE PAGE, where a click is checked against the view in front of the
  * person. The two differ exactly by a view, which is what made the owner's Back do nothing twice — and the
  * second half of this test is the security that must NOT move: the same path without the flag is still a
@@ -1247,7 +1247,7 @@ Deno.test("viewer server: a BACK opens a file shown before it; a CLICK naming th
 });
 
 /**
- * A CLICK ON A `#fragment` IS A JUMP IN THE FILE ON SHOW (t20261009-201706-c56d). The headings carry the
+ * A CLICK ON A `#fragment` IS A JUMP IN THE FILE ON SHOW. The headings carry the
  * ids `render.ts` minted, the SERVER checks the fragment against them
  * (it is where they were minted, exactly as it is where a link's path is resolved) and the PAGE scrolls —
  * the ids are in its DOM and nowhere else. Nothing opens, nothing navigates, and the answer goes to the
@@ -1292,7 +1292,7 @@ Deno.test("viewer server: a click on a #fragment scrolls the page, and a fragmen
 });
 
 /**
- * THE SENTENCE A CLICK GETS IS THE HUMAN'S (t20261009-201706-c56d). "Check the path with `ls` and call
+ * THE SENTENCE A CLICK GETS IS THE HUMAN'S. "Check the path with `ls` and call
  * show again" is addressed to the agent, and the status line it lands on is read by the person who
  * clicked — who cannot run `ls`. The agent's own sentence is unchanged, and this pins BOTH.
  */
@@ -1307,7 +1307,7 @@ Deno.test("viewer server: the crumb arrives with show — the folder the file si
     const page = await r.page();
     await r.call({ path: "src/a.ts" });
     const d = await page.next("show");
-    // **THE CRUMB IS THE CHAIN FROM THE ROOT TO THE FOLDER THE FILE SITS IN** (card t20261027-025619-fb7e):
+    // **THE CRUMB IS THE CHAIN FROM THE ROOT TO THE FOLDER THE FILE SITS IN**:
     // the server's own names, root first, the realpaths the page sends back — and never the file's own
     // name (the header's title is the file; a crumb repeating it was the doubled title).
     assertEquals(
@@ -1334,7 +1334,7 @@ Deno.test("viewer server: the crumb arrives with show — the folder the file si
     assertEquals(
       listed.entries.map((n: Frame) => [n.name, n.dir]),
       [["deep", true], ["a.ts", false]],
-      "the folder's own entries only, folders first — NO `..` row (card t20261108-084109)",
+      "the folder's own entries only, folders first — NO `..` row",
     );
     // **THE WAY UP IS THE CRUMB**, and the map behind a click knows it: the chain ends at the folder being
     // listed and every segment above it is a folder the next click may name.
@@ -1405,7 +1405,7 @@ Deno.test("viewer server: show of a FOLDER publishes the listing — kinds, size
     const file = d.entries.find((n: Frame) => n.name === "b.md")!;
     assertEquals(file.bytes, 4, "the file's own size");
     assert(typeof file.mtime === "number" && file.mtime > 0, "and its mtime");
-    // …AND NO ".." ROW AT ANY DEPTH (card t20261108-084109): the way up is the crumb's chain, which this
+    // …AND NO ".." ROW AT ANY DEPTH: the way up is the crumb's chain, which this
     // frame carries and the page draws; a listing that also carried a row for it was the second control.
     assertEquals(
       d.entries.filter((n: Frame) => n.name === ".." || n.up !== undefined).length,
@@ -1486,7 +1486,7 @@ Deno.test("viewer server: a broken link is refused in the human's voice, and the
 
 /** What `page/app.js` touches of an element, and nothing more. */
 /**
- * **A PAGE'S CLOSE ENDS THE VIEWER** (card t20261027-025619-fb7e): Xiaohu reversed the f6b7 premise on
+ * **A PAGE'S CLOSE ENDS THE VIEWER**: Xiaohu reversed the f6b7 premise on
  * 2026-10-27 — apps die with loombot, and the agent starts what it needs next — after pressing a Close that
  * did nothing. The ask is a REAL request now: the viewer takes the graceful path (`ch.close`: the agent
  * is told WHY with `notifications/app/closed {by:"user"}`, the page gets its farewell, the tab
@@ -1516,7 +1516,7 @@ Deno.test(
 );
 
 /**
- * A CLOSE IS NEVER REFUSED, AND IT ENDS THE APP (card t20261027-025619-fb7e). There is no question to ask and no flag to consult — the page's
+ * A CLOSE IS NEVER REFUSED, AND IT ENDS THE APP. There is no question to ask and no flag to consult — the page's
  * buffer is the page's own business, and the ask is a real close.
  */
 Deno.test("viewer server: a Close is never refused, and it ENDS the viewer", async () => {
@@ -1609,7 +1609,7 @@ interface FakeEditor {
 /**
  * THE APP, AS THE PAGE MEETS IT: one request in, one frame out.
  *
- * **THE PAGE HAS NO SOCKET** (card t20261024-022904-fb60), so this is a FAKE APP THAT ANSWERS THE
+ * **THE PAGE HAS NO SOCKET**, so this is a FAKE APP THAT ANSWERS THE
  * REQUEST: the frames are the ones `viewer_mcp.ts` sends (`show`, `text`, `error`, `goto_anchor`,
  * `player_left`), and `up` has three values because all three
  * happen to a page — `"pending"` is a request nobody has answered yet (the "connecting" line), `true` is an
@@ -1636,7 +1636,7 @@ const app = {
   /**
    * THE APP'S STATE VERSION, or null for "this app keeps none" — which is the default so that every test
    * written before the revision existed reads exactly the frames it was written against, and the ones
-   * below SET it (card t20261024-061042-9b1e).
+   * below SET it.
    */
   rev: null as number | null,
 };
@@ -1887,8 +1887,8 @@ async function runPage(
   const loc = { origin: new URL(href).origin, pathname: new URL(href).pathname, href };
   const listeners: Record<string, (e: Frame) => void> = {};
   /**
-   * THE BROWSER'S HISTORY, as a browser gives one — a DOUBLE, because the page's Back IS the browser's
-   * (card t20261105-225359-8b14): `pushState` adds an entry, `replaceState` rewrites the current one,
+   * THE BROWSER'S HISTORY, as a browser gives one — a DOUBLE, because the page's Back IS the browser's:
+   * `pushState` adds an entry, `replaceState` rewrites the current one,
    * `back()` moves to the entry before it and fires `popstate` with THAT entry's state, which is what
    * Chrome does and what makes "the browser's Back and the app's Back are one move" a thing a test can see.
    * Without it the page runs its no-history fallback and this claim would be untestable.
@@ -2662,7 +2662,7 @@ Deno.test("viewer page: the path is one line cut at the left, and the CRUMB's ro
   };
   /** THE FIRST ROW IS ONE GROUP — title, path, the one menu button — and it takes the whole line, so the
    * CRUMB's row is the one UNDER it. `flex: 1 0 100%` and `max-width: 100%` are what that row is made of,
-   * and they moved here from `#path` when the title joined it (card t20261020-181818-5573). */
+   * and they moved here from `#path` when the title joined it. */
   const headCss = ruleBody("#head1");
   for (const decl of ["display: flex;", "flex: 1 0 100%;", "max-width: 100%;", "min-width: 0;"]) {
     assertStringIncludes(headCss, decl, "#head1 needs " + decl);
@@ -2826,7 +2826,7 @@ Deno.test("viewer page: every request names this page, and leaving (pagehide) sa
 });
 
 /**
- * A MARKDOWN LINK IS NOT A WAY OUT OF THE APP (t20261009-184950-2ba3). The markup is the server's
+ * A MARKDOWN LINK IS NOT A WAY OUT OF THE APP. The markup is the server's
  * (`markdownHtml`, the same call `show` makes), the anchor is built out of that markup the way a browser
  * builds one, and the click goes to the page's own listener — so what is asserted is the whole chain.
  *
@@ -2905,7 +2905,7 @@ Deno.test("viewer page: a markdown link opens the file HERE, and nothing navigat
 });
 
 /**
- * **A SAVE ANCHOR IS THE BROWSER'S ACT, NOT A LINK** (card t20261109-172208-f444).
+ * **A SAVE ANCHOR IS THE BROWSER'S ACT, NOT A LINK**.
  *
  * `handToBrowser` saves a file by pressing an anchor it made: `href` the blob, `download` the file's own
  * name. The listener above cancels EVERY anchor's default action in the panel's frame — the markdown-link
@@ -3002,7 +3002,7 @@ Deno.test("viewer page: a #fragment click asks the server, and the answer scroll
  * here because NOTHING in this suite can see a scroll: the fake DOM below records the CALL, and a real
  * browser belongs to the rig.
  *
- * MEASURED, in real headless Chrome, 2026-10-09 (card t20261009-201706-c56d), on this page and its own
+ * MEASURED, in real headless Chrome, 2026-10-09, on this page and its own
  * app.js: a rendered [to the far heading](#far) clicked, and the server answering with the `goto_anchor`
  * for the id the page minted. `main.scrollTop` went 0 -> 0 on the click ALONE and then 0 -> 3155 at the
  * 420x900 panel viewport (1727 at 1400x900, 3371 at 390x844), putting the heading 0.45px below the top of
@@ -3037,7 +3037,7 @@ Deno.test("viewer page: a fragment scrolls `main` — the only scroll container 
   // EVERY main RULE THAT MAKES THE BOX IS A SCROLL CONTAINER: auto in the ordinary case, hidden in the two
   // modes whose content scrolls itself (the CodeMirror editor, the PDF). Never `visible` — which is what
   // makes main the box a heading can be scrolled to at all. Which of the two views is up is the FRAME's own
-  // kind (card t20261026-023551-35ae), and main is always in the layout — a `display` rule on it would be a
+  // kind, and main is always in the layout — a `display` rule on it would be a
   // second way to draw nothing.
   const boxRules = mainRules;
   assert(
@@ -3067,7 +3067,7 @@ Deno.test("viewer page: a fragment scrolls `main` — the only scroll container 
 /**
  * THE ANCHOR A BROWSER BUILDS out of the markup the server sent, and the markup is CHECKED BY KIND first:
  *
- *   "path"  no `href` at all — an href here is a one-way trip out of the panel (t20261009-184950-2ba3).
+ *   "path"  no `href` at all — an href here is a one-way trip out of the panel.
  *   "url"   an `href`, `target="_blank"` and `rel="noopener noreferrer"` — the tab a person expects, and
  *           `noopener` so the opened page cannot reach back into this one (2026-11-02).
  */
@@ -3100,7 +3100,7 @@ function anchorFrom(html: string, text: string, kind: "path" | "url" = "path"): 
  * the app says farewell as it goes and dials straight back in when it is re-registered, so the panel sat
  * gray in front of a LIVE app until somebody reloaded the tab.
  *
- * **THE PAGE HAS NO SOCKET, SO WHAT IS ASSERTED IS THE LADDER** (card t20261024-022904-fb60): a request
+ * **THE PAGE HAS NO SOCKET, SO WHAT IS ASSERTED IS THE LADDER**: a request
  * that cannot be answered is SAID where a person is looking, the page grays, and it ASKS AGAIN on its own
  * rather than staying dead. The clock is the rig's, so the retry is a number
  * of milliseconds rather than a wait, and the app coming back needs nothing from the human.
@@ -3155,7 +3155,7 @@ Deno.test("viewer page: an app that stops answering is RETRIED, so a re-register
 // first is the app being OVER (nothing will ANSWER until it is started again); the second is a channel
 // that is not answering (it retries, and says when). One sentence per state, and the LADDER is what proves
 // which one the page thinks it is in: a pending retry cannot be drawn by a page that believes the app is gone.
-// `over` IS PER CONNECTION, NOT PER FOR EVER (card t20261026-024522-fd4a): the state is what the page says
+// `over` IS PER CONNECTION, NOT PER FOR EVER: the state is what the page says
 // until evidence of life arrives — an answer, the panel's announcement, a refused request's say-so — and
 // each of those doors is pinned in the tests that follow this one.
 Deno.test("viewer page: a 503 is NOT ANSWERING — said, retried, and the file it never threw away stays", async () => {
@@ -3182,7 +3182,7 @@ Deno.test("viewer page: a 404 is the app being OVER — said, not retried, and n
   assertEquals(p.body.classes.has("dead"), true, "and it is drawn as a fault like any other");
   assertEquals(p.pending(), [], "an app that is over is not a channel to retry");
   // THE RESTART WINDOW CLOSES FROM THE OTHER SIDE: the app came back — the channel re-registered it — and
-  // the panel's next announcement is the door. ONE read (card t20261026-024522-fd4a), and the page is
+  // the panel's next announcement is the door. ONE read, and the page is
   // looking again instead of staying change-blind to an app that returned.
   app.status = 0;
   app.up = true;
@@ -3324,7 +3324,7 @@ Deno.test("viewer page: a markdown link inside a list item opens — the rows ar
 // ── BACK IS THE BROWSER'S HISTORY, AND A FILE IS A PLACE TO COME BACK TO ───────────────────────────
 
 /**
- * THE OWNER'S WALK (card t20261105-225359-8b14), in the page's own harness: three files, reached the way a
+ * THE OWNER'S WALK, in the page's own harness: three files, reached the way a
  * person reaches them (a link click's frame, and then another), and Back twice.
  *
  * WHAT IT GUARDS, measured in real Chrome on 2026-11-05: two Back presses must walk back through FILES,
@@ -3412,7 +3412,7 @@ Deno.test("viewer page: three files, Back twice — the browser's Back and the m
 });
 
 /**
- * THE OWNER'S PRESS (card t20261108-081151-a766), FROM THE STATE HE REACHED — a document that boots with a
+ * THE OWNER'S PRESS, FROM THE STATE HE REACHED — a document that boots with a
  * KEPT READ (the panel closed and opened the app again, over a file), the crumb to the folder that file sits
  * in, and then the menu's Back, whose previous view IS A FILE. That is the case he reported: Back 在上一页是
  * 文件时无效.
@@ -3480,7 +3480,7 @@ Deno.test("viewer page: a fresh document over a FILE, the crumb, then Back — t
 });
 
 /**
- * A BACK THAT MOVES NOTHING MUST NOT CLAIM IT IS GOING (card t20261108-081151-a766). The row says
+ * A BACK THAT MOVES NOTHING MUST NOT CLAIM IT IS GOING. The row says
  * "going back…" and then presses the browser's Back; when the entry that lands names no view, or names the
  * view already on the screen, NOTHING MOVES — and the sentence must go with it rather than stand under a page
  * that is doing nothing. The popstate is fired here the way the browser fires it, because that is the event
@@ -3551,7 +3551,7 @@ Deno.test("viewer page: a folder draws as a LISTING — the path it lists, kinds
   // folder the frame names — the page works out no path of its own.
   assertEquals(p.el("list").classes.has("on"), true, "the listing view is up");
   assertEquals(p.el("view").style.display, "none", "the file view is not beside it");
-  // **THE PATH IS SAID ONCE, AND IT IS THE CRUMB** (card t20261108-084109): the title says which folder this
+  // **THE PATH IS SAID ONCE, AND IT IS THE CRUMB**: the title says which folder this
   // is and the crumb says where it sits, so the listing under the divider is the ROWS and nothing else.
   assertEquals(
     p.el("list").children.length,
@@ -3582,7 +3582,7 @@ Deno.test("viewer page: a folder draws as a LISTING — the path it lists, kinds
     "a folder carries no size — its date only",
   );
   // THE KIND IS ON THE ROW: a folder carries data-dir and its trailing slash; a file carries its size and
-  // date, and no slash. AND NO ROW IS A "..": the crumb is the way up (card t20261108-084109).
+  // date, and no slash. AND NO ROW IS A "..": the crumb is the way up.
   assertEquals(ul.children[0].getAttribute("data-dir"), "1");
   assertEquals(ul.children[1].getAttribute("data-dir"), null);
   assertEquals(
@@ -3598,7 +3598,7 @@ Deno.test("viewer page: a folder draws as a LISTING — the path it lists, kinds
   // A FOLDER IS NOT A FILE: Edit is refused where the reason is visible.
   assertEquals(p.el("edit").disabled, true, "a folder has nothing to edit");
   assertEquals(p.el("noedit").textContent, "", "a listing explains nothing (Xiaohu, 2026-10-27)");
-  // **THE WAY UP IS THE CRUMB** (card t20261108-084109): a listing draws the chain too, the segment that
+  // **THE WAY UP IS THE CRUMB**: a listing draws the chain too, the segment that
   // names the folder being listed is INERT, and the one above it is the click up — one control for one
   // move, which is what Xiaohu asked for.
   const segs = p.el("crumb").children.filter((c) => c.getAttribute("data-path") !== null);
@@ -3650,7 +3650,7 @@ Deno.test("viewer page: click-through — a file row SHOWS, the crumb goes up, a
 });
 
 /**
- * THE CRUMB (card t20261027-025619-fb7e): a file view carries the CHAIN from the app's root to the folder
+ * THE CRUMB: a file view carries the CHAIN from the app's root to the folder
  * it sits in — folder names, root first, one clickable segment each — and NEVER the file's own name (the
  * title above it is the file; a crumb repeating it was the doubled title). A listing has none: its head
  * says where it is.
@@ -3683,8 +3683,7 @@ Deno.test("viewer page: the file view carries its folder chain as a crumb, one c
 });
 
 /**
- * **AN EDIT WHOSE OWN CHANGE IS PUSHED COSTS ONE REQUEST INSTEAD OF TWO** (card t20261024-061042-9b1e,
- * acceptance 1) — the measurement the whole field exists for.
+ * **AN EDIT WHOSE OWN CHANGE IS PUSHED COSTS ONE REQUEST INSTEAD OF TWO** — the measurement the whole field exists for.
  *
  * The edit is one POST. Its answer carries the app's revision, the page remembers it, and the notification
  * that follows the SAME change is therefore not news: the page does nothing. Before the number, that
@@ -3834,13 +3833,13 @@ Deno.test("viewer page: with no revision at all, every change is a read, as befo
   );
 });
 
-// ── THE LAST READ IS KEPT (card t20261025-061113-3784) ───────────────────────────────────────────────
+// ── THE LAST READ IS KEPT ───────────────────────────────────────────────
 //
 // THE DEFECT, from a phone screenshot (Xiaohu, 2026-10-25): the panel reloads an open frame when the
 // app's version moves — and a restart of the app's MCP re-registers, so it moves — and every byte this
 // page held was in `cur`. What came back was "Nothing shown yet" plus a fetch of the WHOLE frame, and
 // when that fetch failed the channel's sentence was reported over nothing, which is what a viewer with
-// nothing on show looks like. The board's page had the same hole first (card t20261025-051703-9964);
+// nothing on show looks like. The board's page had the same hole first;
 // the shape is its rule 8, and what differs here is the SIZE: the read is BYTES, so a record past the
 // ceiling degrades to the path, the crumb and a `stale` note, and the page says so.
 //
@@ -4089,7 +4088,7 @@ async function withChain(
    * (`/server/<device>/session/<sess>/app/<name>/`)
    * and the ONLY thing it can reach is what the relay's worker carries — `CARRIED_FRAME`, the real pattern
    * out of `relay/peer/sw_source.ts`. Everything it resolves itself REFUSES, exactly as 127.0.0.1 does on
-   * a phone; that refusal is the whole point of the mode (card t20261028-010039-c7a2).
+   * a phone; that refusal is the whole point of the mode.
    */
   relay = false,
 ): Promise<void> {
@@ -4224,8 +4223,8 @@ async function withChain(
   const stopViewer = async (): Promise<number> => {
     proc!.kill("SIGTERM");
     const st = await proc!.status;
-    // **THE APP WENT WITH THE SERVER, AND WHICH DOOR TOOK IT IS NOT THIS TEST'S BUSINESS** (card
-    // t20261026-194612-b639): the SIGTERM path's `unmount` awaits `POST /app/unregister` before the
+    // **THE APP WENT WITH THE SERVER, AND WHICH DOOR TOOK IT IS NOT THIS TEST'S BUSINESS**:
+    // the SIGTERM path's `unmount` awaits `POST /app/unregister` before the
     // process exits, so by the time the process has gone the registration usually has too, and the
     // harness's door (`serverGone`) finds nothing left to drop.
     //
@@ -4263,7 +4262,7 @@ async function withChain(
    * (`CARRIED_FRAME`, imported from `relay/peer/sw_source.ts` so this rig cannot drift from the edge), and
    * a request for anything else is a NETWORK REFUSAL — which is exactly what `http://127.0.0.1:<port>/…` is
    * on a phone, since the phone runs no loombot. That refusal is what makes this rig evidence: a page that
-   * went back to naming a loopback URL would fail here and pass on the laptop (card t20261028-010039-c7a2).
+   * went back to naming a loopback URL would fail here and pass on the laptop.
    */
   const carried = (url: string): string => {
     const target = new URL(url, href);
@@ -4365,8 +4364,7 @@ async function withChain(
 
 // ── the chain tests: the page's fetch, loombot's route, the viewer's server, end to end ────────────────
 //
-// THE CHANNEL A CLICK RIDES, END TO END (card t20261026-024522-fd4a; the redesign it now rides is card
-// t20261026-023551-35ae). Every test above fakes ONE end: the page tests hand app.js a fake app, the
+// THE CHANNEL A CLICK RIDES, END TO END. Every test above fakes ONE end: the page tests hand app.js a fake app, the
 // server tests hand the server a fake page — and a break in the MIDDLE (the POST route, the player
 // socket, the credential a restart mints) is invisible to both. This rig fakes only loom's own session
 // plumbing:
@@ -4397,7 +4395,7 @@ Deno.test("viewer chain: a click rides the real wire — crumb → list, a file 
     assert(file, "the row the listing drew");
     await c.p.clickOn(file);
     await c.untilTitle("deepest.md");
-    // **A CLOSE ENDS THE APP** (2026-10-27, card t20261027-025619-fb7e): the ask rides the real wire, the
+    // **A CLOSE ENDS THE APP**: the ask rides the real wire, the
     // viewer takes the graceful path, and the page draws the TERMINAL sentence from the farewell it rode
     // on — the mutant "an ending that answers the page so quietly it looks like nothing happened".
     await c.p.click("close");
@@ -4461,7 +4459,7 @@ Deno.test("viewer chain: an MCP restart under an open page — the page un-overs
   });
 });
 
-// **A KEPT READ CARRIES THE DIR/FILE DISTINCTION THROUGH A RELOAD** (card t20261026-023551-35ae, rule 8):
+// **A KEPT READ CARRIES THE DIR/FILE DISTINCTION THROUGH A RELOAD** (rule 8):
 // a listing IS a read, so it is kept like one — and what a reload repaints is the KIND the frame had. The
 // frame's own `kind` is the view, and the two tests below are the two halves of that fact — a listing
 // repaints as a listing, a file as a file.
@@ -4529,7 +4527,7 @@ Deno.test("viewer page: the SCROLL comes back — the view is kept with the read
 // ── the page's half of a download: the bytes come in CHUNKS and become ONE save ──────────────────────
 
 /**
- * **THE PAGE ASKS, AND IT IS THE ONLY THING A RELAYED PAGE CAN DO** (card t20261028-010039-c7a2). A frame
+ * **THE PAGE ASKS, AND IT IS THE ONLY THING A RELAYED PAGE CAN DO**. A frame
  * cannot carry a file, and a loopback URL names the READER's machine — so the frame carries a token and the
  * page fetches the bytes over `__event`, one chunk at a time, into one Blob.
  *
@@ -4639,7 +4637,7 @@ Deno.test("viewer page: Download asks for the bytes in chunks and hands the brow
 });
 
 /**
- * **THE CARD'S OWN ACCEPTANCE, END TO END, ON A PHONE'S CARRIAGE** (card t20261028-010039-c7a2): a viewer
+ * **THE CARD'S OWN ACCEPTANCE, END TO END, ON A PHONE'S CARRIAGE**: a viewer
  * page reached through the RELAY presses Download and the file is saved.
  *
  * THE PAGE HERE IS THE REAL ONE and the server is the REAL one; what is faithful rather than real is the
@@ -4694,7 +4692,7 @@ Deno.test("viewer chain: a RELAYED page's Download saves the file's own bytes, o
   }, true);
 });
 
-// ── one writer per fact (card t20261028-022447-aa96, and the bug it came from) ─────────────────────────
+// ── one writer per fact (and the bug it came from) ─────────────────────────
 /**
  * **THE HEADER HAS ONE WRITER, AND THIS IS THE BUG THAT PUT IT THERE** (Xiaohu, 2026-10-27): `#title` and
  * `#path` were written by `draw` AND by the stale paint, and the LATER one won - so a fix at the first
@@ -4730,7 +4728,7 @@ Deno.test("viewer page: the header has exactly one writer, and it is header()", 
 });
 
 // ── DIAG (temporary): the walk over the owner's ordinary sequences ────────────────────────────────────
-// ── A RELOAD KEEPS THE WALK THE BROWSER KEPT (card t20261118: the owner's "back 经常是灰色的") ──────────
+// ── A RELOAD KEEPS THE WALK THE BROWSER KEPT (the owner's "back 经常是灰色的") ──────────
 
 /**
  * **THE OWNER'S REPORT, AND THE ONE CASE IT IS TRUE IN** (2026-11-12: "file viewer的back 按钮有问题，经常是
@@ -4846,7 +4844,7 @@ Deno.test("viewer page: a reload keeps the walk, and a fresh open is still grey"
   );
 });
 /**
- * **THE HISTORY TABLE** (card t20261118): is `history` itself written correctly — the right call, at the
+ * **THE HISTORY TABLE**: is `history` itself written correctly — the right call, at the
  * right moment, with the right state?
  *
  * ONE ROW PER EVENT, and each row is the browser's OWN entry list — not the page's model of it:

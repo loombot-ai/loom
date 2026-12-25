@@ -1,6 +1,6 @@
 /**
- * NOTHING MAY DISAPPEAR WHEN THE ENTRY FILE IS RENAMED — and the danger is SILENCE (card
- * `t20261108-193153-57a1`, concern 1 raised by the lead).
+ * NOTHING MAY DISAPPEAR WHEN THE ENTRY FILE IS RENAMED — and the danger is SILENCE
+ * (concern 1 raised by the lead).
  *
  * Every reader decides "is this folder an entry?" by the FILE NAME (`search`'s `entryOf`, `subEntries`, the
  * doctor's `loadEntries`). So a half-renamed library does not fail: the folders whose file was not renamed

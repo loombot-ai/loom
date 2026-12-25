@@ -10,7 +10,7 @@
  *   one way out     the APP BAR's action slot carries it (the owner, 2026-11-25): `#settingsclose` lives in `#top`,
  *                   is shown while `body[data-view="settings"]`, and puts the page away - bringing the drawer back
  *                   and moving the address by a PUSH and never by a write to `hash` (a fragment navigation, which
- *                   scrolls the document to the top - measured, card t20261024-110104-aa28).
+ *                   scrolls the document to the top - measured).
  *   one bar         the page draws NO bar of its own: no header, no back control, no word in a corner. Its heading
  *                   is `settings` in the CONTENT, and the bar above it is the app's own markup.
  *   no second level two blocks with SMALL labels (`model`, `sensitive info`), a rule under each, and nothing
@@ -78,11 +78,11 @@ function rig(startHash: string, startPath = "/client/") {
     for (const fn of onWindow[name] ?? []) fn();
   };
   const where: Record<string, unknown> = {
-    // THE PATH IS A PARAMETER since card t20261020-020225-e8ee: the MACHINE's host serves this document at
+    // THE PATH IS A PARAMETER: the MACHINE's host serves this document at
     // `/settings` too (`loombot/routes.ts`, which also answers `/settings/models` and `/settings/devices`), and
     // the view's own rule reads the path as well as the fragment. It was hard-coded `/client/` while the
-    // fragment was the only spelling there was. THE RELAY STOPPED ANSWERING `/settings` on 2026-12-07 (card
-    // t20261207-152717-c152): the markup draws the fragment now, so no edge address is needed for this row.
+    // fragment was the only spelling there was. THE RELAY STOPPED ANSWERING `/settings` on 2026-12-07:
+    // the markup draws the fragment now, so no edge address is needed for this row.
     pathname: startPath,
     href: "",
     search: "",
@@ -92,7 +92,7 @@ function rig(startHash: string, startPath = "/client/") {
   // one the view rests on: pressing `close` on an address that already has no fragment must do nothing.
   // A WRITE TO `hash` IS THE OTHER NAVIGATION IN DISGUISE, and the rig counts it: the browser performs a
   // fragment navigation for it, and the indicated part of an EMPTY fragment is the TOP of the document -
-  // measured in a real browser (card t20261024-110104-aa28), one close that wrote `hash = ""` took a
+  // measured in a real browser, one close that wrote `hash = ""` took a
   // conversation scrolled to y=285 of 713 down to y=0 with no document load and the same transcript
   // nodes. So the close may move the address by pushing, and must never write the fragment.
   let hashWrites = 0;
@@ -269,8 +269,8 @@ Deno.test("the settings page: the fragment opens it AS THE SCREEN, and the bar's
     "the phone's drawer stayed open behind the settings page",
   );
   // AND THE PRESS MARKS THE DOOR, which is `closesDrawer`'s own act - this rig has no click walk, so the mark is set
-  // the way that handler leaves it. What the close owes is the mark's reverse: measured in a real browser
-  // (card t20261024-110104-aa28), the mark stayed on after a close - dim, opacity .55, pointer-events:none - and the
+  // the way that handler leaves it. What the close owes is the mark's reverse: measured in a real browser,
+  // the mark stayed on after a close - dim, opacity .55, pointer-events:none - and the
   // door read as a dead button from then on.
   r.byId.get("provbtn")!.className = "open current";
   const writes = r.hashWrites();

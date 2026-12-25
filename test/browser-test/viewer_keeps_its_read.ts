@@ -1,7 +1,7 @@
 /**
- * **A FILE SOMEBODY IS READING, RELOADED UNDER THEM, IN A REAL BROWSER** — card t20261025-061113-3784.
+ * **A FILE SOMEBODY IS READING, RELOADED UNDER THEM, IN A REAL BROWSER**.
  *
- * The board's page had this hole first (card t20261025-051703-9964, `board_keeps_its_read.ts`, which this
+ * The board's page had this hole first (`board_keeps_its_read.ts`, which this
  * file is shaped on). The viewer's page held its read in `cur` — the file, its text, its rendering, its
  * tree — so the panel's reload of an open frame (a version bump, an MCP restart) came back as "Nothing
  * shown yet" plus a fetch of the WHOLE frame, and a failed fetch was reported over nothing.

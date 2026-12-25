@@ -1,7 +1,7 @@
 // A loombot to test against: a temp HOME, an index file under it, session directories made on demand, a
 // real server over HTTP, and the sockets and frames a page would see.
 //
-// SPLIT 2026-10-10 (board t20261009-223009-ad45): `Fix`, `fixture`, `withServer` and the CLI-written
+// SPLIT 2026-10-10: `Fix`, `fixture`, `withServer` and the CLI-written
 // conversations were the head of `loombot_disk_history_and_push_test.ts` — the fixture half of the disk
 // world, used by that file and by the two page tests that also need a real registry.
 //

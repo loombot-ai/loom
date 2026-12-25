@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE TAB THAT WAS ALREADY OPEN (card t20261029-022715-5649).
+ * THE TAB THAT WAS ALREADY OPEN.
  *
  * OWNER, 2026-10-29: "现在我经常会去一个已经打开的tab会连不上，需要我刷新" — going back to a tab that was
  * already open often leaves it unable to connect, and only a refresh brings it back.

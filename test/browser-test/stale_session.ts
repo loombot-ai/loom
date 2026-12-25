@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * A TAB ON A SESSION THAT IS GONE, IN A REAL BROWSER (card t20261106-181205-staletab).
+ * A TAB ON A SESSION THAT IS GONE, IN A REAL BROWSER.
  *
  * THE OWNER'S REPORT, in three console lines from one action (he switched to a tab):
  *

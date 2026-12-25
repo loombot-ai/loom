@@ -9,8 +9,8 @@
  * back over HTTP from the route a browser would use.
  *
  * **The "browser" here is ONE `fetch`, not Chrome** — the same fiction `tests/app_e2e_test.ts` names in its
- * own header ("the browser, with no browser"), and since 2026-10-24 it is also the page's whole transport
- * (card t20261024-022904-fb60): the page POSTs `{event, data}` to `__event` under its own address and the
+ * own header ("the browser, with no browser"), and since 2026-10-24 it is also the page's whole transport:
+ * the page POSTs `{event, data}` to `__event` under its own address and the
  * ANSWER is the frame it draws, so what this file reads is exactly what a page reads. What that buys is
  * every byte the page would draw from: the `show` frame a fresh page gets for `ready` (a text file's text,
  * hash and — for markdown — its rendering), `doc.pdf`, and the page's own assets. What it cannot see is
@@ -209,7 +209,7 @@ interface Current {
   editable: boolean;
   noEdit: string;
   /**
-   * **A FILE THIS VIEWER CANNOT RENDER** (card t20261028-002834-882a): `show` always answers a frame, and
+   * **A FILE THIS VIEWER CANNOT RENDER**: `show` always answers a frame, and
    * this is it for such a file. `note` is the sentence the
    * page prints verbatim; `download` is the TOKEN, name, size and chunk size its bytes are asked for with.
    */
@@ -463,7 +463,7 @@ Deno.test("app viewer: markdown arrives RENDERED, and raw HTML in the file arriv
       // …and the heading carries the id that makes it an anchor, which is what a `[toc](#x)` jumps to.
       assertStringIncludes(html, '<h1 id="hello-viewer">Hello, viewer</h1>');
       assertStringIncludes(html, "<li>one item</li>");
-      // THE WRAPPER TRAVELS WITH IT, asserted through the REAL `show` (card t20261108-043648-5961): a table
+      // THE WRAPPER TRAVELS WITH IT, asserted through the REAL `show`: a table
       // rendered into the panel without one ran past the panel's edge and nothing scrolled.
       assertStringIncludes(html, '<div class="tablewrap"><table class="md"><thead><tr>');
       assertStringIncludes(
@@ -684,7 +684,7 @@ Deno.test("app viewer: a PDF is carried byte-identical, and loombot's header now
         "what LOOMBOT says, from the extension — the two agree, so no blob: URL is needed",
       );
       // The page points its <embed> at the asset URL like everything else. **THE ONE `createObjectURL` IN
-      // THIS PAGE IS THE DOWNLOAD'S** (card t20261028-010039-c7a2): a save turns bytes into a blob, so the
+      // THIS PAGE IS THE DOWNLOAD'S**: a save turns bytes into a blob, so the
       // count is pinned rather than the name, and the save is the function that owns it.
       // THE SOURCE, NOT THE SERVED BYTES (2026-11-09): the viewer's page is BUILT now - `deno task build` in
       // the app writes `assets/` from `src/` with esbuild, minified - so a string this file greps for
@@ -716,7 +716,7 @@ Deno.test("app viewer: what it refuses it refuses COMPLETELY — the page keeps 
       { final: "MOUNTED" },
       js(show("docs/hello.md")),
       { final: "SHOWN" },
-      // Both spellings of "outside": the ONE thing `show` still refuses (card t20261028-002834-882a — a
+      // Both spellings of "outside": the ONE thing `show` still refuses (a
       // file it cannot render is a download frame now, not a refusal, and `huge.pdf` is claimed there).
       js(show(join(c.above, "outside.md"), "../outside.md")),
       { final: "REFUSED" },
@@ -778,7 +778,7 @@ Deno.test("app viewer: what it refuses it refuses COMPLETELY — the page keeps 
 // ── 6. A FILE THAT CANNOT BE DISPLAYED IS A DOWNLOAD ──────────────────────────────────────────────────
 
 /**
- * **THE CARD'S SIMPLIFICATION, FROM BOTH ENDS** (card t20261028-002834-882a): `show` ALWAYS answers a frame,
+ * **THE CARD'S SIMPLIFICATION, FROM BOTH ENDS**: `show` ALWAYS answers a frame,
  * so a PDF past the app's registration budget, a text file past the 2 MiB cap and a picture past it are ONE
  * answer, and what a
  * person gets is the BYTES. So this claim reads the FRAME — and the frame says where they are — because a
@@ -843,7 +843,7 @@ Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame — a t
         512 * 1024,
         "and the size one answer may carry, so the page never has to guess one",
       );
-      // **NOTHING ON THIS FRAME IS AN ADDRESS THE BROWSER RESOLVES ITSELF** (card t20261028-010039-c7a2):
+      // **NOTHING ON THIS FRAME IS AN ADDRESS THE BROWSER RESOLVES ITSELF**:
       // a loopback URL on a phone names the PHONE. The bytes are asked for at `__event`; the two tests that prove
       // they ARRIVE are in `app_viewer_edit_test.ts` (the chunk protocol against the real server, and the
       // chain one through a relay).
@@ -956,7 +956,7 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
       assertEquals(await withCookie.text(), THEME.text);
 
       // ── the NAMES the app spends are the names loombot defines ──
-      // THE PAGE'S OWN RULES ARE THE SHEET IT LINKS (card t20261109-233649-9f35): the variables it spends are
+      // THE PAGE'S OWN RULES ARE THE SHEET IT LINKS: the variables it spends are
       // in assets/viewer.css, not in the document, so what is read here is page + sheet — the two files a
       // browser is handed under the one address.
       const sheet = await (await r.asset("viewer.css")).text();
@@ -1142,7 +1142,7 @@ async function runPage(
     /**
      * THE BROWSER STORAGE, for a test that needs TWO pages of the SAME browser: a reload is a new document
      * with the same storage (`localStorage`), and that is the difference the kept read lives on and the
-     * Back stack must not (card t20261028-002834-882a). Omitted, the page gets a store that holds nothing.
+     * Back stack must not. Omitted, the page gets a store that holds nothing.
      */
     store?: Map<string, string>;
   },
@@ -1179,7 +1179,7 @@ async function runPage(
     hidden: false,
     addEventListener: () => {},
     // THE CRUMB AND THE LISTING BUILD THEIR SEGMENTS AND ROWS with `createElement` — the fake has to make
-    // elements or a draw that carries a chain cannot run at all (card t20261028-002834-882a).
+    // elements or a draw that carries a chain cannot run at all.
     createElement: () => fakeEl(),
   };
   const asked: string[] = [];
@@ -1262,7 +1262,7 @@ async function runPage(
     (fn: () => void) => (fn(), 0),
     () => {},
     () => (imports++, Promise.resolve(stub)),
-    // THE PAGE KEEPS ITS LAST READ in `localStorage` now (card t20261025-061113-3784), and Deno HAS a
+    // THE PAGE KEEPS ITS LAST READ in `localStorage` now, and Deno HAS a
     // real one — a rig without a stub would read a record a previous test left in it and paint that
     // instead of the frame this test is about, and write this test's frame into the machine's store.
     opts.store
@@ -1405,7 +1405,7 @@ Deno.test("app viewer: a file whose NAME is longer than a tab label still opens,
 // ── 9. A LINK IN THE PAGE ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * A CLICK ON A MARKDOWN LINK, from the server's side, over the real loombot (card t20261009-184950-2ba3).
+ * A CLICK ON A MARKDOWN LINK, from the server's side, over the real loombot.
  *
  * `render.ts` draws no href at all, so a click arrives as an `open` frame carrying THE HREF AS IT WAS DRAWN
  * and nothing else. Everything a path could get wrong is decided HERE, in one place: the href resolves
@@ -1471,7 +1471,7 @@ Deno.test("viewer page: the title row takes the first line, and the facts are th
   // sibling measurement is a REAL page. THIS IS THE ASSERTION THAT BITES: put the name back on a shared
   // row and the facts sit beside the name.
   //
-  // The row is the TITLE + the PATH + the one menu button (card t20261020-181818-5573), so
+  // The row is the TITLE + the PATH + the one menu button, so
   // `flex: 1 0 100%` is on `#head1`, the group that holds those three. The facts are the row UNDER it,
   // never a neighbour.
   const html = await Deno.readTextFile(join(LIB, "src", "index.html"));
@@ -1501,8 +1501,8 @@ Deno.test("viewer page: the title row takes the first line, and the facts are th
 });
 
 /**
- * **A TABLE IN THE PANEL IS THE BODY'S SIZE, AND IT SCROLLS IN A CONTAINER OF ITS OWN** (card
- * t20261108-043648-5961; the owner's report from a phone: the table's text looked larger than the prose
+ * **A TABLE IN THE PANEL IS THE BODY'S SIZE, AND IT SCROLLS IN A CONTAINER OF ITS OWN**
+ * (the owner's report from a phone: the table's text looked larger than the prose
  * around it, and the right-hand cells were cut off with nothing to scroll). The renderer test holds the
  * wrapper's MARKUP (`file_viewer_render_test.ts`); this holds the two facts about the PAGE, and both are an
  * ABSENCE -- the prose takes the shell's body tier, and neither an inline code span's size nor the scroll
@@ -1554,7 +1554,7 @@ Deno.test("viewer page: a table's prose is the body's size, and its container is
 // ── 8b. THE OPEN MENU IS ABOVE THE DOCUMENT, AND THE HEADER IS WHY ────────────────────────────────────
 
 /**
- * **THE HEADER IS THE STACKING CONTEXT THE THEME ASSUMES** (card t20261105-225359-8b14, the owner's phone,
+ * **THE HEADER IS THE STACKING CONTEXT THE THEME ASSUMES** (the owner's phone,
  * 2026-11-08: `下拉菜单还是被盖住了` — the menu's panel over a .ts file was COVERED by the code column, with
  * `Back` half-visible under its text).
  *
@@ -1603,7 +1603,7 @@ Deno.test("viewer page: the header is the stacking context that keeps the menu's
 // ── 9. THE CRUMB IS ONE RULE, AND BACK IS A PATH STACK ────────────────────────────────────────────────
 
 /**
- * **THE CRUMB, IN BOTH VIEWS** (card t20261028-002834-882a): the chain the frame carries is DRAWN, for a
+ * **THE CRUMB, IN BOTH VIEWS**: the chain the frame carries is DRAWN, for a
  * file and for a listing, and the segment naming where the person already is is NOT a control. Where that
  * is, is decided by COMPARISON — the segment whose path is the frame's own `path` — which is why one rule
  * covers both views: a listing's own folder is its last segment, while a file's chain ends at the folder it
@@ -1699,7 +1699,7 @@ Deno.test("viewer page: the crumb is one rule in both views, and Back is one mov
   assertEquals(two.asked, ["ready", "open_path"], "a crumb click asks for the folder it names");
 
   // ── BACK: one move, one pop, and the landing does not push what it left ──
-  // (BACK IS THE BROWSER'S HISTORY SINCE 2026-11-05 — card t20261105-225359-8b14. This rig hands the page
+  // (BACK IS THE BROWSER'S HISTORY SINCE 2026-11-05. This rig hands the page
   // no `history` at all, so what it exercises is the FALLBACK the page keeps for a realm that refuses a
   // push: `past`, the same stack. That the two roads are one is `app_viewer_edit_test.ts`'s "three files,
   // Back twice", where a real `history` double is handed over and a real `popstate` is fired.)

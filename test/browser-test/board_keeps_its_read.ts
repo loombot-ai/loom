@@ -1,5 +1,5 @@
 /**
- * **A BOARD SOMEBODY IS READING, RELOADED UNDER THEM, IN A REAL BROWSER** — card t20261025-051703-9964.
+ * **A BOARD SOMEBODY IS READING, RELOADED UNDER THEM, IN A REAL BROWSER**.
  *
  * The report was from a phone: the panel reloads an open app frame when the app's version moves, the reload
  * dropped the document, and `task-board/page/app.js` held its read in a variable — so what came back was a

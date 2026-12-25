@@ -1,7 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * WHAT A PASTED IMAGE DOES BEFORE IT IS SENT, measured in a real browser against a loombot of THIS checkout
- * (card t20261022-030939-c6a3).
+ * WHAT A PASTED IMAGE DOES BEFORE IT IS SENT, measured in a real browser against a loombot of THIS checkout.
  *
  * `upload_repro.ts` beside this file drives the DEPLOYED client through the relay, which is the right rig for
  * a fault that only the edge shows - and the wrong one for a CLIENT edit, because the edge serves its own

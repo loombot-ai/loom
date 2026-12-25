@@ -1,6 +1,6 @@
 // THE CREDENTIAL'S CLOCK, AND THE TIMER THAT READS IT: a page that stays connected renews before its lease dies.
 //
-// Card t20261029-044226-1af0, twice measured by the owner: leave the panel open a long time, come back, `#status`
+// Twice measured by the owner: leave the panel open a long time, come back, `#status`
 // sits at `connecting…` and a message cannot be sent; A REFRESH FIXES IT. The cause, in this tree:
 //
 //   1. `renewalGuard.due` required `seen.phase !== "ready"`, so a page that stayed CONNECTED never asked for a new
@@ -62,7 +62,7 @@ interface Page {
  * IT IS THE PLATFORM'S OWN `localStorage`, NOT A SHIM (measured 2026-10-29: `deno test` runs with Deno's real
  * `sessionStorage`, so an object installed on `globalThis` is ignored by the page - which reads the global, and
  * got Deno's empty one: `armRenewal` returned at its first guard and the timer test asserted nothing at all).
- * The store moved from `sessionStorage` to `localStorage` on 2026-10-31 (card t20261031-194335-9947) and the
+ * The store moved from `sessionStorage` to `localStorage` on 2026-10-31 and the
  * measurement is the reason it is Deno's real one rather than a shim. Every key this test writes is its own
  * machine's and is removed again, so one test cannot lend its credential to the next - AND NO OTHER FILE'S:
  * a sweep of every `loom*` key would be a delete of another test file's lease, which under `--parallel` is
@@ -78,7 +78,7 @@ async function pageWith(credential: Credential, exp: number) {
   clearLooms(store);
   writeCredential(store as unknown as CredentialStore, { ...credential, exp });
   store.setItem(LEASE_KEY + ":" + credential.deviceId, credential.lease);
-  // AND THE MACHINE IS IN THE ADDRESS, which is the only place it is (card t20261031-194335-9947): a page at
+  // AND THE MACHINE IS IN THE ADDRESS, which is the only place it is: a page at
   // `/server/<device>/` finds its device in `location.pathname`, and a test that stubbed a store instead would
   // be testing a page that does not exist.
   Object.defineProperty(globalThis, "location", {

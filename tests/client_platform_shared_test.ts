@@ -1,4 +1,4 @@
-// THE TWO HOMES MUST SPELL A RULE THE SAME WAY (card t20261107-235135-2747).
+// THE TWO HOMES MUST SPELL A RULE THE SAME WAY.
 //
 // `platform.relay.js` cannot import `platform.js`, because the build substitutes that specifier with the relay
 // file itself (`tools/client_build.ts` `PLATFORM_SEAM`) and the stub's no-ops are bytes the RELAY build must not

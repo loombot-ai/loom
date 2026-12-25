@@ -8,8 +8,8 @@
  * with, and a join that has actually happened.
  *
  * THE ONE THING THIS RIG DOES THAT THE RELAY DOES IS COUNT: `FakeWebSocket.fromDevice` puts the relay's own
- * message number in front of every frame it hands the page (`relay/protocol.ts` `numberMessage`, card
- * t20261101-172149-c04c). A rig that delivered a bare frame would not be a relay the page can talk to.
+ * message number in front of every frame it hands the page (`relay/protocol.ts` `numberMessage`).
+ * A rig that delivered a bare frame would not be a relay the page can talk to.
  */
 
 import { hkdfKey, runtimeAead } from "../../relay/crypto.ts";
@@ -25,7 +25,7 @@ import { DEVICE_KEY as RIG_DEVICE_KEY } from "./relay_peer_fakes.ts";
 /** The relay's own name, which is also where this page is served from. */
 export const ORIGIN = "https://relay.test";
 export const LEASE_KEY = "loom.client.lease";
-/** Where one machine's lease lives: `localStorage`, one key per device (card t20261031-194335-9947). */
+/** Where one machine's lease lives: `localStorage`, one key per device. */
 export const leaseKeyFor = (device: string) => LEASE_KEY + ":" + device;
 
 /** The page's own module, as much of it as the RIG needs: how long it waits for a link, and its join signal. */
@@ -53,7 +53,7 @@ export async function until(what: () => boolean, ms = 4000): Promise<void> {
 /**
  * THE PAGE'S OWN JOIN SIGNAL, for the one instance that registers the hearer.
  *
- * BOUNDED (card t20261031-202512-08e8): a page that stops announcing the join it has just made must fail the
+ * BOUNDED: a page that stops announcing the join it has just made must fail the
  * test as one red line in a log, not leave `deno task check` waiting for ever.
  *
  * AND THE NUMBER IS THE PAGE'S OWN, not this rig's guess - the library's `a-wait-must-answer-for-its-budget`
@@ -253,7 +253,7 @@ export class FakeWebSocket {
   }
   /**
    * ONE MESSAGE FROM THE DEVICE, CARRIED THE WAY THE RELAY CARRIES IT: with the relay's own number in front of it
-   * (`relay/protocol.ts` `numberMessage`, card t20261101-172149-c04c). The page cuts those four bytes off to
+   * (`relay/protocol.ts` `numberMessage`). The page cuts those four bytes off to
    * acknowledge THAT message by id, so a rig that delivered the frame bare would be a relay the page cannot read.
    *
    * THE COUNT IS PER SOCKET AND STARTS AT 1, exactly as the object's own counter does (`object.ts`), because a
@@ -317,7 +317,7 @@ export async function joinedPage<T = PageModule>(fresh: string): Promise<JoinedP
   g.LOOM_ACCOUNT_ORIGIN = "https://account.test";
   g.LOOM_CAPS_DEVICES = false;
   g.document = doc;
-  // THE STORE IS THE BROWSER'S NOW, and it is `localStorage` (card t20261031-194335-9947): a lease is an
+  // THE STORE IS THE BROWSER'S NOW, and it is `localStorage`: a lease is an
   // authorisation for the browser, shared by every tab, and the device it is for is in the ADDRESS.
   Object.defineProperty(globalThis, "localStorage", {
     value: store,
@@ -337,7 +337,7 @@ export async function joinedPage<T = PageModule>(fresh: string): Promise<JoinedP
   });
   // THE MACHINE IN THE ADDRESS, AND THE LEASE UNDER ITS OWN KEY. The device is in NO store at all, so a rig
   // that wrote it into one would drive a page that does not exist.
-  // AND THE TWO FIELDS `openConversationSocket` BUILDS ITS URL FROM (card t20261101-013054-4075): the relay page
+  // AND THE TWO FIELDS `openConversationSocket` BUILDS ITS URL FROM: the relay page
   // reads `location.protocol` and `location.host` for the same reason `platform.js` does, and a rig without them
   // would make the socket's URL the string "ws://undefined/..." rather than the address the page would build.
   g.location = {

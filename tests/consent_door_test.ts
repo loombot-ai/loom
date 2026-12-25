@@ -1,5 +1,5 @@
 /**
- * THE TRACES CONSENT'S DOOR (card t20261022-t20261023-042640-be0c).
+ * THE TRACES CONSENT'S DOOR.
  *
  * WHAT WAS MISSING, because every assertion below is an answer to it: `loom/trace_sink.ts` carried a segment
  * to the account service, gated on `<workdir>/.loom/consent.json`, and NOTHING in the product wrote that

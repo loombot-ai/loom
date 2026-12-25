@@ -1,4 +1,4 @@
-// A SESSION'S ROW IS STORED, NOT DERIVED (card t20261109-144538-1c13).
+// A SESSION'S ROW IS STORED, NOT DERIVED.
 //
 // `row.json` beside `conversation.jsonl` holds a list row's facts — a name, a turn count and the latest
 // request — written by the code that writes the conversation, and read instead of re-parsed on every
@@ -169,7 +169,7 @@ Deno.test("row.json: NO ROW is the migration path — listed by parsing, then wr
 });
 
 Deno.test("row.json: a listing over rows reads ZERO conversations, twice", () => {
-  // THE OWNER'S POINT, as a measurement (card t20261109-144538-1c13): a closed session does not change, so
+  // THE OWNER'S POINT, as a measurement: a closed session does not change, so
   // nothing should read it again. Five sessions, written through the writers, listed twice.
   const ws = scratchDirSync("loom-row-spy-");
   for (let i = 0; i < 5; i++) {

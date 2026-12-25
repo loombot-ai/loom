@@ -469,7 +469,7 @@ Deno.test("notices: the status says PARKED with the reason, not idle", async () 
     assert(stalled.at > 0, "with when it happened");
     const row = () => f.reg.list().find((r) => r.id === ws.id)!;
     // ONE VOCABULARY, AND THE ROW SAYS THE STATE A PERSON ACTS ON: `parked` (`loombot/state.ts`), which is the
-    // same word the state control frame carries (card t20261104-060017-0253).
+    // same word the state control frame carries.
     assertEquals(row().state, "parked", "the panel says the row needs attention");
 
     // IT HEALS. The provider answers the retry, the transcript moves past the anchor, and the page stops
@@ -516,7 +516,7 @@ Deno.test("notices: the frame the page is pushed carries the notice and the reas
     );
     const frame = frames.find((fr) => fr.stalled);
     assertStringIncludes(frame.stalled.text, "5 documents in a request");
-    // AND THE CONTENT FRAME CARRIES NO STATE WORD (card t20261104-060017-0253): `busy` and `status` are the
+    // AND THE CONTENT FRAME CARRIES NO STATE WORD: `busy` and `status` are the
     // control frame's, so a turn that only moves a state does not re-send a transcript. What is here of the
     // stall is the CONTENT of it - the notice and its words - and the state is a frame of its own, asserted
     // beside this one.

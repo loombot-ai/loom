@@ -38,13 +38,13 @@ import {
   setCookie,
   until,
 } from "./lib/cdp.ts";
-// THE IMAGE-ACROSS-A-REFRESH SCENARIO (card t20261022-030939-c6a3) lives in its own file, because it is a
+// THE IMAGE-ACROSS-A-REFRESH SCENARIO lives in its own file, because it is a
 // MEASUREMENT rather than a step of the app-panel run: it pastes, refreshes, and records. `--upload` runs it.
 import { uploadAcrossRefresh } from "./lib/upload_repro.ts";
-// A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE (card t20261022-043219-09eb): the one page
+// A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE: the one page
 // in this system that exists only at the edge, and the only place an upload has no session id to be made under.
 import { firstMessageOnPicker, serveClientFromTree } from "./lib/first_message_repro.ts";
-// THE SETTINGS CLOSE, ON THE RELAY'S OWN SESSION PAGE (card t20261024-110104-aa28): the scroll, the
+// THE SETTINGS CLOSE, ON THE RELAY'S OWN SESSION PAGE: the scroll, the
 // transcript's top node and the settings control, read off the deployed page - or this tree's bundle in
 // its place. `--settings-probe` runs it.
 import { settingsCloseOnRelay } from "./lib/settings_relay.ts";
@@ -52,10 +52,10 @@ import { settingsCloseOnRelay } from "./lib/settings_relay.ts";
 // session page, and the address and the document recorded before and after. `--delete-session` runs it, and
 // `--delete-session-tree` serves THIS TREE's bundle in place of the deployed one (owner's report).
 import { deleteSessionOnRelay } from "./lib/delete_session.ts";
-// A VISIT BEGINS ON THE CONVERSATION (card t20261025-022128-31f0): every door a person opens a session by,
+// A VISIT BEGINS ON THE CONVERSATION: every door a person opens a session by,
 // on BOTH homes, plus the app's own durable memory and its own document. `--frame-visit` runs it.
 import { frameVisitOnBothHomes } from "./lib/frame_visit.ts";
-// THE TAB THAT WAS ALREADY OPEN (card t20261029-022715-5649): hidden, its machine killed inside the absence,
+// THE TAB THAT WAS ALREADY OPEN: hidden, its machine killed inside the absence,
 // brought back without a reload. `--tab-comes-back` runs it.
 import { tabComesBack } from "./lib/tab_comes_back.ts";
 import { thirdTab } from "./lib/third_tab.ts";
@@ -257,9 +257,8 @@ function startCannedModel(opts: { appDir: string; appName: string }): {
   /**
    * **WHAT THE AGENT WAS ACTUALLY GIVEN**, which no reading on the page can answer: every request body this
    * endpoint received, in order. A message that carried a picture reaches here as a `content` ARRAY with an
-   * `image_url` part; words alone arrive as a string (`loom/providers/openai.ts`). Recorded because card
-   * t20261022-043219-09eb is about the difference between the two, and the page's own words are not evidence
-   * of it.
+   * `image_url` part; words alone arrive as a string (`loom/providers/openai.ts`). Recorded because the
+   * difference between the two matters, and the page's own words are not evidence of it.
    */
   bodies: () => Array<Record<string, unknown>>;
   stop: () => void;
@@ -436,7 +435,7 @@ interface Step {
 /**
  * WHAT THE TEARDOWN MEASURED, so the run can report the account's answer instead of assuming it. `gone` is
  * the only one that is a verdict: loombot's own 409 used to say "the account has no machine of this id any
- * more" while the row was still there (card t20261021-185514-a6a4), so the panel's word is not evidence.
+ * more" while the row was still there, so the panel's word is not evidence.
  */
 interface Teardown {
   /** loombot's Unbind answer: the status, or why it was not attempted. */
@@ -608,7 +607,7 @@ async function main(): Promise<void> {
     //
     // AND IT IS THE ACT UNDER TEST, NOT A FORMALITY: loombot's Unbind asks the account to revoke this machine
     // with the machine's OWN device session, and the row going away is the whole of what a working Unbind
-    // means. Card t20261021-185514-a6a4 is what happens when it is only assumed - seven rows, one per run.
+    // means. When it is only assumed, the rows pile up - seven rows, one per run.
     if (loombot && loombotCookieValue !== "") {
       try {
         const r = await fetch(`http://127.0.0.1:${port}/apis/account/unbind`, {
@@ -875,7 +874,7 @@ async function main(): Promise<void> {
       "loombot said `relay: connected`",
     ]);
 
-    // ── 4a. THE THIRD TAB ON ONE MACHINE (card t20261103-162746-54c1). Opt-in, because it opens two more real
+    // ── 4a. THE THIRD TAB ON ONE MACHINE. Opt-in, because it opens two more real
     // tabs and then waits up to two minutes on the page's own asking cadence.
     //
     // THE QUESTION IS THE DESIGN: "the full-map question is not loombot's to answer - the relay already knows the
@@ -943,7 +942,7 @@ async function main(): Promise<void> {
       throw new Error("loombot refused a session: " + (session.reason ?? "?"));
     }
     const sessionId = session.id;
-    // **AND THE FIRST MESSAGE IS SENT THE WAY A PAGE SENDS ONE** (2026-10-22, card t20261022-043219-09eb).
+    // **AND THE FIRST MESSAGE IS SENT THE WAY A PAGE SENDS ONE**.
     // `POST /apis/sessions` creates the row and delivers nothing now — that is what lets a first message carry a
     // picture — so the turn that registers the app is started on the session's own socket, with the cookie the
     // browser already holds. Waiting for an app after only the POST waits for a turn nobody asked for: measured
@@ -992,7 +991,7 @@ async function main(): Promise<void> {
       "loombot said `relay: peer=… joined` — the browser is on the device",
     ]);
 
-    // ── 6b. A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S PICKER (card t20261022-043219-09eb). Opt-in,
+    // ── 6b. A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S PICKER. Opt-in,
     // because it is a different question from the app panel's. The tab is ON THE PICKER at this moment —
     // Connect landed it there and step 7 is what sends it on to a session — so this is the one window in
     // which the page has no session in it, which is exactly the state the card is about.
@@ -1142,7 +1141,7 @@ async function main(): Promise<void> {
       `screenshot ${shot} (${bytes} bytes)`,
     ]);
 
-    // ── 7a. THE TAB THAT WAS ALREADY OPEN (card t20261029-022715-5649). Opt-in, because it kills the machine
+    // ── 7a. THE TAB THAT WAS ALREADY OPEN. Opt-in, because it kills the machine
     // twice and waits for it twice — a minute of measurement rather than a step of the app panel's run. It runs
     // AFTER step 7 because it RESTARTS loombot, and a restarted loombot has no apps registered (the agent that
     // registered them is gone): the app panel's step has to be measured on the machine that has them.
@@ -1379,7 +1378,7 @@ async function main(): Promise<void> {
       );
     }
 
-    // ── 7b. AN IMAGE PASTED, THEN THE CLIENT REFRESHED (card t20261022-030939-c6a3). Opt-in, because it is a
+    // ── 7b. AN IMAGE PASTED, THEN THE CLIENT REFRESHED. Opt-in, because it is a
     // different question from the app panel's and it waits a minute to ask half of it.
     let uploadReadings: unknown = null;
     if (has("--upload")) {
@@ -1405,7 +1404,7 @@ async function main(): Promise<void> {
       );
     }
 
-    // ── 7c. THE SETTINGS CLOSE, MEASURED ON THE RELAY'S SESSION PAGE (card t20261024-110104-aa28).
+    // ── 7c. THE SETTINGS CLOSE, MEASURED ON THE RELAY'S SESSION PAGE.
     // Opt-in, because it is a measurement and not a step of the app-panel run: the scroll the reader had,
     // the transcript's top NODE, the settings control's state, and whether the browser navigated - read
     // before and after one open and one close, on the deployment (`--settings-probe`) or on this tree's
@@ -1439,7 +1438,7 @@ async function main(): Promise<void> {
       );
     }
 
-    // ── 7d. A VISIT BEGINS ON THE CONVERSATION (card t20261025-022128-31f0). Opt-in, because it is a
+    // ── 7d. A VISIT BEGINS ON THE CONVERSATION. Opt-in, because it is a
     // measurement rather than a step: the doors a person opens a session by — the address, a reload, a row
     // in the session list — and the two halves of the state they must not confuse, on the machine's own
     // page AND on the relay's, in a 390x844 window (the phone the report came from).
@@ -1697,8 +1696,8 @@ async function main(): Promise<void> {
   // safety net and this rig still exits non-zero - which is how the seven rows before it went unnoticed.
   if (torn.leftBehind) {
     console.error(
-      "\n[rig] FAILED: the panel's Unbind did not take this machine off the account's list — card " +
-        "t20261021-185514-a6a4. The row was removed at the account so production is not left with it.",
+      "\n[rig] FAILED: the panel's Unbind did not take this machine off the account's list. " +
+        "The row was removed at the account so production is not left with it.",
     );
     Deno.exit(1);
   }

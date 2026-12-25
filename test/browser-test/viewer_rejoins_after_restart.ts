@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * **A FRAME WHOSE APP RESTARTED** — card t20261027-145404-6a9e, half two. Xiaohu: the viewer's app
+ * **A FRAME WHOSE APP RESTARTED**. Xiaohu: the viewer's app
  * exited, a FRESH instance registered where the old one died, and the panel's frame showed nothing until
  * he refreshed the page by hand.
  *
@@ -10,9 +10,8 @@
  *
  *   1. THE BYTES DID NOT CHANGE. loombot reaps a registration with its server (`registered.ts`), and the
  *      next instance registers the SAME page files. The panel re-points a frame on a new ETAG
- *      (`client/conversation.js` drawTabs), so equal bytes re-point nothing — by design (the card
- *      t20261025-201529-5968 branch), and a reload is exactly what the card says did NOT happen until
- *      somebody refreshed by hand.
+ *      (`client/conversation.js` drawTabs), so equal bytes re-point nothing — by design, and a reload is exactly what
+ *      did NOT happen until somebody refreshed by hand.
  *   2. THE APP'S NUMBERS RESTART. A new instance counts its `rev` from zero and its `reveal` from zero
  *      (ruling 2: loombot keeps no memory across a restart, and neither does an app). So the page's own
  *      HIGH-WATER MARK — `held`, the rev it has already handled — is a number from a LIFE THAT IS OVER,

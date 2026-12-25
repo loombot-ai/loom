@@ -1,6 +1,6 @@
 // A TOOL CALL WHOSE ARGUMENTS DID NOT PARSE — the shape an OpenAI-compatible endpoint produces when the
 // model's own `arguments` JSON is cut off: the output-token limit, or a stream that dies mid-argument, so
-// `finish_reason` is `length` and the string simply stops. Reported 2026-10-11 (card t20261011-025145-e0e0):
+// `finish_reason` is `length` and the string simply stops. Reported 2026-10-11:
 // `parseCompletion` handed that string straight to `JSON.parse`, the throw escaped the adapter, and
 // `retry.ts`'s own rule — "the harness treats a provider error as fatal by design" — parked the worker on
 // `Unterminated string in JSON at position 3147`, which is not a sentence anyone can act on.

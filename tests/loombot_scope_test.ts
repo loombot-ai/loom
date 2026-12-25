@@ -258,7 +258,7 @@ Deno.test("scope: two loombots cannot share a port, and the refusal is ONE sente
   // address is printed once and then lives in a bookmark, so a loombot that quietly moved to another port is a
   // loombot you cannot find.
   //
-  // **ONE LINE, BECAUSE THE BIND IS THE LOCK** (card t20261028-232753-abce): the kernel refuses the second
+  // **ONE LINE, BECAUSE THE BIND IS THE LOCK**: the kernel refuses the second
   // listener, so nothing here needs a lock file, a pid file or a scan of the workdir - what a person is owed
   // is the sentence and nothing else. The port, that another loombot is the likeliest holder, and `--port`.
   // The parenthetical is what the probe can add, and it goes INSIDE that sentence rather than after it.
@@ -348,7 +348,7 @@ Deno.test("scope: GET /apis/server answers loopback only, because it is how the 
         scope: dir,
         version: VERSION,
         hostname: Deno.hostname(),
-        // THE SERVER'S OWN IDENTITY AND THE PORT IT SERVES ON (2026-11-10, card t20261110-214539-c416):
+        // THE SERVER'S OWN IDENTITY AND THE PORT IT SERVES ON:
         // this rig never minted a relay section, so there is no id to report and `null` is the honest
         // answer. The PORT is the one the socket is really on, which is why this rig - started on 0 -
         // still reads a true number rather than the 0 it was told.
@@ -367,8 +367,7 @@ Deno.test("scope: GET /apis/server answers loopback only, because it is how the 
 });
 
 /**
- * **`/apis/server` REPORTS THE SERVER: THE ID IT DIALS AS, THE PORT IT SERVES ON, AND ITS LINK**
- * (2026-11-10, card t20261110-214539-c416).
+ * **`/apis/server` REPORTS THE SERVER: THE ID IT DIALS AS, THE PORT IT SERVES ON, AND ITS LINK**.
  *
  * WHY THIS IS A TEST AND NOT A SENTENCE: on 2026-11-09 this machine went unreachable after a relay deploy and
  * nothing anywhere could answer "is its link trying, and since when" - so the only tool anyone had was

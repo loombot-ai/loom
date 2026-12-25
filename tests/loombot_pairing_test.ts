@@ -556,7 +556,7 @@ Deno.test("pairing: the NAME check reaches the APP socket — an undeclared Host
 });
 
 Deno.test("pairing: the redirect to the door leaves ONE line, naming the path and the next", async () => {
-  // THE GAP THE CARD NAMES (t20261021-003315-7b45): the door's own line said who asked, but nothing said
+  // THE GAP THE CARD NAMES: the door's own line said who asked, but nothing said
   // what PUT the browser there - so an unexpected `GET /pairing` after a restart could only be guessed at,
   // and the guess about the log's own `device (no device)` was wrong. This is the other end of that story:
   // the answer the guard actually sends.

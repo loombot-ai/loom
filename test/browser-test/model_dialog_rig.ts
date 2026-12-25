@@ -1,4 +1,4 @@
-// THE SESSION MODEL DIALOG, AS A PERSON SEES IT (card t20261109-101443-b052).
+// THE SESSION MODEL DIALOG, AS A PERSON SEES IT.
 //
 // WHAT THIS CLOSES. `132a83f` rewrote the dialog: the pick is marked `chosen`, what is RUNNING has its own mark
 // from the machine (`SessionSummary.runningModel`), one line appears only when the two differ, and three

@@ -80,7 +80,7 @@ async function orphan(marker: string): Promise<number> {
     .output();
   const pid = Number(new TextDecoder().decode(out.stdout).trim());
   assert(Number.isInteger(pid) && pid > 0, "the spawner must report a pid");
-  // THE REPARENTING IS THE OS'S TO DO, and it is ASSERTED rather than waited out (card t20261109-193121-73a8):
+  // THE REPARENTING IS THE OS'S TO DO, and it is ASSERTED rather than waited out:
   // the fact being waited for is "the parent is gone", and `until` fails with that sentence instead of
   // leaving a later assertion to explain it.
   await until(
@@ -380,7 +380,7 @@ Deno.test("the startup sweep takes a dead run's leftover and spares a live run's
       async (user) => {
         // `user` is a child of this test: a live, non-suspect process naming the live run folder.
         assert(user.pid > 0);
-        // ONE OBSERVATION, VERIFIED, AND HANDED TO THE SWEEP (card t20261109-193121-73a8). `until` asks for the
+        // ONE OBSERVATION, VERIFIED, AND HANDED TO THE SWEEP. `until` asks for the
         // fact with a sentence when it never arrives, and passing `procs` means the sweep judges exactly the
         // snapshot just checked, so the two cannot disagree: a sweep that took its OWN `ps` could turn one
         // unreadable instant into a verdict about a fixture it was never shown.
@@ -418,7 +418,7 @@ Deno.test("the startup sweep takes a dead run's leftover and spares a live run's
         assertEquals(await alive(doomed), false, "pid " + doomed + " survived the sweep");
         // THE OS'S OWN ANSWER, not a rendering of the process table: "is this pid alive" is a syscall,
         // and a snapshot that came back empty would otherwise be reported as the sweep having killed a
-        // live run (measured, card t20261109-193121-73a8). Same identity `tests/spawned.ts` uses.
+        // live run (measured). Same identity `tests/spawned.ts` uses.
         assertEquals(
           pidAlive(spared),
           true,
@@ -438,7 +438,7 @@ Deno.test("the startup sweep takes a dead run's leftover and spares a live run's
 /**
  * A SWEEP THAT COULD NOT READ THE MACHINE SWEEPS NOTHING — and leaves a LIVE run's records alone.
  *
- * MEASURED BY FAULT INJECTION, card t20261109-193121-73a8. With a `ps` earlier on PATH that exits 1,
+ * MEASURED BY FAULT INJECTION. With a `ps` earlier on PATH that exits 1,
  * the table read answered `[]` and `sweepDeadRuns` read that as "nothing on this machine is alive": it
  * killed nothing (and `tests/doctor_test.ts:348` reported the sweep as broken), and then the
  * record-pruning loop found no owner for ANY record and rewrote those files as if every owner were gone
@@ -1058,7 +1058,7 @@ Deno.test("loom --doctor on a terminal: any other answer leaves them alone, and 
 });
 
 Deno.test("doctor: a model whose key variable this shell does not have is a ROW, and only then", () => {
-  // THE SAME FACT `loom` REFUSES A RUN OVER, in the table (card t20261108-160706-4711) - so a doctor run on
+  // THE SAME FACT `loom` REFUSES A RUN OVER, in the table - so a doctor run on
   // the broken machine answers "why will nothing run" without starting anything. The variable's NAME is the
   // whole of what a person needs from it.
   const report = render([], {

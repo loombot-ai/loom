@@ -146,7 +146,7 @@ The eleven shapes this suite's "red only under load" actually took, all fixed, a
    call pushed crosses two hops inside the test process (player socket -> the rig's relay -> the browser
    socket) while that call's JSON-RPC answer comes off a pipe, so the answer is READ first and the index
    then counts the older frame against the NEXT call - which pushes its own frame after it, so the red names
-   a show that call never sent (`app_viewer_edit_test.ts`, t20261020-205456-a1d9). Measured with 6 CPU
+   a show that call never sent (`app_viewer_edit_test.ts`). Measured with 6 CPU
    burners beside the file alone: that frame still in flight at the index **5 of 30** runs and the assertion
    red **2 of 40**, both printing the PREVIOUS call's `readonly: true` frame; with the wait moved onto that
    frame, **0 of 40** at the same load. An index into `page.got` is a claim that every earlier frame has

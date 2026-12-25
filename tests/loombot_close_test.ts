@@ -653,7 +653,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and not in a 
   // revoke a device, revoke every device - asks in the card `dialogConfirm` builds, and the card keeps the
   // question up while the answer is written up, so a refusal can stay in it.
   //
-  // AND IT NAMES WHAT DIES IN THE PRODUCT'S WORDS (card t20261106-071225-ebf0): what a person is about to lose
+  // AND IT NAMES WHAT DIES IN THE PRODUCT'S WORDS: what a person is about to lose
   // is their sessions, the jobs those sessions started, and a turn that is mid-flight - and where they come
   // back is an address. WOULD BREAK: the question losing what dies, or keeping "repl"/"worker" out of the
   // served string (the words are internal, and `tests/loombot_page_assets_test.ts` reads the bytes).

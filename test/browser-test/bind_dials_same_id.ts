@@ -1,5 +1,5 @@
 /**
- * **THE OWNER'S PRESS, IN A REAL CHROME, AGAINST A REAL LOOMBOT** (2026-11-11, card t20261110-214539-c416).
+ * **THE OWNER'S PRESS, IN A REAL CHROME, AGAINST A REAL LOOMBOT**.
  *
  * WHAT IT IS FOR. `tests/loombot_bind_dials_same_id_test.ts` pins the three ids to each other in-process;
  * this rig answers the question a test cannot: DOES THE PANEL A PERSON LOOKS AT COME BACK TO WORKING AFTER

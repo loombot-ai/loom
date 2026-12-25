@@ -61,7 +61,7 @@ async function orphanSleep(secs: number): Promise<number> {
 /**
  * The suspects, or a FAILURE naming why the machine could not be read.
  *
- * `orphanRows` answers `{ read: "unreadable" }` rather than `[]` now (card t20261109-232317-f26b), and a
+ * `orphanRows` answers `{ read: "unreadable" }` rather than `[]` now, and a
  * test that read that as "no suspects" would go green on a machine nobody looked at — which is the defect
  * one file over, in the tool's own sweep.
  */

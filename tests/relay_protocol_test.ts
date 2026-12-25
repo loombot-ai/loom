@@ -76,7 +76,7 @@ import {
   untagMessage,
 } from "../relay/protocol.ts";
 // THE MACHINE'S OWN LIST, imported so the two are held together rather than by eye: the relay's vocabulary IS
-// loombot's now (card t20261104-060017-0253), and a word added on one side alone is a word the edge refuses.
+// loombot's now, and a word added on one side alone is a word the edge refuses.
 import { SESSION_STATES as MACHINE_STATES } from "../loombot/state.ts";
 import { RIG_PORT } from "./fixtures/relay_fakes.ts";
 
@@ -1058,7 +1058,7 @@ Deno.test("peer tag: a message that cannot name its browser is refused by name, 
 });
 
 Deno.test("the state frame names the session, the state and when it began - and the shape is the BYTES", () => {
-  // WHAT REPLACED THE INTENT FRAME (card t20261104-060017-0253), and what came back to it on 2026-11-04: a turn's end
+  // WHAT REPLACED THE INTENT FRAME, and what came back to it on 2026-11-04: a turn's end
   // says ONE thing, once - the session, the state, when it began, and, WHEN SOMEBODY SHOULD BE TOLD, the banner's two
   // strings. The words are loombot's and not the session's: the machine decides both halves and the relay may not care
   // which is which (contract rule `notify-path-reads-no-state-words`).
@@ -1343,7 +1343,7 @@ Deno.test("peer: the joined ack is one spelling, and it is not a control the dev
  */
 
 Deno.test("the close-code table: every code distinct, every reason a sentence, and ONE terminal entry", () => {
-  // WHAT THIS TABLE IS FOR (2026-11-03, card t20261103-162746-54c1): the codes this protocol can send a browser
+  // WHAT THIS TABLE IS FOR: the codes this protocol can send a browser
   // were six constants in declaration order and no place that held the set, so the question "is any of these
   // sentences TERMINAL - does it tell a page to stop dialling for good?" could only be answered by reading the
   // file. It has an answer now, and the answer is asserted here and driven through the page in

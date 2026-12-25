@@ -1,4 +1,4 @@
-// THE SESSION-SWITCH REACH RIG (card t20261104-174810-7101).
+// THE SESSION-SWITCH REACH RIG.
 //
 // THE REAL PAGE BYTES (shared/web_page_html.ts PAGE + the real session bundle) IN HEADLESS CHROME OVER CDP,
 // with the session exchange FAKED AT THE TRANSPORT: `new WebSocket` is replaced before the page loads, so the

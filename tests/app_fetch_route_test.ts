@@ -8,7 +8,7 @@ import { happensWithin } from "./poll.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
- * **AN APP'S DATA IS ONE `fetch`, AND THIS IS THE SEAM** (card t20261024-022904-fb60).
+ * **AN APP'S DATA IS ONE `fetch`, AND THIS IS THE SEAM**.
  *
  * An app has no socket of its own: the page POSTs `{event, data}` to `/session/<id>/app/<name>/__event`, loombot
  * asks the app's SERVER over the player socket it already holds, and the answer is the app's own
@@ -228,8 +228,7 @@ Deno.test("`__event` cannot be registered as a file, so it can never be shadowed
 });
 
 /**
- * **A PUSH CARRIES THE APP'S NUMBER AND THE PARTS IT NAMED, AND LOOMBOT COMPARES NEITHER** (card
- * t20261024-061052-2740).
+ * **A PUSH CARRIES THE APP'S NUMBER AND THE PARTS IT NAMED, AND LOOMBOT COMPARES NEITHER**.
  *
  * `parts` says WHAT changed and `rev` says WHETHER a page has already handled it. Both are the app's own
  * words: this process carries them, because it has no idea what a page holds and no opinion about an
@@ -273,8 +272,7 @@ Deno.test("a push carries the app's parts and revision, and loombot relays both 
 });
 
 /**
- * **THE ANSWER CARRIES THE NUMBER AND THE NAMES, AND ONLY `reply` IS LOOMBOT'S** (card
- * t20261024-061052-2740).
+ * **THE ANSWER CARRIES THE NUMBER AND THE NAMES, AND ONLY `reply` IS LOOMBOT'S**.
  *
  * The answer is the ONLY way a page can learn which state it now holds, and that is what makes a save cost
  * one request instead of two: the page's own POST is answered with the new number, so the push that

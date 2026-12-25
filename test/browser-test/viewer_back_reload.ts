@@ -1,5 +1,5 @@
 #!/usr/bin/env -S deno run -A
-// ── THE OWNER'S GREY BACK, IN REAL CHROME (card t20261118: "back 按钮有问题，经常是灰色的") ──────────────
+// ── THE OWNER'S GREY BACK, IN REAL CHROME ("back 按钮有问题，经常是灰色的") ──────────────
 //
 // THE REPORT: the viewer's Back row is often grey. WHAT THE PAGE DOES: the row is `past.length === 0`
 // (`src/app.js` paintMenu), and `past` is one DOCUMENT's model of a walk the BROWSER owns — the entries
@@ -233,7 +233,7 @@ try {
   );
   check("and the landing is the end of the walk, as always", walked.back === "GREY", walked.back);
 
-  // ── THE NUMBERS: `history.length` AFTER EVERY WRITE, ON A DOCUMENT STARTED CLEAN (card t20261118) ────
+  // ── THE NUMBERS: `history.length` AFTER EVERY WRITE, ON A DOCUMENT STARTED CLEAN ────
   // Everything above reads the page's MODEL of the walk. These read the BROWSER's own count, which in a
   // subframe is the JOINT session history's length — every entry the panel and the app both made. A frame
   // navigation starts a new document on a new entry with nothing ahead of it, so every delta below is that

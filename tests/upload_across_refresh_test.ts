@@ -1,4 +1,4 @@
-// THE DECISION BEHIND THE IMAGE THAT 404'd AFTER A REFRESH (card t20261022-030939-c6a3).
+// THE DECISION BEHIND THE IMAGE THAT 404'd AFTER A REFRESH.
 //
 // Measured in a real browser through the real relay (rig run 2026-10-21): a pasted image's chip draws its
 // picture again after a REFRESH, and the fetch it makes is refused - because `startRemote` assigns `client`
@@ -36,7 +36,7 @@ async function platform(): Promise<{
 
 Deno.test("a client object with no link yet is NOT a tunnel: the request must queue", async () => {
   const { upNow } = await platform();
-  // THE RED CASE OF CARD t20261022-030939-c6a3. `startRemote` assigns `client` and only then dials, so this
+  // THE RED CASE. `startRemote` assigns `client` and only then dials, so this
   // is the state the page is in for the first second of every load. Read as "there is a client, send it" it
   // puts the request on a link that does not exist, `PeerHttp.request` throws `linkGone`, and the caller sees
   // a failure where the truth was "not yet".

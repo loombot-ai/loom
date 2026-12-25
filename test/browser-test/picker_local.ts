@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE LOCAL CLIENT'S NEW-SESSION PAGE, MEASURED IN A REAL BROWSER (card t20261022-043219-09eb).
+ * THE LOCAL CLIENT'S NEW-SESSION PAGE, MEASURED IN A REAL BROWSER.
  *
  * THE OTHER HALF OF `first_message_repro.ts`. That file drives the RELAY client at the edge, where the picker
  * is `client/pages/session.js` (the conversation module, with the chips and the upload phase) reached at

@@ -1,5 +1,5 @@
 /**
- * WHAT A CONNECT IS TOLD ABOUT A SESSION'S STATE (card t20261107-033909-4884: the owner's question was why
+ * WHAT A CONNECT IS TOLD ABOUT A SESSION'S STATE (the owner's question was why
  * the status row is EMPTY after connecting, and the answer is that nothing was ever sent).
  *
  * A `peer:"state"` FRAME IS A TRANSITION (`loombot/state.ts` SessionStates): the first observation of a session

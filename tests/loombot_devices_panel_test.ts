@@ -544,7 +544,7 @@ type Panel = {
 /**
  * The ids the sheet carries that the panel's script binds or writes to.
  *
- * `settingsview` IS IN THIS LIST SINCE 2026-10-23 (card t20261022-t20261023-024629-d583): the devices are a
+ * `settingsview` IS IN THIS LIST SINCE 2026-10-23: the devices are a
  * SECTION OF THE SHEET now, in the one document, so "the panel asked for the list at load" is the same
  * question as "was the sheet open at load". Without the element this rig would be a page that cannot open
  * the sheet, and every assertion about the load would pass for the wrong reason.
@@ -658,7 +658,7 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   });
   const both = [
     // The label the door gave it: the browser's own words about itself, which is exactly what must NOT be
-    // drawn back at the person reading the row that is asking (card t20261106-151811-c2ab).
+    // drawn back at the person reading the row that is asking.
     row("aaaa1111", "Mac · Chrome", true, true, null),
     row(
       "bbbb2222",
@@ -676,7 +676,7 @@ Deno.test("devices panel: one row each, no button on a revoked row, and revoke a
   const gone = list.children[1].children[0];
   // THE ROW MAKING THE REQUEST IS MARKED TWICE: the class the border hangs on, and its NAME. Colour alone is
   // not something a person can read out (the panel's own rule for the running model row) - and the name is the
-  // half that says it out loud (2026-11-06, card t20261106-151811-c2ab).
+  // half that says it out loud.
   assertEquals(live.className, "block current devrow");
   const liveText = JSON.stringify(live.children);
   assertStringIncludes(liveText, "this browser", "the asking row is named for what it is");
@@ -813,7 +813,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertEquals(revokeButton.textContent, "revoke", "the row's own verb is the question's door");
   revokeButton.onclick!({ preventDefault() {} });
   assertEquals(calls.length, 0, "asking sends NOTHING");
-  // THE QUESTION NAMES THE ROW THE WAY THE ROW NAMES ITSELF (card t20261106-151811-c2ab): this device is the one
+  // THE QUESTION NAMES THE ROW THE WAY THE ROW NAMES ITSELF: this device is the one
   // making the request, so it is 'this browser' here and in the list - not the label the door gave it.
   assertEquals(card(d).title!.textContent, "revoke this browser");
   assertStringIncludes(

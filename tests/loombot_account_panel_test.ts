@@ -486,7 +486,7 @@ Deno.test("panel: Unbind tells the account with the machine's own session, forge
 
     // 1 THE ACCOUNT WAS TOLD, IN THE ONE FORM THIS MACHINE HAS: ITS OWN DEVICE SESSION as a bearer token.
     // That is the act under test - the service lets a device session revoke exactly the device it is for.
-    // AND THE PATH IS THE ACCOUNT SERVICE'S (2026-11-08, card t20261108-195036-075d): both surfaces put every
+    // AND THE PATH IS THE ACCOUNT SERVICE'S: both surfaces put every
     // machine verb under `/apis/`, so THE ORIGIN tells them apart (this URL is `svc.base`, the account;
     // loombot's own `/apis/devices` and `/apis/account/bind` are on this machine's port), not the path.
     const at = svc.calls.indexOf("POST /apis/servers/" + deviceId + "/revoke");

@@ -1,6 +1,6 @@
 // `tools/entry_front_matter.ts --fix`, TESTED AS THE COMMAND IT IS - because the command is what promised.
 //
-// THE SHAPE (card t20261020-035139-91f8): the tool's own header, its `fix()` docstring, the pre-commit hook's
+// THE SHAPE: the tool's own header, its `fix()` docstring, the pre-commit hook's
 // refusal text and `tests/library_front_matter_guard_test.ts`'s failure message all say `--fix` quotes the
 // value, and it did NOT - three times in one night. Commit 57652d4 replaced the literal field list in KEY with
 // `FRONT_MATTER_FIELDS.join("|")` and wrote the group as `(?:`, while the loop below still destructured THREE

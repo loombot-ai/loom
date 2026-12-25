@@ -333,7 +333,7 @@ interface Step {
 /**
  * WHAT THE TEARDOWN MEASURED, so the run can report the account's answer instead of assuming it. `gone` is
  * the only one that is a verdict: loombot's own 409 used to say "the account has no machine of this id any
- * more" while the row was still there (card t20261021-185514-a6a4), so the panel's word is not evidence.
+ * more" while the row was still there, so the panel's word is not evidence.
  */
 interface Teardown {
   /** loombot's Unbind answer: the status, or why it was not attempted. */
@@ -727,7 +727,7 @@ async function main(): Promise<void> {
     //
     // AND IT IS THE ACT UNDER TEST, NOT A FORMALITY: loombot's Unbind asks the account to revoke this machine
     // with the machine's OWN device session, and the row going away is the whole of what a working Unbind
-    // means. Card t20261021-185514-a6a4 is what happens when it is only assumed - seven rows, one per run.
+    // means. When it is only assumed, the rows pile up - seven rows, one per run.
     if (loombot && loombotCookieValue !== "") {
       try {
         const r = await fetch(`http://127.0.0.1:${port}/apis/account/unbind`, {
@@ -1790,8 +1790,8 @@ async function main(): Promise<void> {
   // safety net and this rig still exits non-zero - which is how the seven rows before it went unnoticed.
   if (torn.leftBehind) {
     console.error(
-      "\n[rig] FAILED: the panel's Unbind did not take this machine off the account's list — card " +
-        "t20261021-185514-a6a4. The row was removed at the account so production is not left with it.",
+      "\n[rig] FAILED: the panel's Unbind did not take this machine off the account's list. " +
+        "The row was removed at the account so production is not left with it.",
     );
     Deno.exit(1);
   }

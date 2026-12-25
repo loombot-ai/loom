@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE (card t20261022-043219-09eb).
+ * A FIRST MESSAGE WITH A PICTURE, ON THE EDGE'S NEW-SESSION PAGE.
  *
  * THE PAGE THIS MEASURES IS THE RELAY CLIENT AT `/client/` — `HERE === "new"` in `client/conversation.js`,
  * because the page's path is neither `/session/<id>` nor `/server/<id>/session/<id>`. When this file was written there was NO LOCAL
@@ -450,7 +450,7 @@ export async function firstMessageOnPicker(
   );
   await until(chrome, HAS_CHIP, { what: "the pasted picture's chip", timeoutMs: 30_000 });
   // THE PASTE'S OWN STATE, and the reading this change rests on: nothing has been sent yet. A draft that held
-  // a POINTER would have left a file on the machine by now (card t20261022-030939-c6a3).
+  // a POINTER would have left a file on the machine by now.
   readings.afterPaste = await evaluate<Record<string, unknown>>(chrome, READ);
   const shotPasted = evidence + "/first-message-01-picker-pasted.png";
   shots.push(shotPasted);

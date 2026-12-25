@@ -21,7 +21,7 @@
 //     them (connecting, open, not answering, over), a failed read is retried by itself on a ladder, and an
 //     EMPTY BOARD and a page that never reached the app never sound alike.
 //
-// **THE PAGE HAS NO SOCKET** (card t20261024-022904-fb60): its data is one `fetch` to `__event`, and the
+// **THE PAGE HAS NO SOCKET**: its data is one `fetch` to `__event`, and the
 // fixture below ANSWERS that request. Something arriving drives the page the way it really does: the app's
 // answer carries the new state (`p.connect({showing})`), or the page is told to re-read (`p.changed({…})`),
 // which is the one `postMessage` the panel sends for a push.
@@ -29,7 +29,7 @@
 // READ THE BOARD, not the page, is the design (the record's own words): one parser, no second
 // implementation. `rules.ts` imports `tasks.ts`, and the page has no path, no fetch and no parser at all.
 //
-// **THE BODY IS NOT ON THE WIRE** (card t20261024-052218-0bb3). The list's frame carries what a ROW draws; a
+// **THE BODY IS NOT ON THE WIRE**. The list's frame carries what a ROW draws; a
 // card's brief is read when somebody opens that card (`card`), and a filter is a query the APP answers with
 // ids (`search`), because the body is on its side of the wire: a keystroke sends the query. The two failures
 // this could hide have a test each: a filter that does not reach the BODY (the search tests, and the
@@ -230,7 +230,7 @@ Deno.test("board rules: the LIST is a row per card, and the BODY is still what a
       ],
     );
 
-    // ONE UNREADABLE FILE DOES NOT FAIL THE READ (card t20260710-000000-0720): the file beside the good
+    // ONE UNREADABLE FILE DOES NOT FAIL THE READ: the file beside the good
     // record comes back in `broken`, named, while the search and the card still answer off the record that
     // DOES read. Before this, one stray file anywhere on the board made every frame an error — and the page
     // then drew either nothing or the last read it had.
@@ -341,14 +341,14 @@ Deno.test("board rules: a SELECTION is state — `ready` hands it back, and that
     // folds it, and no turn is spent anywhere in that path.
     assertEquals(remember(first.id, pointed, dir).showing, first.id);
     assertEquals(remember(null, pointed, dir).showing, null, "back to the list is a choice too");
-    // ...AND THE RULE THAT FOLDS IT SENDS NOTHING, which is a DECISION and not an omission
-    // (t20261009-193432-d5f1). A rule's frame is an ANSWER: written inside `onFrame`, it carries the asking
+    // ...AND THE RULE THAT FOLDS IT SENDS NOTHING, which is a DECISION and not an omission.
+    // A rule's frame is an ANSWER: written inside `onFrame`, it carries the asking
     // request's `reply` id and reaches ONLY the page that asked. So `actions` here would reach this page,
     // which has already moved, and nobody else. What keeps a click local is that the rule writes NO FRAME
     // AT ALL, which is what this assertion pins; the two kinds of frame are stated once, in rules.ts
     // above `event()`.
     // (IT NAMES THE TWO PARTS THAT MOVED, which is the other half of the same answer: `shown` and the card
-    // that travels with it — card t20261024-061052-2740.)
+    // that travels with it.)
     assertEquals(event("showing", { id: own }, pointed), {
       state: { showing: own },
       parts: ["shown", "card"],
@@ -383,7 +383,7 @@ Deno.test("board rules: a SELECTION is state — `ready` hands it back, and that
 
 /**
  * The fields of a document event this page reads: `target` and `key` for the menu logic, and `detail` for
- * `loom/app-changed`, whose one field is the app's revision (`e.detail.rev`, card t20261024-061042-9b1e).
+ * `loom/app-changed`, whose one field is the app's revision (`e.detail.rev`).
  */
 interface DocEvent {
   target?: El;
@@ -467,8 +467,7 @@ const app = {
   /**
    * THE APP'S STATE VERSION, or null for "this app keeps none" — the default, so every test written
    * before the revision existed reads exactly the frames it was written against. `answerFor` puts it on
-   * every frame when it is set, which is what `channel.ts` does in the real thing (card
-   * t20261024-061052-2740).
+   * every frame when it is set, which is what `channel.ts` does in the real thing.
    */
   rev: null as number | null,
 };
@@ -482,8 +481,7 @@ let held: (() => void)[] = [];
  * sameness is the point of the two helpers it reaches for: a `board` frame carries `rowsOf(records)` and a
  * `card` carries `rendered(record)`, so the page is never handed more than the real app sends. **A RIG MORE
  * GENEROUS THAN THE APP IS A TEST THAT PASSES WHILE THE PAGE ASKS THE WIRE FOR SOMETHING IT DOES NOT HAVE**
- * — which is exactly what "the page draws a row out of the list's frame" has to be held to
- * (t20261024-052218-0bb3).
+ * — which is exactly what "the page draws a row out of the list's frame" has to be held to.
  */
 function answerFor(event: string, data: Record<string, unknown> = {}): Record<string, unknown> {
   if (app.next !== null) {
@@ -515,7 +513,7 @@ function answerBody(event: string, data: Record<string, unknown>): Record<string
       },
     };
   }
-  // THE TWO READS THAT REPLACED THE CORPUS (card t20261024-052218-0bb3): one CARD, and the ids a query
+  // THE TWO READS THAT REPLACED THE CORPUS: one CARD, and the ids a query
   // matches. Both answer from the same records the board frame was built from, through the rules' own
   // functions — so the page cannot be tested against a richer app than the one it ships against.
   if (event === "card") {
@@ -803,8 +801,7 @@ async function runPage(
   // THE TWO FACTS A REAL DOCUMENT GIVES THE PAGE and a fake DOM has to give it too: whether this tab is
   // HIDDEN (a background tab gets no dial), and the event that says it stopped being one.
   // THE DOCUMENT'S OWN LISTENERS, typed with the event they are handed: the page listens for `pointerdown`
-  // and `keydown` at the document to close its menu, so the rig has to be able to fire one WITH a target
-  // (card t20261021-063446-f637).
+  // and `keydown` at the document to close its menu, so the rig has to be able to fire one WITH a target.
   const docListeners: Record<string, (e?: DocEvent) => void> = {};
   const document = {
     getElementById: byId,
@@ -954,7 +951,7 @@ async function runPage(
     /**
      * SOMETHING CHANGED IN THE APP, and the page is told the way the panel tells it: ONE document event
      * with the NAMES of the parts the app changed as its `detail` (`rules.ts` `parts`), no id and no
-     * payload (card t20261024-061052-2740).
+     * payload.
      *
      * `parts` is that list: pass an array to name parts, `[]` for "named, and nothing moved", and NO
      * ARGUMENT AT ALL for a push that names none — which a page must read for, exactly as before names
@@ -1020,7 +1017,7 @@ Deno.test("board page: `ready` is the FIRST thing it sends, and a click reports 
   // list was drawn from, so the thing a person pressed is answered by the next paint.
   assertEquals(p.els("detail").hidden, false);
   assertEquals(p.asked()[1], { event: "showing", data: { id: BOARD[0].id } });
-  // **AND THE BRIEF IS ITS OWN REQUEST** (t20261024-052218-0bb3): the row is a summary, so a click costs
+  // **AND THE BRIEF IS ITS OWN REQUEST**: the row is a summary, so a click costs
   // exactly two mechanical events — the selection, which is the app's fact, and the card, which is the
   // brief. Neither is a turn, and neither is the list's frame being asked for more than a row.
   assertEquals(p.asked()[2], { event: "card", data: { id: BOARD[0].id } });
@@ -1066,7 +1063,7 @@ Deno.test(
     const before = p.attempts();
 
     // **A WORD THAT APPEARS ONLY IN THE BODY STILL FINDS THE RECORD, AND THE PAGE DOES NOT HAVE THE BODY.**
-    // That is the whole risk of this change (t20261024-052218-0bb3): the query goes to the app, which reads
+    // That is the whole risk of this change: the query goes to the app, which reads
     // the record off disk (`rules.ts` `matches`), and what comes back is the ids that match. The fixture's
     // second record says "zanzibar" in its `why` and in an acceptance criterion — in its title, never.
     p.type("zanzibar");
@@ -1175,7 +1172,7 @@ Deno.test("board page: tags are visible on the ROW, and the detail is the whole 
     "the detail takes the place of the list, at every width",
   );
   // THE ROW'S FACTS ARE ON SCREEN BEFORE THE CARD ARRIVES, and the card is one request away: what a person
-  // pressed is answered immediately, and the brief fills in when the app answers (t20261024-052218-0bb3).
+  // pressed is answered immediately, and the brief fills in when the app answers.
   assertStringIncludes(detail.text(), "Taken", "the title comes from the row, at once");
   assertStringIncludes(detail.text(), "reading this card");
   await p.settle();
@@ -1243,7 +1240,7 @@ Deno.test("board page: a task id in `links` opens that task here, and one the bo
   // to load a 404 into this frame and take the app with it.
   assertEquals(p.els("list").hidden, true);
   assertStringIncludes(p.els("detail").text(), "A task");
-  // **OPENING A CARD IS ONE REQUEST, AND IT IS THE CARD** (t20261024-052218-0bb3): the detail's brief is read
+  // **OPENING A CARD IS ONE REQUEST, AND IT IS THE CARD**: the detail's brief is read
   // when somebody opens a card, so a link that opens one asks for it, and nothing else travels — no turn is
   // spent.
   assertEquals(p.attempts(), sent + 1, "opening a task reaches nobody");
@@ -1344,7 +1341,7 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
   await p.fail("record /w/board/open/not-a-record.md has no complete front matter");
   assertStringIncludes(p.els("note").text(), "not-a-record.md");
   assertEquals(p.els("note").classList.contains("bad"), true);
-  // **AND THE ROWS STAY** (card t20261025-051703-9964): the last read is what the board said, so it is still
+  // **AND THE ROWS STAY**: the last read is what the board said, so it is still
   // on the screen and the failure is drawn beside it — the same rule the block below asserts from the other side.
   assertEquals(p.rows().length, BOARD.length, "the last read is still on the screen");
 
@@ -1369,7 +1366,7 @@ Deno.test("board page: Refresh and Close are its two BUTTONS, and an unreadable 
 });
 
 /**
- * THE FAREWELL IS WHAT A CLOSE ENDS WITH NOW (card t20261027-025619-fb7e): `player_left` rides on the
+ * THE FAREWELL IS WHAT A CLOSE ENDS WITH NOW: `player_left` rides on the
  * request the page asked while the app ended (`channel.ts` `unmount`), so the page that pressed Close is
  * TOLD — the terminal sentence, with the reason — instead of inferring it from a 404.
  */
@@ -1390,7 +1387,7 @@ Deno.test("board page: a farewell riding on a request draws the terminal state, 
 
 /**
  * **THE MENU CLOSES ON THE PRESS THAT LANDS ELSEWHERE, AND ON ESCAPE — which a native `<details>` does not
- * do** (card t20261021-063446-f637: "the menu inside an app does not collapse when he clicks elsewhere"). The
+ * do** ("the menu inside an app does not collapse when he clicks elsewhere"). The
  * disclosure is still the browser's, and the look is still shared/theme.ts's; these two lines of menu logic
  * are the page's, because a stylesheet cannot listen. The VIEWER's page has had the outside press since it was
  * written and this one had neither -- so a press on the card, the search box or the page background left the
@@ -1433,7 +1430,7 @@ Deno.test("board page: a press anywhere but the menu shuts it, and so does Escap
 });
 
 Deno.test("board page: Refresh and Close are the two ROWS of the one header menu, and the two grey lines carry their full text in title", async () => {
-  // REFRESH AND CLOSE ARE REACHABLE AND IDENTIFIABLE (card t20261020-181818-5573, the viewer tree): the header
+  // REFRESH AND CLOSE ARE REACHABLE AND IDENTIFIABLE (the viewer tree): the header
   // is title + ONE <details>/<summary> menu whose look is the theme's (.loom-menu/.loom-menu-panel,
   // shared/theme.ts), with the verbs as plain rows inside it — each with an id, a role that says it is a menu
   // row, its own name as visible text, and the same words in title. A row of words IS its name; the icon is
@@ -1693,7 +1690,7 @@ Deno.test("board page: the address is on the page, and the page NEVER navigates 
 // `acceptance` item ARE markdown strings, and the SHARED renderer — `loom/library/file-viewer/render.ts`,
 // the one the file viewer's view mode already uses — runs over them in `rules.ts`, so a frame carries the
 // HTML BESIDE the record's text. The text stays because the SEARCH reads it — `rules.ts` `matches` runs
-// over `why` and `acceptance` off the record on disk (`t20261024-052218-0bb3` moved it there from app.js) —
+// over `why` and `acceptance` off the record on disk —
 // and the page only ever INJECTS what the server rendered.
 //
 // The three tests below are the ones that BITE: the first that the rendering happened at all, the second
@@ -1717,8 +1714,8 @@ Deno.test("board rules: a card's frame carries its markdown RENDERED, and its ow
       why: MD_WHY,
       acceptance: [MD_ACCEPT, "plain"],
     });
-    // THE CARD, not the list: the frame that carries a body is the one somebody asked for by opening it
-    // (t20261024-052218-0bb3), and this is the frame whose HTML the page injects.
+    // THE CARD, not the list: the frame that carries a body is the one somebody asked for by opening it,
+    // and this is the frame whose HTML the page injects.
     const rec = cardFrame(dir, made.id).record as Record<string, unknown>;
     assertEquals(
       (boardFrame(dir).records as Array<Record<string, unknown>>)[0].whyHtml,
@@ -1790,7 +1787,7 @@ Deno.test("board page: a card's markdown is DRAWN, and the record's own text is 
     });
     // THE RECORDS AS THE APP READS THEM — the FULL ones, because the page asks the app for a card and the
     // app answers with what is on disk. The list's frame carries rows of these; the BODY only ever arrives
-    // in the `card` answer (t20261024-052218-0bb3).
+    // in the `card` answer.
     const records = readBoard(dir).records;
     const p = await runPage();
     await p.connect({ records });
@@ -2195,7 +2192,7 @@ Deno.test("task board: `refresh` re-reads the board for every page, as an ACTION
 
 /**
  * **A TASK'S STATUS CHANGE NEVER MOVES THE CARD A READER HAS OPEN** — Xiaohu's own fear, stated as a check
- * (card t20261024-061052-2740, acceptance 3, and the acceptance that matters most).
+ * (the check that matters most).
  *
  * The agent moves a task between states and tells the pages so: the app names `list` and nothing else
  * (`rules.ts` `refresh`). A page with a card open is drawing `card` and `shown`, so the notification costs
@@ -2235,7 +2232,7 @@ Deno.test("board page: a status change in the list does not move the card a read
 });
 
 /**
- * **A NAME THIS PAGE DOES NOT KNOW MEANS READ** (card t20261024-061052-2740, acceptance 1) — the rule that
+ * **A NAME THIS PAGE DOES NOT KNOW MEANS READ** — the rule that
  * makes a name safe. It may be a part of an app newer than this page, and the page cannot tell that from a
  * part it does not draw, so it reads: a name can cost a request, never an update.
  */
@@ -2270,7 +2267,7 @@ Deno.test("board page: an unknown part name, and a push with no names, both mean
 });
 
 /**
- * **THE APP'S OWN RULES SAY WHICH PARTS EACH RESULT CHANGED** (card t20261024-061052-2740), asserted on the
+ * **THE APP'S OWN RULES SAY WHICH PARTS EACH RESULT CHANGED**, asserted on the
  * shipped module rather than through a page: this is what the agent's `refresh` and `select` reach every
  * page as, and the names are the whole contract between the two halves.
  */
@@ -2289,7 +2286,7 @@ Deno.test("task board rules: the names a result carries, and `shown` is never in
   assertEquals(event("ready", {}, { showing: null })?.parts, undefined);
 });
 
-// ── THE LAST READ IS KEPT (card t20261025-051703-9964) ───────────────────────────────────────────────
+// ── THE LAST READ IS KEPT ───────────────────────────────────────────────
 //
 // THE DEFECT, reported from a phone. The panel reloads an open frame when the app's version moves — and a
 // restart of the app's MCP re-registers, so it moves — and every row this page held was a variable. What came

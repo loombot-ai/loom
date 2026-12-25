@@ -1,7 +1,7 @@
 #!/usr/bin/env -S deno run -A
 /**
  * THE FIRST FAILURE MUST NOT BE VISIBLE, AND THE SECOND MUST BE THE TRUTH - in a REAL CHROME, through an EDGE
- * STAND-IN (card t20261123-212727-7052).
+ * STAND-IN.
  *
  *   deno run -A test/browser-test/no_machine_retry.ts [--keep]
  *

@@ -164,7 +164,7 @@ Deno.test("account: a code nobody approves is polled DEVICE_POLLS times, an inte
 });
 
 Deno.test("account: a NON-JSON answer is a sentence about the service, and never a raw SyntaxError", async () => {
-  // **FINDING 12 OF CARD t20261020-0844.** The two device-flow reads had no `.catch` while `renewLease` and
+  // The two device-flow reads had no `.catch` while `renewLease` and
   // `revokeSelf` both had one, so anything in front of the account service that answers HTML - a proxy, a
   // gateway, a captive portal - reached the caller as `Unexpected token '<'` from `.json()`. Measured here as
   // the sentence a person gets instead: the mint names the service and the status, and the poll names the
@@ -299,7 +299,7 @@ Deno.test("account: a machine the account no longer has is sent to the credentia
     return told as { reason: string; gone?: boolean };
   };
 
-  // **THE ONE ANSWER THAT IS ABOUT THE ACCOUNT** (2026-10-21, card t20261021-185514-a6a4). Revoking a machine
+  // **THE ONE ANSWER THAT IS ABOUT THE ACCOUNT**. Revoking a machine
   // from the account page is what takes it OFF that account - `revokeDevice` matches only a row whose
   // `revoked_at IS NULL` - so that machine's own Unbind is answered `404 no_such_device`. The sentence the
   // caller builds on that reason names the one thing that IS left: this workdir's own credential, by path, and
@@ -389,7 +389,7 @@ Deno.test("account: revoking self posts to the ACCOUNT's own path, with no /apis
   // **A DEVICE SESSION'S OWN REVOKE IS A SUCCESS** - `revokeMachine` reads a browser cookie first and, with
   // none, the machine's own device session, so this is the machine taking ITSELF off the list.
   assertEquals(await revokeSelf({ account, fetch: spy }), { revoked: true });
-  // **AND THE PATH IS THE ACCOUNT'S, WHICH HAS NO `/apis` ON IT** (card t20261021-185514-a6a4). loombot's own
+  // **AND THE PATH IS THE ACCOUNT'S, WHICH HAS NO `/apis` ON IT**. loombot's own
   // actions live under `/apis`; this URL is the account service's, and a prefix here sends the POST to the web
   // site, which answers 405 with a body that is not JSON - seven machine rows on the test account, one per rig
   // run, is what that cost.

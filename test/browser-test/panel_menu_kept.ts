@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE ROW MENU'S OPEN/CLOSE, MEASURED ON A SCROLLED LIST IN A REAL BROWSER (card t20261109-165042-d2e5).
+ * THE ROW MENU'S OPEN/CLOSE, MEASURED ON A SCROLLED LIST IN A REAL BROWSER.
  *
  * THE QUESTION THIS ANSWERS, and it is the whole of the card: does an interaction in `client/panel.js` lose
  * something the DOM holds - focus, or the list's scroll position - when the page redraws? A redraw here is

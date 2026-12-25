@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * AN IDLE PANEL'S REQUESTS, AND WHAT ASKED for each (card t20261104-065342-1355).
+ * AN IDLE PANEL'S REQUESTS, AND WHAT ASKED for each.
  *
  * THE CLAIM THIS MEASURES: a page nobody is touching still makes one request every ~11.5 s, and on the relay
  * each one is a frame each way through the Durable Object, which is what wakes it (~314 wakes an hour). The
@@ -14,7 +14,7 @@
  *   deno run -A --config <tree>/deno.json test/browser-test/idle_panel_frames.ts \
  *     --tree <tree> --phase before|after --out <file.json> [--idle 3600000] [--page /|/session/<id>] [--shot <dir>]
  *
- * WHAT IT MEASURED (card t20261104-065342-1355, this tree at 8a90dcd, evidence in `evidence-idle-panel/`):
+ * WHAT IT MEASURED (this tree at 8a90dcd, evidence in `evidence-idle-panel/`):
  *
  *   page                    idle        asks   frames out   frames in   a change made elsewhere
  *   /session/<session>            3,600,048ms   0     0            0            on screen in 285 ms

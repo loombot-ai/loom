@@ -786,7 +786,7 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
     );
     // THE WORD IS `closed` AND IT IS THE ROW'S OWN: a session with no worker has no state to be in
     // (`loombot/state.ts` `stateOf`), so the row says so from `open` rather than claiming `idle` for a
-    // conversation nothing is listening to (card t20261104-060017-0253).
+    // conversation nothing is listening to.
     assertEquals(
       pick(labelled.sess.id).state,
       "closed",
@@ -1111,7 +1111,7 @@ Deno.test("registry: closing a session WRITES its traces — on a stop and at sh
 });
 
 Deno.test("registry: a throwaway first line leaves NO name yet, and the first real request names the row", async () => {
-  // THE ROW'S HALF OF THE SUBSTANCE RULE (card t20261109-232902-c4fa). Two facts, told apart on the panel:
+  // THE ROW'S HALF OF THE SUBSTANCE RULE. Two facts, told apart on the panel:
   //
   //   - a session nobody has said anything in is `(unnamed)` — nothing exists to name;
   //   - a session WITH turns whose requests never said what the work is is `(no name yet)` — not the same
@@ -1185,7 +1185,7 @@ Deno.test("registry: a throwaway first line leaves NO name yet, and the first re
 });
 
 /**
- * **THE PANEL IS ORDERED BY LAST USE, NOT BY WHEN IT WAS MADE** (card t20261123-213253-de24).
+ * **THE PANEL IS ORDERED BY LAST USE, NOT BY WHEN IT WAS MADE**.
  *
  * The row the owner reported: a session created fifteen days ago and used an hour ago sat UNDER one created
  * three days ago and never opened. The reason was that the closed group's key was `stoppedAt` — the last
