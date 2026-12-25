@@ -436,8 +436,8 @@ const dirOf = (abs: string): string => abs.slice(0, abs.lastIndexOf("/"));
 
 /**
  * A PATH AS A PERSON READS IT. `rel` is right for everything UNDER the root — but the ROOT ITSELF has no
- * root-relative spelling, so `rel(ROOT)` is the ABSOLUTE path, which is what put "/Users/xxie/Workspace/
- * loom" in the listing's head on Xiaohu's phone (2026-10-27, card t20261027-025619-fb7e). The root reads
+ * root-relative spelling, so `rel(ROOT)` is the ABSOLUTE path, which is what put the developer's whole home
+ * path in the listing's head on Xiaohu's phone (2026-10-27). The root reads
  * as its BASENAME: the security boundary a person is standing at is named "loom", not by where it happens
  * to live on this machine.
  */

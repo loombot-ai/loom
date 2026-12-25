@@ -124,8 +124,8 @@ export function sameRepo(a: string, b: string): boolean {
  *
  * **A WORKTREE'S SIBLINGS ARE NOT THE REPOSITORY'S SIBLINGS** (2026-12-11, the first real run). The candidate
  * list was `../library` / `../loombot-ai/library` from the repo root, which is right in the main checkout and
- * WRONG in a worktree: from `/Users/xxie/Workspace/loom-wt/212f` the mirror is at
- * `/Users/xxie/Workspace/loombot-ai/library`, two levels up and across. `git rev-parse --git-common-dir`
+ * WRONG in a worktree: from `~/Workspace/loom-wt/212f` the mirror is at
+ * `~/Workspace/loombot-ai/library`, two levels up and across. `git rev-parse --git-common-dir`
  * answers the shared `.git`, whose parent is the MAIN checkout - so the search asks the repository where its
  * siblings are, rather than the worktree it happens to be in.
  */
@@ -153,7 +153,7 @@ export async function resolvePublicDir(root: string): Promise<string> {
     // **A CANDIDATE THAT IS NOT THERE IS SKIPPED, NOT FATAL** (2026-12-11, the first real run): `git()` spawns
     // WITH the candidate as its cwd, so a path that does not exist fails to spawn - and `Deno.Command` throws
     // rather than answering a status. Measured: `deno task library:mirror --dry` died with
-    // `Failed to spawn '/usr/local/bin/git': No such cwd '/Users/xxie/Workspace/library'` on a machine where the
+    // `Failed to spawn '/usr/local/bin/git': No such cwd '<home>/Workspace/library'` on a machine where the
     // SECOND candidate is the checkout. A search that dies on its first miss is not a search.
     let top: Run;
     try {

@@ -1621,7 +1621,7 @@ await Promise.resolve(stopped);`,
 //
 // Measured on 2026-11-08: a run with twenty sub-agents answered ONE key in the store — a compaction
 // archive — and not one of the twenty logs held a `trace upload` line. Every one of them had been spawned
-// with a `dir` of its own (`/Users/xxie/Workspace/loom`, `/Users/xxie/Workspace/loombot-ai/loom-hq`), and
+// with a `dir` of its own (`~/Workspace/loom`, `~/Workspace/loombot-ai/loom-hq`), and
 // `AgentWorker.#upload` asked THAT folder for consent — a lane checkout holds no `.loom/consent.json`, so
 // `captureSegment` answered `no-consent`, which `#upload` says nothing about. The whole tree vanished in
 // silence while the run's own sink was built from, and its credential read out of, the folder that HAD

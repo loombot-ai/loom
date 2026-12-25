@@ -256,8 +256,8 @@ export function turnBoundMs(streams: boolean | undefined): number {
  * The worst HEALTHY cold path measured is ~1.1s and is dominated by one thing: a `credential_process`
  * subprocess. 10s is nine times that and three orders of magnitude above the warm path that every
  * turn after the first takes, so this bound cannot fire on a healthy call — the property that matters.
- * It is deliberately not tighter: a `credential_process` that must refresh (`ada` doing an
- * mwinit/conduit round trip, `aws sso login` writing a token file) legitimately takes seconds, and
+ * It is deliberately not tighter: a `credential_process` that must refresh (a helper doing
+ * an SSO round trip, `aws sso login` writing a token file) legitimately takes seconds, and
  * cutting that off would turn a slow login into a failed turn.
  *
  * **WHY THE STALL HAPPENS, which the case file lists as unknown.** `credential_process` is run by

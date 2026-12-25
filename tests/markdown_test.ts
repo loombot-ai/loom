@@ -468,7 +468,7 @@ Deno.test("markdown: a wrapped line that exactly fills its column stays inside t
   // already fills the column exactly, `w - (w + 1)` is negative, `Math.max(0, …)` clamps it, and
   // the cell renders one column wider than its own border. It needs a wrap point landing exactly
   // on the boundary, which is why every 80-column test passed while this was broken.
-  const src = "| | assistantbenchmark.com | lobster-gym |\n|---|---|---|\n" +
+  const src = "| | assistantbenchmark.com | example-gym |\n|---|---|---|\n" +
     "| Published task text | yes | yes (instruction.md) |\n" +
     "| Judge | human, 1-10 anchors | BedrockJudge vs reference.md rubric |\n" +
     "| Determinism | none (real world, one run) | pinned state + clock + version-locked corpus |\n" +

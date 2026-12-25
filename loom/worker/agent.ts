@@ -477,7 +477,7 @@ interface AgentWorkerInit extends WorkerInit {
    * THE FOLDER WHOSE `.loom/consent.json` GOVERNS MY SEGMENTS: the RUN's workdir, not my own.
    *
    * MY `workdir` IS WHERE I WORK, WHICH IS NOT THE SAME QUESTION AS WHO CONSENTED. A sub-agent is spawned with
-   * a `dir` - `/Users/xxie/Workspace/loom`, a worktree under the run's tmp, a lane's checkout - and a run's
+   * a `dir` - `~/Workspace/loom`, a worktree under the run's tmp, a lane's checkout - and a run's
    * ten sub-agents routinely work in three different folders. Asked of those folders, consent reads OFF (there
    * is no `.loom/consent.json` in somebody else's checkout) and `captureSegment` answers `no-consent` SILENTLY,
    * so every sub-agent of a consented run stored nothing while the run's own sink was built from, and its
