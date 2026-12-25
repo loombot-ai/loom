@@ -3,7 +3,7 @@
 // TWO PAGES NEED IT, AND NEITHER MAY HAVE A COPY OF ITS OWN. The pairing page signs a device in with the
 // key in IndexedDB. So does the PANEL, whose own read meets a 401 the moment the session cookie's
 // Max-Age runs out (`SESSION_TTL_MS`, sessions.ts) -- and a panel that answered that 401 by leaving the page
-// is the "the page refreshed itself" Xiaohu reported: the door signed the device back in silently and re-
+// is "the page refreshed itself": the door signed the device back in silently and re-
 // turned to the same screen, throwing away an unsubmitted composer on the way. What the two pages must
 // agree about to the byte is the message a device signs, which is `device_auth.ts`'s subject and the reason
 // there is one copy of it rather than two.
@@ -78,8 +78,8 @@ async function post(path, body) {
  * A THROTTLED ATTEMPT IS NOT A REJECTED CODE, and this sentence is what stops a page saying it was.
  *
  * The throttle (five free failures, then a doubling wait) answers 429 in text/plain with a Retry-After
- * header, so there is no JSON for post() to read - and the old fallback told a person whose code was
- * CORRECT "That code was not accepted." That is false, and it carries no next step. Waiting is the one
+ * header, so there is no JSON for post() to read - and a fallback that told a person whose code was
+ * CORRECT "That code was not accepted." would be false, and carry no next step. Waiting is the one
  * thing the answer does support, so the wait is what this says. null means "not throttled": every other
  * refusal keeps the server's own words, which is what a wrong code gets.
  */
@@ -90,7 +90,7 @@ function waitSentence(answer) {
     (Number.isFinite(secs) && secs > 0 ? secs + "s" : "a minute") + ".";
 }
 /**
- * SIGN THIS DEVICE BACK IN, AND NEVER MOVE THE PAGE (2026-10-06).
+ * SIGN THIS DEVICE BACK IN, AND NEVER MOVE THE PAGE.
  *
  * The whole exchange is the one the door has always run for a device whose key is already in the lock:
  * POST the device id to /pairing/challenge for a nonce, sign prefix:id:nonce with the stored key, POST

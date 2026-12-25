@@ -1,5 +1,5 @@
-// THE BLOCK, THE LIST AND THE TITLE - the product one drawing, without the panel state (owner, 2026-11-29:
-// the panel components used on other pages).
+// THE BLOCK, THE LIST AND THE TITLE - the product one drawing, without the panel state, so the panel components
+// can be used on other pages.
 //
 // WHAT IS HERE IS THE DRAWING: props in, a DOM node out, and nothing read from a module-level variable. What is
 // NOT here is the page half - what the dots mean, which menu is open, what a press does. Those stay in
@@ -9,10 +9,9 @@
 
 // THE BLOCK - one title, one body, one action line - and the two things that go with it.
 //
-// **THE ROW PATTERN IS THE PRODUCT'S BLOCK** (owner, 2026-12-04: 我们有一个row的pattern，一个title，右边一个状态组件，
-// 下面是内容，再下面是actions). It was `Row()`, an 18-field object whose callers each filled a different subset,
-// and the account page's four cards were the same shape drawn again by hand. One component draws a list row and
-// a card; what makes it one or the other is the Title a page passes.
+// **THE ROW PATTERN IS THE PRODUCT'S BLOCK**: a title, a state component at its right, the content under it,
+// and the actions under that. One component draws a list row and a card; what makes it one or the other is the
+// Title a page passes.
 //
 // THE SHAPE:
 //
@@ -38,7 +37,7 @@
 /**
  * ONE TITLE, AT ONE OF TWO SIZES THE TYPE SCALE HAS - `row` (the label size, 14), `card` and `welcome` (the body
  * size, 16). A title is one thing and its size is a parameter, so there is no `RowTitle` beside a `CardTitle` -
- * there is `Title({ size })`. `hero` is gone: 20px had no caller.
+ * there is `Title({ size })`.
  *
  * `wrap: true` is the one exception to a title's single line: a title a person CHOOSES BETWEEN (a model row) is
  * drawn whole and wraps, because an ellipsis there hides the half the choice is about.
@@ -69,16 +68,16 @@ export function Block(props) {
   const p = props;
   const el = document.createElement("div");
   el.className = "block" + (p.current ? " current" : "") + (p.className ? " " + p.className : "");
-  // **A BLOCK WITH NO ADDRESS IS A BUTTON, NOT A LINK** (owner, 2026-12-01: 难道没有href的时候不应该用<a>？). An `<a>`
+  // **A BLOCK WITH NO ADDRESS IS A BUTTON, NOT A LINK.** An `<a>`
   // with no `href` has no role, no keyboard focus and no Enter key, and every handler on a page that looks for a
   // block's link will take it for one. A block whose caller gave it no `href` is a block whose press is an
   // ACTION, and a button is what an action is drawn with.
-  // **THE PRESS IS A LINK, A BUTTON, OR NOTHING** (owner, 2026-12-05: 没有href或onclick的时候就是plain). Three
+  // **THE PRESS IS A LINK, A BUTTON, OR NOTHING.** Three
   // cases and no fourth: an `href` is a link, an `onclick` is a button, and neither is a block that is not a
   // press at all - a dialog, whose body is a form and whose action line is where the presses are. A div has no
   // role, no focus and no Enter key, which is exactly right for a surface nobody is meant to press.
-  // **THE PROPS ARE OURS, SO THEY ARE READ, NOT PROBED** (2026-12-05, card e2a8): `typeof p.onclick === "function"`
-  // was a capability check on our own surface - `tools/probe_gate.ts` calls that a tombstone, because the page,
+  // **THE PROPS ARE OURS, SO THEY ARE READ, NOT PROBED**: `typeof p.onclick === "function"` would be a
+  // capability check on our own surface - `tools/probe_gate.ts` calls that a tombstone, because the page,
   // its bundle and the daemon ship together and no deployment can answer it false. `!== undefined` is the same
   // question asked of a prop, which is a value this component was handed and not a member of a deployment.
   const pressable = p.href !== undefined && p.href !== "";
@@ -89,7 +88,7 @@ export function Block(props) {
   else if (pressable) a.href = p.href;
   if (acts) a.onclick = p.onclick;
   if (p.current) a.setAttribute("aria-current", "true");
-  // **THE CALLER'S ROLE, WHEN THE BLOCK IS ONE OF A SET** (owner, 2026-12-02: 能给row加一个可选的role吗？): a candidate
+  // **THE CALLER'S ROLE, WHEN THE BLOCK IS ONE OF A SET**: a candidate
   // in a picker is a radio, and the two attributes a radio needs are the browser's own - the component only hands
   // them over.
   if (typeof p.role === "string" && p.role !== "") a.setAttribute("role", p.role);
@@ -130,12 +129,12 @@ export function Block(props) {
     a.appendChild(body);
   }
   el.appendChild(a);
-  // **THE ACTION LINE IS THE CALLER'S, AND ONLY THE CALLER'S** (owner, 2026-12-01: optional的动作行，都由caller传进去就好).
+  // **THE ACTION LINE IS THE CALLER'S, AND ONLY THE CALLER'S.**
   // A block with no `acts` has no action line at all.
   if (p.acts) {
     const acts = document.createElement("div");
     acts.className = "blockacts";
-    // **THE ACTION LINE KEEPS ITS OWN MENU OPEN** (2026-12-05): `client/menu.js` shuts a menu on a
+    // **THE ACTION LINE KEEPS ITS OWN MENU OPEN**: `client/menu.js` shuts a menu on a
     // press outside an element carrying `data-menu-keep`, and the menu a row opens is drawn inside this strip.
     acts.setAttribute("data-menu-keep", "");
     acts.appendChild(p.acts);
@@ -145,7 +144,7 @@ export function Block(props) {
 }
 
 /**
- * A LIST OF BLOCKS, AS ONE COMPONENT (owner, 2026-12-02: 那不能把ul也写成一个组件吗？叫rowlist？).
+ * A LIST OF BLOCKS, AS ONE COMPONENT.
  *
  * THE `li` IS THIS COMPONENT'S AND THE `div` IS THE BLOCK'S, which is why `Block` is never an `li`: a list of
  * blocks marks the container as a list, and a screen reader says how many there are.
@@ -161,7 +160,7 @@ export function List(blocks) {
   return list;
 }
 /**
- * **THE BOX AROUND A LIST** (owner, 2026-12-03: 边框归 card). The border belongs to the block; a list of rows has none
+ * **THE BOX AROUND A LIST.** The border belongs to the block; a list of rows has none
  * of its own. `.card` is the class the account page's sheet already draws, so a list wrapped here and a block the
  * server renders are the same box while both exist.
  */
@@ -175,7 +174,7 @@ export function Card(state) {
   return el;
 }
 
-// **THE PRESS THAT GOES IN A ROW'S ACTION LINE IS THE BROWSER ONE** (owner, 2026-12-03). `Row` builds DOM, so the
+// **THE PRESS THAT GOES IN A ROW'S ACTION LINE IS THE BROWSER ONE.** `Row` builds DOM, so the
 // presses a caller hands it must be DOM too - the server set's `Button` answers a STRING, and a string in a
 // DocumentFragment throws. Re-exported here so a page that draws rows has one import for everything a row needs.
 export { Button } from "./button.js";

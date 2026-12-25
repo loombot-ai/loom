@@ -42,8 +42,7 @@ const AS_IT_STANDS = [
   "  // socket that is a BROWSER. There is no fallback, on purpose - the page and the bundle it rides are deployed",
   "  // together, so a branch for an older client is a branch no request can reach. A fallback here would be a",
   "  // TOMBSTONE, and tools/probe_gate.ts (`deno task probes`) reds on one instead of leaving it for a person to",
-  '  // re-read: MEASURED 2026-11-08, a `typeof client.ping === "function"` fallback cost an evening chasing a',
-  "  // reconnect loop the fallback itself produced (card t20261108-045557-799a; deleted in 33a16e1).",
+  '  // re-read: a `typeof client.ping === "function"` fallback produces the very reconnect loop it would hide.',
 ].join("\n");
 
 /** Write the page with the fallback put back, and return the root that holds it. */

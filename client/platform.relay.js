@@ -4,22 +4,22 @@
 // an `onResolve` plugin so that `./platform.js` resolves HERE (`tools/client_build.ts`). `client/panel.js` does
 // not know which of the two it got, and that is the design (`docs/client-split.md` §14).
 //
-// EVERYTHING IN HERE REACHES THE RELAY, and that is exactly why the LOCAL CLIENT cannot have it: measured
-// 2026-10-14, the transport and `@noble` came to 62,297 bytes even with the branch cut by a define. The
+// EVERYTHING IN HERE REACHES THE RELAY, and that is exactly why the LOCAL CLIENT cannot have it: measured,
+// the transport and `@noble` came to 62,297 bytes even with the branch cut by a define. The
 // LOCAL CLIENT is built for a machine that is already its own server, so it needs none of this - and a name
 // it cannot reach is better than a name it must not use.
 // WHERE THE ACCOUNT SERVICE IS: THE DOCUMENT SAYS IT, AND THIS PAGE READS IT (`account_origin.ts`).
 //
-// IT IS NOT A `define` AND IT IS NOT A CONSTANT IN THE BUNDLE ANY MORE (2026-10-19, card
-// t20261019-050119-d344). The script this file is bundled into is now a content-hashed FILE with a
+// IT IS NOT A `define` AND IT IS NOT A CONSTANT IN THE BUNDLE. The script this file is bundled into is a
+// content-hashed FILE with a
 // year-long immutable cache, so a byte of it that depends on the deployment is a byte the browser cannot
 // keep - and the address of the account is exactly that. The document carries one line
 // (`globalThis.LOOM_ACCOUNT_ORIGIN="..."`, written by `tools/client_build.ts` `accountOriginLine`) and a
 // deployment that stands beside another account rewrites that line and nothing else.
 //
 // A MISSING LINE THROWS, which is the point: a page that guessed would send a ticket to an account that
-// did not mint it, and that failure is a page sitting at "the account could not be reached" (measured
-// 2026-10-18, a locally-built RELAY CLIENT asking PRODUCTION).
+// did not mint it, and that failure is a page sitting at "the account could not be reached" (measured with a
+// locally-built RELAY CLIENT asking PRODUCTION).
 import { documentAccountOrigin } from "../relay/peer/account_origin.ts";
 import { LoomClient } from "../relay/peer/client.ts";
 import { toResponse } from "../relay/peer_http.ts";
@@ -53,7 +53,7 @@ import {
 } from "../relay/protocol.ts";
 
 // WHERE THIS PAGE'S ACCOUNT IS, READ FROM THE DOCUMENT. See the note above the imports for why it is
-// not a constant of the build any more; `relay/peer/account_origin.ts` carries the whole argument, and
+// not a constant of the build; `relay/peer/account_origin.ts` carries the whole argument, and
 // the line the document holds is the global it reads.
 const ACCOUNT_ORIGIN = documentAccountOrigin();
 
@@ -107,9 +107,8 @@ function leaseKeyFor(device) {
 /**
  * THE LEASE THIS BROWSER HOLDS FOR THE MACHINE IN THE ADDRESS, or the empty string.
  *
- * `localStorage` AND NOT `sessionStorage` (card t20261031-194335-9947, the owner's overnight tab): a browser
- * discards a sleeping tab's `sessionStorage`, and what that discarded was the lease AND - in the design this
- * replaced - the device id beside it, so the page could not even ASK for a new one. A LEASE IS AN
+ * `localStorage` AND NOT `sessionStorage`: a browser discards a sleeping tab's `sessionStorage`, lease and
+ * all. A LEASE IS AN
  * AUTHORISATION FOR THE BROWSER, bounded by its own `exp` (`CLIENT_LEASE_MS`, fifteen minutes): every tab of
  * this browser shares it, and its SHORT LIFE is what makes sharing it safe.
  *
@@ -143,7 +142,7 @@ export function leaseHeld() {
  * THE MACHINE THIS PAGE IS FOR, FROM ITS OWN ADDRESS AND FROM NOWHERE ELSE: `/server/<id>/...`
  * (`relay/peer/credential.ts` `deviceFromPanelPath`).
  *
- * IT IS IN NO STORE AT ALL, and that is the whole correction of card t20261031-194335-9947. An address cannot
+ * IT IS IN NO STORE AT ALL. An address cannot
  * be discarded by a browser that sleeps a tab, so a page opened tomorrow on the same bookmark still knows
  * which machine it is for - and can mint a lease for it with no Connect press (`mint` below). What the page
  * must never do is GUESS, so a path that names no machine answers "" and the visit is told it names none
@@ -161,11 +160,11 @@ export function deviceHeld() {
 /**
  * TAKE THE TICKET OUT OF THE ADDRESS BAR, NOW, and keep the value the caller already read.
  *
- * THE TRADE THIS KEEPS SMALL (card t20261031-194335-9947): `?t=` is a one-time secret in an address bar, which
+ * THE TRADE THIS KEEPS SMALL: `?t=` is a one-time secret in an address bar, which
  * is a place secrets leak from - a history entry, a screenshot, anything the browser syncs. It is stripped
  * with `history.replaceState` in the SAME TURN it is read, BEFORE the exchange is awaited, so the window is
  * one frame rather than one round trip to the account. A POST-only landing would keep it out of the address
- * entirely and cost a form submission inside an installed home-screen app, which the card judged worse.
+ * entirely and cost a form submission inside an installed home-screen app, which is worse.
  *
  * A BROWSER THAT REFUSES `history` IS NOT AN ERROR: the address keeps a ticket that was spent a moment later,
  * and everything else on this page still works.
@@ -185,13 +184,13 @@ function stripTicket() {
  *
  * THE SOCKET THIS TAB'S TWIN HELD IS THE ONE THAT BLOCKS THE REDIAL: a phone that slept raises no close
  * event - no close frame, no FIN - so the relay's object still counts the socket its page opened before the
- * sleep, and a redial arrives to a count that is full of the tab's own dead twins. MEASURED on workerd,
- * 2026-10-24: eight vanished sockets held all eight places and every redial was refused, the refusal
+ * sleep, and a redial arrives to a count that is full of the tab's own dead twins. MEASURED on workerd:
+ * eight vanished sockets held all eight places and every redial was refused, the refusal
  * outliving a six-minute probe, and one tab's repeated sleep-wake filled the device by its eighth cycle.
  * The relay's answer is on the dial, not on a clock: this tag rides every dial this tab makes, and the
  * object retires the socket holding the same tag on the same path before it counts places. One tag per TAB,
- * and this is the ONE thing on the page that is still `sessionStorage` (`leaseHeld` above moved to
- * `localStorage` on 2026-10-31, and the difference is what each one is about: a lease is the BROWSER's, a
+ * and this is the ONE thing on the page that is `sessionStorage` (`leaseHeld` above is `localStorage`, and the
+ * difference is what each one is about: a lease is the BROWSER's, a
  * redial tag is THIS TAB's). One socket per path is what makes that safe - the twin a redial names is this
  * tab's own, and a tab never holds two live sockets on one path.
  *
@@ -212,17 +211,15 @@ function peerTag() {
 
 /**
  * THE GUARD THAT KEEPS THIS PAGE'S RENEWAL TO ONE ASK PER CREDENTIAL, and the record of the one it was asked
- * for (2026-10-20, finding 2 of card t20261020-0844).
+ * for.
  *
  * A RENEWAL IS A REQUEST TO THE ACCOUNT, made when this page's own credential is past its time - read off a
  * status callback, which arrives once a second, and off the one timer below. What must not happen is one request
- * a second, and the two ends of this one link answered that question two ways: `loombot/relay.ts` floors the
- * machine's asking at `LEASE_ASK_RETRY_MS`, while this page had NO FLOOR AT ALL and a guard of
- * `renewedFor !== lease` that its own SUCCESS cleared. `renewedFor` was set to the DEAD lease being replaced,
- * and a successful renewal re-enters `startRemote`, which reads a DIFFERENT lease string out of the same store
- * - so with a clock ahead of the account's (every callback then says the freshly issued credential is already
- * past its time) the page asked once a second until the account's own limit refused it (loom-hq board
- * t20261014-190000-r8l1: 30 a minute per clientId).
+ * a second, and both ends of this one link floor it: `loombot/relay.ts` at `LEASE_ASK_RETRY_MS`, and this
+ * guard here. A guard of `renewedFor !== lease` alone is cleared by its own SUCCESS: a successful renewal
+ * re-enters `startRemote`, which reads a DIFFERENT lease string out of the same store - so with a clock ahead
+ * of the account's (every callback then says the freshly issued credential is already past its time) the
+ * page would ask once a second until the account's own limit refused it (30 a minute per clientId).
  *
  * SO THE GUARD REMEMBERS WHAT THE RENEWAL WROTE, not what it replaced: `renewed` below reads the store the
  * renewal has just filled, and the rule the comment always claimed becomes true - ONE ASK PER CREDENTIAL. A
@@ -232,15 +229,14 @@ function peerTag() {
  *
  * IT IS A FUNCTION WITH A TEST (`tests/client_renewal_gate_test.ts`) BECAUSE THERE IS NO OTHER WAY TO DRIVE
  * THIS PAGE: a browser is the only thing that runs it, so the decision has to be a function of its own for a
- * test to hand it a store and a clock. That is what the two-bug hunt on 2026-10-18 learned - the live page is
- * where this family is FOUND, and a unit is what keeps it fixed.
+ * test to hand it a store and a clock. The live page is where this family is FOUND, and a unit is what keeps
+ * it fixed.
  */
 export function renewalGuard(readLease, readDevice) {
-  // WHICH MACHINE THE ASK WENT OUT FOR, BESIDE WHICH LEASE IT WAS ABOUT (card t20261031-194335-9947). The
-  // record was the lease string alone, and the store is now shared by every tab of this browser - so a lease
-  // another tab wrote for another machine is readable from here, and a guard that compared leases only could
-  // conclude that a credential this tab never asked about had already been asked for, leaving that machine on
-  // a dead lease for ever. The pair is what "this tab has asked for this" means.
+  // WHICH MACHINE THE ASK WENT OUT FOR, BESIDE WHICH LEASE IT WAS ABOUT. The store is shared by every tab of
+  // this browser - so a lease another tab wrote for another machine is readable from here, and a guard that
+  // compared leases only could conclude that a credential this tab never asked about had already been asked
+  // for, leaving that machine on a dead lease for ever. The pair is what "this tab has asked for this" means.
   let renewedFor = "";
   let renewedForDevice = "";
   const deviceNow = () => {
@@ -257,12 +253,10 @@ export function renewalGuard(readLease, readDevice) {
      * THE CREDENTIAL'S DEADLINE IS THE ACCOUNT'S AND NOT THE LINK'S: `exp` inside the lease is the one clock
      * that decides when this page asks for a new one, and it does not care whether the link is up.
      *
-     * THAT SENTENCE IS THE WHOLE FIX OF CARD t20261029-044226-1af0. This read `seen.phase !== "ready" && ...`
-     * - a clause standing in for "the link is not up", which is not this question and is not even the same
-     * subject: a page that stayed CONNECTED never asked, so after `CLIENT_LEASE_MS` (15 min) it held an expired
-     * credential and nothing in it noticed, and a refresh was the only cure (a fresh page starts not-ready, so
-     * the clause let the guard fire). A credential's expiry has nothing to do with whether the link is up;
-     * `needsRenewal` already asks the only question there is.
+     * NOT "THE LINK IS NOT UP": that is not this question and is not even the same subject - a page that
+     * stays CONNECTED would never ask, so after `CLIENT_LEASE_MS` (15 min) it would hold an expired credential
+     * and nothing in it would notice, with a refresh the only cure. A credential's expiry has nothing to do
+     * with whether the link is up; `needsRenewal` already asks the only question there is.
      */
     due(seen) {
       if (seen.lease === "" || seen.held === null) return false;
@@ -313,7 +307,7 @@ let dialSeq = 0;
 let carried = null;
 // WHETHER THIS PAGE HAS ALREADY SAID WHY IT STOPPED. `stop()` only sets the peer's phase; the `stopped`
 // status arrives on the NEXT tick and its own sentence would overwrite the specific reason a failed
-// renewal gave (measured 2026-10-18 - swapping the two calls was not enough, the overwrite comes from
+// renewal gave (measured - swapping the two calls is not enough, the overwrite comes from
 // the ticker). Declared HERE, above every reader: a `let` below its first use is a TDZ throw, not a
 // hoisted undefined.
 let saidWhy = false;
@@ -354,7 +348,7 @@ let linkProbe = null;
 const waiting = [];
 // AND THE ONES THAT HEAR EVERY ANSWER, which is a different job from the ones above: see `onSaid` below.
 const hearing = [];
-// ============ AND THE ONES THAT HEAR THE LINK COME UP (card t20261101-013054-4075) ============
+// ============ AND THE ONES THAT HEAR THE LINK COME UP ============
 //
 // A THIRD CHANNEL, AND THE THREE ANSWER THREE DIFFERENT QUESTIONS. `waiting` is what the page owes a caller that
 // arrived BEFORE the link did, and it is spent on the first answer (`whenCarried`). `hearing` is every answer the
@@ -373,21 +367,21 @@ let linkGen = 0;
  * difference between this and `fetch` - which is the whole point of the seam being here and not in the page.
  */
 /**
- * WHETHER A REQUEST MAY GO DOWN THE TUNNEL *NOW* (2026-10-21, card t20261022-030939-c6a3).
+ * WHETHER A REQUEST MAY GO DOWN THE TUNNEL *NOW*.
  *
  * "THERE IS A CLIENT" IS NOT THE QUESTION, AND THAT MISREADING IS A BUG A PERSON CAN SEE. `startRemote` assigns
  * `client` BEFORE the handshake that makes it usable, so for the first second of every page load there is a
- * client and no link. `send` used to queue only while `client === null`, so a request made in that window went
+ * client and no link. A request made in that window that went
  * straight into `call` -> `PeerHttp.request` -> `openStream` -> `!ready` -> `linkGone("there is no handshaken
- * link to ask on")`: it FAILED instead of waiting. MEASURED, in a real browser through the real relay: a
- * pasted image's chip is drawn during that window after a REFRESH, its thumbnail fetch was rejected, and
- * `assetUrl` below fell back to the machine's path - which is the 404 on the relay's edge the card is about.
+ * link to ask on")` would FAIL instead of waiting. MEASURED, in a real browser through the real relay: a
+ * pasted image's chip is drawn during that window after a REFRESH, its thumbnail fetch is rejected, and
+ * `assetUrl` below falls back to the machine's path - a 404 on the relay's edge.
  * (`relay/peer.ts` `openStream` and `relay/peer_http.ts:161` are the two lines that decide it.)
  *
  * A FUNCTION OF ITS OWN because this is a decision, and this page is otherwise only reachable from a browser:
  * `tests/upload_across_refresh_test.ts` drives it, the way `renewalGuard` is driven by its own.
  *
- * THE ONLY ONE (finding R6 of `docs/relay-review-2026-10-28.md`). It takes the link as its argument so a test can
+ * THE ONLY ONE. It takes the link as its argument so a test can
  * hold it, and every caller in this file asks it: `send` TWICE (a request's door, and the flush `joined` wakes into
  * a queue again), `askForLease` (the renewal's own re-dial: the arm keeps the socket and asks for a dial only when
  * there is no link left to keep), `linkIsDead`, `resumeOnVisible`, and the two that ask about a link a stream can
@@ -407,7 +401,7 @@ export function upNow(held) {
 export function send(url, init) {
   return new Promise((resolve, reject) => {
     const up = () => {
-      // A QUEUED SEND FLUSHED TOO EARLY GOES BACK IN THE QUEUE (2026-10-29). The link is announced on
+      // A QUEUED SEND FLUSHED TOO EARLY GOES BACK IN THE QUEUE. The link is announced on
       // `joined`, which drains this queue ONE MESSAGE BEFORE the tunnel's key is made - and `client.call` on a
       // link that is not handshaken is REFUSED rather than queued (see `upNow`), so a flush at `joined` would
       // lose the request. The queue is the same queue: the `ready` status drains it, a message later.
@@ -439,11 +433,11 @@ export function send(url, init) {
 }
 
 /**
- * WHAT A CALLER'S `init` MEANS IN BYTES, AND WHICH HEADERS SAY SO (2026-10-18).
+ * WHAT A CALLER'S `init` MEANS IN BYTES, AND WHICH HEADERS SAY SO.
  *
- * A PASTE'S FILE IS THE REASON THIS EXISTS AT ALL: `call` used to `JSON.stringify` whatever it was given,
- * so a File crossed the tunnel as `{}` - two bytes - and the machine refused it for looking like nothing,
- * while the name in `x-loom-name` was dropped with every other header because `call` took none. The three
+ * A PASTE'S FILE IS THE REASON THIS EXISTS AT ALL: a `call` that `JSON.stringify`s whatever it is given
+ * sends a File across the tunnel as `{}` - two bytes - and the machine refuses it for looking like nothing,
+ * and the name in `x-loom-name` must travel as a header. The three
  * shapes a caller may hand over are a File/Blob (bytes from `arrayBuffer()`), a string (its UTF-8 bytes,
  * ALREADY the body it means), and anything else (json, with the content-type that says so); and
  * `content-length` is set from the bytes so the machine can refuse an oversized paste BEFORE buffering it
@@ -485,23 +479,17 @@ export function renewing() {
 }
 
 /**
- * ============ ONE RULE: A SENTENCE NAMES WHAT THE PAGE KNOWS (card t20261028-195314-6256) ============
+ * ============ ONE RULE: A SENTENCE NAMES WHAT THE PAGE KNOWS ============
  *
- * Two findings of `docs/relay-review-2026-10-28.md` meet here, and they are the same mistake twice: a string
- * written for a path that no longer exists, still being drawn over a path that decides something else.
+ * A string written for one path must not be drawn over a path that decides something else.
  *
- * R10 - "the relay refused this page; reload to rejoin the session" had exactly two producers: `renew()`'s
- * "nothing to renew" answer below - which is ONE dial, and its conclusion is the relay's to give (this card
- * deleted the page's own ten-second handshake clock; `docs/relay-design.md` §3). When
- * fc1d22e wrote it, a refused dial and an expired credential were the only two ways to arrive; the deadline
- * arrived later (2026-10-25) and reused the words rather than earning its own - so the commonest producer of
- * "the relay refused this page" was a timer, with the relay having refused nothing. The owner hit it twice in
- * one day and went looking at the relay.
+ * "the relay refused this page" is said only when the relay's own bytes said it: a deadline that reused those
+ * words would make the commonest producer of "the relay refused this page" a timer, with the relay having
+ * refused nothing - and a person would go looking at the relay.
  *
- * R11 - and the case where the relay HAD refused could not say anything: the relay's refusal has a sentence
- * of its own (`NO_CLIENT_LEASE`) that a refused WebSocket handshake never carries to a page, so the page
- * invented a guess instead. The relay's own words reach a person only on a CLOSE, and a close's words were
- * being thrown away (`relayWords` below).
+ * And when the relay HAS refused, its refusal has a sentence of its own (`NO_CLIENT_LEASE`) that a refused
+ * WebSocket handshake never carries to a page. The relay's own words reach a person only on a CLOSE, and a
+ * close's words are read there (`relayWords` below).
  *
  * So there are three sentences below and not one, each named for the machine that produces it, and none of
  * them says "the relay refused" unless the relay's own bytes said it.
@@ -515,7 +503,7 @@ export function renewing() {
  * a handshake refused before the 101 gives the page no status, no body and no reason, so a `1006` here is
  * every one of "the lease is stale", "the path was outside the class", "the relay was never reached" and "the
  * network dropped". The page must not claim the relay refused it - it cannot know that - and must not stay
- * silent either, which is the defect this card exists to end. So it says the one thing it does know: nothing
+ * silent either. So it says the one thing it does know: nothing
  * it can read came back, and a reload is the next move.
  *
  * THE RELAY'S OWN WORDS ARE QUOTED WHENEVER THEY REACH THIS PAGE AT ALL - `relayWords` below, off a close
@@ -535,31 +523,21 @@ export async function renew() {
     // THE CREDENTIAL IS FINE, SO WHAT FAILED IS THE DIAL - and what this page can NOT conclude from that is
     // that the session ended. The relay refuses a bad lease, an expired one, a path outside the client class
     // and a device mismatch with THE SAME BYTES, on purpose, so no prober can ask which half was wrong - which
-    // means a refused dial carries no fact about the session at all. It SAID "this session ended" while the
-    // session was alive and every sub-agent in it was running (Xiaohu, 2026-10-24, from the phone); a reload
-    // rejoined it. The only words this page may trust for a decision the far end made are the relay's own close,
+    // means a refused dial carries no fact about the session at all: "this session ended" would be said while
+    // the session is alive and every sub-agent in it running, and a reload rejoins it. The only words this
+    // page may trust for a decision the far end made are the relay's own close,
     // carrying a code from the private-use band it numbers its answers in - and a refused handshake is not that.
     // So say what is known and what to do:
     //
-    // AND `ok` HERE MEANS THE CREDENTIAL IN THE STORE IS GOOD - NOT THAT A NEW ONE WAS WRITTEN (2026-10-28,
-    // finding R12 of `docs/relay-review-2026-10-28.md`).
+    // AND `ok` HERE MEANS THE CREDENTIAL IN THE STORE IS GOOD - NOT THAT A NEW ONE WAS WRITTEN.
     //
-    // THIS USED TO BE A FAILURE WITH A FLAG ON IT: `{ ok: false, why: NOT_ADMITTED_SENTENCE, nothingToRenew:
-    // true }`. The flag existed so `renewalAnswer` could route the answer to a bounded retry instead of the
-    // sentence it used to buy three dials for - a sentence that had to travel on an object meaning "refused" so
-    // one caller that read the flag could tell the two apart. Nothing else could. R12's premise is what makes
-    // that unreachable: the only caller reaches here from `renewal.due`, which REQUIRES `needsRenewal`, so this
-    // branch fires only when the store moved under the page between the two tests - a race, not a state.
+    // IT IS NOT A FAILURE WITH A FLAG ON IT: the only caller reaches here from `renewal.due`, which REQUIRES
+    // `needsRenewal`, so this branch fires only when the store moved under the page between the two tests - a
+    // race, not a state.
     //
-    // SO THE ANSWER IS WHAT THE FACT IS: nothing needed renewing, the dial with what the store now holds is the
-    // next move, and it is ONE dial. Its conclusion belongs to the ONE clock every dial this page makes already
-    // owes (one dial, whose conclusion is the relay's word or the page's next look, never a clock) - which
-    // is what makes the page's redial budget ONE budget rather than two places that may spend it.
-    //
-    // WHAT THIS COSTS, SAID AS A NUMBER: on the race above, the page now makes one fresh dial at once instead of
-    // three over six seconds, and if that dial never completes the sentence arrives at about 16 s (the 10 s
-    // clock plus the 6 s window) rather than at about 6 s. Three dials become one. See the report for the four
-    // callers this reaches - all of them "try once more, then the same answer".
+    // SO THE ANSWER IS WHAT THE FACT IS: nothing needed renewing, the dial with what the store holds is the
+    // next move, and it is ONE dial, whose conclusion is the relay's word or the page's next look, never a clock
+    // - which is what makes the page's redial budget ONE budget rather than two places that may spend it.
     return { ok: true };
   }
   try {
@@ -568,10 +546,10 @@ export async function renew() {
       accountOrigin: ACCOUNT_ORIGIN,
       fetch: globalThis.fetch.bind(globalThis),
     });
-    // IT ANSWERS `Claimed`, NOT `Credential` - and a failure was being written to the store as if it were
-    // a credential, then reported as success. Measured 2026-10-18: the page said ok, held an empty lease,
-    // took the no-lease branch on its own re-entry, and never dialled again - a silent dead end that is
-    // worse than a refusal, because nothing tells the person to reload. A plain-JS file, so no type caught it.
+    // IT ANSWERS `Claimed`, NOT `Credential` - and a failure written to the store as if it were a credential
+    // would be reported as success: the page says ok, holds an empty lease, takes the no-lease branch on its own
+    // re-entry, and never dials again - a silent dead end that is worse than a refusal, because nothing tells
+    // the person to reload. A plain-JS file, so no type catches it.
     // THE STATUS TRAVELS WITH THE SENTENCE, because the caller above branches on WHICH answer it was: a 403 is
     // the account cutting this phone off and leaves for the account page, a 401 is its session missing from the
     // request and stays with the sign-in offered (`unrenewable` below), and anything else is not a refusal at
@@ -579,15 +557,13 @@ export async function renew() {
     if (!next.ok) {
       return { ok: false, why: next.failure.why, status: next.failure.status };
     }
-    // `Claimed` IS AN ENVELOPE: the credential is `next.credential`, and writing the envelope itself
-    // stored a record with no lease while reporting success (measured 2026-10-18 - the second half of
-    // the same mistake the envelope caused in `claim`).
+    // `Claimed` IS AN ENVELOPE: the credential is `next.credential`, and writing the envelope itself would
+    // store a record with no lease while reporting success.
     writeCredential(safeStore(), next.credential);
     // AND THE KEY THE NEXT DIAL READS, WHICH IS THE ONE NAMED FOR THIS MACHINE. `writeCredential` writes the
     // credential record; `leaseHeld` - what `startRemote` hands the client - reads the lease token under
-    // `leaseKeyFor(<device>)`, and only the exchange that spends a ticket wrote it. A renewal that left it
-    // alone would dial again with the dead token and be refused all over again (found 2026-10-18 by asking
-    // the live page what it held).
+    // `leaseKeyFor(<device>)`, which otherwise only the exchange that spends a ticket writes. A renewal that
+    // left it alone would dial again with the dead token and be refused all over again.
     safeStore().setItem(leaseKeyFor(next.credential.deviceId), next.credential.lease);
     return { ok: true };
   } catch (e) {
@@ -600,20 +576,18 @@ export async function renew() {
 }
 
 /**
- * WHICH OF THE TWO THINGS A RENEWAL'S ANSWER MEANS (card t20261024-185833-2804, reopened 2026-10-25; back to
- * two answers on 2026-10-28, finding R12 of `docs/relay-review-2026-10-28.md`).
+ * WHICH OF THE TWO THINGS A RENEWAL'S ANSWER MEANS.
  *
  *   "again"    THE STORE'S CREDENTIAL IS THE ONE TO DIAL WITH - either the account has just issued a new one
- *              (finding 2 of card t20261020-0844: `renewal.renewed()` reads the store, never the dead string the
+ *              (`renewal.renewed()` reads the store, never the dead string the
  *              ask was made for), or nothing needed renewing at all and what the store holds is already right.
  *              The page dials again, once.
  *   "refusal"  THE ACCOUNT ANSWERED NO, or this browser holds no credential at all: a settled failure, and the
  *              page owes it the sentence and (for a 403 of the account's four) one press to the account page.
  *
- * THERE USED TO BE A THIRD, "redial", FOR "NOTHING WAS ASKED BECAUSE THERE WAS NOTHING TO RENEW". It is gone
- * with `nothingToRenew` itself (R12): the answer is "dial again with what you hold", which is `renew()`'s
- * `ok: true`, and the conclusion belongs to the clock every dial already owes rather than to a private six
- * seconds on this path. A PAGE'S REDIAL BUDGET IS ONE BUDGET.
+ * THERE IS NO THIRD ANSWER FOR "NOTHING WAS ASKED BECAUSE THERE WAS NOTHING TO RENEW": that answer is "dial
+ * again with what you hold", which is `renew()`'s `ok: true`, and the conclusion belongs to the clock every
+ * dial already owes rather than to a private one on this path. A PAGE'S REDIAL BUDGET IS ONE BUDGET.
  *
  * A FUNCTION OF ITS OWN for the reason `renewalGuard`, `refusalAct` and `openingMove` are: this page only ever
  * runs in a browser, so which answer leads where has to be readable by a test without one. IT DECIDES NOTHING
@@ -648,11 +622,10 @@ function askForLease() {
     if (askingFor === lease) askingFor = "";
     const move = renewalAnswer(r);
     if (move === "again") {
-      // **THE CREDENTIAL THE RENEWAL WROTE, AND THE GUARD MOVES TO IT** (finding 2 of card t20261020-0844):
+      // **THE CREDENTIAL THE RENEWAL WROTE, AND THE GUARD MOVES TO IT**:
       // `renew()` wrote `leaseKeyFor(<device>)` before it answered ok, so this is the same string
       // `startRemote()` will read -
-      // and without this line the success cleared the very guard it was answering, which is the one ask a
-      // second the finding is about.
+      // and without this line the success would clear the very guard it is answering - one ask a second.
       renewal.renewed();
       // ============ AND THE LIVE SOCKET IS NOT TOUCHED ============
       //
@@ -660,18 +633,16 @@ function askForLease() {
       // a credential on an ESTABLISHED socket - it verified it at the 101 - so a page whose link is up keeps
       // that link, its rows, its conversation socket and every request in flight, and THE NEW LEASE TAKES
       // EFFECT ON THE NEXT DIAL. (There is no next dial until the link drops, and by then the credential the
-      // page holds is the new one.) Tearing the socket down here - which is what this arm did while it was only
-      // ever reached from a refused dial, where there was no socket worth keeping - would turn every renewal
-      // into a reconnect on a link the relay has just confirmed is fine.
+      // page holds is the new one.) Tearing the socket down here would turn every renewal into a reconnect on
+      // a link the relay has just confirmed is fine.
       armRenewal();
       if (!upNow(client)) redialNow();
       return;
     }
     // THE ACCOUNT ANSWERED THIS RENEWAL WITH A NO, AND THE PAGE OWES IT THE SENTENCE BEFORE ANYTHING ELSE
-    // HAPPENS (card t20261024-050844-59c9). A 403 does NOT leave any more - it stays, says which of the
-    // account's four it was in the account's own words, and offers the press it is owed - and a 401
-    // keeps the answer it has had since `03ed`. That whole decision, and why the sentence has to be drawn
-    // before the link is stopped, is `refusalAct` and `carryOutRefusal` above.
+    // HAPPENS. A 403 does NOT leave - it stays, says which of the account's four it was in the account's own
+    // words, and offers the press it is owed - and a 401 offers the sign-in. That whole decision, and why the
+    // sentence has to be drawn before the link is stopped, is `refusalAct` and `carryOutRefusal` above.
     answerRefusal(r);
   });
 }
@@ -686,11 +657,11 @@ function askForLease() {
  * refresh becomes possible-and-necessary, and is re-armed from the credential the answer writes.
  *
  * WHY A TIMER AT ALL WHEN `due()` ALREADY ASKS: `due()` is only READ on a status, and a page whose link is up
- * and working has no status that says anything new - so a tab left alone on a healthy machine held an EXPIRED
- * credential for as long as it was left, and a reload was the only cure. The timer is what asks while
- * everything looks fine; the guard stays as the backstop for the one case a timer cannot cover, a tab whose
- * timers the browser throttled while it was hidden (it wakes with the moment already passed, and the first
- * status after it asks - which is why `due()` had to stop excluding `ready` as well as this being armed).
+ * and working has no status that says anything new - so a tab left alone on a healthy machine would hold an
+ * EXPIRED credential for as long as it was left, and a reload would be the only cure. The timer is what asks
+ * while everything looks fine; the guard stays as the backstop for the one case a timer cannot cover, a tab
+ * whose timers the browser throttled while it was hidden (it wakes with the moment already passed, and the
+ * first status after it asks - which is why `due()` does not exclude `ready`).
  *
  * ONE PER CONNECTION, and the three facts that keep it that way: it is armed at a dial (`startRemote`), it is
  * DISARMED wherever the connection goes (`dropRefusedClient`, and the stop act that ends the asking), and a
@@ -710,8 +681,8 @@ export function armRenewal() {
   }, inMs);
   // AND IN A HARNESS THIS TIMER MUST NOT HOLD THE PROCESS OPEN. A browser's `setTimeout` answers a number; the
   // one `deno test` supplies answers a Timeout object with an `unref`, and a page loaded by a test then keeps
-  // that test's process alive for the whole fifteen minutes the credential has left (measured 2026-10-29:
-  // `tests/client_resume_redial_test.ts` hung for eight minutes and was killed). `unref` does not stop it
+  // that test's process alive for the whole fifteen minutes the credential has left (measured: a test hangs
+  // until it is killed). `unref` does not stop it
   // firing - it stops it being a reason to wait. A browser has neither, and this is inert there.
   try {
     renewalTimer?.unref?.();
@@ -732,8 +703,7 @@ export function disarmRenewal() {
 }
 
 /**
- * A DIAL REFUSED FOR A STALE CREDENTIAL IS NOT A LINK FAILURE, AND THIS IS WHERE THE TWO ARE TOLD APART
- * (card t20261029-044226-1af0) - the branch this page never made.
+ * A DIAL REFUSED FOR A STALE CREDENTIAL IS NOT A LINK FAILURE, AND THIS IS WHERE THE TWO ARE TOLD APART.
  *
  * THE REFUSAL ITSELF CANNOT BE CLASSIFIED, which is exactly why the page has to classify its own credential: a
  * handshake refused before the 101 gives the page no code, no body and no reason, so a `1006` is every one of
@@ -766,8 +736,8 @@ function mintBeforeDial() {
  *
  * THE FLOOR IS THE ASK IN FLIGHT AND NOT "WE ASKED ONCE": `renewalGuard`'s one-ask-per-credential rule is
  * about a STREAM (a status a second) and its answer outlives the ask; a refused dial is not a stream, it is new
- * evidence that the credential is dead, and letting the old ask veto it is the dead end this card removes - one
- * failed renewal (a blip) closed the guard for that credential for ever, and every later attempt was refused.
+ * evidence that the credential is dead, and letting the old ask veto it would be a dead end - one failed
+ * renewal (a blip) would close the guard for that credential for ever, and every later attempt be refused.
  */
 export function dialDecision(held, lease, asking, now) {
   if (held === null || held === undefined || lease === "") return "dial";
@@ -778,14 +748,13 @@ export function dialDecision(held, lease, asking, now) {
 function safeStore() {
   // THE PROBE IS A READ, NOT A REFERENCE: `localStorage` as a VALUE does not throw even in a window that
   // refuses it - the first `getItem` does. A `try { return localStorage }` is therefore dead code with a
-  // `catch` nothing reaches (deno lint caught it as two unreachable statements, 2026-10-17), and the honest
+  // `catch` nothing reaches (deno lint flags it as two unreachable statements), and the honest
   // test is the one the credential functions will make anyway.
-  // `localStorage`, AND THE SAME ONE `leaseHeld` READS. This pair has been on both sides of the question, so
-  // the rule is written once and is not a matter of taste: A STORE IS ONLY A STORE IF THE READER AND THE
-  // WRITER AGREE WHICH ONE. The bug that taught it (measured 2026-10-17) was `writeCredential` putting the
-  // lease where `leaseHeld` never looked, so a tab that had just handed over its ticket held nothing, dialled
-  // nothing and drew nothing, while the account's own log said it had spent the ticket for a lease. Since
-  // 2026-10-31 both are `localStorage` and both are keyed by device (`leaseHeld` above): a lease is the
+  // `localStorage`, AND THE SAME ONE `leaseHeld` READS: A STORE IS ONLY A STORE IF THE READER AND THE
+  // WRITER AGREE WHICH ONE. A `writeCredential` that puts the lease where `leaseHeld` never looks leaves a tab
+  // that has just handed over its ticket holding nothing, dialling nothing and drawing nothing, while the
+  // account's own log says it spent the ticket for a lease (measured). Both are `localStorage` and both are
+  // keyed by device (`leaseHeld` above): a lease is the
   // BROWSER's, and its fifteen-minute `exp` is the bound that makes a shared store safe.
   try {
     localStorage.getItem("loom.store.probe");
@@ -818,11 +787,10 @@ export function doorUrl() {
  * fact it does not have. THE ACCOUNT HAS ALL OF THEM: its machine list is the surface that answers "which
  * machines are online, and why is this one not".
  *
- * SO NO STATE ON THIS PAGE IS ONE TO WAIT IN (Xiaohu, 2026-10-22, card t20261022-032215-74eb): "when there is
- * no permission, or when the credential has expired, must not sit at `connecting...`. It should redirect to
- * the account page immediately" - and then, correcting the design: "the third case, a credential accepted and
- * the machine genuinely absent, should ALSO redirect, so the person can see which machines are online and
- * which are not." THREE ANSWERS, THREE REASONS, and each one is concluded from an ANSWER rather than from an
+ * SO NO STATE ON THIS PAGE IS ONE TO WAIT IN: no permission, or an expired credential, must not sit at
+ * `connecting...`, and a credential accepted with the machine genuinely absent sends the person where they can
+ * see which machines are online and which are not. THREE ANSWERS, THREE REASONS, and each one is concluded
+ * from an ANSWER rather than from an
  * interval:
  *
  *   NO_CREDENTIAL  no lease in this tab and no ticket on the address. Nothing is in flight and nothing will be,
@@ -832,24 +800,21 @@ export function doorUrl() {
  *                  no subscription, too many phones). IT STAYS AND SAYS WHICH OF THE FOUR IT WAS - see the next
  *                  paragraph, and `unrenewable` below.
  *
- * AND REFUSED STOPPED LEAVING ON 2026-10-24 (card t20261024-050844-59c9). Xiaohu's question is the whole of
- * the argument - "if I am redirected, where does that sentence show?" - and the answer is nowhere: a document
- * that navigates in the same turn it learns WHY replaces the only page that could have said it. That is what
- * he hit on production (five 403s against eighteen successes in four hours, the page back on the account with
- * nothing said), so the four 403s are now SAID AND STAYED, with the account page as ONE PRESS under the
- * sentence. `03ed`, which this replaces, weighed only that each of the four is repaired on the account page -
- * true - and never weighed that a person cannot see which of the four happened.
+ * AND REFUSED DOES NOT LEAVE: "if I am redirected, where does that sentence show?" - nowhere: a document
+ * that navigates in the same turn it learns WHY replaces the only page that could have said it, and the page
+ * lands back on the account with nothing said. So the four 403s are SAID AND STAYED, with the account page as
+ * ONE PRESS under the sentence: each of the four is repaired on the account page, and a person also has to
+ * see which of the four happened.
  *
- * AND THE FOURTH ROW WAS ALREADY RE-EXAMINED, because it held two different facts (2026-10-24, card
- * t20261024-002409-03ed). A RENEWAL CAN BE REFUSED WITHOUT ANYTHING BEING WRONG WITH THE CREDENTIAL: the
- * account answers 401 when its session was not on the request ("sign in in this browser once"), and that is a
- * press of Connect, not a machine list. Leaving on THAT took Xiaohu off his machine on a phone and asked him
- * to start again, and the page has stayed on a 401 since - saying the account's own sentence and offering the
- * sign-in. `unrenewable` below says which 403s are the account's four, measured on production by
+ * AND THE FOURTH ROW HOLDS TWO DIFFERENT FACTS. A RENEWAL CAN BE REFUSED WITHOUT ANYTHING BEING WRONG WITH THE
+ * CREDENTIAL: the account answers 401 when its session was not on the request ("sign in in this browser once"),
+ * and that is a press of Connect, not a machine list. Leaving on THAT would take a person off their machine on a
+ * phone and ask them to start again, so the page stays on a 401 - saying the account's own sentence and offering
+ * the sign-in. `unrenewable` below says which 403s are the account's four, measured on production by
  * `test/browser-test/lease_renewal_probe.ts`.
  *   NO_MACHINE     the credential is good and the relay took it; the relay then said the one thing it knows and
  *                  this page cannot work out for itself - no device is connected (`NO_DEVICE_CLOSE` in
- *                  `relay/protocol.ts`). IT DOES NOT LEAVE ON THAT ANSWER ANY MORE, and the paragraph below the
+ *                  `relay/protocol.ts`). IT DOES NOT LEAVE ON THAT ANSWER, and the paragraph below the
  *                  constant block is why: a relay knows a machine by the socket it holds, so this answer can be
  *                  true for a second and false the next, and it is read again before it is believed.
  *
@@ -862,21 +827,18 @@ export function doorUrl() {
  * from it; a sentence here would be this page's prose inside another page's document, arriving from whoever
  * typed the address.
  *
- * ================ AND NO PATH NAVIGATES ON ITS OWN (2026-10-25, card t20261025-022128-934f) ================
+ * ================ AND NO PATH NAVIGATES ON ITS OWN ================
  *
- * Xiaohu restarted loombot at about 2:25 and read the address the account page had been reached by:
- * `why=no-machine&device=0ee9507ec6d31077132cf25347d859f0`, the machine OFFLINE on that page - and a refresh a
- * moment later said ONLINE and connectable. A MOMENT WAS TREATED AS A FACT. The relay knows a machine by the
- * socket it holds, so for the seconds the machine spent reconnecting the object behind its id answered "there is
- * no machine here", the status callback called `leave(NO_MACHINE)`, and the page replaced itself with the
- * account page over a machine that was about to be there.
+ * A MOMENT IS NOT A FACT. The relay knows a machine by the socket it holds, so for the seconds a restarted
+ * machine spends reconnecting, the object behind its id answers "there is no machine here" - `why=no-machine`
+ * and OFFLINE, with a refresh a moment later ONLINE and connectable. A status callback that called
+ * `leave(NO_MACHINE)` would replace the page with the account page over a machine that is about to be there.
  *
- * SO `leave()` IS REACHABLE ONLY FROM A PERSON'S PRESS. The account's four 403s stopped leaving on 2026-10-24
- * (`99439e3` - say the sentence, offer the door) and the claim refusal with them; the two that were left are now
- * with them: the NO_MACHINE status, which gets a bounded window and then a sentence (`absentStep` and
- * `absentAct` below), and the visit that arrives with no credential at all (`noCredentialAct`). A callback that
- * navigates cannot be argued with, because the sentence leaves with the document - which was the whole argument
- * of `99439e3`, and it holds twice over when the fact acted on may be gone by the time the next document renders.
+ * SO `leave()` IS REACHABLE ONLY FROM A PERSON'S PRESS. The account's four 403s say the sentence and offer the
+ * door, and so does the claim refusal; the NO_MACHINE status gets a bounded window and then a sentence
+ * (`absentStep` and `absentAct` below), and the visit that arrives with no credential at all is
+ * `noCredentialAct`. A callback that navigates cannot be argued with, because the sentence leaves with the
+ * document - and that holds twice over when the fact acted on may be gone by the time the next document renders.
  *
  * THE ONE NAVIGATION THAT IS NOT A LEAVE IS NOT A COUNTER-EXAMPLE: `claim` ends with
  * `location.replace(location.pathname)` after a ticket has been SPENT, which reloads this same page to take the
@@ -887,7 +849,7 @@ const NO_CREDENTIAL = "no-credential";
 const REFUSED = "refused";
 const NO_MACHINE = "no-machine";
 /**
- * THE OTHER REASON WORD, AND WHY THE PAGE NEEDS A SECOND ONE (2026-10-29).
+ * THE OTHER REASON WORD, AND WHY THE PAGE NEEDS A SECOND ONE.
  *
  * `NO_MACHINE` IS A CLAIM ABOUT THE MACHINE, and it stopped being true of every page the relay turned away: a
  * machine whose socket is alive and whose application is stuck is CONNECTED, and the relay says so with its own
@@ -905,8 +867,7 @@ const NO_MACHINE = "no-machine";
  */
 const NOT_ANSWERING = "not-answering";
 /**
- * THE THIRD REASON WORD, AND IT NAMES A FACT ABOUT THIS TAB RATHER THAN ABOUT THE MACHINE (2026-10-31, card
- * t20261031-233723-823b).
+ * THE THIRD REASON WORD, AND IT NAMES A FACT ABOUT THIS TAB RATHER THAN ABOUT THE MACHINE.
  *
  * `NO_MACHINE` IS A CLAIM ABOUT THE MACHINE and `NOT_ANSWERING` is a claim about its application; neither is true
  * of a tab the relay turned away because the machine already serves its client sockets
@@ -921,8 +882,8 @@ const NOT_ANSWERING = "not-answering";
 const NO_ROOM = "no-room";
 
 /**
- * THE WORDS ON THE ONE PRESS A PAGE THAT CANNOT REACH ITS MACHINE OWES, AND THEY SAY WHERE IT GOES (2026-11-12, the
- * owner: "连不上的时候loombot还是提示跳到账户页 … relay主页是不是更合理").
+ * THE WORDS ON THE ONE PRESS A PAGE THAT CANNOT REACH ITS MACHINE OWES, AND THEY SAY WHERE IT GOES: the relay's
+ * front page, not the account page.
  *
  * HE IS RIGHT, AND THE SENTENCE HAD GONE STALE RATHER THAN WRONG: `/account` stopped listing the machines in 0.3.7
  * - it keeps the profile, the subscription, session backup and signing out, and ONE link to the servers - so a
@@ -943,9 +904,9 @@ const OPEN_ACCOUNT_LABEL = "open the account page";
 const ACCOUNT_PAGE_PATH = SEAM.ACCOUNT_PAGE_PATH;
 
 /**
- * THE ACCOUNT PAGE'S OWN ADDRESS, WITH THIS MACHINE AND THIS ARRIVAL IN IT - and since 2026-11-12 it has ONE
- * caller, `refusalDoor`, because a machine that cannot be reached is a fact the DOOR answers and the account page
- * no longer lists machines at all.
+ * THE ACCOUNT PAGE'S OWN ADDRESS, WITH THIS MACHINE AND THIS ARRIVAL IN IT - and it has ONE caller,
+ * `refusalDoor`, because a machine that cannot be reached is a fact the DOOR answers and the account page
+ * lists no machines at all.
  *
  * `device` IS WHAT MAKES IT "BACK WHERE THEY WERE" RATHER THAN "THE ACCOUNT'S FRONT PAGE": the account marks that
  * row and says why it cannot be connected to. The ticket this visit had is single-use and spent, so a session on
@@ -964,7 +925,7 @@ export function accountAddress(reason, device, accountOrigin) {
 }
 
 /**
- * WHERE THE DOOR IS: THE RELAY'S FRONT PAGE, DERIVED FROM THIS DOCUMENT AND NEVER SPELLED (2026-11-12).
+ * WHERE THE DOOR IS: THE RELAY'S FRONT PAGE, DERIVED FROM THIS DOCUMENT AND NEVER SPELLED.
  *
  * THE ORIGIN IS THIS PAGE'S OWN, because the relay is what serves this document: `https://relay.loombot.ai` in
  * production, and whatever origin a local stack is on when it stands up its own relay - so a rig sends ITS person to
@@ -997,8 +958,7 @@ function relayOriginHere() {
 let left = false;
 
 /**
- * GO, ONCE, AND STOP THE LINK ON THE WAY OUT - AND ONLY EVER FROM A PERSON'S PRESS (2026-10-25, card
- * t20261025-022128-934f).
+ * GO, ONCE, AND STOP THE LINK ON THE WAY OUT - AND ONLY EVER FROM A PERSON'S PRESS.
  *
  * `replace` RATHER THAN `assign`, on purpose: a Back button that returns to a page whose only act is to leave
  * again is a loop a person would read as a browser that cannot make up its mind.
@@ -1034,14 +994,13 @@ function leave(to) {
  */
 
 /**
- * WHAT THIS PAGE DOES WITH NO LEASE, and there are THREE answers now rather than two (card
- * t20261031-194335-9947).
+ * WHAT THIS PAGE DOES WITH NO LEASE, and there are THREE answers.
  *
  *   "claim"        it arrived holding a ticket: exchange it at the account, which is what a first Connect is.
  *   "mint"         it arrived holding NOTHING and knowing its machine, because the machine is in the ADDRESS.
  *                  Whether this browser may have a lease is the ACCOUNT's question - it answers with the
  *                  session cookie - so the page asks for a ticket (`mint` below) rather than showing a dead
- *                  end. That is the owner's overnight tab, and it is why it needs no Connect press.
+ *                  end - a tab left open overnight, which is why it needs no Connect press.
  *   NO_CREDENTIAL  it names no machine either - `/session/<id>`, `/settings`, a stale bookmark of another address of
  *                  this document. There is nothing to mint FOR, so the page says so and offers the account.
  *
@@ -1056,7 +1015,7 @@ export function openingMove(ticket, device) {
 /**
  * WHAT A STATUS MEANS FOR THIS PAGE, when it is not `ready`: one of the reason words, or null to stay.
  *
- * `joined` IS NOT "NO MACHINE" (2026-10-29): it is the relay saying a machine answered this page's join, so the
+ * `joined` IS NOT "NO MACHINE": it is the relay saying a machine answered this page's join, so the
  * one sentence this function can return would be false at exactly the moment the page knows it is. It is left
  * for `why` to name a fact, and a link that has been answered has no such fact to name.
  *
@@ -1065,7 +1024,7 @@ export function openingMove(ticket, device) {
  * answer to act on and the second is this page cleaning up after itself. Matching the sentence is matching WHAT
  * THE RELAY SAID, and the constant is imported rather than spelled again.
  *
- * TWO ANSWERS NOW, AND THE SECOND ONE IS NOT A SUBTRACTION (2026-10-29): a machine that is CONNECTED and did not
+ * TWO ANSWERS, AND THE SECOND ONE IS NOT A SUBTRACTION: a machine that is CONNECTED and did not
  * answer its join is not an absent machine and not a dropped link, and it must reach the SAME window as an
  * absent one (`absentStep`), because the asking is identical and only the sentence differs. So it is answered
  * here, beside the other one, rather than in a branch of its own further down - one place decides "the relay
@@ -1076,7 +1035,7 @@ export function leavingFor(status) {
   if (status.phase === "ready" || status.phase === "joined") return null;
   if (status.why === NO_DEVICE_CLOSE.reason) return NO_MACHINE;
   if (status.why === DEVICE_UNANSWERED_CLOSE.reason) return NOT_ANSWERING;
-  // THE FOURTH TAB, AND IT IS THE WINDOW'S THIRD FACT (2026-10-31): the relay took this page's lease and then said
+  // THE FOURTH TAB, AND IT IS THE WINDOW'S THIRD FACT: the relay took this page's lease and then said
   // the machine already has its three client sockets. `relay/peer.ts` stops the link on this code, so the asking
   // belongs to the window - which is exactly what makes this tab recover by itself once a tab is closed.
   if (status.why === TOO_MANY_SOCKETS_CLOSE.reason) return NO_ROOM;
@@ -1084,52 +1043,49 @@ export function leavingFor(status) {
 }
 
 /**
- * HOW LONG A "THERE IS NO MACHINE HERE" IS GIVEN BEFORE IT IS BELIEVED (2026-10-25, card t20261025-022128-934f).
+ * HOW LONG A "THERE IS NO MACHINE HERE" IS GIVEN BEFORE IT IS BELIEVED.
  *
  * THE RELAY KNOWS A MACHINE BY THE SOCKET IT HOLDS, so a machine that has just restarted, or slept, or moved
  * networks is absent for as long as it takes to dial again - and the answer this page reads in that window is the
- * same answer a machine that is switched off gives. Measured on Xiaohu's own page: `why=no-machine`, the machine
+ * same answer a machine that is switched off gives. Measured: `why=no-machine`, the machine
  * OFFLINE there, and a refresh a moment later ONLINE. So the answer is READ AGAIN before it is believed: the
  * answer that starts the window and `ABSENT_REREADS` more, `ABSENT_GAP_MS` apart, is about five seconds - and
  * while that runs NOTHING is said, drawn or navigated. A machine that comes back inside it produces nothing at
  * all, which is the whole point: there was no event to report.
  *
- * A READ IS A DIAL AND NOT A STATUS, which is the second thing the dev stack taught this (2026-10-25). After
+ * A READ IS A DIAL AND NOT A STATUS. After
  * `NO_DEVICE_CLOSE` the peer STOPS, so the page's own ticker reports the SAME frozen answer once a second; a
- * window that counted statuses counted three reads in two seconds, said the sentence, and never made its first
- * re-dial at all. So what is counted is the page's own DIALS (`readAgain` moves it where one happens), and a
+ * window that counted statuses would count three reads in two seconds, say the sentence, and never make its
+ * first re-dial at all. So what is counted is the page's own DIALS (`readAgain` moves it where one happens), and a
  * repeat of an answer already in hand costs nothing.
  *
- * AND IT IS BOUNDED IN TWO WAYS, because the shape this must not become is 2026-10-18: a page that asked again
- * every 30 seconds forever, said nothing while it did, and left a person looking at a page that would never load.
+ * AND IT IS BOUNDED IN TWO WAYS, because the shape this must not become is a page that asks again every 30
+ * seconds forever, says nothing while it does, and leaves a person looking at a page that will never load.
  * The COUNT is the ordinary end of a window; `ABSENT_DEADLINE_MS` is the wall clock that ends one which produced
  * NO answer at all - a dial that never completes, a status frozen at `dialing`, a client torn down mid-read. Once
  * the sentence is said the page stops reading, and the only thing that opens a window afterwards is a machine the
  * relay has stopped admitting (a socket that stays up is the relay saying a device is attached).
  *
- * ============ AND THE NUMBERS ARE THE RELAY'S ROUND TRIPS, NOT A TIMER ADDED TO THEM (2026-10-28) ============
+ * ============ AND THE NUMBERS ARE THE RELAY'S ROUND TRIPS, NOT A TIMER ADDED TO THEM ============
  *
- * THESE WERE 2 AND 2500, AND THE WINDOW THEY BOUGHT WAS FIFTEEN SECONDS. They were chosen when a read was assumed
- * to be instant; a read is a DIAL, and a dial that meets no device is not instant on this stack. MEASURED against
- * the live relay on 2026-10-28 with the test machine's loombot frozen, in Chrome, from the browser's own
+ * A READ IS A DIAL, and a dial that meets no device is not instant on this stack. MEASURED against the live
+ * relay with the test machine's loombot frozen, in Chrome, from the browser's own
  * `WebSocket` events: `open` at one moment, `close` 4003 exactly 2.0s later, three times over - the relay
  * accepts the socket and closes it from its own timer (`apps/loom-relay/object.ts` `clientArrives`), and the
- * browser reports that close when it does. So two re-reads 2.5s apart was 2x(2.0s + 2.5s) = nine seconds of
- * reading before the sentence, ~15s from the press that opened the page.
+ * browser reports that close when it does. So two re-reads 2.5s apart would be 2x(2.0s + 2.5s) = nine seconds
+ * of reading before the sentence, ~15s from the press that opened the page.
  *
  * A PERSON IS OWED THE TRUE SENTENCE IN ABOUT FIVE SECONDS, so the window is ONE re-read and half a second of gap:
  * the answer, one fresh dial half a second later, and its answer - which the relay takes two seconds to give. That
- * is two of the relay's own answers about 2.5s apart, and the property the older numbers were protecting (a machine
- * that is on its way back must produce NOTHING) no longer rests on elapsed time at all: it rests on `hold` above,
- * which keeps the window open for as long as the relay is holding the page's socket, and on `ready` resetting it.
+ * is two of the relay's own answers about 2.5s apart, and the property a longer window would protect (a machine
+ * that is on its way back must produce NOTHING) does not rest on elapsed time at all: it rests on `hold` above,
  */
 export const ABSENT_REREADS = 1;
 export const ABSENT_GAP_MS = 500;
 export const ABSENT_DEADLINE_MS = 8000;
 
 /**
- * HOW OFTEN THE PAGE ASKS AGAIN ONCE IT HAS SAID "THERE IS NO MACHINE" — AND WHY IT ASKS AT ALL
- * (card t20261029-022715-5649).
+ * HOW OFTEN THE PAGE ASKS AGAIN ONCE IT HAS SAID "THERE IS NO MACHINE" — AND WHY IT ASKS AT ALL.
  *
  * "THE RELAY SAYS WHAT IT KNOWS, AND 4003 IS THE TRUTH ABOUT NOW" is not the same statement as "nothing will
  * change". The fact it reports can only change ONE way: the machine attaches its socket again. Nothing tells a
@@ -1137,11 +1093,10 @@ export const ABSENT_DEADLINE_MS = 8000;
  * `relay/peer.ts` stops the peer there on purpose (a page that dialled a machine nobody runs was the complaint
  * that code answers). So the page is the only party that can find out, and the only way to find out is to ask.
  *
- * THIS WAS THE TERMINAL STATE THE OWNER HIT, and it is worth the sentence: measured on the real page against
- * the production relay on 2026-10-29, the machine restarted six seconds after the tab came back, and forty
- * seconds later the page still read "not connected" with the no-machine sentence and had not dialled once. The
- * window had "spent" its one re-read before the machine was back, and `said` meant never again. Only a reload
- * could ask again - which is the report, word for word.
+ * WITHOUT IT THE NO-MACHINE SENTENCE IS TERMINAL: measured on the real page against the production relay, a
+ * machine restarted six seconds after the tab came back, and forty seconds later the page still read "not
+ * connected" with the no-machine sentence and had not dialled once - the window had spent its one re-read
+ * before the machine was back, and only a reload could ask again.
  *
  * TEN SECONDS: the relay answers a dial in about two (`NO_DEVICE_CLOSE` is sent within two seconds of the
  * accept), so this is five answers a minute against the relay's own `MAX_JOINS_PER_MINUTE` of 120, and it is
@@ -1152,7 +1107,7 @@ export const ABSENT_DEADLINE_MS = 8000;
 export const ABSENT_RETRY_MS = 10000;
 
 /**
- * HOW MANY ASKS A PAGE MAKES BEFORE IT STOPS AND SAYS SO (Xiaohu, 2026-10-29).
+ * HOW MANY ASKS A PAGE MAKES BEFORE IT STOPS AND SAYS SO.
  *
  * THE OWNER'S DECISION, IN HIS WORDS: "不过机器不在我还是希望设一个上限，加错误显示（connecting -> failed to
  * connect），用户不会觉得客户端应该无限重试" - a page that asks forever reads as a client with no limit, and the
@@ -1161,11 +1116,10 @@ export const ABSENT_RETRY_MS = 10000;
  *
  * TEN, AND THE ARGUMENT IS A PERSON'S PATIENCE MEASURED FROM THE PRESS THAT OPENED THE PAGE. Ten asks at
  * `ABSENT_RETRY_MS` are a hundred seconds, and the sentence before them is about five (`ABSENT_REREADS` x (the
- * relay's two-second answer + `ABSENT_GAP_MS`)). MEASURED ON THE PRODUCTION RELAY, 2026-10-29, machine off, real
+ * relay's two-second answer + `ABSENT_GAP_MS`)). MEASURED ON THE PRODUCTION RELAY, machine off, real
  * Chrome and this tree's bundle: the sentence at 4.3 s from the Connect press, twelve dials in total (the page's
- * own, the window's one read, and the ten asks at 10.1 s apart), and `failed to connect` at 97.2 s - then 81.3 s
- * with not one dial, the last 8 of them with the machine back up. A person watching for two minutes sees one of
- * two things: a link, or a failure with a retry on it, which is the window the owner named. The number is pinned
+ * own, the window's one read, and the ten asks at 10.1 s apart), and `failed to connect` at 97.2 s. A person
+ * watching for two minutes sees one of two things: a link, or a failure with a retry on it. The number is pinned
  * against that window in `tests/client_redirect_test.ts`, so raising it past two minutes is a red gate rather than
  * a new patience nobody chose.
  *
@@ -1176,7 +1130,7 @@ export const ABSENT_RETRY_MS = 10000;
  * the browser throttles in a background tab: ten questions, however long the tab was allowed to take - and a tab
  * that comes back asks again itself (`askAgain`, from `visibilitychange`).
  *
- * THIS IS NOT A HANDSHAKE DEADLINE, and the difference is the whole of card t20261029-022715-5649. The page
+ * THIS IS NOT A HANDSHAKE DEADLINE. The page
  * concludes nothing from SILENCE: "no machine", "the device went away" and "the join was not answered" are the
  * relay's three facts and it says them by closing the socket. What is counted here is the page's own QUESTIONS -
  * this is the page saying "I asked ten times and will ask no more until someone acts", which is a fact about the
@@ -1184,7 +1138,7 @@ export const ABSENT_RETRY_MS = 10000;
  */
 export const ABSENT_GIVE_UP_ASKS = 10;
 
-/** THE WORD A STOPPED PAGE USES, and the owner's own two: `connecting -> failed to connect`. */
+/** THE WORD A STOPPED PAGE USES, and its two: `connecting -> failed to connect`. */
 const FAILED_WORD = "failed to connect";
 
 /** THE WORDS ON THE ONE PRESS THAT STARTS THE ASKING AGAIN. */
@@ -1203,11 +1157,11 @@ export function absentGrace() {
 }
 
 /**
- * WHAT THE WINDOW'S TIMER ASKS WITH: THE PAGE'S OWN PHASE, AND NOTHING ELSE (2026-10-28).
+ * WHAT THE WINDOW'S TIMER ASKS WITH: THE PAGE'S OWN PHASE, AND NOTHING ELSE.
  *
- * `readAgain` used to hand `absentStep` no status at all, which is why the window could only ever learn that a
- * machine had come back from a status callback having already reset it - and that reset is the row `hold` above
- * replaced. A timer knows one thing: what the link is doing right now. So it says exactly that, and the window
+ * `readAgain` hands `absentStep` the link's phase, because with no status at all the window could only learn
+ * that a machine had come back from a status callback. A timer knows one thing: what the link is doing right
+ * now. So it says exactly that, and the window
  * decides the same way it decides for a status the relay sent: a held socket holds the window, and a stopped one
  * means the relay's answer came back and the read is owed.
  *
@@ -1223,7 +1177,7 @@ export function heldStatus(phase, why) {
 }
 
 /**
- * ============ THE LINK IS UP, AND IT MAY SAY SO TWICE BEFORE IT IS READY (2026-10-29) ============
+ * ============ THE LINK IS UP, AND IT MAY SAY SO TWICE BEFORE IT IS READY ============
  *
  * `joined` IS A NEW PHASE AND THIS IS THE ONE PLACE THAT HAS TO KNOW ABOUT IT. The relay now tells a page that
  * its join was answered (`relay/protocol.ts` `encodePeerAck`), and that message arrives while the machine's
@@ -1274,7 +1228,7 @@ export function absentStep(grace, status, now) {
   if (status && status.phase === "ready") {
     return { grace: absentGrace(), act: "nothing" };
   }
-  // ============ AND A SOCKET THE RELAY IS STILL HOLDING IS THE WINDOW'S `hold` (2026-10-28) ============
+  // ============ AND A SOCKET THE RELAY IS STILL HOLDING IS THE WINDOW'S `hold` ============
   //
   // `handshaking` MEANS TWO DIFFERENT THINGS AND THIS WINDOW WAS COUNTING THEM AS ONE, which is why the relay's
   // no-machine sentence reached nobody for a day. The relay admits a page's socket BEFORE the device's hello
@@ -1282,20 +1236,19 @@ export function absentStep(grace, status, now) {
   // that is not: with no live device the object accepts, says `NO_DEVICE_CLOSE` and closes within two seconds,
   // and the page's peer reports `handshaking` for those two seconds first.
   //
-  // THIS ROW USED TO RESET THE WINDOW, so every read the window made came back as `handshaking`, threw the count
-  // away, and then started a fresh window on the close - forever. Measured against the live relay on 2026-10-28
-  // with the device frozen: three `NO_DEVICE_CLOSE` closes a second, `#composermsg` empty, no sentence and no
-  // press at 105 seconds, a redial every five ("the relay now speaks, and the page still does not").
+  // THIS ROW DOES NOT RESET THE WINDOW: if it did, every read the window made would come back as `handshaking`,
+  // throw the count away, and start a fresh window on the close - forever. Measured against the live relay with
+  // the device frozen: three `NO_DEVICE_CLOSE` closes a second, `#composermsg` empty, no sentence and no
+  // press at 105 seconds, a redial every five.
   //
   // SO AN UNANSWERED HANDSHAKE IS NOT A RECOVERY AND NOT A COUNT: it holds the window where it is. A READ THAT IS
   // HELD IS NOT MADE EITHER (`readAgain` asks this function about the phase at the moment its timer fires), so
-  // the page does not tear down a socket the relay is holding for a machine that is on its way back - which is
-  // the property this row was added for on 2026-10-25 (dev stack: a window that waited only for `ready` went on
-  // reading and then SAID the sentence over a machine that was already back). What ends a held handshake is not
-  // this window's business: what ends a held handshake is the relay (a close with a code, or the device's hello)
-  // and the page's next look at it when it becomes visible - there is no page clock on it any more.
+  // the page does not tear down a socket the relay is holding for a machine that is on its way back - a window
+  // that waited only for `ready` would go on reading and then SAY the sentence over a machine that was already
+  // back. What ends a held handshake is not this window's business: it is the relay (a close with a code, or the
+  // device's hello) and the page's next look at it when it becomes visible - there is no page clock on it.
   //
-  // AND `joined` IS THE SAME ROW FOR A BETTER REASON (2026-10-29): the relay has ANSWERED, it has told this page
+  // AND `joined` IS THE SAME ROW FOR A BETTER REASON: the relay has ANSWERED, it has told this page
   // that a machine answered its join, and the hello is one message behind. Nothing has crossed yet, so nothing
   // is reset (that is `ready`'s row and it stays there); the machine is known to be there, so no read is spent
   // and no sentence is owed. What ends this is the machine's hello or the relay's close - both of them facts
@@ -1303,7 +1256,7 @@ export function absentStep(grace, status, now) {
   if (status && (status.phase === "handshaking" || status.phase === "joined")) {
     return { grace: grace, act: "hold" };
   }
-  // BOTH OF THE RELAY'S ANSWERS THAT THE WINDOW OWNS, and not the absent machine alone (2026-10-29): a machine
+  // BOTH OF THE RELAY'S ANSWERS THAT THE WINDOW OWNS, and not the absent machine alone: a machine
   // that is CONNECTED and not answering is read again on the same cadence, believed on the same rule and given up
   // on at the same budget, because everything about the two facts except the sentence is the same fact.
   const absent = leavingFor(status) !== null;
@@ -1313,18 +1266,16 @@ export function absentStep(grace, status, now) {
     if (!absent) return { grace: grace, act: "nothing" };
     return { grace: { rereads: 0, since: now, said: false }, act: "again", gap: ABSENT_GAP_MS };
   }
-  // SAID ONCE, AND THE ASKING GOES ON (card t20261029-022715-5649). This row used to be `nothing` - "the page
-  // is staying with its sentence, so a link that keeps reporting `stopped` must not keep spending reads" - and
-  // that `nothing` was THE TERMINAL STATE: a machine that came back was never found, because the one read the
-  // window owned had been spent before it did. What the sentence means is "there is no machine NOW"; it is not
+  // SAID ONCE, AND THE ASKING GOES ON. A `nothing` here would be a TERMINAL STATE: a machine that came back
+  // would never be found, because the one read the window owned had been spent before it did. What the sentence
+  // means is "there is no machine NOW"; it is not
   // a promise about a minute's time, and `readAgain` keeps asking at `ABSENT_RETRY_MS` either way.
   if (grace.said) {
-    // ============ THE BUDGET: THE PAGE ASKS, AND THEN IT STOPS AND SAYS SO (Xiaohu, 2026-10-29) ============
+    // ============ THE BUDGET: THE PAGE ASKS, AND THEN IT STOPS AND SAYS SO ============
     //
-    // This row was `nothing` and is `stop` now, and what separates them is what a person is TOLD. A window that
-    // went quiet said `not connected` over a sentence with no press on it - the state whose only exit is a
-    // reload, which is the bug card t20261029-022715-5649 fixed by asking, and this card must not put back as
-    // the state it stops in. `stop` is said ONCE: the row above answers every later answer with `nothing`, so
+    // `stop`, not `nothing`, and what separates them is what a person is TOLD. A window that went quiet would
+    // say `not connected` over a sentence with no press on it - the state whose only exit is a reload. `stop` is
+    // said ONCE: the row above answers every later answer with `nothing`, so
     // the words and the press are drawn once and the page then holds still.
     //
     // `asks` IS THE PAGE'S OWN DIALS, moved in `readAgain` where a dial happens and never by a status (the peer
@@ -1332,7 +1283,7 @@ export function absentStep(grace, status, now) {
     // reads as zero, so a missing number can never stop a page early.
     if (grace.stopped === true) return { grace: grace, act: "nothing" };
     if ((grace.asks || 0) >= ABSENT_GIVE_UP_ASKS) {
-      // ============ AND THE STOP WAITS FOR AN ANSWER (the whole of card t20261029-022715-5649) ============
+      // ============ AND THE STOP WAITS FOR AN ANSWER ============
       //
       // A `dialing` status here is THIS PAGE'S dial in flight - the tenth ask's own phase, arriving a millisecond
       // after the dial and before the relay has said anything. Stopping on it would be the page concluding that a
@@ -1373,18 +1324,16 @@ export function absentStep(grace, status, now) {
 }
 
 /**
- * HOW LONG THE LINK HAS TO ANSWER ONE PING, ON RESUME AND AT A SEND'S FIRST TIMEOUT
- * (cards t20261028-042133-a642 and t20261028-032448-c1de).
+ * HOW LONG THE LINK HAS TO ANSWER ONE PING, ON RESUME AND AT A SEND'S FIRST TIMEOUT.
  *
  * FOUR SECONDS, AND WHERE THE NUMBER COMES FROM. The question is put to the RELAY, whose edge answers a
  * `ping` with a `pong` in its own runtime (`loom-hq/apps/loom-relay` `object.ts` property 2) - one round
  * trip, measured in tens of milliseconds on a desktop connection and a few hundred from a phone. A resumed
  * page may also have to re-dial before it can ask, so the deadline has to cover a dial; and the whole point
- * is that it is SHORTER than the patience it replaces. The patience it replaces, in numbers:
- * `relay/protocol.ts` `HEARTBEAT_MS` is 30_000 and a link is declared dead after three missed ones
- * (`IDLE_TIMEOUT_MS` 90_000), and a resumed page used to wait ten seconds before it distrusted a socket (that
- * wait is gone: it distrusted nothing — it ASKS). Four seconds turns "unknown" into a fact well inside either. Asked by Xiaohu,
- * 2026-10-28: "15 秒超时？有没有更快的方法知道连接断了？" - and the answer is a question, not a timer.
+ * is that it is SHORTER than the patience of a heartbeat: `relay/protocol.ts` `HEARTBEAT_MS` is 30_000 and a
+ * link is declared dead after three missed ones (`IDLE_TIMEOUT_MS` 90_000). A resumed page does not wait before
+ * it distrusts a socket - it ASKS. Four seconds turns "unknown" into a fact well inside either, and the answer
+ * to "is there a faster way to know the link is down" is a question, not a timer.
  *
  * IT IS A DEADLINE AND NOT A HEARTBEAT. Nothing here runs on a schedule: a ping goes out when a question is
  * asked - a page that has just come back, a send nobody answered - and never otherwise, so a phone's radio
@@ -1393,14 +1342,12 @@ export function absentStep(grace, status, now) {
 export const LINK_PING_MS = 4000;
 
 /**
- * IS THE LINK DEAD - THE ONE ANSWER, ASKED BY THE RESUME PATH AND THE SEND PATH ALIKE
- * (cards t20261028-042133-a642 and t20261028-032448-c1de).
+ * IS THE LINK DEAD - THE ONE ANSWER, ASKED BY THE RESUME PATH AND THE SEND PATH ALIKE.
  *
- * THE TWO CARDS ARGUED FROM ONE REPORT AND ARE ONE BUG. Xiaohu, 2026-10-28: lock the phone, come back to the
- * open relay client, and nothing arrives and nothing sends until the page is refreshed - and separately,
- * twice in one night, "no answer from the machine" while the client was already re-dialling. Both are the
- * page asking "is the link dead" and being answered by a rule that could not tell two different worlds apart.
- * So the rule is written ONCE, here, and both paths ask it.
+ * ONE RULE FOR TWO SYMPTOMS: lock the phone, come back to the open relay client, and nothing arrives and
+ * nothing sends until the page is refreshed - and "no answer from the machine" while the client is already
+ * re-dialling. Both are the page asking "is the link dead" and being answered by a rule that cannot tell two
+ * different worlds apart. So the rule is written ONCE, here, and both paths ask it.
  *
  * THE THREE FACTS A CALLER CAN KNOW:
  *
@@ -1418,8 +1365,7 @@ export const LINK_PING_MS = 4000;
  * THE RULE, in this order, and each line is a different world:
  *
  *   dialing            NOT dead. Something is being repaired right now, and a caller that tore it down would
- *                      spend the joins the relay counts. THIS IS THE LINE THE OLD GATE DID NOT HAVE, and the
- *                      four cases of card a642 are written around it.
+ *                      spend the joins the relay counts.
  *   else up !== true   DEAD. Nothing handshaken and nothing dialling: no repair is under way.
  *   else gone          DEAD. It says `ready` and nothing crosses it - the zombie socket, the silent link.
  *   else               ALIVE as far as anything can tell, and the caller's next move is to ASK rather than
@@ -1434,8 +1380,7 @@ export function linkDead(link) {
 /**
  * ================= WHO KNOWS WHAT ABOUT A LINK THAT IS NOT UP =================
  *
- * (card t20261029-022715-5649; the table is `docs/relay-design.md` §3 and this is the same four lines in the
- * code that obeys them.)
+ * (the table is `docs/relay-design.md` §3 and this is the same four lines in the code that obeys them.)
  *
  *   THERE IS NO MACHINE.                  The RELAY owns it: it closes the peer with `NO_DEVICE_CLOSE` (4003).
  *                                         This page says those words ONCE and asks again (`ABSENT_RETRY_MS`).
@@ -1447,19 +1392,17 @@ export function linkDead(link) {
  *   THIS SOCKET DIED.                     The BROWSER owns it: the socket's own `close` (with its code and
  *                                         reason), and `visibilitychange` on the way back.
  *
- * WHAT FOLLOWS, AND IT IS THE WHOLE CARD: the page is never the party that decides a connection FAILED. It has
+ * WHAT FOLLOWS: the page is never the party that decides a connection FAILED. It has
  * two jobs, and both are acts rather than conclusions - dial when its socket closes, and look again when it
- * becomes visible. Every clock that said otherwise (`HANDSHAKE_DEADLINE_MS` and the budget under it, and the
- * `RESUME_REDIAL_MS` wall) is gone.
+ * becomes visible. No clock of the page's own concludes a handshake or a resume.
  */
 
 /**
  * WHAT COMING BACK VISIBLE MEANS, AS DATA — AND THERE IS NO CLOCK IN IT
- * (card t20261029-022715-5649; `docs/relay-design.md` §3, "ONE CLOCK, AND IT IS THE RELAY'S").
+ * (`docs/relay-design.md` §3, "ONE CLOCK, AND IT IS THE RELAY'S").
  *
- * THE PAGE USED TO MEASURE THE ABSENCE (`RESUME_REDIAL_MS`, ten seconds) and do nothing at all when it came
- * back inside that. Two kinds of return fell through the hole it made, and both were measured on the real page
- * against the production relay on 2026-10-29:
+ * A PAGE THAT MEASURED THE ABSENCE (a ten-second wall) and did nothing when it came back inside it would leave a
+ * hole, and two kinds of return fall through it, both measured on the real page against the production relay:
  *
  *   - a tab switch of a few seconds with the socket dying inside it. The relay says so - the close it sent was
  *     `4002 "the device went away; dial again"` - and the page held, because the absence was short.
@@ -1500,14 +1443,12 @@ export function refusedByCredential(status) {
  * WHICH REFUSALS ARE THE ACCOUNT'S FOUR - `phone_revoked`, `device_revoked`, `not_entitled`,
  * `too_many_clients` - and the answer is 403, the account refusing THIS CLIENT.
  *
- * IT EARNED A REDIRECT UNTIL 2026-10-24, AND IT DOES NOT ANY MORE (card t20261024-050844-59c9). What it
- * decides now is the SENTENCE (`refusalSentence` below) and the words on the press (`refusalDoor`), and it
- * decides no navigation at all: the four are four different remedies - nothing, reconnect the machine,
- * subscribe, kick one of eight phones - and the page that moved a person off his own screen never said which
- * of the four had happened to him. `03ed` argued the other way and was not wrong about the remedies; it just
- * never asked where the sentence would show.
+ * IT EARNS NO REDIRECT. What it decides is the SENTENCE (`refusalSentence` below) and the words on the press
+ * (`refusalDoor`), and it decides no navigation at all: the four are four different remedies - nothing, reconnect
+ * the machine, subscribe, kick one of eight phones - and a page that moved a person off his own screen would
+ * never say which of the four had happened to him.
  *
- * MEASURED ON PRODUCTION, 2026-10-24, at the moment of a forced renewal (`test/browser-test/lease_renewal_probe.ts`
+ * MEASURED ON PRODUCTION, at the moment of a forced renewal (`test/browser-test/lease_renewal_probe.ts`
  * answers all five; THE SENTENCES BELOW ARE QUOTED FROM THE ACCOUNT'S OWN SOURCE, `apps/loom-account/src/clients.ts`
  * `renewClient` and `flow.ts` `notEntitled`/`tooManyClients` - copied from there and never paraphrased here,
  * because a paraphrase in this comment is how four sentences become one on a screen):
@@ -1515,9 +1456,9 @@ export function refusedByCredential(status) {
  *   200                    a new lease, and the page does not move.
  *   401 no_session         "renewing a client's lease needs the account's session in this browser: sign in in
  *                          this browser once". THE REQUEST CARRIED NO SESSION. Nothing was refused - the
- *                          account could not see who was asking - and ONE PRESS OF CONNECT REPAIRS IT. It used
- *                          to leave the page too, which is Xiaohu's bug on a phone: the account page asked him
- *                          to start again over a login that was never broken.
+ *                          account could not see who was asking - and ONE PRESS OF CONNECT REPAIRS IT. It does
+ *                          not leave the page: the account page would ask a person on a phone to start again
+ *                          over a login that was never broken.
  *   403 phone_revoked      "this client was kicked from the account: its lease runs out and is not renewed"
  *   403 device_revoked     "the machine this client was given is not here any more"
  *   403 not_entitled       "this account has no subscription, so it renews no lease: the machine stops
@@ -1530,28 +1471,28 @@ export function unrenewable(status) {
 }
 
 /**
- * THE DOOR A 401 IS OWED, AND IT IS THE DOOR (2026-11-12).
+ * THE DOOR A 401 IS OWED, AND IT IS THE DOOR.
  *
  * The fact is "the request carried no session", and what repairs it is a sign-in. THE DOOR IS WHERE A SIGN-IN IS
  * WORTH ARRIVING AT: a person with no session is sent FROM the relay's front page to sign-in and back to it, so he
- * ends up in front of his servers - while the account page would leave him on a list of machines it no longer keeps
- * (0.3.7). It carries no machine and no reason word any more, because the servers list reads neither - and since
- * 2026-11-24 the SENTENCE above it does not either (owner: a reason code is plumbing, and a token nobody can act
- * on does not go on a customer's page). The word lives in the account page's ADDRESS (`accountAddress`), which is
- * the one place a machine reads it, and on this page's probe (`reasonLine`).
+ * ends up in front of his servers - while the account page would leave him on a list of machines it does not keep.
+ * It carries no machine and no reason word, because the servers list reads neither - and the SENTENCE above it
+ * does not either (a reason code is plumbing, and a token nobody can act on does not go on a customer's page).
+ * The word lives in the account page's ADDRESS (`accountAddress`), which is the one place a machine reads it,
+ * and on this page's probe (`reasonLine`).
  */
 export function repairDoor() {
   return { href: doorAddress(relayOriginHere()), label: SERVERS_LABEL };
 }
 
 /**
- * THE ONE PRESS THAT STILL LANDS ON THE ACCOUNT PAGE (card t20261024-050844-59c9), and why it is the one.
+ * THE ONE PRESS THAT STILL LANDS ON THE ACCOUNT PAGE, and why it is the one.
  *
  * THE FOUR 403s ARE THE ACCOUNT'S ANSWERS ABOUT THIS PHONE and not a failure to reach a machine: it was kicked, the
  * machine is gone, there is no subscription, or eight clients are live. Their sentences are the account's VERBATIM
  * (`refusalSentence`), one of them NAMES that page ("Kick one on the account page, then pair again"), and the
  * subscription that repairs `not_entitled` is kept there - so this press goes where its sentence says, and the words
- * say it too (`OPEN_ACCOUNT_LABEL`). Every other press on this page goes to the door instead (2026-11-12).
+ * say it too (`OPEN_ACCOUNT_LABEL`). Every other press on this page goes to the door instead.
  *
  * THE ADDRESS IS `accountAddress`'s: the account's own origin out of the document, one path and this machine, which
  * is also the address a redirect would have used, so a press can never be an aim a redirect could not have made.
@@ -1567,18 +1508,17 @@ export function refusalDoor(device, accountOrigin) {
 }
 
 /**
- * THE ONE DOOR THAT NAVIGATES, AND IT NAVIGATES ON A PRESS (2026-10-25, card t20261025-022128-934f), TO THE DOOR.
+ * THE ONE DOOR THAT NAVIGATES, AND IT NAVIGATES ON A PRESS, TO THE DOOR.
  *
  * `repairDoor` above is an `href` the browser follows and that is already a press; this is the same address with
  * the PRESS in it, so that the one navigation this page allows runs through `leave` - the once-guard, the link
  * stopped on the way out, `replace` rather than `assign`. `client/panel.js` `drawDoor` binds `press` to the anchor
  * and keeps the href, so the address is still copyable and still opens in another tab.
  *
- * IT IS THE RELAY'S FRONT PAGE (2026-11-12, `doorAddress` above), BECAUSE THE SERVERS LIST IS WHAT ANSWERS BOTH FACTS
+ * IT IS THE RELAY'S FRONT PAGE (`doorAddress` above), BECAUSE THE SERVERS LIST IS WHAT ANSWERS BOTH FACTS
  * THIS DOOR IS OWED: a machine that stayed absent and a visit with no credential at all. Connect and Refresh are
- * there, and nothing else in this tree lists a person's servers any more. It carries no machine and no reason word:
- * the servers list reads neither, and the reason word is on the sentence beside it - which is the part a person
- * pastes back to us.
+ * there, and nothing else in this tree lists a person's servers. It carries no machine and no reason word:
+ * the servers list reads neither.
  */
 export function pressDoor() {
   const href = doorAddress(relayOriginHere());
@@ -1592,7 +1532,7 @@ export function pressDoor() {
 }
 
 /**
- * THE ONE SENTENCE A FAILURE IS SAID IN - AND THE REASON CODE IS NOT IN IT (owner, 2026-11-24).
+ * THE ONE SENTENCE A FAILURE IS SAID IN - AND THE REASON CODE IS NOT IN IT.
  *
  * `(why=no-machine)` sat at the end of this line, and it is PLUMBING: a token nobody can act on, on a page a person
  * is reading. The same rule keeps a route, a method, a socket name and a status number off a customer's page. What
@@ -1617,7 +1557,7 @@ function relaySentence(status) {
 }
 
 /**
- * THE SENTENCE FOR A MACHINE THAT IS CONNECTED AND DID NOT ANSWER, AND WHY IT IS NOT INVENTED HERE (2026-10-29).
+ * THE SENTENCE FOR A MACHINE THAT IS CONNECTED AND DID NOT ANSWER, AND WHY IT IS NOT INVENTED HERE.
  *
  * THE RELAY WORDED IT AND THIS PAGE QUOTES IT, which is the rule already written above the absent machine
  * (`NO_DEVICE_CLOSE`'s words are the relay's, verbatim, and this page has nothing to add). The words ride on the
@@ -1632,15 +1572,14 @@ function relaySentence(status) {
 export const NOT_ANSWERING_SENTENCE = DEVICE_UNANSWERED_CLOSE.reason;
 
 /**
- * THE SENTENCE A MACHINE THAT COULD NOT BE REACHED EARNS, AND WHY IT IS THIS PAGE'S WORDS AND NOT THE RELAY'S
- * (card t20261123-212727-7052; the window it is said in is card t20261025-022128-934f's).
+ * THE SENTENCE A MACHINE THAT COULD NOT BE REACHED EARNS, AND WHY IT IS THIS PAGE'S WORDS AND NOT THE RELAY'S.
  *
  * THE ONE PLACE IN THIS FILE THAT DOES NOT QUOTE THE RELAY, and it departs on purpose. The relay's sentence is
  * `NO_DEVICE_CLOSE.reason`: "no machine is connected to the relay for this credential" - a claim about the MACHINE,
  * taken from ONE moment of its socket list. A person reads it as "your machine is not running", goes to start a
- * machine that is already up, and that is the cost of quoting a moment as a fact. MEASURED 2026-11-24: 225 of ~276
+ * machine that is already up, and that is the cost of quoting a moment as a fact. MEASURED: 225 of ~276
  * of the daemon's redials are `after 0 failures`, so its socket disappears underneath it every 10-30 minutes and
- * the relay link is back about 300ms later - the machine was running the whole time.
+ * the relay link is back about 300ms later - the machine is running the whole time.
  *
  * WHAT THE PAGE KNOWS BY THE TIME IT SAYS ANYTHING is `absentStep`'s answer: it asked, waited `ABSENT_GAP_MS`, and
  * asked once more - told twice that there is nothing behind the credential. That is a fact about the ATTEMPT, and
@@ -1651,7 +1590,7 @@ export const NOT_ANSWERING_SENTENCE = DEVICE_UNANSWERED_CLOSE.reason;
 export const UNREACHABLE_SENTENCE = "could not reach the machine just now; try again in a moment.";
 
 /**
- * THE SENTENCE A MACHINE THAT STAYED ABSENT EARNS, AND THE REASON WORD BESIDE IT (card t20261025-022128-934f).
+ * THE SENTENCE A MACHINE THAT STAYED ABSENT EARNS, AND THE REASON WORD BESIDE IT.
  *
  * TWO FACTS, TWO SENTENCES, chosen by the word `leavingFor` gives: a machine this page could not reach at all
  * (`UNREACHABLE_SENTENCE` above) and a machine that is connected and did not answer its join
@@ -1665,8 +1604,8 @@ export const UNREACHABLE_SENTENCE = "could not reach the machine just now; try a
  * (`reasonLine` above).
  */
 export function absentSentence(status) {
-  // THE WORD IS THE WINDOW'S OWN (`leavingFor`), and the default is the absent machine's: this line used to
-  // collapse every non-`NOT_ANSWERING` answer into `NO_MACHINE`, which was true while those were the only two.
+  // THE WORD IS THE WINDOW'S OWN (`leavingFor`), and the default is the absent machine's: every answer is
+  // named for itself rather than collapsed into `NO_MACHINE`.
   const word = leavingFor(status) ?? NO_MACHINE;
   // THERE ARE TWO NAMED SENTENCES AND ONE QUOTED ONE. The pair exist because `why` may be empty and a shared
   // fallback would have to guess between them; every other answer the window owns is the relay's own words.
@@ -1690,9 +1629,9 @@ export function absentSentence(status) {
  *   - there ARE words (`closeReason`), and
  *   - the code is the far end's OWN, from the 4000-4999 private-use range the relay numbers its answers in. A
  *     1006, a 1005 or a 0 is the absence of a frame: a socket that died without one, or a browser's own failed
- *     handshake, where nothing was said and nothing exists to quote. AND 1008 IS NOT ONE OF THEM ANY MORE
- *     (2026-11-03): the codes in that range are the relay's ANSWERS (`relay/protocol.ts` `CLOSE_CODES`), while
- *     1008 is a policy close and the relay's only remaining use of it is a flood it has already counted - a fact
+ *     handshake, where nothing was said and nothing exists to quote. AND 1008 IS NOT ONE OF THEM: the codes in
+ *     that range are the relay's ANSWERS (`relay/protocol.ts` `CLOSE_CODES`), while 1008 is a policy close and
+ *     the relay's only use of it is a flood it has already counted - a fact
  *     about this socket, not a sentence a person is owed (`object.ts` `TOO_FAST`).
  * NOT EVERY SUCH CLOSE IS A REFUSAL TO BE SAID, and `closeStep` below is where that is decided. This
  * function answers only "what did the relay say".
@@ -1718,11 +1657,10 @@ export function relayWords(status) {
  *   "say"      SOMEBODY PRESSED SOMETHING, and this page saying so would be the only way the person learns it:
  *              `DISCONNECTED_CLOSE` (4007) is the account page disconnecting THIS tab, and its sentence is the
  *              relay's own. Dialling again on its own would undo the press one round trip later, so the page
- *              stops and offers the one press that dials again. IT IS THE ONLY "say" THERE IS (2026-11-03, card
- *              t20261103-162746-54c1): every code that means a FAULT, A LIMIT or A MACHINE'S OWN DECISION is a
- *              state the browser comes back from, and a page that stopped on one of those could never come back
- *              by itself - which is what the deleted `SESSION_ENDED` (1008, "the device ended this session") did
- *              to a third tab whose machine had merely run out of room. `relay/protocol.ts` `CLOSE_CODES` is the
+ *              stops and offers the one press that dials again. IT IS THE ONLY "say" THERE IS: every code that
+ *              means a FAULT, A LIMIT or A MACHINE'S OWN DECISION is a state the browser comes back from, and a
+ *              page that stopped on one of those could never come back by itself - a third tab whose machine had
+ *              merely run out of room would be stopped for good. `relay/protocol.ts` `CLOSE_CODES` is the
  *              table these two arms are read against, and its one `terminal: true` entry is this code.
  *   "nothing"  everything else. Deliberately:
  *              - `NO_DEVICE_CLOSE` (4003) is the ABSENT WINDOW's case and is decided before this one, because
@@ -1755,24 +1693,23 @@ export function closeStep(status) {
  * add - which is also why no reason word is appended here, unlike the absent machine's line (`absentSentence`
  * carries `why=no-machine` because that token is the account's own branch and a person quotes it back to us).
  *
- * ONE CODE REACHES THIS AND IT IS NOBODY'S FAULT BUT A PRESS (2026-11-03, card t20261103-162746-54c1). `closeStep`
- * says "say" for `DISCONNECTED_CLOSE` (4007) and for nothing else any more, so there is no account-page door to
+ * ONE CODE REACHES THIS AND IT IS NOBODY'S FAULT BUT A PRESS. `closeStep`
+ * says "say" for `DISCONNECTED_CLOSE` (4007) and for nothing else, so there is no account-page door to
  * build here: the credential is good, the machine is fine, and somebody pressed DISCONNECT on the account page -
  * which is where they already were. The press this page owes is the one that dials again (`retry`), because
  * opening this tab is that person's decision and not a timer's.
  *
- * THE DOOR THAT WAS HERE IS DELETED WITH THE BRANCH THAT COULD REACH IT: `pressDoor(REFUSED, …)` - the account
- * page carrying the reason word `refused` - was owed by a close that REFUSED this page in words of its own, and
- * no close a relay or a machine can send does that any more. `pressDoor` itself stays: the absent machine and the
- * missing credential still owe their doors, and the reason word `refused` is still the account's own arrival.
+ * NO CLOSE A RELAY OR A MACHINE CAN SEND REFUSES THIS PAGE IN WORDS OF ITS OWN, so no close is owed the account
+ * page's door. `pressDoor` is for the absent machine and the missing credential, and the reason word `refused`
+ * is the account's own arrival.
  */
 export function closeAct(status) {
   const said = relayWords(status);
   const why = said === null ? NOT_ADMITTED_SENTENCE : said;
-  // A TAB THE ACCOUNT PAGE DISCONNECTED IS NOT A REFUSAL OF ANYTHING (2026-10-31, card t20261031-233723-823b): the
+  // A TAB THE ACCOUNT PAGE DISCONNECTED IS NOT A REFUSAL OF ANYTHING: the
   // credential is good, the machine is fine, and somebody pressed DISCONNECT on the account page. So its door is not
   // "back to the account" - the person was just there - but the one press that dials again, because opening this tab
-  // is now that person's decision and not a timer's.
+  // is that person's decision and not a timer's.
   return {
     say: {
       ok: false,
@@ -1784,7 +1721,7 @@ export function closeAct(status) {
 }
 
 /**
- * THE WORD THIS PAGE'S OWN STATUS LINE OWES ONCE IT HAS SAID ITS PIECE (card t20261028-195314-6256).
+ * THE WORD THIS PAGE'S OWN STATUS LINE OWES ONCE IT HAS SAID ITS PIECE.
  *
  * MEASURED, AND IT IS THE HALF OF THE COMPLAINT THAT NO SENTENCE FIXED: with the relay saying "there is no
  * machine here", the sentence was drawn in `#composermsg` and `#status` went on reading `connecting…` - so
@@ -1797,9 +1734,9 @@ export function closeAct(status) {
  */
 const NOT_CONNECTED_WORD = "not connected";
 export function statusWord(said, failed) {
-  // THREE ANSWERS NOW, AND THE THIRD IS THE OWNER'S: `connecting…` while the page has concluded nothing,
+  // THREE ANSWERS, AND THE THIRD IS A FULL STOP: `connecting…` while the page has concluded nothing,
   // `not connected` once it has said why it has no link AND IS STILL ASKING, and `failed to connect` once the
-  // budget is spent - the words Xiaohu asked for, and the only one of the three that is a full stop. The
+  // budget is spent - the only one of the three that is a full stop. The
   // difference between the last two is not decoration: one page is going to find the machine by itself and the
   // other will not, and a person looking at the line has to be able to tell which he is looking at.
   if (failed === true) return FAILED_WORD;
@@ -1811,10 +1748,10 @@ export function statusWord(said, failed) {
 /**
  * WHAT THE STATUS LINE'S HOVER SAYS: the four facts that tell a stuck page WHICH stuck page it is.
  *
- * Xiaohu, 2026-12-14: "已经打开 relay 页面过一段时间会去看会卡在 connecting … 点击刷新就好了 … 很偶尔出现". The
- * page already counts all of this (`__dial.resume`, `linkProbe`, `grace.asks`) because a person reading the live
- * page must be able to count the questions and the misses - what was missing is a way to see it WITHOUT a console,
- * which is what a `title` is for on this page (`drawAgents`: "the account's own sentence is the `title`").
+ * A page left open on the relay can sit at `connecting…` until a refresh, rarely. The page counts all of this
+ * (`__dial.resume`, `linkProbe`, `grace.asks`) because a person reading the live page must be able to count the
+ * questions and the misses - and a `title` is how they are seen WITHOUT a console on this page (`drawAgents`:
+ * "the account's own sentence is the `title`").
  *
  * THE FOUR ANSWERS IT SEPARATES, and they are the four candidate causes of that report:
  *   redials 0            the page never tried again - nothing is listening for the death
@@ -1861,7 +1798,7 @@ export function linkDetail() {
 }
 
 /**
- * **"IS THERE ANYTHING TO EXPLAIN" IS NOT "IS THERE A SENTENCE"** (2026-12-18, measured: `thinking` carried the
+ * **"IS THERE ANYTHING TO EXPLAIN" IS NOT "IS THERE A SENTENCE"** (measured: `thinking` would carry the
  * dotted hint and a three-line card reading `last no sentence yet / asks 0/10 / probe never asked`). The page is
  * READY when the last thing it announced was `ok` - `announce({ ok: true })` is what a link coming up sends - and a
  * ready page has nothing to explain. `connecting…` is `linkSaid() === ""` too, and it is exactly the state that owes
@@ -1869,7 +1806,7 @@ export function linkDetail() {
  */
 export function linkReady() {
   // THE LINK, NOW - not the last thing it said. A page that was ready, was hidden and is dialling again is
-  // `connecting…` with `carried` still holding the old `ok`, which is exactly the case this function got wrong.
+  // `connecting…` with `carried` still holding the old `ok`.
   return upNow(client);
 }
 
@@ -1888,8 +1825,8 @@ const NO_CREDENTIAL_SENTENCE =
 
 /**
  * WHAT THIS PAGE OWES A MACHINE THAT STAYED ABSENT: the relay's sentence, the reason word, and ONE PRESS - the DOOR,
- * the relay's own front page, where his servers are listed with Connect and Refresh under them (2026-11-12: the
- * account page stopped listing machines, so it is no longer a place a failure can send anyone).
+ * the relay's own front page, where his servers are listed with Connect and Refresh under them (the account page
+ * lists no machines, so it is not a place a failure can send anyone).
  *
  * THE SAME SHAPE AS A REFUSAL'S PLAN (`refusalAct` above) ON PURPOSE: one sentence and at most one door, carried
  * out by the same two acts in the same order and drawn by the same `client/panel.js` line. An absent machine and a
@@ -1904,7 +1841,7 @@ export function absentAct(status, where) {
       // THE PRESS CARRIES THE SAME WORD THE SENTENCE DOES (`leavingFor`), and it has to: the reason word is the
       // one part of this line that travels, and a connected machine that did not answer is not the absent one.
       repair: pressDoor(),
-      // AND, ONCE THE PAGE HAS STOPPED, THE ONE PRESS THAT STARTS IT AGAIN (Xiaohu, 2026-10-29). The press is the
+      // AND, ONCE THE PAGE HAS STOPPED, THE ONE PRESS THAT STARTS IT AGAIN. The press is the
       // platform's own `askAgain` and not a caller's: a press handed in could be one that navigates, and this one
       // must dial. `null` while the asking is still going - the page is already asking, and a button that
       // duplicates a timer teaches a person to press it for nothing.
@@ -1925,12 +1862,12 @@ export function noCredentialAct() {
 }
 
 /**
- * THE SENTENCE A PERSON IS SHOWN FOR A REFUSAL: THE ACCOUNT'S OWN, UNCHANGED (card t20261024-050844-59c9).
+ * THE SENTENCE A PERSON IS SHOWN FOR A REFUSAL: THE ACCOUNT'S OWN, UNCHANGED.
  *
  * THE FOUR 403s ARE FOUR SENTENCES AND THE DIFFERENCE IS THE POINT: "you were kicked", "the machine that
  * client was given is gone", "there is no subscription", "eight clients are live" are four different things
- * to do next, and a page that answers all four with "the account refused this phone" has collapsed them back
- * into the defect this card is about. `relay/peer/credential.ts` `failureFrom` puts the account's `message` on
+ * to do next, and a page that answers all four with "the account refused this phone" has collapsed them
+ * into one. `relay/peer/credential.ts` `failureFrom` puts the account's `message` on
  * `why`, verbatim; this returns it verbatim. NOTHING IS ADDED, NOTHING IS SHORTENED, and in particular the
  * four are NOT spelled out here, because a copy of the account's prose in this file is a copy that drifts the
  * day the account is reworded - the one place they are written down in this tree is the comment on
@@ -1953,7 +1890,7 @@ export function refusalSentence(failure) {
  *
  * A FUNCTION OF ITS OWN for the reason `openingMove`, `leavingFor` and `renewalGuard` are: this page only ever
  * runs in a browser, so an answer left inline in a status callback is an answer nothing can hold still. This
- * one was inline in TWO places - the renewal's refusal and `claim`'s - and it was wrong in both the same way.
+ * one has two callers - the renewal's refusal and `claim`'s - and an inline copy in each would be wrong in both.
  *
  * ONE PLAN FOR EVERY REFUSAL, because they are one decision with one axis: WHICH REFUSAL WAS IT. Every branch
  * of that axis now ends the same way - the sentence, the press where there is one, and the page stays. The
@@ -1977,15 +1914,14 @@ export function refusalAct(failure, where) {
  *
  * THE ORDER IS NOT TIDINESS. `client.stop()` drives the peer to `stopped`, and that branch announces its own
  * general sentence ("the link to that machine dropped"); the page draws the last thing announced, so a stop
- * before the say is a page saying the vague thing about a refusal it could name - which is what it said on
- * 2026-10-18 and would have said again here. `acts.say` is also where `saidWhy` is set, and that flag is what
- * keeps the general sentence from being announced at all.
+ * before the say is a page saying the vague thing about a refusal it could name. `acts.say` is also where
+ * `saidWhy` is set, and that flag is what keeps the general sentence from being announced at all.
  *
- * THERE IS NO THIRD ACT, AND THAT IS THE 2026-10-24 DECISION: NOTHING HERE NAVIGATES. A page that navigates
- * cannot show a sentence - the sentence leaves with the document - so "say it, then leave" was incoherent.
+ * THERE IS NO THIRD ACT: NOTHING HERE NAVIGATES. A page that navigates
+ * cannot show a sentence - the sentence leaves with the document - so "say it, then leave" is incoherent.
  * `tests/client_redirect_test.ts` holds `acts` to these two calls.
  *
- * AND IT IS THE PAGE'S ONLY CARRIER FOR A SENTENCE IT STAYS TO SHOW (2026-10-25, card t20261025-022128-934f): a
+ * AND IT IS THE PAGE'S ONLY CARRIER FOR A SENTENCE IT STAYS TO SHOW: a
  * machine that stayed absent and a visit with no credential ride this same pair of acts, with their own plans
  * (`absentAct` and `noCredentialAct`) and the same reason for the order.
  */
@@ -2024,10 +1960,10 @@ let relinks = 0;
  */
 function dropRefusedClient() {
   try {
-    // NOT `typeof client.stop === "function"` ANY MORE (2026-11-08): `client` is only ever a `LoomClient`, whose
-    // `stop()`, `status()` and `alive()` are unconditional (`relay/peer/client.ts`), so the guard's false arm was
-    // a branch no page could reach - the tombstone shape `tools/probe_gate.ts` reds on. The `null` check stays:
-    // no client, no stop.
+    // NOT `typeof client.stop === "function"`: `client` is only ever a `LoomClient`, whose
+    // `stop()`, `status()` and `alive()` are unconditional (`relay/peer/client.ts`), so the guard's false arm
+    // would be a branch no page could reach - the tombstone shape `tools/probe_gate.ts` reds on. The `null`
+    // check stays: no client, no stop.
     if (client !== null) client.stop();
   } catch { /* a link that refuses to close must not keep the retry from going out */ }
   client = null;
@@ -2035,13 +1971,13 @@ function dropRefusedClient() {
   //
   // `linkUp` is what makes one connection say `ok` once (`linkUpStep` above). It is written from the
   // STATUSES, so it only comes back down when some status says the link is not up - and a resume redial can
-  // produce no such status at all (card t20261031-202512-08e8). MEASURED 2026-10-31: `redialNow` tears the old
+  // produce no such status at all. MEASURED: `redialNow` tears the old
   // client down and dials again INSIDE ONE CALL, and a fresh join that arrives within one `TICK_MS` - the
   // ordinary case, a relay round trip being a fraction of a second - leaves no status between the two. The
-  // next status the page saw was the fresh link's own `ready`, so `linkUpStep` answered
-  // `{up: true, changed: false}` about a connection nobody had ever been told about: the page NEVER announced
-  // the join it had just made, the panel went on showing a sentence about a link that was no longer down, and
-  // `tests/client_resume_redial_test.ts`'s `onceOk` never settled - which is the test that could not finish.
+  // next status the page sees is the fresh link's own `ready`, so `linkUpStep` would answer
+  // `{up: true, changed: false}` about a connection nobody had been told about: the page would never announce
+  // the join it had just made, and the panel would go on showing a sentence about a link that is not down
+  // (`tests/client_resume_redial_test.ts`'s `onceOk` is the test that pins it).
   //
   // THE PAGE KNOWS, because it is the one letting the link go. The ledger is closed at the act, not inferred
   // from a status the act may have outrun.
@@ -2053,8 +1989,6 @@ function dropRefusedClient() {
 
 /**
  * ================= PUT A LINK BACK. THE ONE PLACE THAT DECIDES WHAT THAT MEANS =================
- *
- * (2026-10-28, finding R5 of `docs/relay-review-2026-10-28.md`.)
  *
  * THE FACT THAT HAD FIVE WRITERS: "this page has no usable link; put one back". Four places performed it -
  * a refused dial's own budget, `readAgain`'s tail, `repairTheLink`, and the renewal's "again" arm - in three
@@ -2069,15 +2003,14 @@ function dropRefusedClient() {
  * ACT is here; the count of the act is `relinks`.
  */
 function redialNow() {
-  // THE ONE WAY TO LET A CLIENT GO: stop it, then forget it. `client = null` on its own was the renewal arm's
-  // spelling, and it left the old peer's socket open - a link nothing was going to close and nothing would ask
-  // about again.
+  // THE ONE WAY TO LET A CLIENT GO: stop it, then forget it. `client = null` on its own would leave the old
+  // peer's socket open - a link nothing was going to close and nothing would ask about again.
   dropRefusedClient();
   relinks += 1;
-  // AND A DIAL WITH A STALE CREDENTIAL IS NOT MADE AT ALL (card t20261029-044226-1af0). Every trigger that
+  // AND A DIAL WITH A STALE CREDENTIAL IS NOT MADE AT ALL. Every trigger that
   // reaches this line - a send's retry, a returning tab, the absent window's cadence, and `failed to connect`'s
   // Retry press - would otherwise put the same expired lease on the wire, be refused for it, and come back here
-  // to do it again; that is the dead end whose only exit was a reload. The re-mint answers by dialling with the
+  // to do it again - a dead end whose only exit is a reload. The re-mint answers by dialling with the
   // credential the account writes, so the dial is not lost, it is replaced.
   if (mintBeforeDial()) return;
   // AND THE ONE DIAL, which owes the page's one clock: `startRemote` arms the handshake deadline itself.
@@ -2086,7 +2019,7 @@ function redialNow() {
 
 /**
  * THE ONE PREDICATE, ASKED FROM THE PAGE'S OWN FACTS - and the seam the send path reaches
- * (card t20261028-032448-c1de, `client/conversation.js` `armSendTimeout`).
+ * (`client/conversation.js` `armSendTimeout`).
  *
  * `gone` IS THE CALLER'S EVIDENCE THAT THE LINK DIED, and it is the only thing the caller knows that this
  * file does not: `conversation.js` passes true when a send went unanswered, and `wsSend` passes false because
@@ -2119,23 +2052,21 @@ function probeProbe() {
 
 /**
  * ============ ASK THE LINK WHETHER IT IS A LINK - WITH THE ONE WORD A BROWSER SOCKET IS ANSWERED FOR ============
- * (card t20261028-042133-a642, and the word fixed 2026-11-08 by the phone's connect/disconnect loop.)
  *
- * ONE QUESTION, `LINK_PING_MS` TO ANSWER, and `then(alive)` EXACTLY ONCE. What changed is the QUESTION, and it
- * changed because the old one was never going to be answered: THIS PAGE ASKED WITH `ping`, and the edge answers
- * `ping` on the MACHINE'S socket only (`apps/loom-relay/object.ts` `webSocketMessage`: the `RELAY_PING` arm
- * before the peer id is read). On a BROWSER socket the same word falls through `textIsControl(text, "client")`
- * and is dropped in silence - so the probe said `dead` after four seconds, every time, on a healthy tunnel,
- * and `resumeOnVisible` repaired a link that was never broken. MEASURED 2026-11-08 on a real browser through a
- * real relay: one visibility flip on an idle page cost a new browser socket, a `join` and a `leave` in loombot's
- * log, which is the report this fixes ("a new peer id every round, each attaching one session and leaving").
+ * ONE QUESTION, `LINK_PING_MS` TO ANSWER, and `then(alive)` EXACTLY ONCE. THE QUESTION IS NOT `ping`: the edge
+ * answers `ping` on the MACHINE'S socket only (`apps/loom-relay/object.ts` `webSocketMessage`: the `RELAY_PING`
+ * arm before the peer id is read). On a BROWSER socket the same word falls through `textIsControl(text,
+ * "client")` and is dropped in silence - so a `ping` probe says `dead` after four seconds, every time, on a
+ * healthy tunnel, and `resumeOnVisible` repairs a link that was never broken. MEASURED on a real browser through
+ * a real relay: one visibility flip on an idle page cost a new browser socket, a `join` and a `leave` in
+ * loombot's log.
  *
  * SO IT ASKS WITH `alive` (`relay/peer.ts`), which sends `LINK_ALIVE` - the word the edge's RUNTIME answers
- * (`setWebSocketAutoResponse`, 2026-11-06), for a browser as much as for a machine, with no object wake and no
+ * (`setWebSocketAutoResponse`), for a browser as much as for a machine, with no object wake and no
  * code path. `ping` is left where it belongs: the presence beat, which stamps this page's place on the object
  * (`spoke`) and is answered by nobody.
  *
- * HEARD, NOT RE-READ (2026-12-20). `relay/peer.ts` calls its `onRelayText` hearers for every text the relay
+ * HEARD, NOT RE-READ. `relay/peer.ts` calls its `onRelayText` hearers for every text the relay
  * sends; the answer (`LINK_ALIVE_ACK`) is one of them, so "did it answer" is the first text heard AFTER this
  * probe started hearing - which is before the question goes out, so an answer from a moment ago cannot be
  * mistaken for this one's. ANY RELAY TEXT ends the probe as alive - a `pong`, a notice, a `joined` ack - not
@@ -2175,8 +2106,7 @@ export function probeLink(then) {
   // socket that is a BROWSER. There is no fallback, on purpose - the page and the bundle it rides are deployed
   // together, so a branch for an older client is a branch no request can reach. A fallback here would be a
   // TOMBSTONE, and tools/probe_gate.ts (`deno task probes`) reds on one instead of leaving it for a person to
-  // re-read: MEASURED 2026-11-08, a `typeof client.ping === "function"` fallback cost an evening chasing a
-  // reconnect loop the fallback itself produced (card t20261108-045557-799a; deleted in 33a16e1).
+  // re-read: a `typeof client.ping === "function"` fallback produces the very reconnect loop it would hide.
   if (client === null) {
     answer(false);
     return;
@@ -2206,13 +2136,12 @@ export function probeLink(then) {
 }
 
 /**
- * PUT A LINK BACK, NOW - the ONE REPAIR, for the resume path and for a send's retry alike
- * (cards t20261028-042133-a642 and t20261028-032448-c1de).
+ * PUT A LINK BACK, NOW - the ONE REPAIR, for the resume path and for a send's retry alike.
  *
- * THE ACT IS `redialNow` (finding R5) - the one place that stops the socket the relay still holds, so the fresh
+ * THE ACT IS `redialNow` - the one place that stops the socket the relay still holds, so the fresh
  * dial meets no twin of its own, and makes the dial whose handshake the deadline backs. What is left here is the
  * one thing only this window owns: its own timer, and the absence it is measuring. A WINDOW FOR AN ABSENT
- * MACHINE ENDS HERE TOO: it was opened by answers read before the
+ * MACHINE ENDS HERE TOO: it is opened by answers read before the
  * absence, and the fresh dial is the newest word - a read left pending behind it would tear the fresh link
  * down to read again over a machine that is answering. Nothing is said: the page is repairing a link, and a
  * dial that joins announces `ok` the way any join does.
@@ -2229,13 +2158,12 @@ function repairTheLink() {
 }
 
 /**
- * IS A DIAL IN FLIGHT *NOW* - ASKED OF THE CLIENT, BECAUSE THE CLIENT IS THE ONLY THING THAT KNOWS
- * (card t20261029-022715-5649).
+ * IS A DIAL IN FLIGHT *NOW* - ASKED OF THE CLIENT, BECAUSE THE CLIENT IS THE ONLY THING THAT KNOWS.
  *
- * The page used to keep a copy of the peer's last reported phase and date it with a clock of its own
- * (a `since` field against a ten-second deadline), because a suspended page hears nothing while the phone
- * is locked - so a dial begun before the lock still looked like a dial in flight hours later. Both halves are
- * gone: `client.status()` is the peer's own answer, computed from its LIVE reconnect state, so a `dialing`
+ * A copy of the peer's last reported phase, dated with a clock of the page's own, would be wrong after a lock:
+ * a suspended page hears nothing while the phone is locked, so a dial begun before the lock would still look
+ * like a dial in flight hours later. `client.status()` is the peer's own answer, computed from its LIVE
+ * reconnect state, so a `dialing`
  * phase that has outlived its dial cannot exist. No client is no dial. `linkPhase` is the probes' record and
  * decides nothing.
  */
@@ -2248,25 +2176,22 @@ function phaseNow() {
 }
 
 function dialingNow() {
-  // `client.status` IS NOT PROBED (2026-11-08): it is `LoomClient`'s own method, unconditional like `stop` and
-  // `alive` in `relay/peer/client.ts`, so `typeof client.status !== "function"` was a branch no page could reach.
+  // `client.status` IS NOT PROBED: it is `LoomClient`'s own method, unconditional like `stop` and
+  // `alive` in `relay/peer/client.ts`, so `typeof client.status !== "function"` would be a branch no page could reach.
   if (client === null) return false;
   const said = client.status();
   const phase = said !== null && typeof said === "object" ? said.phase : "";
-  // AND `joined` IS THE THIRD SPELLING OF A DIAL IN FLIGHT (2026-10-29): the socket is open and the machine's
-  // hello has not come yet, so nothing a caller is waiting on has failed. That moment used to be reported as
-  // `handshaking`; the relay now says which of its two meanings it is, and the answer to THIS question is the
-  // same either way.
+  // AND `joined` IS THE THIRD SPELLING OF A DIAL IN FLIGHT: the socket is open and the machine's
+  // hello has not come yet, so nothing a caller is waiting on has failed. The relay says which of its two
+  // meanings `handshaking` has, and the answer to THIS question is the same either way.
   return phase === "dialing" || phase === "handshaking" || phase === "joined";
 }
 
 /**
  * THE REPAIR, AS THE PLATFORM SEAM (`client/conversation.js` calls this and nothing else about the link).
  *
- * IT ANSWERS TRUE ALWAYS NOW. It used to return false while a bounded redial window was spending its dials,
- * because a second teardown racing those attempts would only spend the joins the relay counts - and that window
- * went with the page's deadline (card t20261029-022715-5649). What is left is ONE act, `repairTheLink`, and no
- * second owner of "who dials next".
+ * IT ANSWERS TRUE ALWAYS. There is ONE act, `repairTheLink`, and no second owner of "who dials next" - no
+ * bounded redial window whose dials a second teardown could race.
  */
 export function relinkNow() {
   repairTheLink();
@@ -2274,8 +2199,7 @@ export function relinkNow() {
 }
 
 /**
- * THE PAGE CAME BACK VISIBLE, AND THIS IS WHAT IT DOES ABOUT THE LINK IT LEFT BEHIND
- * (cards t20261026-052016-e2b7, t20261028-042133-a642).
+ * THE PAGE CAME BACK VISIBLE, AND THIS IS WHAT IT DOES ABOUT THE LINK IT LEFT BEHIND.
  *
  * `resumeStep` above is the whole decision; this is where its three acts are carried out, and all three are
  * the page's own hands:
@@ -2286,7 +2210,7 @@ export function relinkNow() {
  *           form card a642's second half asks for: the page does not guess about a link that claims `ready`,
  *           it asks - and a link that WAS alive is kept, at the cost of one message instead of a handshake.
  *
- * IT TAKES NO CLOCK, and that is the card (t20261029-022715-5649): every instant this decision needs is the
+ * IT TAKES NO CLOCK: every instant this decision needs is the
  * one the browser just reported, and every fact it reads is the link's state NOW.
  */
 export function resumeOnVisible() {
@@ -2319,7 +2243,7 @@ export function resumeOnVisible() {
  */
 function onVisibility() {
   if (document.visibilityState === "hidden") return;
-  // ============ A TAB THAT COMES BACK IS A PERSON ASKING AGAIN (Xiaohu, 2026-10-29) ============
+  // ============ A TAB THAT COMES BACK IS A PERSON ASKING AGAIN ============
   //
   // After the budget this is the ONLY thing that would ask. `resumeOnVisible` below reads the LINK, and a stopped
   // page has none: it would find nothing up and nothing dialling, and `resumeStep` would redial - the act without
@@ -2381,14 +2305,14 @@ function stayActs() {
  * `NO_DEVICE_CLOSE` (`relay/peer.ts` - which is what keeps a page from sitting at `connecting…` over a machine
  * nobody is running), and the object decides "is this device here" at the dial. The redial carries this tab's peer
  * tag, so the socket this page's own last dial left behind is retired rather than counted (`relay/protocol.ts`
- * `PEER_TAG_PREFIX`, 2026-10-24): a window cannot fill the device with its own twins.
+ * `PEER_TAG_PREFIX`): a window cannot fill the device with its own twins.
  *
  * THE TIMER ASKS THE WINDOW FIRST, WITH NO STATUS AT ALL, and that is what keeps the whole thing bounded: a client
  * torn down mid-read, or a dial that could not be made at all, leaves no status to be read, and the timer is then
  * the only thing left to close the window on. A read also never outlives its question - a window that closed
  * while this timer slept (the machine came back) dials nothing.
  *
- * AND IT ARMS THE NEXT ASK ITSELF (card t20261029-022715-5649). The window is allowed to be OPEN and the page told
+ * AND IT ARMS THE NEXT ASK ITSELF. The window is allowed to be OPEN and the page told
  * "no machine" for as long as the machine is away, so the cadence cannot depend on a status arriving: a read that
  * could not be made at all leaves no status either. `gap` is which cadence decided this read - `ABSENT_GAP_MS`
  * before the sentence, `ABSENT_RETRY_MS` after it - and the one it arms is the one the window says now.
@@ -2466,13 +2390,13 @@ function sayClosed(status) {
 /**
  * THE SENTENCE THE RELAY'S OWN ANSWER EARNS: its words, the reason word, and the one press (`absentAct` above).
  *
- * IT IS NOT THE END OF THE ASKING (card t20261029-022715-5649): saying it once is what a person is owed, and
+ * IT IS NOT THE END OF THE ASKING: saying it once is what a person is owed, and
  * `readAgain` is armed from here at `ABSENT_RETRY_MS` so the page is still asking when the machine comes back.
  * The two are one act with one sentence between them, which is why they are written here and not by the two
  * callers.
  */
 /**
- * THE STOP BELONGS TO THE SENTENCE THAT CARRIES ITS WAY OUT, and nothing else may claim it (Xiaohu, 2026-10-29).
+ * THE STOP BELONGS TO THE SENTENCE THAT CARRIES ITS WAY OUT, and nothing else may claim it.
  *
  * `absentAct` is the one producer that puts a `retry` on a sentence - the press that starts the asking again - so
  * "the page has stopped asking" is read off the plan that has one. A page that was stopped and is then refused by
@@ -2494,8 +2418,7 @@ export function saidStop(what) {
  * WHILE THE WINDOW IS OPEN this says the sentence once and arms `ABSENT_RETRY_MS`. WHEN IT HAS STOPPED
  * (`absentStep`'s `stop`, after `ABSENT_GIVE_UP_ASKS` dials) the SAME function draws the same sentence with the
  * one press that starts the asking again, and leaves nothing armed behind it. The sentence and its way out are
- * ONE place because a page whose failure has no press on it is a page whose only exit is a reload - the bug card
- * t20261029-022715-5649 fixed, and not a state this card is allowed to put back.
+ * ONE place because a page whose failure has no press on it is a page whose only exit is a reload.
  */
 function sayAbsent(status) {
   const stopped = grace.stopped === true;
@@ -2524,7 +2447,7 @@ function stopAsking() {
 }
 
 /**
- * A PERSON ASKED AGAIN, OR THE TAB CAME BACK: the window starts over and the page dials now (Xiaohu, 2026-10-29).
+ * A PERSON ASKED AGAIN, OR THE TAB CAME BACK: the window starts over and the page dials now.
  *
  * IT IS THE ONLY WAY OUT OF `failed to connect`, AND IT IS EXPORTED BECAUSE IT **IS** THE BUTTON: `absentAct`
  * puts this function on the plan as the press (`retry`), so the press a person makes and the press a returning
@@ -2564,7 +2487,7 @@ function noCredential() {
 export function startRemote() {
   try {
     globalThis.__started = (globalThis.__started || 0) + 1;
-    // __dial - WHERE THIS CALL GOT TO (2026-10-18). Written at entry, so a call that returns at the guard
+    // __dial - WHERE THIS CALL GOT TO. Written at entry, so a call that returns at the guard
     // below is still recorded. `leaseLen` is here because the FIRST thing this function decides is whether it
     // has a lease at all: length 0 means it took the no-session branch and returned without dialling, which
     // is a different failure from a dial that did not connect. See the catch at the end of this function.
@@ -2597,8 +2520,7 @@ export function startRemote() {
     const lease = leaseHeld();
     // THE PARSED CREDENTIAL, NOT THE RAW TOKEN: `needsRenewal` reads `credential.exp`, and a string has no
     // `exp` - so `needsRenewal(<token>, now)` is `NaN <= RENEW_BEFORE_MS`, FALSE for a lease that expired an
-    // hour ago. That is the bug a probe on the live page found (2026-10-18: refusals with the lease past its
-    // time, and this gate false on every tick). The read lives in the status callback now - `heldNow` - because
+    // hour ago. The read lives in the status callback - `heldNow` - because
     // the guard has to ask it of the credential the page holds AT THAT MOMENT, not the one this dial carried.
     try {
       globalThis.__sr = {
@@ -2610,12 +2532,11 @@ export function startRemote() {
       };
     } catch { /* probe only */ }
     if (lease === "") {
-      // NO LEASE IS A STATE THIS PAGE CANNOT EXPLAIN, SO IT DOES NOT SIT AT `connecting…` OVER IT (card
-      // t20261022-032215-74eb) - AND IT NO LONGER LEAVES ON THE SPOT EITHER (2026-10-25, card
-      // t20261025-022128-934f). What 74eb was right about survives whole: there is nothing here to wait for,
+      // NO LEASE IS A STATE THIS PAGE CANNOT EXPLAIN, SO IT DOES NOT SIT AT `connecting…` OVER IT - AND IT DOES
+      // NOT LEAVE ON THE SPOT EITHER. There is nothing here to wait for,
       // and no machine list, no pairing state and no agent state to put beside the sentence - the DOOR is the only
-      // surface that can say why nothing is happening (`doorAddress` above carries the argument). What it got
-      // wrong is what `99439e3` found on the 403s: a page that replaces itself in the same turn has nowhere to show
+      // surface that can say why nothing is happening (`doorAddress` above carries the argument). But a page that
+      // replaces itself in the same turn has nowhere to show
       // the sentence it was owed. So it says what it knows, offers the door as one press, and stays.
       //
       // A TICKET IS THE ONE THING THAT STILL GOES OUT FIRST: a first visit arrives holding one, and the claim
@@ -2627,7 +2548,7 @@ export function startRemote() {
         } catch { /* probe only */ }
         void claim(ticket);
       } else if (move === "mint") {
-        // NO LEASE, NO TICKET, AND THE ADDRESS NAMES A MACHINE (card t20261031-194335-9947): the account is
+        // NO LEASE, NO TICKET, AND THE ADDRESS NAMES A MACHINE: the account is
         // asked for a ticket with the cookie the browser already has, and the exchange below turns it into a
         // lease. This is the whole point of putting the device in the path.
         try {
@@ -2642,14 +2563,13 @@ export function startRemote() {
       origin: location.origin,
       peerTag: peerTag(),
       onStatus: (status) => {
-        // THE FIELD IS `phase` (`relay/peer.ts` `PeerStatus`), NOT `kind`: this read `status.kind === "open"`,
-        // a name that interface never had, so BOTH branches were dead, `announce` was never called, and the
-        // page sat at `loading…` with its account line still the build-time sentence (measured 2026-10-18,
-        // in production and against a locally-built client).
+        // THE FIELD IS `phase` (`relay/peer.ts` `PeerStatus`), NOT `kind`: a read of a name that interface does
+        // not have would leave both branches dead, `announce` never called, and the page at `loading…` with its
+        // account line still the build-time sentence.
         try {
           globalThis.__peer = { phase: status && status.phase, why: status && status.why };
         } catch { /* a page that cannot write a global is not a page that must fail */ }
-        // THE PHASE, KEPT FOR `dialingNow` ABOVE (card t20261028-042133-a642). The global is a probe for a
+        // THE PHASE, KEPT FOR `dialingNow` ABOVE. The global is a probe for a
         // person reading the live page; this is the copy the gate reads, and it is written in the same place
         // so the two cannot disagree about what the peer last said.
         linkPhase = status && typeof status.phase === "string" ? status.phase : "";
@@ -2664,17 +2584,16 @@ export function startRemote() {
         // WHILE THE LINK IS UP WRITES THE STORE AND LEAVES THIS CLIENT - and this callback - IN PLACE, so from
         // that moment the captured lease is the credential the page no longer holds. A guard reading it would
         // find it past its time for ever and ask once a second: the very loop `one ask per credential` exists
-        // to prevent (`renewalGuard` above, finding 2 of card t20261020-0844). So every operand below is read
+        // to prevent (`renewalGuard` above). So every operand below is read
         // from the store, which is the one place the answer lives - and it is cheap: one `localStorage.getItem`
         // of the lease and a parse of the record already in memory.
         const heldNow = deviceHeld() === "" ? null : readCredential(safeStore(), deviceHeld());
         const leaseNow = leaseHeld();
-        // KEPT FOR A NAMED CRITERION (2026-10-18): "a handshake the relay refuses because the lease is past
+        // KEPT FOR A NAMED CRITERION: "a handshake the relay refuses because the lease is past
         // its time makes the page renew itself once and come back". It is the operands of the gate below,
-        // written where a person can read them from the live page (the tree does this with __peer and __sr).
-        // IT EARNS ITS LINES: the two bugs this hunt found were both invisible without it. `needsRenewal` was
-        // handed the RAW TOKEN, which has no `exp` - so the gate read `NaN <= 2min`, false for a lease an hour
-        // past its time, and the branch never ran. Neither a NaN nor an empty read throws.
+        // written where a person can read them from the live page (the tree does this with __peer and __sr):
+        // a gate handed the RAW TOKEN reads `NaN <= 2min`, false for a lease an hour past its time, and neither a
+        // NaN nor an empty read throws, so nothing else would show it.
         try {
           globalThis.__renewProbe = {
             phase: status && status.phase,
@@ -2694,15 +2613,12 @@ export function startRemote() {
         grace = step.grace;
         if (step.act === "again") readAgain(step.gap);
         else if (step.act === "say" || step.act === "stop") sayAbsent(status);
-        // ============ AND NO SECOND CLOCK WATCHES THIS STREAM (card t20261029-022715-5649) ============
+        // ============ AND NO SECOND CLOCK WATCHES THIS STREAM ============
         //
-        // There used to be one here beside `absentStep`: a ten-second deadline that concluded a dial in
-        // flight had failed and spent a three-dial budget on it, ending in a sentence that told the person to
-        // reload ("this page did not finish connecting; reload to try again"). Two clocks watched one stream,
-        // and the four facts of `docs/relay-design.md` §3 say only ONE of them was ever right: a page cannot
-        // know whether a dial failed - the relay knows, and it says so by closing the socket with a code, or by
-        // not answering the join at all, which is its fact to report. So the page's job is the two it has left:
-        // dial when the socket closes, and look again when it becomes visible.
+        // Nothing beside `absentStep` concludes that a dial in flight has failed: the four facts of
+        // `docs/relay-design.md` §3 say a page cannot know whether a dial failed - the relay knows, and it says
+        // so by closing the socket with a code, or by not answering the join at all, which is its fact to
+        // report. So the page's job is two: dial when the socket closes, and look again when it becomes visible.
         // THE LINK IS UP ON EITHER PHASE AND IT IS ANNOUNCED ONCE (`linkUpStep` above): `joined` is the relay
         // saying a machine answered this page's join, and it is the first status that says so - `ready` follows
         // one message later and is the same connection, not a second one.
@@ -2714,20 +2630,20 @@ export function startRemote() {
         if (upNow(client)) handshakeAnswered(true);
         else if (!linkStep.up && handshakes.length > 0) handshakeAnswered(false);
         if (linkStep.up) {
-          // A CONNECTION THAT COMES UP IS A NEW ONE, SO IT GETS A NEW NUMBER BEFORE THE PAGE IS TOLD ANYTHING
-          // (card t20261101-013054-4075). `announce` below drains the queue of callers waiting for a link, and
+          // A CONNECTION THAT COMES UP IS A NEW ONE, SO IT GETS A NEW NUMBER BEFORE THE PAGE IS TOLD ANYTHING.
+          // `announce` below drains the queue of callers waiting for a link, and
           // each of those records the number it went down on - which is only right if this connection's number
           // is already its own by then.
           if (linkStep.changed) linkGen += 1;
-          // AND A PAGE THAT IS CONNECTED AGAIN IS NOT STILL SAYING WHY IT WAS NOT (card t20261029-022715-5649).
+          // AND A PAGE THAT IS CONNECTED AGAIN IS NOT STILL SAYING WHY IT WAS NOT.
           // `clear` is the one thing the panel needs to know that the OK is not merely "a join": this page HAD
           // said a sentence, and a sentence about the relay's answer is a statement about NOW. Without it, the
-          // page that recovered by itself - which is what this card is for - goes on telling a person there is
+          // page that recovered by itself goes on telling a person there is
           // no machine while the rows are drawn and the tunnel is answering.
           const wasSaid = saidWhy;
           saidWhy = false;
           // `wasSaid` KEEPS ITS OWN ANNOUNCEMENT: a sentence said while the link was up (a refusal that arrived
-          // hours into a working page) is cleared by the next status, exactly as it was before, and that is a
+          // hours into a working page) is cleared by the next status, and that is a
           // `clear` and not a second OK.
           if (linkStep.changed || wasSaid) {
             announce(wasSaid ? { ok: true, clear: true } : { ok: true });
@@ -2737,11 +2653,11 @@ export function startRemote() {
           // existed is parked, so by now that socket has gone down THIS connection and reads as riding it.
           if (linkStep.changed) linkCameUp();
         } else if (leavingFor(status) !== null) {
-          // ============ THE CREDENTIAL WAS ACCEPTED AND THERE IS NO ANSWER BEHIND IT (Xiaohu's third case) ============
+          // ============ THE CREDENTIAL WAS ACCEPTED AND THERE IS NO ANSWER BEHIND IT ============
           //
           // The relay took this page's lease, and the object behind the device id answered in the one way a
           // browser can read: it accepted the socket and closed it with `NO_DEVICE_CLOSE` (no machine at all), or
-          // - since 2026-10-29 - `DEVICE_UNANSWERED_CLOSE` (a live machine that did not answer this page's join).
+          // `DEVICE_UNANSWERED_CLOSE` (a live machine that did not answer this page's join).
           // `relay/peer.ts` stops the reconnect on BOTH codes and puts the relay's own sentence on `why`, and
           // `phase` is `stopped` for them, which is why this branch has to be read BEFORE the general one below:
           // that one would say "the link to that machine dropped" about a machine that was never there, or about
@@ -2753,20 +2669,20 @@ export function startRemote() {
           // just decided whether the window owes its one re-read yet, and the sentence belongs to the read that
           // comes back with the same answer.
           // A machine that comes back inside the window produces no sentence, no control and no navigation,
-          // because there was no event to report - which is Xiaohu's 2:25, and the whole of this card.
+          // because there was no event to report.
           //
-          // WHAT 74eb WAS RIGHT ABOUT IS KEPT AND IT IS THE PART THAT MATTERS: nothing is in flight, so this is
-          // not a timeout to wait out. It is five seconds of reading, and then the relay's own sentence and a
-          // press - no longer a page that replaces itself over a machine that was about to be there.
+          // NOTHING IS IN FLIGHT, so this is not a timeout to wait out. It is five seconds of reading, and then
+          // the relay's own sentence and a press - not a page that replaces itself over a machine that was about
+          // to be there.
         } else if (closeStep(status) === "say") {
           // ============ SOMEBODY ENDED THIS TAB ON PURPOSE, AND THE RELAY PUT IT IN WORDS (R11) ============
           //
-          // `closeStep` is the whole decision, and it is ONE code now (2026-11-03): `DISCONNECTED_CLOSE` (4007),
+          // `closeStep` is the whole decision, and it is ONE code: `DISCONNECTED_CLOSE` (4007),
           // an account page disconnecting THIS tab. This is where its one act is carried out: the relay's
-          // sentence VERBATIM, and no door at all - the person was just there (`closeAct`). Before that branch
-          // existed the words went nowhere: `why` kept them inside `socket closed: code=4007 reason="…"` for a
-          // log, and the page either said "the link to that machine dropped" over a decision it could have
-          // quoted, or said nothing at all and redialled into the same close until a person gave up.
+          // sentence VERBATIM, and no door at all - the person was just there (`closeAct`). Without this branch
+          // the words would go nowhere but a log line, and the page would either say "the link to that machine
+          // dropped" over a decision it could have quoted, or say nothing at all and redial into the same close
+          // until a person gave up.
           //
           // THE ABSENT WINDOW ABOVE IS ASKED FIRST AND KEEPS ITS OWN CASE: a machine that is merely away must
           // produce no sentence until it is read again (`absentStep`), and `closeStep` excludes that code.
@@ -2781,16 +2697,14 @@ export function startRemote() {
           }
         } else if (
           // NOT `why !== null`: a REFUSED HANDSHAKE is reported as another dial in flight (`phase: dialing`,
-          // `why: null` between attempts - measured 2026-10-18, 5 refusals with the lease 104s past its time
+          // `why: null` between attempts - measured: 5 refusals with the lease 104s past its time
           // and not one renewal), so the failure this page must act on is not in the status stream at all.
           // What IS readable is local and stable, and it is the guard's own question (`renewalGuard` above):
           // the credential this page holds is past its time, and this credential has not already been asked for.
           //
-          // AND IT IS ASKED ON EVERY STATUS INCLUDING `ready` ONES (card t20261029-044226-1af0): this branch
-          // used to be reached only by a page whose link was NOT up, which is why the one page that most needed a
-          // renewal - a connected one, whose credential simply grew old - was the one page that never asked. That
-          // is also why this is no longer the ONLY ask: `armRenewal`'s timer is the precise instrument, and this
-          // is the backstop for a tab whose timers were throttled while it was hidden.
+          // AND IT IS ASKED ON EVERY STATUS INCLUDING `ready` ONES: the page that most needs a renewal is a
+          // connected one whose credential simply grew old. It is not the ONLY ask: `armRenewal`'s timer is the
+          // precise instrument, and this is the backstop for a tab whose timers were throttled while it was hidden.
           status &&
           renewal.due({ phase: status.phase, lease: leaseNow, held: heldNow, now: Date.now() })
         ) {
@@ -2799,8 +2713,8 @@ export function startRemote() {
           // reason - so the page reads ITS OWN credential, which it can: needsRenewal is the same test the
           // relay is making. WHEN THE LEASE IS PAST ITS TIME, renewing is the one thing that fixes it, and it
           // is asked ONCE PER CREDENTIAL: a renewal that fails is a settled failure a person has to act on,
-          // not a reason to keep knocking with the same dead lease. Measured 2026-10-18: this page retried a
-          // refused lease every 30s forever, said nothing, and left a person looking at a page that would
+          // not a reason to keep knocking with the same dead lease - which would be a page that retries a
+          // refused lease every 30s forever, says nothing, and leaves a person looking at a page that will
           // never load.
           //
           // AND THE RE-READ MAY FIND THE CREDENTIAL FINE, which is not the same state and is not this branch's
@@ -2841,15 +2755,14 @@ export function startRemote() {
 }
 
 function tick() {
-  // THE NEXT TICK IS ARMED FIRST, AND ONE TICK'S THROW CANNOT END THE CHAIN (2026-12-22). Third report of a
-  // page that sat at `connecting...` with `link NOT ready` until it was reloaded: this chain is the only
+  // THE NEXT TICK IS ARMED FIRST, AND ONE TICK'S THROW CANNOT END THE CHAIN. This chain is the only
   // thing that redials out of `waiting`, and `client.tick()` reaches this page's own `onStatus`
-  // (`relay/peer/client.ts`), so one exception out of page code ended every tick after it - no redial, no
-  // status, the row where the throw found it. A page that fails to tick has to be able to say so, which is
-  // what `__tickError` is here, for the reason `__dial.threw` is.
+  // (`relay/peer/client.ts`), so one exception out of page code would end every tick after it - no redial,
+  // no status, a page at `connecting...` with `link NOT ready` until a reload. A page that fails to tick has
+  // to be able to say so, which is what `__tickError` is here, for the reason `__dial.threw` is.
   setTimeout(tick, TICK_MS);
-  // THE CHAIN DOES NOT DIE WITH A NULL CLIENT (card t20261025-052106-b591). Between the deadline's
-  // drop of a hung socket and the redial window's first dial there is a macrotask with no client at all,
+  // THE CHAIN DOES NOT DIE WITH A NULL CLIENT. Between a drop of a hung socket and the next dial there is a
+  // macrotask with no client at all,
   // and a tick that landed in it would end the chain for good - no statuses, no heartbeat, a page that
   // looks alive and is not. A tick with no client is a no-op, and the chain outlives it.
   if (client === null) return;
@@ -2869,7 +2782,7 @@ function tick() {
 }
 
 /**
- * A TICKET ASKED FOR WITH THE ACCOUNT'S COOKIE, WITH NOTHING PRESSED (card t20261031-194335-9947).
+ * A TICKET ASKED FOR WITH THE ACCOUNT'S COOKIE, WITH NOTHING PRESSED.
  *
  * WHAT IT IS FOR. The page knows its machine from the ADDRESS, so a browser that holds nothing at all - a new
  * profile, a cleared store, the morning after - can still come back: it asks the account for a ticket
@@ -2914,7 +2827,7 @@ async function claim(ticket) {
     try {
       globalThis.__sr.claim = "entered";
     } catch { /* probe only */ }
-    // THE CREDENTIAL THIS EXCHANGE REPLACES (Xiaohu's option 2, card t20261020-071636-ed90): the account
+    // THE CREDENTIAL THIS EXCHANGE REPLACES: the account
     // revokes it as it issues the new one, so one tab holds one slot however many times Connect is pressed.
     // READ BEFORE THE CLAIM, because the claim is what overwrites the store.
     const device = deviceHeld();
@@ -2927,10 +2840,10 @@ async function claim(ticket) {
       fetch: globalThis.fetch.bind(globalThis),
     });
     // THE ANSWER IS `{ ok, credential }` AND NOT A CREDENTIAL - `claimTicket` ANSWERS with its failures
-    // rather than throwing (`credential.ts` `Claimed`), and this function used to hand that envelope
-    // straight to `writeCredential` and to `got.deviceId`. Measured 2026-10-17 by `credential_check.ts`:
-    // the account's own log said it had spent the ticket FOR A LEASE, and the tab held no lease string,
-    // no credential under a device key, and no socket - three symptoms, one envelope.
+    // rather than throwing (`credential.ts` `Claimed`), so the envelope must not go straight to
+    // `writeCredential` or to `got.deviceId`: the account's own log would say it had spent the ticket FOR A
+    // LEASE, and the tab would hold no lease string, no credential under a device key, and no socket - three
+    // symptoms, one envelope (measured by `credential_check.ts`).
     if (!got.ok) {
       try {
         globalThis.__sr.claim = "refused: " + String(got.failure && got.failure.why);
@@ -2939,10 +2852,10 @@ async function claim(ticket) {
       // that never existed, and an account that will not take this browser are concluded ON THE ANSWER -
       // `claimTicket` has returned a failure - and not after waiting for a credential that is never coming.
       //
-      // AND IT IS THE SAME ANSWER A REFUSED RENEWAL GETS (card t20261024-050844-59c9): the account's own
+      // AND IT IS THE SAME ANSWER A REFUSED RENEWAL GETS: the account's own
       // sentence, on the page he is looking at, with the press that refusal is owed under it - not a navigation
       // that shows him neither. `too_many_clients` and `not_entitled` arrive on this path as often as on that
-      // one, and a page that moved him for them said nothing about which it was.
+      // one, and a page that moved him for them would say nothing about which it was.
       answerRefusal(got.failure);
       return;
     }
@@ -2973,22 +2886,20 @@ async function claim(ticket) {
  *
  * EXPORTED FOR THE REASON `openingMove` IS: what this function guarantees is a sequence, and a sequence inside
  * a page that only ever runs in a browser is a guarantee nothing can hold still. `tests/client_redirect_test.ts`
- * registers one hearer of each kind, announces twice, and requires the permanent one to have heard both -
- * which is the bug of 2026-10-24, written down in `onSaid` below.
+ * registers one hearer of each kind, announces twice, and requires the permanent one to have heard both
+ * (`onSaid` below says why).
  */
 export function announce(what) {
   try {
     globalThis.__announced = what && what.ok ? "ok" : "no: " + String(what && what.why);
   } catch { /* probe only */ }
   carried = what;
-  // ONE BAD CALLBACK MUST NOT KILL THE OTHERS, AND THAT IS THE WHOLE PAGE (measured 2026-10-17).
+  // ONE BAD CALLBACK MUST NOT KILL THE OTHERS, AND THAT IS THE WHOLE PAGE (measured).
   //
-  // The page registers SEVERAL callbacks before the tunnel exists - the provider line's, the session list's,
-  // and the account row's while it still had one - and `splice(0)` empties the queue as it goes. So the FIRST
-  // one to throw used to take every one after it with it, permanently: they were already out of the array, so
-  // nothing could ever call them again. That is exactly what `loading…` in production was - the provider
-  // line's callback never ran because an earlier one on the same queue threw - which is why the guard
-  // belongs HERE and not in one caller.
+  // The page registers SEVERAL callbacks before the tunnel exists - the provider line's and the session
+  // list's - and `splice(0)` empties the queue as it goes. So the FIRST one to throw would take every one
+  // after it with it, permanently: they are already out of the array, so nothing could ever call them again,
+  // and the page would sit at `loading…` - which is why the guard belongs HERE and not in one caller.
   //
   // `threw` is kept where a rig can read it: a page that fails to start has to be able to say which of its
   // own callbacks was the one, or the only evidence is the placeholder in a screenshot.
@@ -2999,10 +2910,9 @@ export function announce(what) {
 /**
  * ONE BAD CALLBACK MUST NOT KILL THE OTHERS - THE GUARD, SHARED BY BOTH KINDS OF LISTENER.
  *
- * `splice(0)` empties the one-shot queue as it goes, so the FIRST callback to throw used to take every one
- * after it with it, permanently: they were already out of the array, so nothing could ever call them again.
- * That is exactly what `loading…` in production was - the provider line's callback never ran because an
- * earlier one on the same queue threw. A PERMANENT HEARER IS WORSE OFF STILL: it is called on every answer, so
+ * `splice(0)` empties the one-shot queue as it goes, so the FIRST callback to throw would take every one
+ * after it with it, permanently: they are already out of the array, so nothing could ever call them again,
+ * and the page would sit at `loading…`. A PERMANENT HEARER IS WORSE OFF STILL: it is called on every answer, so
  * an exception left to escape it takes the announcement out for the rest of the page's life.
  */
 function telling(fn, what) {
@@ -3024,19 +2934,18 @@ export function whenCarried(fn) {
 }
 
 /**
- * ============ A LINK THAT HAS ANSWERED IS NOT YET A LINK A STREAM CAN RIDE (2026-11-07, MEASURED) ============
+ * ============ A LINK THAT HAS ANSWERED IS NOT YET A LINK A STREAM CAN RIDE (MEASURED) ============
  *
- * `joined` AND `ready` ARE TWO MESSAGES, AND THE CONVERSATION'S EXCHANGE WAS BEING BUILT ON THE FIRST ONE. The
+ * `joined` AND `ready` ARE TWO MESSAGES, AND THE CONVERSATION'S EXCHANGE IS BUILT ON THE SECOND. The
  * relay answers this page's join (`joined`) and the machine's hello follows (`ready`), and the hello is the
  * handshake - which a REQUEST needs: `relay/peer_http.ts` `request` refuses a link that is not handshaken, by
- * code ("there is no handshaken link to ask on"). `openConversationSocket` asked `whenCarried` and was answered
- * inside the `joined` announcement, so every exchange it built at a link-up was handed a link that could not
- * carry its upgrade. MEASURED 2026-11-07 in `tests/fixtures/relay_page_rig.ts`'s rig, with the relay's real
- * order (the ack, and the hello one message later): the socket the announcement built answered `error` and
- * `close 1006` IN THE SAME MILLISECOND IT WAS BUILT, while `ridingLiveLink` said TRUE about it - its
- * `rode.gen` had already recorded the new connection, so the announcement could never rebuild the exchange it
- * had just killed, and the page was left to the retry's own second (a doubled backoff, and a frame written in
- * that second that no ack can answer: the "no answer from the machine" report of the same night).
+ * code ("there is no handshaken link to ask on"). An exchange built inside the `joined` announcement is handed
+ * a link that cannot carry its upgrade. MEASURED in `tests/fixtures/relay_page_rig.ts`'s rig, with the relay's
+ * real order (the ack, and the hello one message later): such a socket answers `error` and `close 1006` IN THE
+ * SAME MILLISECOND IT IS BUILT, while `ridingLiveLink` says TRUE about it - its `rode.gen` has already recorded
+ * the new connection, so the announcement could never rebuild the exchange it had just killed, and the page is
+ * left to the retry's own second (a doubled backoff, and a frame written in that second that no ack can
+ * answer: "no answer from the machine").
  *
  * SO THE WAIT IS FOR THE HANDSHAKE, and it is asked of the LIVE predicate (`upNow`) rather than of a flag fed by
  * a status: a link that is already handshaken must not make a socket wait for the next tick of the page's clock.
@@ -3060,15 +2969,13 @@ function handshakeAnswered(canCarry) {
 }
 
 /**
- * THE CALLBACK THAT HEARS EVERY ANSWER, AND NOT ONLY THE FIRST (card t20261024-050844-59c9).
+ * THE CALLBACK THAT HEARS EVERY ANSWER, AND NOT ONLY THE FIRST.
  *
  * `whenCarried` ABOVE IS A ONE-SHOT ON PURPOSE: it is what the page owes the callers that arrived before the
  * tunnel did - the machine's name, the provider line, the session list - and each of them asks once and is
- * answered once. THE PANEL SUBSCRIBED THE REFUSAL'S OWN LINE THE SAME WAY, and a page that has been WORKING
- * spends that queue on its first `ready`: so a refusal arriving hours later reached no callback at all and
- * drew nothing. That is this card's defect in its other form - "it went back and said nothing", except the
- * sentence had been written and there was nobody left listening - and it is why the four sentences would have
- * been drawn NOWHERE on Xiaohu's own page, which had been up for four hours.
+ * answered once. A REFUSAL'S OWN LINE SUBSCRIBED THE SAME WAY would be spent by a page that has been WORKING on
+ * its first `ready`: a refusal arriving hours later would reach no callback at all and draw nothing - the
+ * sentence written and nobody left listening.
  *
  * A REFUSAL IS NOT THE FIRST ANSWER. It is the LAST one, and it needs a channel that is still there when it
  * arrives. `client/panel.js` is the one caller, and it is called on every answer the page makes.
@@ -3079,14 +2986,13 @@ export function onSaid(fn) {
 
 /**
  * ============ THE LINK COMING UP IS AN EVENT, AND THIS IS HOW SOMETHING RIDING IT FINDS OUT ============
- * (card t20261101-013054-4075)
  *
  * THE BUG THIS EXISTS TO MAKE IMPOSSIBLE. A page has two ways of having a link put under it: a LOAD, which runs
  * `startRemote` and builds everything fresh, and a RECONNECT - a repair (`repairTheLink`), a return
  * (`resumeOnVisible`), a redial - which puts a NEW connection under the SAME page. Everything built in the load
- * path is therefore built exactly once, and every object that was built there is riding a connection that may no
- * longer exist: measured 2026-10-31 as 'transport ready, send parks, status connecting', where only a reload
- * brought the conversation back. THE TEMPTING FIX IS TO ADD A CONSTRUCTION TO THE REPAIR - and that is the bug
+ * path is therefore built exactly once, and every object that was built there may be riding a connection that
+ * does not exist: 'transport ready, send parks, status connecting', where only a reload brings the
+ * conversation back. THE TEMPTING FIX IS TO ADD A CONSTRUCTION TO THE REPAIR - and that is the bug
  * again, one path later: the repair would construct, and the NEXT path that brings a link up would not. So the
  * act is not in any path. The link coming up is announced here, once, from the one place that already decides a
  * connection has joined (`linkUpStep` -> the status handler in `startRemote`), and a thing that rides a link
@@ -3121,11 +3027,6 @@ function linkCameUp() {
   for (const fn of upHeard.slice()) telling(fn, linkGen);
 }
 
-// AND NO `machineName` ANY MORE (owner's ruling, 2026-11-09, card t20261109-232902-a23b): the account row no
-// longer names the machine - the id it printed (`c0c7db018bed`) was one nobody can act on - so the edge's
-// document no longer asks `/apis/server` for a hostname at boot. `/apis/server` itself STAYS: it is how
-// a loombot on a port identifies itself (`loombot/serve.ts`), and that reader is not this page.
-
 /**
  * THE CONVERSATION'S SOCKET, OVER THE TUNNEL - the other half of the platform fact whose local
  * implementation is `platform.js` `openConversationSocket`, and the half that actually needs an
@@ -3147,7 +3048,7 @@ function linkCameUp() {
  * machine is reachable now" (the same word `machineName` uses); a link that came up REFUSED is answered as
  * a socket that never opened rather than one that hangs.
  *
- * ============ AND EACH SOCKET IS BUILT FOR THE CONNECTION IT GOES DOWN (card t20261101-013054-4075) ============
+ * ============ AND EACH SOCKET IS BUILT FOR THE CONNECTION IT GOES DOWN ============
  *
  * THIS WAS ONE CLASS, BUILT LAZILY AND NEVER REBUILT (`if (carriedSocket === null) ...`), which is the
  * conversation's half of the defect `onLinkUp` above is about: a page load built it, and a repair or a return -
@@ -3177,7 +3078,7 @@ export function openConversationSocket(path) {
           rode.gen = linkGen;
           // AND A LINK THAT HAS ANSWERED IS NOT YET ONE A STREAM CAN RIDE (`whenHandshaken` above): the
           // announcement is fired at `joined`, one message before the handshake, so an exchange built on it
-          // used to be refused at once and die in the millisecond it was born. Waiting is the difference
+          // would be refused at once and die in the millisecond it was born. Waiting is the difference
           // between an exchange that opens and one that cannot, at the one moment the page cannot retry.
           whenHandshaken(function (carrying) {
             if (client === null || carrying !== true) {
@@ -3204,8 +3105,8 @@ export function openConversationSocket(path) {
   // sake and is never dialled - and the SCHEME follows the page, which is the one rule this file shares with
   // the local home and therefore must not spell itself (`client/platform.shared.js` `socketUrl`): a ws://
   // socket from an https:// page is blocked as mixed content.
-  // THE MAPPING IS `machinePath`'S, and it is the ONE place that knows which paths belong to the machine
-  // (2026-10-18): this function used to re-derive it a second time, from a regex over `location.pathname`.
+  // THE MAPPING IS `machinePath`'S, and it is the ONE place that knows which paths belong to the machine:
+  // nothing here re-derives it from `location.pathname`.
   const socket = new Carried(socketUrl(machinePath(path)));
   // ASKED, NOT COPIED: the answer is not known until the exchange goes down, which is after this returns.
   socket.carriedOn = function () {
@@ -3226,9 +3127,9 @@ export function openConversationSocket(path) {
  * just been built for.
  */
 export function ridingLiveLink(socket) {
-  // EVERY SOCKET THIS PREDICATE IS HANDED IS BUILT BY `openConversationSocket` BELOW (2026-11-08): it assigns
-  // `socket.carriedOn` as it builds, so `typeof socket.carriedOn === "function"` was a branch no request could
-  // reach - the same tombstone shape as probeLink's dead fallback.
+  // EVERY SOCKET THIS PREDICATE IS HANDED IS BUILT BY `openConversationSocket` BELOW: it assigns
+  // `socket.carriedOn` as it builds, so `typeof socket.carriedOn === "function"` would be a branch no request
+  // could reach - the same tombstone shape as a dead fallback in probeLink.
   return socket !== null && socket !== undefined && socket.carriedOn() === linkGen;
 }
 
@@ -3248,16 +3149,15 @@ export function ridingLiveLink(socket) {
 export const MISSING_ASSET = "data:,";
 
 /**
- * WHAT AN ELEMENT IS HANDED WHEN THE MACHINE'S BYTES COULD NOT BE FETCHED: `MISSING_ASSET`, and NEVER `path`
- * (2026-10-21, card t20261022-030939-c6a3).
+ * WHAT AN ELEMENT IS HANDED WHEN THE MACHINE'S BYTES COULD NOT BE FETCHED: `MISSING_ASSET`, and NEVER `path`.
  *
- * THE FALLBACK USED TO BE `path`, AND ON THIS HOME THAT PATH IS AN ADDRESS THIS EDGE DOES NOT HAVE. `path` is
+ * NOT `path`, BECAUSE ON THIS HOME THAT PATH IS AN ADDRESS THIS EDGE DOES NOT HAVE. `path` is
  * the MACHINE's own spelling (`/session/<session>/upload/<id>`, rewritten by `machinePath` above) and the page's
  * mount on this home is the RELAY's (`/session/<id>/...`); the relay's own router answers anything that is not
  * the document or a `/server/<id>/...` socket with `routeOf` -> null -> 404 "this relay routes by device id and
- * this URL names none". MEASURED (rig run 2026-10-21, deployed edge): the <img> got exactly that URL, the edge
- * answered 404 67 bytes, and the machine - asked the same path with its own cookie, at the same moment -
- * answered 200 with the PNG. So the fallback bought nothing and cost two things: a bounce off the edge for
+ * this URL names none". MEASURED on the deployed edge: an <img> given that URL gets 404 67 bytes, while the
+ * machine - asked the same path with its own cookie, at the same moment - answers 200 with the PNG. So that
+ * fallback would buy nothing and cost two things: a bounce off the edge for
  * every failed picture, and a console 404 in a place no person looks.
  *
  * WHAT `MISSING_ASSET` BUYS IS THE CALLER'S OWN ERROR PATH: an <img> given bytes that are not an image FIRES
@@ -3273,7 +3173,7 @@ export function assetSrc(came) {
 
 /**
  * THE ADDRESS AN APP PAGE IS LOADED FROM ON THIS HOME, WHEN IT CAN BE ONE: a REAL URL on the relay's own
- * origin, `/server/<id>` + the machine's own path (2026-10-22, card t20261022-032133-ed06).
+ * origin, `/server/<id>` + the machine's own path.
  *
  * WHY THE DEVICE IS IN IT. Two things inside an app page are resolved by the BROWSER and cannot be answered by
  * anything unless they land on an address someone serves: the app's own socket, which it derives from
@@ -3378,7 +3278,7 @@ export function carryFor(event) {
     });
     return;
   }
-  // A CARRIED POST IS THE APP'S DATA AND KEEPS ITS METHOD AND BODY (card t20261024-022904-fb60): the worker
+  // A CARRIED POST IS THE APP'S DATA AND KEEPS ITS METHOD AND BODY: the worker
   // read the body off the frame's request and handed it here, because a body can only be read once. A GET
   // stays exactly what it was - `cache: "no-store"` and nothing else.
   const init = data.method === "POST"
@@ -3420,11 +3320,11 @@ export function carryFor(event) {
 /**
  * WHERE AN ELEMENT'S BYTES COME FROM ON THIS HOME — and a FRAME is a different question from a picture.
  *
- * **A FRAME IS A REAL SAME-ORIGIN URL OR IT IS A SENTENCE. IT IS NEVER A `blob:`** (card
- * t20261024-022904-fb60, and 3da2 for the shape alone). A `blob:` document has an OPAQUE origin: nothing
+ * **A FRAME IS A REAL SAME-ORIGIN URL OR IT IS A SENTENCE. IT IS NEVER A `blob:`.** A `blob:` document has an
+ * OPAQUE origin: nothing
  * inside it resolves, so `/theme.css` and `app.js` are never requested at all, and an app that lives there
  * is a third kind of app in the one area where the design is already hardest — while the browser it would
- * be supporting is one that cannot register a service worker, which in 2026 is nothing that runs this page.
+ * be supporting is one that cannot register a service worker, which is nothing that runs this page.
  *
  * So the rejection below is the answer, not a fallback: `conversation.js` catches it and puts the sentence
  * in the panel. A refusal a person can read beats a stand-in document that looks like a broken app.
@@ -3472,8 +3372,8 @@ function blobUrl(path) {
  * the machine gives (`platform.js` `appAddress` returns `/` flat, where there is no prefix to keep).
  */
 export function appAddress(mount) {
-  // `/server/<id>/`, AND NOT `/server/<id>/client/` (card t20261031-194335-9947, decision 1): the panel IS the
-  // machine's own address now, so a second level under it would name one thing twice. With no device in the
+  // `/server/<id>/`, AND NOT `/server/<id>/client/`: the panel IS the
+  // machine's own address, so a second level under it would name one thing twice. With no device in the
   // path this is `/`, which is what the machine's own home answers too.
   return String(mount || "") + "/";
 }
@@ -3484,21 +3384,21 @@ export function appAddress(mount) {
  * asked /session/<id> once the request is inside the tunnel (one path at two layers, as everywhere else).
  */
 export function sessionAddress(id) {
-  // A MISSING ID HAS NO ADDRESS (card t20261024-034422-d92f, 2026-10-24). `encodeURIComponent(undefined)` is
-  // the STRING "undefined", so this line minted an address for any caller without an id - and the edge really
-  // answers that, because a session's address is the client DOCUMENT and the machine is what says whether a
-  // session exists (library: `relay-s-address-is-a-page-not-a-key`). Refusing the ADDRESS at the edge would be a
-  // second answer to a question loombot already answers, so the SPELLING is refused here, at the one place that
-  // makes it: a browser navigating to `/session/undefined` was a page asking for the address of nothing.
+  // A MISSING ID HAS NO ADDRESS. `encodeURIComponent(undefined)` is
+  // the STRING "undefined", so without a guard this would mint an address for any caller without an id - and the
+  // edge really answers that, because a session's address is the client DOCUMENT and the machine is what says
+  // whether a session exists (library: `relay-s-address-is-a-page-not-a-key`). Refusing the ADDRESS at the edge
+  // would be a second answer to a question loombot already answers, so the SPELLING is refused at the one place
+  // that makes it: a browser navigating to `/session/undefined` is a page asking for the address of nothing.
   //
   // THE ANSWER IS THE EMPTY STRING, which is not an address at all - every caller checks it before it puts
   // one in an `href` or a `history.pushState`, and it is what a caller that forgets gets, where a null would
   // concatenate into "null/upload". IT IS NOT A THROW: one of those callers is a click handler
   // (`client/conversation.js` `switchTo`), where an exception is a press that does nothing and says nothing.
   // The machine's own home refuses in exactly this shape, so a row behaves alike on both - WHICH IS WHY THE
-  // GUARD IS NOT WRITTEN HERE ANY MORE: `sessionSegment` (`client/platform.shared.js`) is the one spelling, and
-  // this function only decides what the address LOOKS like on this home. It was written twice until
-  // 2026-11-08 (card t20261107-235135-2747), and `tests/client_platform_shared_test.ts` holds the two together.
+  // GUARD IS NOT WRITTEN HERE: `sessionSegment` (`client/platform.shared.js`) is the one spelling, and this
+  // function only decides what the address LOOKS like on this home; `tests/client_platform_shared_test.ts`
+  // holds the two together.
   const segment = sessionSegment(id);
   if (segment === "") return "";
   // AND IT CARRIES THE MACHINE, because the machine is what a page learns from its address and from nowhere
@@ -3508,11 +3408,9 @@ export function sessionAddress(id) {
   const device = deviceFromPanelPath(
     (typeof location !== "undefined" && location && location.pathname) || "",
   );
-  // *** A PAGE THAT CANNOT TELL ITS MACHINE SAYS SO, AND MINTS NOTHING (2026-11-16). *** This used to answer
-  // `/s/<id>` here - an address with no machine in it, which is an address that NAMES NO MACHINE at all: the
-  // machine is what a page learns from its address and from nowhere else, so the page it opened could not say
-  // which one it was for. The owner's rule is delete, never deprecate, so the branch is gone rather than kept
-  // for a history entry, and the relay stopped answering that spelling in the same change.
+  // *** A PAGE THAT CANNOT TELL ITS MACHINE SAYS SO, AND MINTS NOTHING. *** An address with no machine in it
+  // NAMES NO MACHINE at all: the machine is what a page learns from its address and from nowhere else, so the
+  // page it opened could not say which one it was for.
   //
   // AND THIS IS THE ONE PLACE THAT DECIDES IT: every caller already answers an empty address with its own
   // sentence (`client/panel.js` `addressFor` -> "that session has no address, so there is no page to open";
@@ -3530,25 +3428,19 @@ export function sessionAddress(id) {
  * spelling, so the only thing this function takes off is the mount. It is still THE ONE PLACE that knows
  * which paths belong to the machine.
  *
- * IT SWAPPED A WORD UNTIL 2026-11-16, AND THAT IS WHAT THE RENAME REMOVED. The machine spelled a session
- * `/a/<id>` (AGENT) and the relay spelled it `/session/<id>`, so this function had to put `/a/` back on its
- * way down the tunnel - and every caller's comment had to remember which side of the tunnel it stood on.
- * The segment is `session` on both homes now (`client/platform.shared.js`), so there is NOTHING to swap: one
- * translation in one place became no translation, and the two vocabularies meet nowhere.
+ * THERE IS NOTHING TO SWAP: the segment is `session` on both homes (`client/platform.shared.js`), so no
+ * caller has to remember which side of the tunnel it stands on, and the two vocabularies meet nowhere.
  */
 export function machinePath(path) {
-  // **ANY SESSION'S ADDRESS, NOT ONLY THIS PAGE'S** (2026-10-22, card t20261022-043219-09eb). The rule used to
-  // be "rewrite the page's own session", which is every path a SESSION page asks for — but the picker uploads a
-  // picture under the row it has just made, and that row is not the page it is standing on: the request would
-  // have gone down the tunnel still spelled `/session/<id>/upload`, which was an address loombot did not have
-  // while it spelled a session `/a/<id>`. Dropping the mount and rewriting nothing serves that case as well as
-  // it serves the page's own, because the mount is the only part that is the relay's.
+  // **ANY SESSION'S ADDRESS, NOT ONLY THIS PAGE'S.** The picker uploads a picture under the row it has just
+  // made, and that row is not the page it is standing on. Dropping the mount and rewriting nothing serves that
+  // case as well as it serves the page's own, because the mount is the only part that is the relay's.
   //
-  // **AND THE EDGE'S DEVICE PREFIX COMES OFF FIRST** (2026-10-24, card t20261023-235935-762c). The relay client
+  // **AND THE EDGE'S DEVICE PREFIX COMES OFF FIRST.** The relay client
   // is served under `/server/<id>`, and `contentBase()` is `location.pathname`, so every address this page builds
-  // from it — a picture's `/shown/<key>`, an upload, an app frame — begins with that pair. It was sent down the
-  // tunnel still spelled `/server/<id>/session/<id>/shown/<key>`, which is not an address loombot has, so the fetch
-  // failed and a picture became a broken glyph. THIS is the one place that knows which paths belong to the
+  // from it — a picture's `/shown/<key>`, an upload, an app frame — begins with that pair, and
+  // `/server/<id>/session/<id>/shown/<key>` is not an address loombot has: the fetch would fail and a picture
+  // become a broken glyph. THIS is the one place that knows which paths belong to the
   // MACHINE (the comment above says so), so the prefix comes off here rather than at each of the three callers.
   //
   // The `?? "/"` is not decoration: `/server/<id>` with nothing after it is the client's root, and the machine's

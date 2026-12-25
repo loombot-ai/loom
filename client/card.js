@@ -1,6 +1,6 @@
 // THE PAGE'S ONE CARD - the dialog that asks before something is taken away, or takes a value before it is saved.
 //
-// LIFTED OUT OF `client/panel.js` (owner, 2026-11-29: `面板的组件用到其他页面上`). What stays there is the STATE
+// LIFTED OUT OF `client/panel.js` so the panel components can be used on other pages. What stays there is the STATE
 // MACHINE - which mode the card is in, what it says, what pressing `cancel` and the action does - because that is
 // the panel's own. What moves here is the SHAPE, which is the page's: the same cover, the same card, the same two
 // controls, wherever a card is drawn.
@@ -17,8 +17,8 @@ import { Block } from "./block.js";
  * page that is not the panel decides what the two controls do.
  *
  * THE BACKDROP IS NOT A WAY OUT, and this is where that is decided: THERE IS NO HANDLER ON THE SCRIM. A press
- * outside the card was a cancel in every mode, and on a phone the keyboard covers the lower half of the card, so a
- * stray tap on the dimmed band discarded what had been typed (the owner lost a value he was writing, 2026-11-29).
+ * outside the card is not a cancel in any mode: on a phone the keyboard covers the lower half of the card, so a
+ * stray tap on the dimmed band would discard what had been typed.
  * Cancelling is `cancel` on the card and Escape on a keyboard; the scrim is the dim and nothing else.
  */
 export function card(state) {
@@ -28,9 +28,8 @@ export function card(state) {
   cover.hidden = true;
   const scrim = document.createElement("div");
   scrim.className = "dialogscrim";
-  // **THE CARD IS THE PRODUCT'S BLOCK** (owner, 2026-12-05: 确认框自己是不是自己就应该套一个block在里面？). It
-  // was a title, a body and an action line drawn a second time here, with three classes of its own - a
-  // second drawing of the one shape this product has. `Block` draws it now, and the three classes are the
+  // **THE CARD IS THE PRODUCT'S BLOCK**, so it is not a title, a body and an action line drawn a second time with
+  // classes of its own. `Block` draws it, and the three classes are the
   // block's: `.blockhead`/`.name` for the title, `.blockbody` for the body, `.blockacts` for the two controls.
   //
   // NO `href` AND NO `onclick` IS WHY IT CAN: a dialog's whole surface is NOT one target - its body is a
@@ -54,9 +53,9 @@ export function card(state) {
   go.onclick = function () {
     state.onAct();
   };
-  // **THE TWO CONTROL NODES ARE THE BLOCK'S ACTION LINE** (2026-12-05): `Block` wraps whatever it is given in
-  // its own `.blockacts`, so a wrapper here would be a second action line inside the first - and it was: the
-  // card's `display:flex` never applied, and `cancel` and the box stacked.
+  // **THE TWO CONTROL NODES ARE THE BLOCK'S ACTION LINE**: `Block` wraps whatever it is given in
+  // its own `.blockacts`, so a wrapper here would be a second action line inside the first - the
+  // card's `display:flex` would not apply, and `cancel` and the box would stack.
   const acts = document.createDocumentFragment();
   acts.appendChild(no);
   acts.appendChild(go);

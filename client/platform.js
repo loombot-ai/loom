@@ -1,7 +1,7 @@
 // THE PLATFORM A CLIENT PAGE RUNS ON - AND THIS IS THE LOCAL CLIENT'S.
 //
-// There has always been exactly one client page, and the design gave it a second home (`docs/client-split.md`,
-// 2026-10-13): the same source, served by loombot as the LOCAL CLIENT in one build and by the relay as the
+// There is exactly one client page, and it has two homes (`docs/client-split.md`): the same source, served by
+// loombot as the LOCAL CLIENT in one build and by the relay as the
 // RELAY CLIENT in another. The seam between them is the BUILD's, chosen by `tools/client_build.ts` below:
 // this file for the LOCAL CLIENT, `client/platform.relay.js` for the RELAY CLIENT. This is that interface,
 // written down, and it is small because a MEASUREMENT says it is: the only things a page does that differ between
@@ -28,7 +28,7 @@ export function send(url, init) {
 /**
  * WHAT CAN GET A SESSION BACK WHEN THE SERVER SAYS IT IS OVER. On this build there is an answer: loombot's
  * door signs the device in again with the key in IndexedDB, and the page carries on without a reload - the
- * thing a person reported as "the page refreshed itself" when it was done by leaving instead
+ * thing a person would otherwise see as "the page refreshed itself" when it was done by leaving instead
  * (`device.js` has the argument). The RELAY CLIENT has no such key, so there it answers not-ok and the call
  * sites say what happened.
  *
@@ -80,13 +80,10 @@ export function startRemote() {}
  * NOTHING IS DELAYED HERE, AND NOTHING RUNS: the holes `whenCarried` waited for were the RELAY CLIENT's, and loombot
  * fills its own document as it serves it (`loombot/page_assets.ts` `servedPage`).
  *
- * **THE HOOK MUST NOT FIRE, and that is not a placeholder** - it is the behaviour that was there before this
- * file existed, and the reason is in `panel.js` `provLoad`: on a page with no embedded provider state it
- * calls `whenCarried(provRefresh)`, so a hook that RAN would ask `GET /apis/provider` on a machine that has
- * already answered - the exact defect of 2026-10-15 ("the control said add model on a machine that HAS a
- * model, and nothing ever asked"). Measured 2026-10-17: I first wrote `fn()` here, and six tests caught it
- * by naming the extra `/apis/provider` request. The function stays because the PAGE calls it; it does nothing
- * because this home has nothing to wait for.
+ * **THE HOOK MUST NOT FIRE, and that is not a placeholder** - the reason is in `panel.js` `provLoad`: on a page
+ * with no embedded provider state it calls `whenCarried(provRefresh)`, so a hook that RAN would ask
+ * `GET /apis/provider` on a machine that has already answered (six tests name that extra request). The
+ * function stays because the PAGE calls it; it does nothing
  */
 export function whenCarried() {}
 
@@ -98,8 +95,7 @@ export function whenCarried() {}
 export function onSaid() {}
 
 /**
- * IS THE LINK DEAD? THERE IS NO SECOND LINK ON THIS HOME, SO THE ANSWER IS NO (cards t20261028-042133-a642 /
- * t20261028-032448-c1de).
+ * IS THE LINK DEAD? THERE IS NO SECOND LINK ON THIS HOME, SO THE ANSWER IS NO.
  *
  * The question exists because the RELAY CLIENT has a relay socket UNDER its conversation socket, and that
  * socket can be dead while the conversation socket says OPEN - which is the whole of both cards. On the
@@ -118,8 +114,8 @@ export function linkIsDead() {
  * concluded nothing, because there is no relay under this socket to conclude anything about.
  *
  * The question exists for the RELAY CLIENT only (`client/platform.relay.js` `linkSaid`, and the note at
- * `client/conversation.js`'s first status word says why `#status` had to stop claiming it was connecting over
- * a page that had already said why it was not). On the machine's own page the socket IS the link: it opens
+ * `client/conversation.js`'s first status word says why `#status` must not claim it is connecting over
+ * a page that has already said why it is not). On the machine's own page the socket IS the link: it opens
  * within a millisecond of loopback, and a socket that will not open is the machine the page is already on -
  * there is no second surface to explain it from, so `""` sends `conversation.js` back to its own word.
  */
@@ -137,8 +133,8 @@ export function linkSaid() {
  *
  * IT EXISTS ON BOTH HOMES BECAUSE THE CALLER IS SHARED: `conversation.js` asks `platform.linkDetail()` whichever
  * home it was built against, and a missing export is not an error a browser reports - it is `undefined`, and the
- * tooltip silently says nothing. That is exactly what happened when this function was added to the relay alone
- * (esbuild: "Import \"linkDetail\" will always be undefined"), which is why the local home spells it out.
+ * tooltip silently says nothing (esbuild: "Import \"linkDetail\" will always be undefined") - which is why the
+ * local home spells it out.
  */
 export function linkDetail() {
   return "";
@@ -207,14 +203,14 @@ export function accountOrigin() {
  * page keeps one call and never asks which build it is in.
  */
 export function openConversationSocket(path) {
-  // THE PATH IS GIVEN (2026-10-18), NOT DERIVED HERE: `conversation.js` asks `contentBase() + "/ws"`
+  // THE PATH IS GIVEN, NOT DERIVED HERE: `conversation.js` asks `contentBase() + "/ws"`
   // and this home's half is only the TRANSPORT - the browser's own WebSocket against the address the
   // document came from.
   return new WebSocket(socketUrl(path));
 }
 
 /**
- * ============ AND THE LINK COMING UP IS NOT AN EVENT ON THIS HOME (card t20261101-013054-4075) ============
+ * ============ AND THE LINK COMING UP IS NOT AN EVENT ON THIS HOME ============
  *
  * THE TWO NAMES EXIST SO THE PAGE IS ONE FILE BUILT TWICE, and neither of them is a stub standing in for work
  * that should happen here. On the machine's own page `openConversationSocket` above IS the link: the browser's
@@ -267,12 +263,12 @@ export function appAddress(_mount) {
  * all (the RELAY CLIENT answers /session/<id> and takes the click itself; platform.relay.js).
  */
 export function sessionAddress(id) {
-  // AN ID THAT IS NOT ONE HAS NO ADDRESS (card t20261024-034422-d92f). `encodeURIComponent(undefined)` is the
-  // string "undefined", and `/a/undefined` names no session. The answer is the empty string, checked by every caller before it becomes an
+  // AN ID THAT IS NOT ONE HAS NO ADDRESS. `encodeURIComponent(undefined)` is the
+  // string "undefined", and `/session/undefined` names no session. The answer is the empty string, checked by every caller before it becomes an
   // `href` or a `pushState`, and NOT a throw, because `switchTo` asks from inside a click handler. The RELAY
-  // home refuses in the same shape and for the same reason, and with the same measured case: `/session/undefined`
+  // home refuses in the same shape and for the same reason
   // (`client/platform.relay.js`). `panel.js` cannot tell which build it got, so the two must answer alike -
-  // WHICH IS WHY THE GUARD IS NOT WRITTEN HERE ANY MORE: `sessionSegment` (`client/platform.shared.js`) is
+  // WHICH IS WHY THE GUARD IS NOT WRITTEN HERE: `sessionSegment` (`client/platform.shared.js`) is
   // the one spelling, and this function only decides what the address LOOKS like on this home.
   const segment = sessionSegment(id);
   if (segment === "") return "";

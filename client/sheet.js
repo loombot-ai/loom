@@ -1,5 +1,5 @@
 import { Button } from "./block.js";
-// THE ACTION MENU, DRAWN FROM A LIST OF VERBS - the second half of the row split (owner, 2026-11-29).
+// THE ACTION MENU, DRAWN FROM A LIST OF VERBS - the second half of the row split.
 //
 // The panel's state (`panelStopping`, `panelTurn`, `panelCurrentSeen`, `runPanelVerb`) does not belong to a
 // menu, so the menu takes a list:
@@ -14,8 +14,8 @@ import { Button } from "./block.js";
  * it is working. Every other verb finishes by leaving the page or opening a card, so it closes the menu first.
  */
 function actButton(item, onPress, yields) {
-  // **A MENU PRESS IS THE PRODUCT'S PRESS** (2026-12-03): it was a `.act` of its own, which is why `row_css.ts`
-  // carried a `.blockacts > .act` family that reached nothing - the menu is not inside a row's action line. The
+  // **A MENU PRESS IS THE PRODUCT'S PRESS**, not a `.act` of its own - the menu is not inside a row's action
+  // line, so a `.blockacts > .act` rule would reach nothing. The
   // vocabulary's `.blockaction` is the one button a page draws, and `.danger` is its destructive ink.
   const b = Button({ kind: item.danger ? "danger" : undefined, children: item.label });
   b.setAttribute("data-focus", item.focus);
@@ -39,7 +39,7 @@ function actButton(item, onPress, yields) {
 export function sheet(state) {
   const menu = document.createElement("div");
   menu.className = "sheet loom-menu-panel";
-  // **THE MENU IS PART OF WHAT KEEPS IT OPEN** (2026-12-05): `client/menu.js` shuts a menu on a press
+  // **THE MENU IS PART OF WHAT KEEPS IT OPEN**: `client/menu.js` shuts a menu on a press
   // outside an element carrying this attribute, and the menu itself is the first such element.
   menu.setAttribute("data-menu-keep", "");
   menu.setAttribute("role", "menu");

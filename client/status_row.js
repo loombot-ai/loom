@@ -1,12 +1,11 @@
 /**
  * THE STATUS ROW: ONE OWNER FOR THE WORD AND THE EXPLANATION UNDER IT.
  *
- * **WHY THIS IS A COMPONENT** (2026-12-18, after five deploys on one row). `#status` had no owner. `sayLink` wrote
- * its `textContent`, `drawWord` wrote it again on every state frame, `applyStatusTitle` wrote a `title` attribute
- * nobody could see on a phone, the card that was supposed to explain it was a child of the element those
- * `textContent` assignments kept emptying, and the dotted hint that says "there is more here" was drawn
- * unconditionally - under `thinking`, where there is nothing to explain. Every fix was right and the row was still
- * wrong, because no single place knew what the row IS.
+ * **WHY THIS IS A COMPONENT.** `#status` needs one owner: with one writer setting its `textContent`, another
+ * writing it again on every state frame, a `title` attribute nobody can see on a phone, a card that is a child of
+ * the element those `textContent` assignments keep emptying, and a dotted hint drawn unconditionally - under
+ * `thinking`, where there is nothing to explain - every fix can be right and the row still wrong, because no
+ * single place knows what the row IS.
  *
  * **SO IT TAKES STATE, NOT RESULTS.** A caller says what the row currently is - the word, its colour, the
  * explanation - and everything a person can see is derived here:

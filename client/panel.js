@@ -17,8 +17,8 @@
 import * as platform from "./platform.js";
 import { onSaid, startRemote, whenCarried } from "./platform.js";
 import { escLayer, escTop, menuLayer, openMenuLayer, shutMenu } from "./menu.js";
-// **AND THEY ARE RE-EXPORTED, BECAUSE THIS FILE WAS THEIR HOME** (2026-12-05): every reader that
-// imported a layer from `panel.js` keeps working, and the one place they are stated is `menu.js`.
+// **THEY ARE RE-EXPORTED** so every reader that imports a layer from `panel.js` keeps working, and the one place
+// they are stated is `menu.js`.
 export { escLayer, escTop, menuLayer, openMenuLayer, shutMenu };
 import { panelBoot, providerBoot } from "./boot.js";
 // THE ACCOUNT ROW'S ONE WORD THIS PAGE WRITES ITSELF: a press in flight says `Enabling…`, and the row's own
@@ -36,31 +36,27 @@ import {
   UNBIND_TITLE,
 } from "../shared/account_line.ts";
 // THE ONE RULE FOR WHICH PATH NAMES A SESSION: `/session/<id>` here and `/server/<id>/session/<id>` through the
-// relay - ONE WORD on both sides since 2026-11-16 (the machine spelled it `/a/` and the relay `/s/` before):
-// written once, in the file both client homes share (`client/platform.shared.js`).
+// relay - ONE WORD on both sides, written once, in the file both client homes share (`client/platform.shared.js`).
 import { SESSION_PREFIX, sessionInPath } from "./platform.shared.js";
-// THE WORDS A SPAN IS SAID IN ARE `client/words.js`'S NOW (2026-11-29): the ladder this file printed
-// every duration with was the one thing another page needed verbatim, so it lives beside the components and this
-// file imports it. The DOM-free half of the panel is the part worth sharing; the rest is wired to panel state.
+// THE WORDS A SPAN IS SAID IN ARE `client/words.js`'S: another page needs the same ladder verbatim, so it lives
+// beside the components and this file imports it. The DOM-free half of the panel is the part worth sharing; the
+// rest is wired to panel state.
 import { began, instantAt, since } from "./words.js";
-// THE FOCUS RULE MOVED WITH THE ROW (2026-11-29): `client/focus.js` holds it, because a row drawn from
-// `client/block.js` needs the same one. Re-exported here so the four pages that import it from this module keep
-// working.
+// THE FOCUS RULE LIVES WITH THE ROW: `client/focus.js` holds it, because a row drawn from `client/block.js` needs
+// the same one. Re-exported here so the pages that import it from this module keep working.
 import { keepFocus } from "./focus.js";
 export { keepFocus };
 import { Block, Button, Title } from "./block.js";
 import { sheet as sheetOf } from "./sheet.js";
 import { card as cardOf } from "./card.js";
-// THE GREETING'S MARK IS THE SHARED DRAWING, IMPORTED (card t20261207-002211-b709 wrote the slot, and card
-// t20261207-023345-73a7 made it draw). The h1 is
-// the panel's to fill, and the DRAWING is `shared/brand_icon.ts`'s and nothing here may hold a second copy of
-// it. `navMark()` rather than `menuMark()` is the form painted for a DOCUMENT: currentColor, so it takes the
-// h1's colour and is visible in both themes.
+// THE GREETING'S MARK IS THE SHARED DRAWING, IMPORTED. The h1 is the panel's to fill, and the DRAWING is
+// `shared/brand_icon.ts`'s and nothing here may hold a second copy of it. `navMark()` rather than `menuMark()` is
+// the form painted for a DOCUMENT: currentColor, so it takes the h1's colour and is visible in both themes.
 //
 // `tools/page_build.ts` `clientBundle` refuses a bundle carrying an HTML comment opener or a script terminator,
 // and the bundle KEEPS comments, so neither sequence is spelled out in this file.
 import { navMark } from "../shared/brand_icon.ts";
-// THE SETTINGS PAGE'S OWN STATE, OUT OF THIS FILE (2026-12-05, card 4cd0): the provider form's draft, the model
+// THE SETTINGS PAGE'S OWN STATE LIVES IN ITS OWN FILE: the provider form's draft, the model
 // picker, the sensitive values, the devices and the consent switch. One object behind one setter, the same shape
 // as the card's `dlg`/`dialogSet` - `settingsSet` merges a patch and paints nothing, because none of it is
 // something the screen shows by itself. `client/settings_state.js` says why the element handles stayed here.
@@ -74,7 +70,7 @@ function panelMsg(text, bad) {
   m.className = bad ? "err" : "";
 }
 /**
- * THE SAME LINE, WITH THE ONE PRESS THAT FIXES WHAT IT SAYS (card t20261024-002409-03ed).
+ * THE SAME LINE, WITH THE ONE PRESS THAT FIXES WHAT IT SAYS.
  *
  * A PAGE THAT IS NOT CONNECTED IS OWED MORE THAN A SENTENCE, and the platform decides WHICH sentence and
  * whether there is a press at all (`client/platform.relay.js` `announce`'s `repair`): a renewal the account
@@ -107,11 +103,11 @@ function panelMsgDoor(text, door, press) {
  * One sentence, at most one door and at most one press, in one slot. `panelMsg` writes text only, so a control
  * needs its own writer: setting `textContent` after appending an anchor would delete the anchor.
  *
- * TWO KINDS OF CONTROL AND THEY ARE NOT INTERCHANGEABLE (Xiaohu, 2026-10-29). A DOOR is an address the page sends
+ * TWO KINDS OF CONTROL AND THEY ARE NOT INTERCHANGEABLE. A DOOR is an address the page sends
  * a person to, drawn as an `<a>` with an href he can also copy or open in another tab (`drawAnchor` below). A
  * PRESS is an act on the page he is already on - "retry", which dials the relay again - and it has nowhere to go,
- * so it is a `<button>` with no href (`drawPress` below). The failure this page must never have again is the one
- * where the only way out of it is a reload of the document.
+ * so it is a `<button>` with no href (`drawPress` below). No failure on this page may leave a reload of the
+ * document as the only way out of it.
  */
 function drawDoor(slot, text, door, bad, press) {
   if (!slot) return;
@@ -151,11 +147,11 @@ function drawAnchor(slot, door) {
   a.className = "open";
   a.href = door.href;
   a.textContent = door.label;
-  // A DOOR MAY CARRY ITS OWN PRESS (2026-10-25, card t20261025-022128-934f): the platform's `pressDoor` binds
+  // A DOOR MAY CARRY ITS OWN PRESS: the platform's `pressDoor` binds
   // one so that the page's ONE navigation - `client/platform.relay.js` `leave`, with its once-guard and its
   // link stopped on the way out - runs on a person's press. The href STAYS, so the address is still copyable
-  // and still opens in another tab; a door without a press (the 401's sign-in, the four 403s) behaves exactly
-  // as it did, because following an href already IS a press.
+  // and still opens in another tab; a door without a press (the 401's sign-in, the four 403s) needs none,
+  // because following an href already IS a press.
   if (typeof door.press === "function") {
     a.addEventListener("click", function (event) {
       event.preventDefault();
@@ -169,7 +165,7 @@ function drawAnchor(slot, door) {
  * WHAT JUST HAPPENED, ON THE PAGE YOU LAND ON.
  *
  * Deleting the session this page is SHOWING sends you home (see runPanelVerb), and a line written into
- * #panelmsg on the page you are leaving is never read. Measured in Chrome, 2026-10-01: deleting ANOTHER row
+ * #panelmsg on the page you are leaving is never read. Measured in Chrome: deleting ANOTHER row
  * showed the line, deleting the current one showed nothing at all. So a notice that has to outlive a
  * navigation is not written into #panelmsg at all; it travels in the ADDRESS of the page that renders it,
  * which is the one thing a navigation here cannot lose: no storage that may be unavailable, no timer to lose
@@ -189,13 +185,11 @@ var PANEL_MSG_PARAM = "panelmsg";
  * WHERE THIS PAGE'S OWN HOME IS, for a move that leaves a session: `/` on the machine's own host, and
  * `/server/<id>/` on the relay (`client/platform.js` / `client/platform.relay.js` `appAddress`).
  *
- * *** THE RELAY HAS NO PAGE AT ITS ROOT, AND THESE TWO NAVIGATIONS USED TO SEND PEOPLE THERE (the owner,
- * 2026-11-06): "I deleted a session and the page that followed was the relay's generic document - Nothing is
- * served at this path". *** MEASURED on the deployed edge: `GET /?panelmsg=deleted%20x` is a 404 out of the
- * ASSET LAYER (`assets/404.html`; `/` is the front door's shell), while `/server/<id>/` is the
- * panel. So these were the ONE place in this file that spelled the machine's home instead of asking the
- * platform for it - every other move already asks (`settingsBack`, `platform.appAddress`), and the rule
- * is written where that function is: "WHERE THAT ADDRESS IS DIFFERS BY HOME AND NOWHERE ELSE DOES".
+ * THE RELAY HAS NO PAGE AT ITS ROOT: on the deployed edge `GET /?panelmsg=deleted%20x` is a 404 out of the
+ * ASSET LAYER (`assets/404.html`; `/` is the front door's shell), while `/server/<id>/` is the panel. So this
+ * asks the platform for the home rather than spelling the machine's, as every other move does (`settingsBack`,
+ * `platform.appAddress`); the rule is written where that function is: "WHERE THAT ADDRESS IS DIFFERS BY HOME
+ * AND NOWHERE ELSE DOES".
  *
  * A FUNCTION, and not the string built at each call site, because the composition (this page's own mount,
  * then the platform's rule) is what a test can pin: `tests/panel_home_address_test.ts`.
@@ -219,7 +213,7 @@ function panelNoticeFromAddress() {
     // '+' IS A SPACE in a form-encoded query string, and it is matched with a character CLASS rather than an
     // escaped plus. A class has no escape to lose, and that matters here: this string is interpolated into
     // TWO template literals, and one of them (home_page.ts) is PLAIN rather than String.raw, so it eats a
-    // backslash. Measured 2026-10-01: + reached the browser as + and EVERY page died with
+    // backslash: an escaped plus reaches the browser as a bare + and EVERY page dies with
     // 'Invalid regular expression: /+/g: Nothing to repeat' -- a page that does not run at all.
     text = decodeURIComponent(rest.replace(/[+]/g, " "));
   } catch {
@@ -238,43 +232,6 @@ function panelNoticeFromAddress() {
 var panelLandedWith = panelNoticeFromAddress();
 if (panelLandedWith) panelMsg(panelLandedWith, false);
 /**
- * THE SPANS A TIME IS READ IN (card t20261106-151226-dd52): minutes under an hour, hours under a day, days
- * under a month - and past a month a DATE, because 20763 days and 498327 hours are numbers nobody reads.
- * The unit follows the READER, never the arithmetic.
- */
-/**
- * A WALL-CLOCK INSTANT THIS PAGE MAY MEASURE FROM, or null when the record carries none.
- *
- * AN ABSENT TIMESTAMP IS NOT TIME ZERO, and this function is the whole of that rule. Every field this
- * chrome turns into a duration is OPTIONAL on the wire: a row's last activity (registry.list answers 0 for
- * a conversation it has no mtime for), and the instant a state began - which a snapshot row cannot carry at
- * all, because the machine says a transition once, in a frame. A missing one arrives as undefined, or as
- * the 0 a caller writes when it has no instant to pass, and Date.now() - 0 is 1970: on 2026-11-06 the
- * owner opened an old session and read "parked · waiting for 498327h", which is 20763 days before 1970
- * printed as a duration.
- */
-/** The date part, in this reader's own zone: how a span past a month is said. */
-/** 1 minute, 4 minutes - never 1 minutes. */
-/**
- * A SPAN, AS THE WORDS FOR IT: `{ dated: false, words: "less than a minute" | "4 minutes" | "5 hours" |
- * "3 days" }`, or `{ dated: true, words: "2026-10-19" }` - or NULL when there is no instant to measure
- * from (instantAt above).
- *
- * ONE LADDER FOR EVERY DURATION THIS CHROME PRINTS, so two renderers cannot disagree about what a day is.
- * The readers word the rest themselves: a row's last activity says "4 minutes ago", a parked state says
- * "waiting for 4 minutes" - and `dated` is what stops either of them writing "waiting for 2026-10-19".
- */
-/**
- * LAST ACTIVITY in the words a person reads at a glance: how long ago, never a timestamp - and NOTHING at
- * all for a row that has never been written, which is what an absent `at` means. 1970 is not an answer to
- * "when did somebody last use this".
- *
- * From w.at, the conversation file's mtime on the server (registry.list), which is the same number the CLI
- * orders a /resume list by. Reading the clock HERE rather than in the payload is deliberate: the number
- * is a fact and the phrase is a rendering, so a page left open for an hour redraws with the right words
- * instead of a stale sentence the server decided.
- */
-/**
  * What DELETE does, said before it happens.
  *
  * Not a bare "are you sure": the reason this verb is safe to offer at all is that it ARCHIVES, so the
@@ -282,28 +239,7 @@ if (panelLandedWith) panelMsg(panelLandedWith, false);
  * that it is undoable, which is the only honest version of the question.
  */
 /**
- * WHEN THE SESSION BEGAN, in short absolute words — the stable identity a person needs now that a NAME is
- * not unique: two rows called 'fix the flaky test' are told apart by when each one started.
- *
- * ABSOLUTE and not relative, which is since()'s job right above it: a relative phrase for a creation time
- * reads as recency, so '3m ago' next to '3m ago' says nothing about which row is older. The clock alone
- * when it began today (both rows are then obviously today's), the date as well before that.
- *
- * Read from the clock HERE for the same reason since() is: the payload carries a number, the rendering
- * belongs to the page, and a page left open across midnight redraws with the right answer.
- */
-/**
  * THE LIFECYCLE VERBS, from the panel: /stop and /delete.
- *
- * Both have been in the server since d11f5de and NEITHER was reachable from a page until now — the only
- * control the page had was the stop BUTTON on the conversation page, which sends an interrupt and is a
- * different verb entirely.
- *
- * **CLEAR AND FORGET ARE BOTH GONE** (2026-10-01), and they were the two halves of ONE act — leave
- * this conversation, keep its record — spelled twice because a conversation was a DIRECTORY's: forgetting
- * dropped the row and opening the folder brought the conversation back, and clearing emptied one in place
- * for somebody who wanted to keep talking in it. A session is created rather than opened, so "start me a
- * new one" is what somebody who wanted clear actually wants, and delete is what delete says.
  *
  * ONE path for both so they cannot drift: same POST, same 401 handling, same immediate refresh instead
  * of waiting for the next redraw.
@@ -314,8 +250,7 @@ if (panelLandedWith) panelMsg(panelLandedWith, false);
  * warning that identified the row BY its name would be a warning about the wrong session: this one tells
  * you what the act will do, and the act itself is never ambiguous.
  */
-/** What a delete loses, in the one sentence the card shows. It was the body of a `confirm()` string; the
- *  words are the same, and the two-line break the OS dialog needed is gone with it. */
+/** What a delete loses, in the one sentence the card shows. */
 function deleteLoss(w) {
   return "Its conversation is archived — nothing said is lost." +
     // SAID WHEN IT IS TRUE. A running agent is STOPPED by a delete, because the session it was the agent
@@ -389,14 +324,10 @@ function runPanelVerb(verb, w) {
     drawPanel(panelRowsSeen, panelCurrentSeen);
     return;
   }
-  // **THE CARD ASKS, NOT THE BROWSER** (2026-12-05): `confirm()` was the one press on this page that opened
-  // an OS dialog - the browser type, the browser words, a `Cancel`/`OK` pair in blue - over a page whose
-  // every other destructive press asks in the page one card. It was left behind when the other four moved
-  // (2026-11-28) because this one is the ROW menu verb rather than a form submit, and nothing pointed at it.
-  // **ASKING AND DOING ARE TWO FUNCTIONS** (2026-12-05): this branch used to OPEN the card and then be
-  // called again by the card's own act to do the work, with a third `asked` argument to tell the two
-  // apart. That argument was the sign that one function was doing two jobs: a menu press ASKS, and the
-  // card's answer DOES. They are `askDelete` and `doPanelVerb` now, and the flag is gone.
+  // **THE CARD ASKS, NOT THE BROWSER**: `confirm()` would open an OS dialog - the browser type, the browser
+  // words, a `Cancel`/`OK` pair in blue - over a page whose every other destructive press asks in the page one
+  // card. **ASKING AND DOING ARE TWO FUNCTIONS**: a menu press ASKS, and the card's answer DOES - `askDelete`
+  // and `doPanelVerb` - so no argument has to tell the two apart.
   if (verb === "delete") {
     askDelete(w);
     return;
@@ -405,7 +336,7 @@ function runPanelVerb(verb, w) {
 }
 
 /** ASK, THEN DO: the card is the question and `doPanelVerb` is the answer, so the two are two functions
- *  and nothing has to tell them apart (2026-12-05). */
+ *  and nothing has to tell them apart. */
 function askDelete(w) {
   dialogConfirm({
     title: "delete " + w.title,
@@ -420,7 +351,7 @@ function askDelete(w) {
 
 /** THE DOING: one POST for a verb, and what the page says and does when it answers. The ASKING is
  *  `askDelete` - a menu press asks, the card's answer does, and they are two functions because they are
- *  two jobs (2026-12-05). */
+ *  two jobs. */
 async function doPanelVerb(verb, w) {
   // STOPPING TAKES TIME -- an agent process has to be torn down -- so the control grays the moment it is
   // pressed, and is drawn from panelStopping so the three-second redraw keeps it grayed rather than resetting
@@ -470,8 +401,7 @@ async function doPanelVerb(verb, w) {
       panelMsg("could not delete " + w.title, true);
       return;
     }
-    // ONE LINE, AND NOT THE WARNING OVER AGAIN (Xiaohu, 2026-10-06): "when we delete a session, no need to
-    // leave a long message on the side panel. the side panel is not the log." The archive's file name, its
+    // ONE LINE, AND NOT THE WARNING OVER AGAIN: the side panel is not the log. The archive's file name, its
     // path and the pruned run folders are a WARNING, and deleteWarning says all three BEFORE the act, in the
     // confirmation this press has just answered. What is left to report afterwards is what CHANGED: this
     // session is gone. Where the conversation went is a fact about the FILE, and the file is where it is kept.
@@ -544,8 +474,8 @@ async function panelRename(w, text) {
  * that never renames should not carry a dialog in its DOM at all.
  *
  * **AND THE WAYS OUT ARE THE CARD'S, WHICH ARE EVERY DIALOG'S**: cancel, and save. Escape is the cancel too, as it
- * is in every other card -- the block at dialogOpen says why that is a reversal of this dialog's own 2026-10-02 rule.
- * A PRESS ON THE BACKDROP IS NOT ONE (the owner, 2026-11-29): it does nothing at all, in every card, and dialogBuild
+ * is in every other card -- the block at dialogOpen says why.
+ * A PRESS ON THE BACKDROP IS NOT ONE: it does nothing at all, in every card, and dialogBuild
  * says where that is decided. ENTER FOLLOWS SAVE, with the IME guard both composers use: an IME's own Enter chooses a
  * word, it is not a save.
  */
@@ -567,7 +497,7 @@ function renameTarget() {
 /**
  * THE DIALOG'S BODY: one field, built on the first rename and reused for every one after it.
  *
- * THE FIELD IS OUT OF THE ROW AND OUT OF #panel ENTIRELY, and that half of this is measured (Xiaohu, 2026-10-02):
+ * THE FIELD IS OUT OF THE ROW AND OUT OF #panel ENTIRELY, and that half of this is measured:
  * .blockmain .name carries text-overflow:ellipsis and white-space:nowrap, BOTH INHERITED, so a box nested inside that span
  * painted as the ellipsis ALONE -- in the DOM, focused, holding the right value, and unreadable. The card's parent
  * is <body>, so nothing above this field can set its font, its width or its overflow again.
@@ -587,7 +517,7 @@ function renameBody() {
   box.spellcheck = false;
   // NAMED BY THE CARD'S TITLE, which is the words this dialog says out loud ("session name").
   box.setAttribute("aria-labelledby", "dialogtitle");
-  // THE TYPED TEXT IS HELD OUT HERE, as it was when this was a box in the row: SAVE reads it without reading the
+  // THE TYPED TEXT IS HELD OUT HERE: SAVE reads it without reading the
   // DOM. The redraw is paused while the dialog is open (refreshPanel), so nothing rebuilds the field under the
   // caret either.
   box.oninput = function () {
@@ -628,7 +558,7 @@ function openRenameModal() {
     box.focus();
     box.select();
     // AND THE HEAD OF THE NAME, NOT THE TAIL. select() leaves the END of the selection focused, so for a name wider
-    // than the field the browser scrolls the field to show the LAST of it -- measured in Chrome 2026-10-02 on this
+    // than the field the browser scrolls the field to show the LAST of it -- measured in Chrome on this
     // dialog: a 258px field holding "open the readme.md of the loom project" sat at scrollLeft 78 (14px, desktop)
     // and 124 (16px, a phone), so the screenshot showed the name's tail. The head is what tells two similar names
     // apart, and it is the half the ROW truncates with its ellipsis, so this is the half that was missing. One
@@ -644,22 +574,21 @@ function closeRenameModal() {
 }
 /**
  * THE SESSION MODEL DIALOG: the row menu own item, and the only place a single session model is chosen
- * (Xiaohu, 2026-10-11: the middle path -- a session may name its own model, and it takes effect at that
- * session NEXT START). The settings page keeps being the DEFAULT for new sessions, and stays the only place
+ * (a session may name its own model, and it takes effect at that session NEXT START). The settings page is
+ * the DEFAULT for new sessions, and stays the only place
  * that changes it: nothing here writes the config file, it writes ONE session choice.
  *
- * **TWO MARKS AND ONE SENTENCE, AND THAT IS THE WHOLE OF THE WORDS** (card t20261109-101443-b052, and the
- * owner's rule twice: "I want the page to stay simple, not too much text"). The candidate whose spec this
+ * **TWO MARKS AND ONE SENTENCE, AND THAT IS THE WHOLE OF THE WORDS** (the page stays simple, not too much
+ * text). The candidate whose spec this
  * session's next start is built with carries 'chosen'; the one it is ON NOW carries 'running', a fact that
  * comes ONLY from the machine (registry.ts runningModel, absent for a session with no worker -- never the
  * choice, never a resolution). When the two are different models, ONE line says it: "Running X - switches to
  * Y at its next turn."; when they are the same model there is no line and one mark, because there is one fact
  * to report; and when nothing is running there is no line at all.
  *
- * IT SAID 'in force' ON THE CHOICE, which was the bug: the choice is the string the NEXT start is built with
- * (registry.ts chosenModel), so after a change had landed the dialog wrote 'in force' on the new pick while
- * the agent still ran the old model. A dialog that manufactures the confusion it exists to prevent is worse
- * than no dialog.
+ * NOT 'in force' ON THE CHOICE: the choice is the string the NEXT start is built with (registry.ts chosenModel),
+ * so after a change lands the agent still runs the old model. A dialog that manufactures the confusion it exists
+ * to prevent is worse than no dialog.
  *
  * **THE CHILD-AGENT CAVEAT IS DOCUMENTED HERE AND NOT IN THE DIALOG**, deliberately: it is true and it is
  * worth knowing -- a child agent may carry a provider of its own (startWorker.agent takes one,
@@ -711,13 +640,7 @@ function modelTarget() {
   return { id: panelModelFor, title: "" };
 }
 /**
- * WHAT THIS DIALOG SAYS ABOUT WHEN THE PICK LANDS: ONE SENTENCE, and it is the whole of the mechanism
- * (Xiaohu, 2026-11-09: "I want the page to stay simple, not too much text").
- *
- * IT WAS THREE SENTENCES, and two of the three were answering questions the marks already answer: that
- * nothing running moves is now shown by the running mark and the one line under the list, and the child-agent
- * caveat was a note about the FEATURE, which belongs in its documentation rather than in a modal about one
- * session's next turn.
+ * WHAT THIS DIALOG SAYS ABOUT WHEN THE PICK LANDS: ONE SENTENCE, and it is the whole of the mechanism.
  *
  * **THE WORD 'TURN' AND NOT 'START', because the two cases really are different** (measured,
  * `tests/loombot_model_handover_test.ts`: a choice made for a RUNNING session is adopted at its next turn -
@@ -759,7 +682,7 @@ function modelSpecName(spec) {
  *
  * WHEN BOTH ARE TRUE OF ONE ROW THEY ARE ONE MARK, because on that row there is ONE fact to report: the card
  * asks for one mark and no line in the agreeing case, and two words saying the same thing is exactly the
- * length the owner asked to remove. The word is then 'chosen', which is what the candidate is FOR -- and it
+ * length to avoid. The word is then 'chosen', which is what the candidate is FOR -- and it
  * happens to be what is running.
  */
 function modelMarks(spec) {
@@ -779,27 +702,25 @@ function modelMarks(spec) {
     running: !!running && !agree && spec !== "" && spec === running,
   };
 }
-/** ONE CANDIDATE, AS A ROW (owner, 2026-12-02: 模型选择器我觉得是不是也应该合并row？能给row加一个可选的role吗？). It was its own
- * button with a grid inside it; it is the product row now, and the two things a radio needs are the row's own
+/** ONE CANDIDATE, AS A ROW: the product row, and the two things a radio needs are the row's own
  * optional fields: `role` writes the ARIA role on the press, and `checked` writes `aria-checked`.
  */
 function modelChoice(spec, name, meta) {
   // THE PICK AND WHAT IS RUNNING, in one word each: a class draws it and the word says it, because colour
   // alone is not something a screen reader can hear (`modelMarks` says when they are one mark).
   var marks = modelMarks(spec);
-  // THE MODEL ROW IS A BLOCK (owner, 2026-12-04: the row pattern is the product block). Its title is the
+  // THE MODEL ROW IS A BLOCK, the product's row pattern. Its title is the
   // model name at the row size, its right-hand slot is the check, and its body is the facts line. There is
   // no left-hand mark and no action line, which is what `titleL: null` and `acts: null` say.
-  // **THE PRESS IS THE BLOCK'S OWN `onclick`** (2026-12-05): the row's press is an ACTION, so the component
+  // **THE PRESS IS THE BLOCK'S OWN `onclick`**: the row's press is an ACTION, so the component
   // draws a button and the handler goes in through the prop - no `href: ""` and no reaching for the child
   // afterwards to hang a listener on it.
   var drawn = Block({
-    // A MODEL'S NAME IS WHAT A PERSON IS CHOOSING BETWEEN, so it wraps rather than being cut (owner, 2026-11-26).
+    // A MODEL'S NAME IS WHAT A PERSON IS CHOOSING BETWEEN, so it wraps rather than being cut.
     title: Title({ size: "row", wrap: true, children: name }),
     titleL: null,
-    // **BOTH FACTS ARE MARKED, AND EACH SAYS WHICH IT IS** (owner, 2026-12-08: 只要把当前的模型和选中模型都highlight出来,
-    // 可是只有选中模型有check). The check is the PICK; what the session is ON NOW was a dashed hairline nobody could
-    // read at a glance, so it is a word in the same slot - and when the two are one model, `modelMarks` already
+    // **BOTH FACTS ARE MARKED, AND EACH SAYS WHICH IT IS.** The check is the PICK; what the session is ON NOW is
+    // a word in the same slot, readable at a glance - and when the two are one model, `modelMarks` already
     // collapses them to one mark, so a row never says both.
     right: marks.chosen ? String.fromCharCode(10003) : marks.running ? "in use" : null,
     body: meta,
@@ -826,7 +747,7 @@ function modelChoice(spec, name, meta) {
   drawn.title = spec
     ? "Run this session on " + name + " from its next turn"
     : "Go back to the model new sessions run on, from this session next turn";
-  // THE KIND IS THE BLOCK CLASS (2026-12-04): passed as className.
+  // THE KIND IS THE BLOCK CLASS: passed as className.
   // THE PICK IS HELD OUT HERE, not read back off the DOM: the list is rebuilt to move the mark, and Save
   // reads the state rather than the node -- the rule the rename dialog field follows for the same reason.
   return drawn;
@@ -1008,9 +929,9 @@ async function panelModelSave(spec) {
  *
  * **Why this exists.** The sheet is a popover OVER the rows below: it is absolutely positioned and hangs from its
  * own trigger, and it has to, there is nowhere else for it to go -- so a trigger in the NEXT row is UNDER
- * it, and a press aimed at that trigger lands on a sheet item instead. Measured in Chrome, 2026-10-01: that
- * is how a session was deleted from a press aimed at the next row's dots. The confirmation stood in front
- * of it, so nothing was lost, but the press did something nobody asked for.
+ * it, and a press aimed at that trigger lands on a sheet item instead: a press aimed at the next row's dots
+ * can delete this row's session. The confirmation stands in front of it, so nothing is lost, but the press does
+ * something nobody asked for.
  *
  * **What is decided, and on what.** Geometry, because nothing else can tell the two apart: a press point
  * inside ANOTHER row's trigger box is that trigger's press, whatever is painted over it. The trigger's own
@@ -1103,7 +1024,7 @@ function sheetYields(e) {
  */
 function panelSheet(w) {
   var items = [];
-  // INTERRUPT, first, and only on the row of the session this page is SHOWING (Xiaohu, 2026-09-29): an
+  // INTERRUPT, first, and only on the row of the session this page is SHOWING: an
   // interrupt travels on the conversation socket and nowhere else, and this page holds exactly one socket.
   var lead = panelTurn && w.id === panelCurrentSeen ? turnStopButton() : null;
   if (w.open) {
@@ -1159,8 +1080,8 @@ function panelSheet(w) {
  */
 
 function turnStopButton() {
-  // **THE PRODUCT'S PRESS** (2026-12-03): `.act` was this file's own name for a button, and the only rule that
-  // reached it was `.blockacts > .act`, which this control is not inside.
+  // **THE PRODUCT'S PRESS**, not a local `.act` class: the only rule such a class reaches is `.blockacts > .act`,
+  // which this control is not inside.
   var b = Button({ children: "Interrupt" });
   b.title =
     "Interrupts the turn the agent is running now. The agent and the conversation stay; only this " +
@@ -1183,16 +1104,13 @@ function turnStopButton() {
  * cut out of the page a server without the route serves (stripDevOnly, in page_boot.ts), so a release
  * has neither the control nor these words.
  *
- * LABELLED WHAT IT DOES (2026-11-06, card t20261106-071225-ebf0): it read `Terminate loombot`, which names the
- * program to a customer in a word none of them use, so it is `Stop loom` now. What it does is what it always
- * did -- it is a CLOSE and not a restart: nothing inside restarts anything, and what
- * brings it back is outside it -- a shell loop, launchd, systemd (loom-hq/docs/runner.md carries the one-liner).
+ * LABELLED WHAT IT DOES: `Stop loom`, not the program's name, which is a word no customer uses. It is a CLOSE
+ * and not a restart: nothing inside restarts anything, and what
  * The card names what dies and where the conversation comes back, because pressing this loses every session
  * it serves, every job it started and the turn in flight.
  *
- * **IT WEARS THE PAGE'S OWN DESTRUCTIVE CLASS** (2026-11-28): `act danger` was the DRAWER's button
- * primitive wearing a colour, so the per-role gate -- which finds a role by CLASS -- measured every
- * destructive verb on this page except this one. `.blockdel` is a block action that deletes, the same family
+ * **IT WEARS THE PAGE'S OWN DESTRUCTIVE CLASS**: the per-role gate finds a role by CLASS, so a destructive verb
+ * drawn with any other class goes unmeasured. `.blockdel` is a block action that deletes, the same family
  * as .modeldel / .piirowdel / .devrowdel, and `shared/web_panel_css.ts` draws all four with one rule: text,
  * the meta size, the theme's danger ink, no box.
  *
@@ -1200,7 +1118,7 @@ function turnStopButton() {
  * answered by the change, and nothing is written down about the close.
  */
 function closeDaemonItem() {
-  // **THE PRODUCT'S DANGER PRESS** (2026-12-03): `.blockdel` was a third name for the same control.
+  // **THE PRODUCT'S DANGER PRESS.**
   var b = Button({ kind: "danger", children: "Stop loom" });
   b.title =
     "Stops loom on this machine, and everything it is running: every session it serves, every job it " +
@@ -1217,9 +1135,9 @@ function closeDaemonItem() {
   return b;
 }
 /**
- * THE QUESTION, ASKED IN THE PAGE'S ONE CARD (2026-11-28).
+ * THE QUESTION, ASKED IN THE PAGE'S ONE CARD.
  *
- * IT WAS `window.confirm()`, WHICH IS A SHAPE THIS PRODUCT DOES NOT OWN: an OS dialog, in the browser's own
+ * NOT `window.confirm()`, WHICH IS A SHAPE THIS PRODUCT DOES NOT OWN: an OS dialog, in the browser's own
  * type, over a page whose every other destructive press -- delete a session, delete a value, revoke a
  * device, revoke every device -- asks in the one card (`dialogConfirm`). The card is also the only one of
  * the two that keeps the question on screen while the answer is written up: `dialogConfirm`'s contract is
@@ -1257,8 +1175,7 @@ function closeDaemonAsk() {
  * IT NAMES THE THREE KINDS OF THING THAT DIE, and WHERE YOU COME BACK: a button that kills the server
  * which served it is otherwise a mystery, and the answer -- this same address, once loom is running again --
  * is not derivable from the control. STARTING IT AGAIN IS NOT THIS PAGE'S JOB (loom-hq/docs/runner.md).
- * IT IS A CARD'S LINE NOW (2026-11-28), so the title asks the question and this answers it: the "Stop loom?"
- * and the blank lines went with the system dialog that needed them, and the four facts stay (the sessions,
+ * IT IS A CARD'S LINE, so the title asks the question and this answers it with the four facts (the sessions,
  * the jobs, the turn in flight, and the address).
  */
 function closeWarning() {
@@ -1269,7 +1186,7 @@ function closeWarning() {
 /**
  * **THE MACHINE'S OWN BOX, FILLED ONCE AT LOAD**: the control belongs to the DAEMON,
  * so it is drawn into a section of its own on /settings, under the one that configures a model - and NOT
- * into the model form, where it used to sit at the bottom, under 'add model'.
+ * into the model form, under 'add model'.
  * IT IS NOT IN THE SESSION LIST, and it is not on any other page: this is a machine-level action, and the
  * only page that holds machine-level things is /settings.
  *
@@ -1286,17 +1203,17 @@ function daemonBind() {
   box.appendChild(closeDaemonItem());
 }
 /**
- * ONE ROW — the panel's, and the picker's too (third argument, card t20261123-213253-de24).
+ * ONE ROW — the panel's, and the picker's too (third argument).
  *
  * **THE PICKER'S WELCOME DRAWS THIS SAME ROW** rather than a second visual language for the same facts: the
  * dot, the name, the status word and a second line, out of the same classes (`.block`, `.ws`, `.name`,
  * `.st`, `.about`), so there is one thing to learn and one thing to change. What the third argument
  * changes is what the two surfaces are FOR:
  *
- *   • THE NAME LINE falls back to the last thing said when the row has no name. The panel's row never
- *     needed that (a nameless session still reads `(unnamed)` there, beside a list you know), but on the
+ *   • THE NAME LINE falls back to the last thing said when the row has no name. The panel's row does not
+ *     need that (a nameless session reads `(unnamed)` there, beside a list you know), but on the
  *     picker an empty first line with a caption under it looks like a bug rather than like a session
- *     nobody has named — the owner's words — so the last thing said takes the line.
+ *     nobody has named, so the last thing said takes the line.
  *   • THE SECOND LINE is 'the last thing said · how long ago' rather than '12 turns · 2h ago · began 09:15'.
  *     Turns are the sidebar's business: what a person choosing a session wants to know is what it was
  *     last doing and when.
@@ -1308,7 +1225,7 @@ function daemonBind() {
  * `client/block.js` `row()` - the same function a page that is not the panel calls - and this FILLS ITS SLOTS:
  * the state column, the content line and the action line (the fill, the trigger and the open sheet).
  *
- * THE SPLIT IS THE WHOLE POINT (owner, 2026-11-29): `panelMenuFor`, `panelTurn`, `panelWord` and `panelStatus`
+ * THE SPLIT IS THE WHOLE POINT: `panelMenuFor`, `panelTurn`, `panelWord` and `panelStatus`
  * are the panel's, and a row that read them could not be drawn anywhere else. Everything below is either a fact
  * off `w` or a decision this page owns.
  */
@@ -1319,7 +1236,7 @@ var WELCOME_ALONE = "Type what you want done to start a session.";
 // **THE GREETING'S OWN WORDS** are drawn by `drawWelcome`, together with the two state sentences above,
 // because the document is ONE file served to every page and may carry only what never changes.
 //
-// "ALL" IS LOAD-BEARING (the owner, 2026-11-24): the rows below are a shortcut of at most five, the sidebar's
+// "ALL" IS LOAD-BEARING: the rows below are a shortcut of at most five, the sidebar's
 // list is the complete one, and the word is what says those are not the same set. It names a place and a thing
 // the page draws, and the mark is at the TOP LEFT (measured: #menu sits at x 12..52 on a 390px screen) - so the
 // sentence names the corner that is true. The heading is the product's, and it is the same in both states.
@@ -1338,8 +1255,8 @@ function panelRow(w, here, pick) {
   var href = platform.sessionAddress(w.id);
   var word = panelWord(w);
   var status = panelStatus(w);
-  // **THE FOUR SLOTS ARE FILLED HERE, AND THE DRAWING DECIDES NONE OF THEM** (owner, 2026-12-01: 最左边一个optional的状态列，
-  // 里面放绿点或者check之类。由caller决定。然后是右边的标题行内容行和optional的动作行). The status column is the dot; the
+  // **THE FOUR SLOTS ARE FILLED HERE, AND THE DRAWING DECIDES NONE OF THEM**: the caller decides an optional
+  // state column, the title line, the content line and an optional action line. The status column is the dot; the
   // action line is the panel's own strip - the fill that makes the empty side of the row a link, the menu trigger,
   // and the open sheet.
   var dot = document.createElement("span");
@@ -1381,13 +1298,13 @@ function panelRow(w, here, pick) {
   // a positioned strip on EVERY row puts the next row trigger on top of this row open menu.
   acts.className = panelMenuFor === w.id ? "panelacts menuopen" : "panelacts";
   if (panelMenuFor === w.id) acts.appendChild(panelSheet(w));
-  // THE PANEL ROW IS A BLOCK (owner, 2026-12-04: the row pattern is the product block). Its left-hand mark
+  // THE PANEL ROW IS A BLOCK, the product's row pattern. Its left-hand mark
   // is the dot, its right-hand word is the state, its body is the facts line and its action line is the
   // panel strip - the fill, the trigger and the open sheet.
   return Block({
     // A ROW WITH NO NAME PUTS THE LAST THING SAID ON ITS FIRST LINE, and only the picker does that: the
     // sidebar always has a name to draw, and a nameless session is the one the welcome list offers.
-    // **THE PICKER'S LIST IS THE ONE ROW AT 16** (owner, 2026-12-08: 除了new session页的列表). Every other panel
+    // **THE PICKER'S LIST IS THE ONE ROW AT 16.** Every other panel
     // row is the label size; this one is what a person reads when the page is otherwise empty, so it keeps the
     // body size and says so through the component rather than through a rule of its own.
     title: Title({
@@ -1408,7 +1325,7 @@ function panelRow(w, here, pick) {
   });
 }
 /**
- * **THE GREETING'S WORDS, AND THE ONE PLACE THEY ARE SAID** (card t20261207-002211-b709, 2026-12-06).
+ * **THE GREETING'S WORDS, AND THE ONE PLACE THEY ARE SAID.**
  *
  * WHAT THIS REPLACES: `shared/web_page_html.ts` wrote the mark, the h1 and the sentence about where settings
  * are into the document, and no component knew them - so the product's first screen was worded in a string
@@ -1453,11 +1370,10 @@ function drawWelcomeWords() {
   if (where && !where.textContent) where.textContent = WELCOME_WHERE;
 }
 /**
- * **THE PICKER OFFERS THE SESSIONS YOU WERE LAST IN, UNDER ONE HEADING** (card t20261123-213253-de24, and
- * the owner's shape of 2026-11-24): every OPEN session first, then closed ones only to make the list up to
- * three, capped at five — see WELCOME_MAX/WELCOME_MIN. One heading, "Recent sessions", in both states: two
- * headings that described states was the thing he asked to remove, and the rows say their own state already
- * (`idle`, `closed`), so there is no divider between the two halves either.
+ * **THE PICKER OFFERS THE SESSIONS YOU WERE LAST IN, UNDER ONE HEADING**: every OPEN session first, then closed
+ * ones only to make the list up to three, capped at five — see WELCOME_MAX/WELCOME_MIN. One heading, "Recent
+ * sessions", in both states: the rows say their own state already (`idle`, `closed`), so a heading per state
+ * would say it twice, and there is no divider between the two halves either.
  *
  * THE ROW THAT IS UP IS THE ROW THE SIDEBAR PUTS ABOVE ITS DIVIDER (`running`), which is the same fact in
  * both places and the reason there is no second notion of "open" here: a session whose root has ended is
@@ -1483,14 +1399,14 @@ function drawWelcome(rows) {
   // drawing it would spend nodes on something nobody can see.
   var box = document.getElementById("welcomelist");
   if (!box || HERE !== "new") return;
-  // **THE GREETING'S WORDS ARE DRAWN HERE TOO, AND ONCE** (card t20261207-002211-b709): the document ships the
+  // **THE GREETING'S WORDS ARE DRAWN HERE TOO, AND ONCE**: the document ships the
   // heading and the two paragraphs EMPTY, so a page whose script never ran says nothing rather than "loading…".
   // This runs before the key check below on purpose - the words are the same in every state, and a redraw that
   // changes no row must still be able to fill them (a first paint with no `PANEL_BOOT` reaches here with rows
   // that draw nothing new). Writing the same text twice is a no-op the DOM already collapses.
   drawWelcomeWords();
-  // **EVERY OPEN SESSION, THEN CLOSED ONES ONLY TO MAKE UP THE FLOOR, THEN THE CEILING** (the owner,
-  // 2026-11-24): the server's order is last use, so both halves arrive most-recently-used first and this
+  // **EVERY OPEN SESSION, THEN CLOSED ONES ONLY TO MAKE UP THE FLOOR, THEN THE CEILING**: the server's order is
+  // last use, so both halves arrive most-recently-used first and this
   // neither sorts nor merges — it slices. A machine with six sessions up shows the five most recently used
   // and lets "all sessions are at the top left" carry the rest.
   var up = [];
@@ -1501,8 +1417,8 @@ function drawWelcome(rows) {
   if (up.length >= WELCOME_MAX) picked = up.slice(0, WELCOME_MAX);
   else if (up.length >= WELCOME_MIN) picked = up;
   else picked = up.concat(closed.slice(0, WELCOME_MIN - up.length));
-  // **ONE HEADING FOR BOTH STATES** (the owner, 2026-11-24): two headings — one per state — was the thing to
-  // remove. The rows say their own state (idle / closed), so there is no divider between the two halves
+  // **ONE HEADING FOR BOTH STATES**: the rows say their own state (idle / closed), so there is no divider
+  // between the two halves
   // either: a line would be a second way to say what every row already says.
   var head = "Recent sessions";
   var key = head;
@@ -1517,8 +1433,8 @@ function drawWelcome(rows) {
   // settings are, is drawn by `drawWelcomeWords` - it is copy, not a fact about the rows.
   var what = document.getElementById("welcomewhat");
   if (what) what.textContent = picked.length ? WELCOME_OFFER : WELCOME_ALONE;
-  // **THE LIST IS A CARD OF ITS OWN, AND IT IS NOT THERE WHEN THERE IS NOTHING IN IT** (the owner,
-  // 2026-11-24): the greeting is one card and the rows are another, so the list reads as its own thing rather
+  // **THE LIST IS A CARD OF ITS OWN, AND IT IS NOT THERE WHEN THERE IS NOTHING IN IT**: the greeting is one
+  // card and the rows are another, so the list reads as its own thing rather
   // than as a footnote. With no sessions there is no second card at all — not an empty box with a heading
   // over nothing — and the shipping markup already has it hidden, which is also what a script-less page
   // keeps.
@@ -1535,9 +1451,9 @@ function drawWelcome(rows) {
   for (i = 0; i < picked.length; i++) box.appendChild(panelRow(picked[i], false, true));
 }
 /**
- * **WHERE THE ROW'S MENU HANGS — BELOW THE BUTTON WHEN THERE IS ROOM, ABOVE IT WHEN THERE IS NOT** (the owner's
- * phone, 2026-11-24: the `⋯` menu of the LAST row was drawn across the drawer's `new session…` button, and on a
- * longer list its own bottom ran off the drawer entirely).
+ * **WHERE THE ROW'S MENU HANGS — BELOW THE BUTTON WHEN THERE IS ROOM, ABOVE IT WHEN THERE IS NOT**: hung below
+ * always, the `⋯` menu of the LAST row would cover the drawer's `new session…` button, and on a longer list its
+ * own bottom would run off the drawer entirely.
  *
  * MEASURED BEFORE THIS: six sessions, 390x844 — the last row's sheet at y 765..904, the drawer ending at 844,
  * so `rename` and `delete` were below the fold and `elementFromPoint` at their centres answered NOTHING; with
@@ -1558,7 +1474,7 @@ function drawWelcome(rows) {
 function panelPlaceSheet() {
   var found = document.querySelectorAll ? document.querySelectorAll("#wslist .sheet") : [];
   var sheet = found && found[0];
-  // THE MENU IS PART OF THE STRIP IT CAME FROM (2026-12-05): `client/menu.js` keeps a menu open
+  // THE MENU IS PART OF THE STRIP IT CAME FROM: `client/menu.js` keeps a menu open
   // while the press is inside an element carrying `data-menu-keep`, and this is that element.
   if (sheet) sheet.setAttribute("data-menu-keep", "");
   if (!sheet || !sheet.getBoundingClientRect) return;
@@ -1582,13 +1498,13 @@ export var panelCurrentSeen = null;
 export var panelMenuFor = null;
 var panelStopping = null;
 /**
- * WHICH ROW IS BEING OPENED, as a session id, or null (card t20261024-035214-0959).
+ * WHICH ROW IS BEING OPENED, as a session id, or null.
  *
  * A ROW THAT IS BEING STARTED SAYS SO rather than saying `closed`. The word comes off the SERVER's row
  * (`status` is `closed` for a session with no agent, and `running` is the server's fact about the
  * divider), so between the press and the first row that says the session is up, the row the reader is
- * looking at is the CURRENT one, marked as here, and labelled `closed` — which is what Xiaohu saw and
- * read as a broken page. What is added is ONE WORD for as long as this holds it; the grouping below the
+ * looking at is the CURRENT one, marked as here, and labelled `closed` — which reads as a broken page.
+ * What is added is ONE WORD for as long as this holds it; the grouping below the
  * divider is not touched, because where the divider goes is the server's answer and not this page's.
  *
  * AN ID RATHER THAN A CLASS on the row, for the reason panelStopping is: drawPanel rebuilds rows, and a
@@ -1614,7 +1530,7 @@ var panelTurn = null;
 export function setPanelTurn(t) {
   panelTurn = t;
 }
-// THE PAGE'S OWN SESSION SWITCH, LENT BACK THE SAME WAY (card t20261024-110104-aa28). `switchTo` lives in
+// THE PAGE'S OWN SESSION SWITCH, LENT BACK THE SAME WAY. `switchTo` lives in
 // the conversation module, and panel.js cannot import it - the import runs the other way - but the sheet's
 // close on a settings PLACE has to make the exact move pressing a row makes: address, socket and log, in
 // this document, with no load. The conversation page lends it at load (`setSessionGo(switchTo)`), beside
@@ -1626,13 +1542,13 @@ export function setSessionGo(fn) {
   sessionGo = fn;
 }
 /* ════════════════════════════════════════════════════════════════════════════
-   THE TAP ON A NOTIFICATION (cards t20261028-040757-2093 and t20261028-041748-2963): the service worker posts
+   THE TAP ON A NOTIFICATION: the service worker posts
    `{loom:'open-session', session}` into a page it already controls, and this is that page's half - the last step
    of "a tap lands on THAT session".
 
    WHY A MESSAGE AND NOT AN ADDRESS. A notification's own `openWindow` makes a NEW TAB, and a new tab holds no
    lease: it has no ticket on its address and none in its sessionStorage, so it answers 'no lease in this tab and no
-   ticket on its address' (measured 2026-10-27, card t20261025-042734-8733). The tab that is ALREADY OPEN is the
+   ticket on its address' (measured). The tab that is ALREADY OPEN is the
    one holding the lease, and a message is the only way into it.
 
    TWO WAYS IN, because there are two kinds of page here. A SESSION page has the conversation module loaded and
@@ -1667,7 +1583,7 @@ menuLayer("session", function () {
   drawPanel(panelRowsSeen, panelCurrentSeen);
 });
 /**
- * CLICK ANYWHERE ELSE AND THE MENU SHUTS. Xiaohu asked for this: a popover you can only dismiss by finding
+ * CLICK ANYWHERE ELSE AND THE MENU SHUTS: a popover you can only dismiss by finding
  * its own trigger again is one you have to remember how to close.
  *
  * At the DOCUMENT, so there is no overlay element and nothing to unbind. The trigger's own handler runs
@@ -1683,7 +1599,7 @@ menuLayer("session", function () {
  * Nothing open means nothing to do -- and returning here matters, because a redraw on every stray click
  * would fight the next redraw for no reason.
  *
- * AND IT IS ONE OF TWO CLOSERS, NOT THE ONLY ONE (card t20261021-063446-f637). A click in THIS document never
+ * AND IT IS ONE OF TWO CLOSERS, NOT THE ONLY ONE. A click in THIS document never
  * fires when the press lands in the APP's frame -- a separate document -- so the app page posts a dismiss
  * message instead (loombot/routes.ts appPageSnippet, client/conversation.js) and that has to reach THIS menu
  * too, which is what shutMenu() is for. The press itself stays a CLICK rather than a pointerdown on purpose:
@@ -1736,7 +1652,7 @@ function drawPanelWhere(rows, currentId) {
   var dot = document.getElementById("wheredot");
   // THE LINE A PHONE ACTUALLY SEES, and the reason it carries the tooltip: the phone stylesheet hides the
   // NAME (#wherename, display:none), so the string set below would go off screen with the text it explains
-  // (Xiaohu, 2026-10-02). Copied from the name's own title at the end, so the two cannot say different
+  // . Copied from the name's own title at the end, so the two cannot say different
   // things. Absent from the hand-rolled DOMs the panel tests build, hence the guard.
   var line = document.getElementById("where");
   if (!name || !dot) return;
@@ -1758,8 +1674,8 @@ function drawPanelWhere(rows, currentId) {
 /**
  * FOCUS SURVIVES A REDRAW. drawPanel rebuilds every row -- on the ⋯ toggle, on each redraw, and
  * when a turn starts or stops under an open menu -- so the button a keyboard user was on is replaced by a
- * new one and focus fell to the body: Enter on ⋯ opened the menu and the next Tab went to the first row's
- * link instead of into the menu (measured in Chrome, 2026-09-29). Each control carries data-focus, the
+ * new one and focus would fall to the body: Enter on ⋯ opens the menu and the next Tab goes to the first row's
+ * link instead of into the menu (measured in Chrome). Each control carries data-focus, the
  * row's id and what it is, and the new control with the same key takes the focus back. Nothing is focused
  * that was not focused before, so a mouse user's caret in the composer is left alone.
  */
@@ -1789,11 +1705,10 @@ function panelLearnState(row) {
   if (!row) return;
   var word = panelRowState(row);
   if (typeof word !== "string") return;
-  // **THE SNAPSHOT IS AUTHORITATIVE FOR THE MOMENT IT IS SENT, AND THE FRAME IS THE INCREMENTAL PATCH** (2026-11-04, the
-  // owner's decision on card t20261104-060017-0253). A full row carries its session's `state`, so a panel that has just
-  // opened - or one that re-read the list after a content change - learns every session's state without needing a frame
-  // it never saw. That was the hole this closes: open the page AFTER a turn failed and the old page drew `idle`, because
-  // the only carrier of a state was a frame that had already gone by.
+  // **THE SNAPSHOT IS AUTHORITATIVE FOR THE MOMENT IT IS SENT, AND THE FRAME IS THE INCREMENTAL PATCH.** A full
+  // row carries its session's `state`, so a panel that has just opened - or one that re-read the list after a
+  // content change - learns every session's state without needing a frame it never saw: a page opened AFTER a
+  // turn failed would otherwise draw `idle`.
   //
   // ROWS AND FRAMES ARRIVE ON ONE SOCKET, IN ORDER, so "the later account wins" needs no clock: a row the machine sent
   // after a transition carries what the transition produced, and a row sent before it is superseded by the frame that
@@ -1808,7 +1723,7 @@ function panelLearnState(row) {
 }
 /**
  * WHICH ACCOUNT OF A ROW THE PANEL HOLDS — the one place the `rev` rule is decided, and the reason the
- * snapshot and the frame cannot drift apart (2026-10-22, card t20261022-t20261023-031657-add6).
+ * snapshot and the frame cannot drift apart.
  *
  * A ROW ARRIVES THROUGH ONE OF TWO DOORS: the full read (`refreshPanel` → `drawPanel`) and the socket's
  * frame (`panelApplyFrame`). Both hand every row to this function, so "which of these two is newer" is
@@ -1876,9 +1791,9 @@ function panelScreens(list) {
 }
 /**
  * THE STATE OF EVERY SESSION THIS PAGE HAS BEEN TOLD ABOUT, keyed by id: `{ state, since }`, and it is the ONE
- * place a dot reads (card t20261104-060017-0253).
+ * place a dot reads.
  *
- * THE MACHINE NO LONGER PUTS A STATUS WORD IN A ROW. A session's state is said once, by the control frame that
+ * THE MACHINE PUTS NO STATUS WORD IN A ROW. A session's state is said once, by the control frame that
  * states it on every transition (`relay/protocol.ts` `encodeStateFrame`), and the two places this page can
  * hear it are both cheap: a frame on the socket it already holds, and `state` on a row it READ (the first paint,
  * the picker's snapshot) — which is a snapshot of the same fact, not a second announcement.
@@ -1891,10 +1806,9 @@ function panelScreens(list) {
  */
 var panelStates = {};
 /**
- * HOW A PARKED STATE READS - the state, and nothing about how long it has held (card t20261106-151226-dd52 for the
- * history, the owner 2026-11-28 for the ruling).
+ * HOW A PARKED STATE READS - the state, and nothing about how long it has held.
  *
- * ONE SHAPE: `parked` (the owner, 2026-11-28: "no duration on parked - the word alone").
+ * ONE SHAPE: `parked`, the word alone.
  *
  * A ROW CARRIES THE WORD AND NEVER THE INSTANT (panelLearnState says why: `since` lives in a frame, which says a
  * transition once), so a page opened after the transition - and every page after a loombot restart, where the state
@@ -1904,16 +1818,15 @@ var panelStates = {};
 export function panelParked() {
   // THE STATE AND NOTHING ELSE, because how long it has been parked is a number nobody can act on: a
   // person either knows they walked away or does not care, and the last-activity line below already
-  // carries a date for anyone who wants one. The owner asked the question that decided it ("parked 后面
-  // 的时间有必要吗？") on 2026-11-06, after this function had briefly grown a minutes/hours/days ladder -
-  // and that ladder is what produced "waiting for 498327h" in the first place when an instant was missing.
+  // carries a date for anyone who wants one. A ladder of minutes/hours/days here is what printed "waiting for
+  // 498327h" when an instant was missing.
   return "parked";
 }
 /**
  * THE DOT CLASS AND THE WORD FOR ONE ROW, from that map.
  *
- * **THE WORD IS THE MACHINE'S, DRAWN AS IT IS** (the owner, 2026-11-28: "show the server's word, delete both
- * foldings"): `idle` (a turn ended, nothing in flight), `thinking` (a provider call is in flight), `running` (a tool
+ * **THE WORD IS THE MACHINE'S, DRAWN AS IT IS**, with no folding: `idle` (a turn ended, nothing in flight),
+ * `thinking` (a provider call is in flight), `running` (a tool
  * executing), `waiting` (the root is in a `wait()` of its own), `parked` (it stopped on a notice and waits for your
  * answer - a question, an interrupt, a TTL expiry, a quarantined turn, a failed compaction: `Registry.stalled`) and
  * `closed` for a session with no worker.
@@ -1942,8 +1855,8 @@ function panelStatus(w) {
   // row says which one it was given. The TIP is the one place a row may explain a word in more of them.
   var s = at ? at.state : panelRowState(w);
   if (s === "parked") {
-    // THE WORD ALONE, WITH NO DURATION (the owner, 2026-11-28 - the same ruling as 2026-11-06, now for the row as
-    // well as the status line): how long it has been parked is a number nobody can act on, and the last-activity
+    // THE WORD ALONE, WITH NO DURATION, in the row as in the status line: how long it has been parked is a
+    // number nobody can act on, and the last-activity
     // line already carries a date for anyone who wants one. `panelParked` owns that shape.
     return { dot: "stalled", word: panelParked(), tip: "waits for input" };
   }
@@ -2012,7 +1925,7 @@ export function panelApplyState(frame) {
 function panelWord(w) {
   return panelOpening !== null && w.id === panelOpening && !w.running ? "opening" : null;
 }
-/** THE LINE between the running agents and the closed ones (Xiaohu, 2026-09-25). */
+/** THE LINE between the running agents and the closed ones. */
 function panelGapNode() {
   var gap = document.createElement("div");
   gap.className = "wsgap";
@@ -2028,7 +1941,7 @@ function panelNoneNode() {
 }
 /**
  * THE LIST, RECONCILED — the ONE renderer, and the reason the snapshot and the frame cannot drift
- * (2026-10-22, card t20261022-t20261023-031657-add6).
+ * .
  *
  * `changed` says which rows must be REBUILT: a map of ids for a frame's rows, and `null` when every row is to
  * be (the first paint, and a full read). EVERYTHING ELSE ON SCREEN IS REUSED, and that is the whole point of
@@ -2095,11 +2008,11 @@ function panelReconcile(list, rows, currentId, changed) {
 function panelShow(rows, currentId, changed) {
   panelRowsSeen = rows;
   panelCurrentSeen = currentId;
-  // A ROW THAT IS NOW RUNNING IS NOT OPENING ANY MORE, and this is the ONE place it can be said: every
+  // A ROW THAT IS NOW RUNNING IS NOT OPENING, and this is the ONE place it can be said: every
   // row reaches the screen through here — a read, a frame, and the answer to the open itself — so a
   // session that started under its own steam (the socket this switch opened reached `registry.open`
   // first) stops saying `opening` in the very pass that draws what it says instead. Cleared BEFORE the
-  // nodes are built, or the row would be rebuilt still wearing the old word.
+  // nodes are built, or the row would be rebuilt still wearing `opening`.
   for (var o = 0; o < rows.length && panelOpening !== null; o++) {
     if (rows[o].id === panelOpening && rows[o].running) panelOpening = null;
   }
@@ -2107,7 +2020,7 @@ function panelShow(rows, currentId, changed) {
   drawPanelWhere(rows, currentId);
   var list = document.getElementById("wslist");
   if (list) panelReconcile(list, rows, currentId, changed);
-  // THE PICKER'S OWN LIST, from the same rows (card t20261123-213253-de24): every path that draws the panel
+  // THE PICKER'S OWN LIST, from the same rows: every path that draws the panel
   // comes through here — the served first paint, a read, and a frame — so the welcome cannot come to show a
   // session the sidebar has already dropped.
   drawWelcome(rows);
@@ -2140,7 +2053,7 @@ export function panelApplyFrame(rows, gone, order) {
       }
     }
     if (at < 0) {
-      // A ROW THIS PAGE HAS NOT SEEN STILL TEACHES ITS STATE (card t20261107-033909-4884): a session
+      // A ROW THIS PAGE HAS NOT SEEN STILL TEACHES ITS STATE: a session
       // created on another device, or one whose row was dropped and comes back, reached the list through
       // `panelPlace` and skipped the one function that remembers a state - and nothing re-reads the list,
       // so that session's state would never be learned.
@@ -2198,10 +2111,10 @@ export function panelApplyFrame(rows, gone, order) {
  *
  * EVERY ROW IT DRAWS IS STILL APPLIED THROUGH `applyRow`, even though a snapshot is the whole truth: a read
  * that was in flight when a frame landed is a snapshot of an older list, and drawing it over the newer row
- * would be the drift this card is about.
+ * would be the drift this renderer exists to prevent.
  */
 /**
- * THE CURRENT ROW, MOVED WITHOUT REDRAWING THE LIST (2026-10-22, card t20261021-041736-11b3).
+ * THE CURRENT ROW, MOVED WITHOUT REDRAWING THE LIST.
  *
  * A switch inside the document must not rebuild the sidebar: the rows on screen are already right, and the
  * only thing that changed is which of them is `here`. `drawPanel` is the wrong tool for that -- it rebuilds
@@ -2229,12 +2142,11 @@ export function panelCurrent(currentId) {
       node.className = cls.join(" ");
     }
   }
-  // **AND THE DOOR TO THE PICKER IS THE PAGE YOU ARE ON WHILE YOU ARE ON THE PICKER** (the owner's phone,
-  // 2026-11-24). Pressing "new session…" marks it `.current` — the dim "here" style — because that press was
-  // written for a link that LEAVES the page: the arriving document takes the mark back (closesDrawer, below).
-  // An in-page switch into a session arrives NOWHERE, so the mark stayed on the door and the sidebar showed
-  // two current entries: the picker's door and the session actually on screen. The switch knows its id —
-  // that is what this function is given — so the mark is set from it, in the one place that moves the mark
+  // **AND THE DOOR TO THE PICKER IS THE PAGE YOU ARE ON WHILE YOU ARE ON THE PICKER.** Pressing "new session…"
+  // marks it `.current` — the dim "here" style — because that press was written for a link that LEAVES the
+  // page: the arriving document takes the mark back (closesDrawer, below). An in-page switch into a session
+  // arrives NOWHERE, so without this the mark would stay on the door and the sidebar would show two current
+  // entries. The switch knows its id, so the mark is set from it, in the one place that moves the mark
   // without redrawing the list.
   var door = document.getElementById("newsession");
   if (door) {
@@ -2264,10 +2176,10 @@ export function panelRedrawRow(id) {
   panelShow(panelRowsSeen, panelCurrentSeen, changed);
 }
 /**
- * A START THAT WAS REFUSED, SAID WHERE A PERSON IS LOOKING (card t20261024-181820-e632).
+ * A START THAT WAS REFUSED, SAID WHERE A PERSON IS LOOKING.
  *
  * `panelOpen`'s answer is the row the press was promised, and a machine that answers with anything else —
- * a route the running loombot does not have, a session it cannot start, a wire that failed — used to leave
+ * a route the running loombot does not have, a session it cannot start, a wire that failed — must not leave
  * the row where the press found it: pressed, boxed, and mute. The machine's words go into BOTH slots
  * `panelMsgDoor` writes, TEXT ONLY (no door here — the machine's sentence is the whole of it): the
  * composer's line, which is the slot a phone has on screen (`#panelmsg` is inside the drawer, shut), and
@@ -2281,22 +2193,22 @@ function panelOpenSaid(id, text) {
   panelSays("could not start" + (row && row.title ? " " + row.title : "") + ": " + text);
 }
 /**
- * A ROW THAT SAID IT WAS `closed` IS STARTED BY A SWITCH (card t20261024-035214-0959).
+ * A ROW THAT SAID IT WAS `closed` IS STARTED BY A SWITCH.
  *
  * `POST /session/<id>/open` IS THE SERVER'S HALF: `registry.open()`, the same call a press on a row reaches
  * through `GET /session/<id>` and through the session's own socket. A SWITCH INSIDE THE DOCUMENT (`switchTo`,
  * `client/conversation.js`) is a third way to arrive at a session, and it is the one that does not ASK
  * for the session to be started: the row it arrives at was reported still labelled `closed` on the
- * relay home, where a switch in the page is the only kind of switch there is (Xiaohu, card
- * t20261024-035214-0959: the current row wearing `closed` under a divider that means 'not running',
- * which reads as a broken page). So the press asks, explicitly, and the answer is the row.
+ * relay home, where a switch in the page is the only kind of switch there is (the current row wearing
+ * `closed` under a divider that means 'not running' reads as a broken page). So the press asks, explicitly,
+ * and the answer is the row.
  *
  * THE ANSWER IS THE ROW (`{ ok, row }`, the same projection and `rev` as the list), and it is APPLIED
  * here: the page draws the truth it asked for instead of waiting for the next nudge, and the row stops
  * saying `opening` in the same pass.
  *
  * NOTHING IS ASKED FOR A ROW THAT SAYS IT IS RUNNING. Pressing a running agent must not move its row
- * (Xiaohu, 2026-09-25): the route is idempotent anyway, and a page that does not ask cannot be wrong.
+ * : the route is idempotent anyway, and a page that does not ask cannot be wrong.
  * The same line is what makes the machine's own home the harmless case rather than a special one — there
  * the document that was loaded has already opened the session, so this is a second `open()` of a running
  * one: the row it already is, in the place it already was (`loombot/registry.ts` `lastUsed`).
@@ -2305,11 +2217,11 @@ function panelOpenSaid(id, text) {
  * starts the session as it serves the page — and a row this page has never seen is not the page's to
  * start: the socket the switch opens asks `/session/<id>/ws`, which opens it too.
  *
- * THE REFUSAL IS SAID (card t20261024-181820-e632), never swallowed: a machine that answers anything but
+ * THE REFUSAL IS SAID, never swallowed: a machine that answers anything but
  * the row — a route it does not have, a session it cannot start, a wire that fails — is spoken where the
  * person reads (`panelOpenSaid`), and the row goes back to what the machine last said it is. The one
  * sentence the page writes itself is the 404 the machine did not spell: an OLDER loombot answers the bare
- * word `not found` (the old fallthrough, loombot/routes.ts) where the route's own 404 says
+ * word `not found` (a fallthrough, loombot/routes.ts) where the route's own 404 says
  * `no such session: <id>`. The page and the machine deploy in two acts — the bundle at the edge, the
  * daemon a process somebody started and restarts when they please — so a machine older than this page is
  * a PERMANENT world to speak into, and that sentence actuates: update loombot on the machine.
@@ -2366,15 +2278,14 @@ export async function panelOpen(id) {
   if (panelOpening !== id) return;
   panelOpening = null;
   if (row) panelApplyFrame([row], null);
-  // A REFUSAL IS SAID, NEVER SWALLOWED (card t20261024-181820-e632): the row goes back to what the machine
+  // A REFUSAL IS SAID, NEVER SWALLOWED: the row goes back to what the machine
   // last said it is — true — and the sentence goes where a person reads. The difference between "pressed
   // and nothing happened" and an answer.
   else if (said) panelOpenSaid(id, said);
   panelRedrawRow(id);
 }
 /**
- * A 401 IS NOT A LOGOUT, AND A PAGE THAT RE-READS ITS LIST MUST NOT RELOAD ITSELF (2026-10-06, when
- * the panel's three-second poll was what met it).
+ * A 401 IS NOT A LOGOUT, AND A PAGE THAT RE-READS ITS LIST MUST NOT RELOAD ITSELF.
  *
  * The session cookie is a Max-Age - fifteen minutes, loombot/auth.ts - and this read is a fetch() whose
  * Accept header is a bare star, so the guard answers a 401 rather than a 303 to the door: a form is
@@ -2434,15 +2345,9 @@ export async function authedFetch(url, init) {
   return again;
 }
 /**
- * ============ WHAT A SESSION'S REFUSAL IS ABOUT (card t20261106-181205-staletab) ============
+ * ============ WHAT A SESSION'S REFUSAL IS ABOUT ============
  *
- * THE OWNER'S CONSOLE, from one action -- he switched to a tab -- and three lines:
- *
- *   GET /session/20261015T170910/apps   401    <- refreshTabs <- switchTo
- *   WS  /session/20261015T170910/ws     failed <- openConversationSocket <- replaceSocket <- switchTo
- *   GET /session/20261015T170910/ws     401    <- onClose
- *
- * THE SESSION WAS THREE WEEKS OLD and loombot no longer had it, which is ONE fact; the 401s were ANOTHER, and
+ * A SESSION THE MACHINE DOES NOT HAVE IS ONE FACT, AND A 401 IS ANOTHER, and
  * telling them apart is the whole of the code below. A session this machine does not have answers 404 and
  * says so (`loombot/routes.ts`: `/session/<id>/apps` and `/session/<id>/ws` both answer `no such session: <id>`). A 401 is
  * never about a session at all: it is the GUARD (`loombot/auth.ts`), which answers it when the browser's cookie
@@ -2521,14 +2426,14 @@ export function goneFromPanel(id) {
  *
  * The first is the SAVED LIST the restore reads, and this is the half that makes "verified before it is
  * drawn" true on the next load as well as this one: a restore can only mount apps the machine just listed,
- * and the saved entry for a session that no longer exists is not a tab waiting to come back, it is a leak.
+ * and the saved entry for a session that does not exist is not a tab waiting to come back, it is a leak.
  */
 export function forgetSession(id) {
   if (!id || id === "new") return;
   panelGone[id] = true;
   try {
     sessionStorage.removeItem("loom.apps." + id);
-  } catch { /* no sessionStorage (private mode): there was no saved list to remove */ }
+  } catch { /* no sessionStorage (private mode): there is no saved list to remove */ }
   try {
     localStorage.removeItem("loom.draft." + id);
     localStorage.removeItem("loom.chips." + id);
@@ -2551,8 +2456,7 @@ function panelSays(text) {
 }
 
 /**
- * ONE READ OF THE LIST IN FLIGHT AT A TIME, AND ONE MORE IF SOMETHING WAS ASKED FOR WHILE IT RAN
- * (2026-10-22, card t20261022-t20261023-031657-add6).
+ * ONE READ OF THE LIST IN FLIGHT AT A TIME, AND ONE MORE IF SOMETHING WAS ASKED FOR WHILE IT RAN.
  *
  * THIS IS NOT ABOUT THE SOCKET'S NUDGES, and the distinction is the whole reason it is five lines: a
  * `sessions` frame now carries the row and its `rev` (`loombot/routes.ts`), so a status change costs zero
@@ -2635,7 +2539,7 @@ export function refreshPanel(currentId) {
 }
 // THE SESSIONS AS OF THIS REQUEST, written in by the server (see panelBootLine in page_boot.ts). null
 // when nothing replaced the line, which is a page served straight out of the module: then the panel arrives
-// with the first read, exactly as it did before there was a first paint.
+// with the first read.
 /**
  * The panel, drawn from the served page, before anything is fetched.
  *
@@ -2644,14 +2548,10 @@ export function refreshPanel(currentId) {
  * refreshPanel. One renderer either way: this is drawPanel, the same function refreshPanel calls.
  */
 export function panelFirstPaint(currentId) {
-  // *** THE GREETING IS DRAWN EVEN WHEN THERE IS NOTHING TO LIST (owner, 2026-12-09, with a screenshot: an EMPTY
-  // welcome card while the page said `connecting…`). ***
-  //
-  // It used to run `drawPanel` only when the served page carried rows - so a machine with NO sessions, and any
-  // page arriving before its first frame, drew no card at all: `welcome to loom` and the two sentences that say
-  // what to do are COPY, not a fact about the rows, and they were moved out of the served bytes into
-  // `drawWelcomeWords` (2026-12-06). An empty box where the greeting belongs is that move's cost, and it is the
-  // rule this file keeps elsewhere: EMPTY MUST NEVER BE JUDGED GOOD.
+  // *** THE GREETING IS DRAWN EVEN WHEN THERE IS NOTHING TO LIST. *** `welcome to loom` and the two sentences
+  // that say what to do are COPY drawn by `drawWelcomeWords`, not a fact about the rows, so a machine with NO
+  // sessions, and any page arriving before its first frame, still draws the card. EMPTY MUST NEVER BE JUDGED
+  // GOOD.
   //
   // One renderer either way - `drawPanel` is what `refreshPanel` calls - and `[]` is its honest answer when the
   // page was served no rows: `drawWelcome` draws the words first and then draws no list, which is what a machine
@@ -2664,8 +2564,8 @@ export function panelFirstPaint(currentId) {
  *
  * ONE PLACE, AND IT IS A PLACE. The sidebar's control is a LINK to /settings, which is a real document
  * with a real URL: it can be pasted, reloaded, bookmarked and reached by Back, with no history code in this
- * script at all. The form was a sheet over whatever page you were on, and a sheet cannot be linked to -
- * 'where do I change the model' is a question that should have an address.
+ * script at all. A sheet over whatever page you were on cannot be linked to - 'where do I change the model'
+ * is a question that should have an address.
  *
  * THE LABEL IS THE STATE, on every page: 'model: <name>', or 'add model' until something resolves. A LINK
  * rather than a button with a handler, so cmd-click, middle-click and 'copy link address' all work.
@@ -2693,13 +2593,9 @@ export function panelFirstPaint(currentId) {
 // WRITTEN IN BY THE SERVER, like PANEL_BOOT above it: null when nothing replaced the line, and then the
 // first fetch fills it in.
 // ---------------------------------------------------------------------------------------------------
-// **THE ONE DIALOG, AND THE ONLY PLACE IN THIS TREE THAT BUILDS A DIALOG** (the owner, 2026-11-28).
-//
-// THERE WERE THREE, HAND-BUILT ONE AT A TIME: the session's rename card (.renamescrim/.renamecard, 2026-10-02),
-// the session's model picker (.modelscrim/.modelcard, 2026-10-11), and the settings page's sheet
-// (.sheetcover/.sheetcard, 2026-11-27) -- and the last of them was pinned to the BOTTOM of the page's own scroll
-// box, so a phone's keyboard pushed the card, and the two controls on it, below the visible area. That is the bug
-// he photographed. The SURVIVOR IS THE RENAME CARD'S SHAPE, centred in what the person can actually see.
+// **THE ONE DIALOG, AND THE ONLY PLACE IN THIS TREE THAT BUILDS A DIALOG.** It is centred in what the person can
+// actually see: a card pinned to the BOTTOM of the page's own scroll box is pushed, with the two controls on it,
+// below the visible area by a phone's keyboard.
 //
 // SO: ONE FUNCTION BUILDS THE ONE CARD (dialogBuild, below), and every dialog on every page is it -- rename a
 // session, pick a session's model, add and edit a model, add and edit a value, and every destructive confirm.
@@ -2713,31 +2609,28 @@ export function panelFirstPaint(currentId) {
 // while its two controls stay put; and WHILE THE ACTION IS IN FLIGHT both controls are disabled and Escape does
 // nothing, because a second press would write the same entry twice.
 //
-// **A PRESS OUTSIDE THE CARD DOES NOTHING -- IN EVERY MODE, A CONFIRM INCLUDED** (the owner, 2026-11-29). A second cancel
+// **A PRESS OUTSIDE THE CARD DOES NOTHING -- IN EVERY MODE, A CONFIRM INCLUDED.** A second cancel
 // on a phone is a trap: the keyboard covers the lower half of the card, so the band of
-// dimmed page around it is exactly where a thumb lands by accident, and the press threw away what had been typed -- he
-// lost a value he was writing on `add a value` that way. NOTHING NEEDS IT: `cancel` is on the card, one press away and
+// dimmed page around it is exactly where a thumb lands by accident, and the press would throw away what had been
+// typed. NOTHING NEEDS IT: `cancel` is on the card, one press away and
 // under the thumb, and Escape is the keyboard's own. So there is no condition here and no mode test to keep in step:
 // the backdrop has NO pointer handler at all (dialogBuild), which is what tests/loombot_panel_test.ts and the browser
-// rig (test/browser-test/settings_page_shots.ts, claims 14..16) both assert. That also settles the 2026-10-02 argument
-// for good -- a card whose field is stored nowhere is no longer one accidental press from losing it.
+// rig (test/browser-test/settings_page_shots.ts, claims 14..16) both assert.
 //
 // NO Z-INDEX ANYWHERE: the card is the LAST child of <body>, so document order paints it over #top, #app, #scrim,
 // #panel and the settings page, and tests/web_test.ts keeps pinning the zero.
-// **THE CARD'S STATE IS ONE OBJECT, AND `dialogSet` IS THE ONLY WAY IT CHANGES** (2026-12-05). It was five
-// module-level variables, each assigned in its own place and each owing a `dialogPaint()` afterwards - so a
-// press that changed one and forgot the paint left the screen describing a card that was no longer there.
+// **THE CARD'S STATE IS ONE OBJECT, AND `dialogSet` IS THE ONLY WAY IT CHANGES**, and it paints - so no press
+// can change a field and forget the paint, leaving the screen describing a card that is no longer there.
 //
 // `shown` whether it is up; `kind` which mode (a string the caller chose: rename, pick, model, value,
 // confirm - the card knows nothing about what the strings mean); `busy` whether its action is out; `run`
 // the action; `back` what cancel puts back.
 //
 // NOTHING OUTSIDE THIS FILE MAY ASSIGN IT: `dialogSet` is the door, and it paints. A reader is a plain
-// property read (`dlg.shown`), which is why the rest of the file still reads like it did.
+// property read (`dlg.shown`).
 var dlg = { shown: false, kind: null, busy: false, run: null, back: null };
 /**
- * **AND THE CARD'S DOM IS THE SECOND OBJECT, WITH THE SAME RULE** (2026-12-05, card 4cd0). These were six
- * module-level variables beside `dlg`, each assigned wherever its bookkeeping happened:
+ * **AND THE CARD'S DOM IS THE SECOND OBJECT, WITH THE SAME RULE.** Six fields beside `dlg`:
  *
  *   els    what `dialogBuild` made - cover, card, title, body, the two controls - or null until the first card
  *   body   the node the card is holding NOW, and the map of where each borrowed body goes back to (the settings
@@ -2853,13 +2746,13 @@ function dialogFit() {
   els.cover.style.bottom = Math.round(layout - (vv.offsetTop + vv.height)) + "px";
   // THE HEIGHT IS THE VISIBLE AREA ITSELF, and it is what makes the card's `max-height: 100%` mean anything: with
   // `auto` the cover is sized by its content, so the card is never forced to shrink and its actions are drawn past
-  // the border (measured 2026-12-18: acts bottom 706, card bottom 614).
+  // the border (measured: acts bottom 706, card bottom 614).
   els.cover.style.height = Math.round(vv.height) + "px";
-  // AND THE CARD IS AT MOST THE VISIBLE AREA MINUS THE COVER'S OWN PADDING - A CAP, NOT A HEIGHT (the owner,
-  // 2026-12-19: short dialogs keep their natural height). A tall card is held to the band, so its body gives way and
-  // scrolls and the action row stays inside the border (the 2026-12-18 bug); a short one - a rename, a one-sentence
-  // confirm - is as tall as what it holds, and the cover's align-items:center centres it. SETTING the height drew a
-  // one-sentence confirm as an 820px card on an 844px phone.
+  // AND THE CARD IS AT MOST THE VISIBLE AREA MINUS THE COVER'S OWN PADDING - A CAP, NOT A HEIGHT, so short
+  // dialogs keep their natural height. A tall card is held to the band, so its body gives way and
+  // scrolls and the action row stays inside the border; a short one - a rename, a one-sentence
+  // confirm - is as tall as what it holds, and the cover's align-items:center centres it. SETTING the height
+  // draws a one-sentence confirm as an 820px card on an 844px phone.
   var card = els.card;
   if (card && card.style) {
     // THE COVER'S OWN PADDING, read from the stylesheet rather than assumed: `--sp-3` on both sides.
@@ -2954,10 +2847,9 @@ function dialogBody(node) {
 }
 
 /**
- * **THE ONE DOOR TO THE CARD'S STATE** (2026-12-05): patch it, and the card is painted to match before this
- * function returns. Every mode goes through here, so "changed the state and forgot to paint" is no longer a
- * mistake anyone can make - which is what the five separate variables allowed, and what a `confirm()` left
- * behind when the other four destructive presses moved into the card.
+ * **THE ONE DOOR TO THE CARD'S STATE**: patch it, and the card is painted to match before this
+ * function returns. Every mode goes through here, so "changed the state and forgot to paint" is not a
+ * mistake anyone can make.
  *
  * A PATCH IS MERGED, NOT REPLACED: a caller that only flips `busy` says `{ busy: true }` and nothing else
  * moves, so a mode cannot be lost by a press that only meant to lock the controls.
@@ -3013,10 +2905,9 @@ function dialogFocus() {
  */
 function dialogOpen(o) {
   var els = dialogBuild();
-  // **FILL IT, THEN PAINT IT** (2026-12-05, card 4cd0): `dialogSet` paints, so a `dialogSet` first left the paint
-  // running against the PREVIOUS mode's title, word and class - the card was drawn as the card it was about to
-  // stop being, and only the second paint (there was one) put it right. Everything that is WRITTEN goes first and
-  // the one door that paints goes last, which is the rule `dialogSet` exists to make true.
+  // **FILL IT, THEN PAINT IT**: `dialogSet` paints, so a `dialogSet` first would paint against the PREVIOUS
+  // mode's title, word and class - the card drawn as the card it is about to stop being. Everything that is
+  // WRITTEN goes first and the one door that paints goes last, which is the rule `dialogSet` exists to make true.
   els.title.textContent = o.title || "";
   els.go.textContent = o.label || "save";
   els.go.className = o.danger === true ? "commit danger" : "commit";
@@ -3104,9 +2995,8 @@ function dialogFields(kind) {
  * that promise's own success, so a refusal keeps it open with the server's sentence in it.
  */
 function dialogConfirm(o) {
-  // THE SENTENCE GOES IN BEFORE THE CARD IS OPENED, because `dialogOpen` paints: writing it afterwards left the
-  // card's first frame without the one line a confirm has (2026-12-05, card 4cd0 - the same order bug as its
-  // title and its word).
+  // THE SENTENCE GOES IN BEFORE THE CARD IS OPENED, because `dialogOpen` paints: writing it afterwards would
+  // leave the card's first frame without the one line a confirm has.
   dialogFields("confirm");
   dialogLoss(o.loss);
   dialogOpen({
@@ -3148,17 +3038,17 @@ function dialogSaid(text, bad) {
 // press has to survive the redraw that follows it. It IS what a save writes: there is no second vocabulary.
 // THE ENTRY THIS FORM WRITES TO, or null for a NEW one. A save addresses a NAME, and this is held here for
 // the same reason settingsState.provProtocol is - the form is rebuilt on every answer, and a pick has to survive that.
-// WHETHER THE FORM IS UP. It is drawn rather than dialogued, and it is CLOSED ON ARRIVAL (Xiaohu,
-// 2026-10-05): the settings page leads with the list of configured models, and the form is opened by a VERB -
+// WHETHER THE FORM IS UP. It is drawn rather than dialogued, and it is CLOSED ON ARRIVAL: the settings page
+// leads with the list of configured models, and the form is opened by a VERB -
 // 'add model', or a row's own 'edit' - and closed by a save, by cancel (or Esc), or by deleting the entry it
 // addresses. The one state that opens it by itself is a machine with nothing configured, where a closed form
 // would be a dead end (see provApplyView). A form that is OPEN is somebody's draft, which is what stops a
 // draw from refilling it.
-// **AND WHETHER A PERSON HAS ALREADY PUT THE CARD AWAY** (2026-11-27), which is the one state the old inline form
-// did not need: a machine with nothing configured opens the card by itself, and without this flag the cancel that
+// **AND WHETHER A PERSON HAS ALREADY PUT THE CARD AWAY**: a machine with nothing configured opens the card by
+// itself, and without this flag the cancel that
 // closed it would be undone by the next draw - a dialog that cannot be shut on the one page that has nothing
 // else to show. Cleared by 'add a model' and by every opening from a row.
-// **WHICH EDITOR OPENING THIS IS, AS ONE NUMBER** (card t20261021-011947-f271). A verification is a fact
+// **WHICH EDITOR OPENING THIS IS, AS ONE NUMBER.** A verification is a fact
 // about ONE entry's credentials, and it must die with the editor that asked for it - so every OPEN, every
 // CLOSE and every PRESS bumps this, and an answer whose number has moved on is DROPPED rather than drawn
 // (provVerify). It is the whole of the per-editor state: the answer itself is drawn into #provcheck, which
@@ -3255,13 +3145,13 @@ function provRunningName() {
  */
 function provApplyView() {
   var listable = provListable();
-  // **THE EMPTY CASE IS THE ONE THAT OPENS BY ITSELF, AND THIS IS WHY** (Xiaohu, 2026-10-05: 'with NO model
-  // configured the form is OPEN on arrival, because otherwise the page is a dead end'): a machine with no
+  // **THE EMPTY CASE IS THE ONE THAT OPENS BY ITSELF, AND THIS IS WHY**: a machine with no
+  // entry saved and nothing resolving has no list to go back to, so a form that only ever opened on a press
   // entry saved and nothing resolving has no list to go back to, so a form that only ever opened on a press
   // would leave the page with nothing on it that adds a model. Every other state arrives at the list, which
   // is the thing that says what is configured - and the FORM is opened there by a verb: 'add model', or a
   // row's own 'edit'.
-  // **AND IT IS THE SHEET NOW** (2026-11-27): the form is a DIALOG over the page rather than a column inside the
+  // **AND IT IS THE SHEET**: the form is a DIALOG over the page rather than a column inside the
   // model block, so 'the form is up' and 'the card is up in the model mode' are one fact - which is why this is
   // the only place that opens it, and why the fields are shown by `dialogFields` and the two controls painted by
   // `dialogPaint`.
@@ -3270,9 +3160,9 @@ function provApplyView() {
   // is a dialog that will not stay shut.
   var form = settingsState.provFormOpen ||
     (settingsState.provState !== null && !listable && !settingsState.provEmptyDismissed);
-  // **AND THE AUTOMATIC OPEN IS THE PAGE'S, NOT THE DOCUMENT'S** (2026-11-27): the sheet is a body-level element
-  // now, so a machine with nothing configured would otherwise have a dialog thrown over the SESSION view on every
-  // load - a page nobody asked for, which is the thing the owner struck out. A
+  // **AND THE AUTOMATIC OPEN IS THE PAGE'S, NOT THE DOCUMENT'S**: the sheet is a body-level element, so a
+  // machine with nothing configured would otherwise have a dialog thrown over the SESSION view on every
+  // load - a page nobody asked for. A
   // PRESS opens the card wherever the page is (a press can only come from the page, and a rig that drives these
   // verbs has no page to show); the empty machine's card comes up when the settings page does, and its own
   // `add a model` row brings it back after a cancel. `settingsState.provState` is required too: before the first answer there is
@@ -3304,8 +3194,8 @@ function provApplyView() {
  * somebody typed is a different thing entirely.
  *
  * THE KEY IS NOT ONE OF THEM EITHER: a press clears the model, the endpoint and the variable NAME together,
- * because all three belong to one protocol or one service. There is no key VALUE for a press to touch any more
- * (2026-10-05): the file holds a variable name and nothing else.
+ * because all three belong to one protocol or one service. There is no key VALUE for a press to touch: the file
+ * holds a variable name and nothing else.
  */
 var PROV_PROTOCOL_FIELDS = ["provmodel", "provurl", "provenv"];
 /**
@@ -3315,7 +3205,7 @@ var PROV_PROTOCOL_FIELDS = ["provmodel", "provurl", "provenv"];
 var PROV_MODEL_HINT = {
   scripted: "the path to the script this protocol runs",
   bedrock: "the model or inference-profile id to call",
-  // THE MODEL STAYS A TEXT FIELD FOR THIS ONE TOO (2026-11-06): `chatgpt:MODEL` is what the factory is
+  // THE MODEL STAYS A TEXT FIELD FOR THIS ONE TOO: `chatgpt:MODEL` is what the factory is
   // handed, and the id is whatever Codex CLI itself runs - so the box says which model that is instead of
   // offering a list this page would have to keep in step with somebody else's release notes.
   chatgpt: "the model id Codex CLI runs, e.g. gpt-5.1-codex",
@@ -3497,10 +3387,9 @@ function provMenuRowAt() {
  * restriction: an endpoint somebody typed and did not highlight is the one they meant, and a key that quietly
  * replaced it would be the very thing the box refuses to be.
  *
- * **ESCAPE IS NOT HANDLED HERE ANY MORE** (2026-10-09): this menu is a LAYER on the one escape stack at the
- * end of this file, ranked above the form it sits in, and a handler on this input was a SECOND answer to one
- * press - it had to stopPropagation to keep the document's listeners out, which is the shape the stack
- * replaces. Nothing about what Escape DOES here changed: it closes this menu rather than the form behind it.
+ * **ESCAPE IS NOT HANDLED HERE**: this menu is a LAYER on the one escape stack at the end of this file, ranked
+ * above the form it sits in, and a handler on this input would be a SECOND answer to one press. Escape closes
+ * this menu rather than the form behind it.
  */
 function provUrlKey(e) {
   var key = e.key;
@@ -3522,8 +3411,8 @@ function provUrlKey(e) {
 /**
  * **THE KEY ROW**: A PICKER OVER THE PII LIST, PLUS THE TWO BOXES THAT ADD ONE.
  *
- * A provider key is a pii ENTRY now - its value lives in ~/.loom/pii.json (0600) and the config holds only
- * the name - so this row no longer asks for a variable NAME to export in a shell. The select lists the names
+ * A provider key is a pii ENTRY - its value lives in ~/.loom/pii.json (0600) and the config holds only
+ * the name - so this row does not ask for a variable NAME to export in a shell. The select lists the names
  * this machine has, and its LAST option,
  * PROV_KEY_NEW, is 'add new…': that shows the name box (prefilled with the protocol's own default name) and
  * the value box. Picking an existing name offers the value box too, where EMPTY MEANS KEEP and a typed value
@@ -3762,15 +3651,14 @@ function provBit(cls, text) {
 /**
  * ONE ROW OF THE MODEL LIST: what the row IS, and the two things a person does to it.
  *
- * **A ROW SAYS ONE FACT** (the owner, 2026-11-24). It is the entry's name - the model, as this page has always
- * called it - with a `✓` in front when it is the one new sessions run on, and `edit` and `delete` beside it. What
- * the row used to be was a card: a name line, then a meta line carrying the protocol, the model, the endpoint and
- * the window, then a strip of three buttons - four statements of the same entry, which is the "cards repeating the
- * model's name in a second style" the owner struck out.
+ * **A ROW SAYS ONE FACT.** It is the entry's name - the model, as this page has always
+ * called it - with a `✓` in front when it is the one new sessions run on, and `edit` and `delete` beside it. A
+ * meta line repeating the protocol, the model, the endpoint and the window, or a strip of buttons, would be four
+ * statements of the same entry.
  *
  * THE NAME IS THE 'USE THIS' PRESS. That verb has to stay reachable (a list you can run from but never correct, or
  * correct but never run from, is a list with a hole), and the row's own subject is the only honest place for it:
- * pressing the model makes new sessions run on it, which is exactly what the old `default` button did. The `✓` and
+ * pressing the model makes new sessions run on it. The `✓` and
  * the row's class both move with it, and so does the sentence on the list's line, so nothing here is silent.
  *
  * A KEY IS NOWHERE IN THIS ROW, because a key is nowhere in the answer (`provider_api.ts` names its fields one by
@@ -3778,15 +3666,14 @@ function provBit(cls, text) {
  */
 function provListRow(entry, runningName) {
   var inUse = entry.name === runningName;
-  // **THE MODEL LIST IS A ROW LIST LIKE EVERY OTHER ONE** (owner, 2026-12-01: 图3里的模型列表是好的…row要兼容模型列表这样方便第二步).
+  // **THE MODEL LIST IS A ROW LIST LIKE EVERY OTHER ONE.**
   // It is the same four slots every other row has: the state cell is the check (a fixed cell, so every name starts
   // at one x whether or not it is the one in use), the title is the entry's name, the content line is the model id, and
   // the action line is `edit` at its left and `delete` at its right.
-  // ONE PRESS TARGET: the whole content line makes the entry the default, which is what the row did when the name
-  // and the id were two lines of one button.
-  // **THE PRESS IS THE ROW'S OWN LINK, NOT A BUTTON INSIDE IT** (2026-12-01): a row draws ONE anchor, and a control
+  // ONE PRESS TARGET: the whole content line makes the entry the default.
+  // **THE PRESS IS THE ROW'S OWN LINK, NOT A BUTTON INSIDE IT**: a row draws ONE anchor, and a control
   // nested in an anchor is not a thing a browser will let a person press. So the entry is picked by pressing the row,
-  // and what a press does is a listener on the link - the same press the button made, on the element the row draws.
+  // and what a press does is a listener on the link.
   var pick = document.createElement("a");
   pick.className = "blockmain";
   pick.setAttribute("data-use", entry.name);
@@ -3800,13 +3687,13 @@ function provListRow(entry, runningName) {
   // TWO ACTIONS, ONE LINE: edit at the row's left edge, delete at its right, and the row's width is the distance
   // between them. `edit` is a word at the left; `delete` is the one destructive control here and carries the theme's
   // danger colour AND asks before it acts (provDeleteWarning).
-  // **THE STRIP IS Row'S** (2026-12-03): this built a blockacts div and handed it to Row, which wrapped it in a
-  // blockacts of its own. A fragment's children become the strip's children, so the row's own rule draws them.
+  // **THE STRIP IS Row'S**: a fragment's children become the strip's children, so the row's own rule draws them
+  // rather than a second blockacts wrapper.
   var acts = document.createDocumentFragment();
-  // **THE PRESSES ARE THE PRODUCT'S `.blockaction`, NOT A CLASS THIS LIST MADE UP** (owner, 2026-12-03: the model list
-  // and the door disagreed about where a destructive press sits). `.modelact` was a second name for the same
-  // control, so the vocabulary's `.blockaction.danger` - red, flush right - never reached this row. `Button` is the
-  // component that draws one, and `kind: "danger"` is what a delete is.
+  // **THE PRESSES ARE THE PRODUCT'S `.blockaction`, NOT A CLASS THIS LIST MADE UP**, so the vocabulary's
+  // `.blockaction.danger` - red, flush right - reaches this row and the model list and the door agree about
+  // where a destructive press sits. `Button` is the component that draws one, and `kind: "danger"` is what a
+  // delete is.
   var edit = Button({
     children: "edit",
     attributes: {
@@ -3829,7 +3716,7 @@ function provListRow(entry, runningName) {
   acts.appendChild(del);
   // THE PROVIDER ROW IS A BLOCK: its right-hand slot is the check when this entry is the one in use.
   var drawn = Block({
-    // BOTH LINES WRAP (owner, 2026-11-26): the profile name is what he chose, and a cut hides it.
+    // BOTH LINES WRAP: the profile name is what he chose, and a cut hides it.
     title: Title({ size: "row", wrap: true, children: entry.name }),
     titleL: null,
     right: inUse ? String.fromCharCode(10003) : null,
@@ -3839,7 +3726,7 @@ function provListRow(entry, runningName) {
     current: inUse,
     className: "modelrow" + (inUse ? " current" : ""),
   });
-  // **THE LINK THE ROW DRAWS IS THE PRESS, SO THE PRESS'S OWN ATTRIBUTES GO ON IT** (2026-12-01): the row builds the
+  // **THE LINK THE ROW DRAWS IS THE PRESS, SO THE PRESS'S OWN ATTRIBUTES GO ON IT**: the row builds the
   // anchor, and this is where what a press means is attached - the entry's name, and the one listener that makes it
   // the model new sessions run on. `data-use` is what the provider tests and the page's own handlers look for.
   var link = null;
@@ -3852,10 +3739,10 @@ function provListRow(entry, runningName) {
     link.setAttribute("aria-label", pick.getAttribute("aria-label"));
     link.onclick = provUsePressed(entry.name);
   }
-  // **THE WORDS START AT THE ROW'S EDGE AND THE CHECK HANGS IN THE PADDING** (owner, 2026-12-01): `lead` is the row's own
+  // **THE WORDS START AT THE ROW'S EDGE AND THE CHECK HANGS IN THE PADDING**: `lead` is the row's own
   // class for that shape - the head pays --row-lead and pulls itself back by the same amount - so the name lines up with
   // the id under it and with `edit`, and the check sits left of all three.
-  // THE KIND IS THE BLOCK CLASS (2026-12-04): passed as className.
+  // THE KIND IS THE BLOCK CLASS: passed as className.
   drawn.setAttribute("data-name", entry.name);
   // THE ROW THE LAST SAVE WROTE, for the one draw that follows it (settingsState.provJustSaved): an ATTRIBUTE rather than another
   // class, because the class says which entry RUNS and this says 'you have just saved this one'.
@@ -3865,7 +3752,7 @@ function provListRow(entry, runningName) {
 /** THE LIST, drawn from the answer: one row per saved entry, the running one marked. */
 
 /**
- * **THE PAGE SHIPS THE LIST; THIS FILLS IT** (2026-12-02). A settings list is a `<ul class="blocklist">` in the document
+ * **THE PAGE SHIPS THE LIST; THIS FILLS IT.** A settings list is a `<ul class="blocklist">` in the document
  * (`shared/settings_view.ts`), so the rows are its `<li>`s - appending a second blocklist inside it would be a list of one
  * item whose item is a list. `blocklist()` is still what a caller with no container of its own uses.
  */
@@ -3886,8 +3773,8 @@ function provDrawList(list, runningName) {
   for (var i = 0; i < list.length; i++) {
     drawn.push(provListRow(list[i], runningName));
   }
-  // **THE CONTAINER IS ALREADY THE LIST** (2026-12-02): the page ships a <ul class="blocklist">, so the rows go into IT -
-  // a second blocklist inside it was a list of one item whose item was a list.
+  // **THE CONTAINER IS ALREADY THE LIST**: the page ships a <ul class="blocklist">, so the rows go into IT -
+  // a second blocklist inside it would be a list of one item whose item is a list.
   fillRowlist(box, drawn);
 }
 
@@ -3897,9 +3784,9 @@ function provDrawList(list, runningName) {
  *
  * IT POSTS A ROUTE OF ITS OWN, /apis/provider/default, which writes ONE field: the spec a new session is handed.
  * THERE IS NOTHING TO VERIFY THERE, and that is the point rather than a shortcut - the entry is not touched,
- * and it was verified when it was saved. Through POST /apis/provider this call spent the ADAPTER'S TIMEOUT
- * (measured at ~20s against an address nothing answers) before the row moved, so picking a row could look
- * like nothing had happened. What comes back is the state, so the mark, the control's label and the list move
+ * and it was verified when it was saved. Through POST /apis/provider this call would spend the ADAPTER'S
+ * TIMEOUT (measured at ~20s against an address nothing answers) before the row moved, so picking a row could
+ * look like nothing had happened. What comes back is the state, so the mark, the control's label and the list move
  * together in one round trip, with no reload and nothing to wait for.
  *
  * THE ENTRY'S OWN FIELDS ARE NOT SENT - only the name - so a request that moves the default cannot drop an
@@ -3956,7 +3843,7 @@ function provUsePressed(name) {
  * costs: there is no model until one is added.
  */
 /**
- * **WHAT THE MODEL BLOCK LOSES, IN ONE SENTENCE, AND IT IS THE CARD'S** (the owner, 2026-11-27): the confirm mode
+ * **WHAT THE MODEL BLOCK LOSES, IN ONE SENTENCE, AND IT IS THE CARD'S**: the confirm mode
  * says what disappears, and says the half a person cannot see - that this entry is the one new sessions run on,
  * so there is no model at all until another is added. The other entries are not touched, and that needs no
  * sentence: the list under the card is the answer to it.
@@ -3969,9 +3856,8 @@ function provLoss(name) {
     : name + " disappears from the list.";
 }
 async function provDelete(name) {
-  // THE CONFIRM HAS ALREADY BEEN ANSWERED, IN THE CARD (`provDeletePressed`): `confirm()` is gone from this page,
-  // because its two buttons are the browser's words in the browser's shape and on a phone it covers the row it is
-  // asking about.
+  // THE CONFIRM HAS ALREADY BEEN ANSWERED, IN THE CARD (`provDeletePressed`): no `confirm()`, because its two
+  // buttons are the browser's words in the browser's shape and on a phone it covers the row it is asking about.
   provNote("provmsg", "deleting " + name + "…", false);
   var got = await provPost("/apis/provider/delete", { name: name });
   if (!got) return;
@@ -4090,8 +3976,7 @@ function provStartAdd() {
   // path does not come through here - so arriving at /settings never steals the caret.
 }
 /**
- * **CANCEL: THE DRAFT GOES AND THE STORED ENTRY IS UNTOUCHED** (Xiaohu, 2026-10-05: 'there must be a way to
- * abandon an edit').
+ * **CANCEL: THE DRAFT GOES AND THE STORED ENTRY IS UNTOUCHED** - there must be a way to abandon an edit.
  *
  * IT SENDS NOTHING - there is no request in it at all, so the file cannot have changed - and the form is
  * re-filled from the answer the page already holds, which is what makes the NEXT 'edit' of that row open the
@@ -4102,7 +3987,7 @@ function provStartAdd() {
  * so there is no view to return to and the button is not even drawn.
  */
 function provCancel() {
-  // **IT ALWAYS ANSWERS, WHICH IS THE SHEET'S RULE AND NOT THE OLD FORM'S** (2026-11-27): the card has two
+  // **IT ALWAYS ANSWERS, WHICH IS THE SHEET'S RULE**: the card has two
   // controls in every mode, so cancel is on the screen even on a machine with no list to go back to - and what it
   // returns to there is the empty state and the `add a model` row, which is a page a person can act on.
   settingsSet({ provFormOpen: false });
@@ -4172,7 +4057,7 @@ function provProtocolPressed(protocol) {
  */
 function provProtocolBits() {
   var bedrock = settingsState.provProtocol === "bedrock";
-  // **THE ONE PROTOCOL THAT IS A SIGN-IN RATHER THAN A CREDENTIAL** (2026-11-06): `chatgpt` has no endpoint of
+  // **THE ONE PROTOCOL THAT IS A SIGN-IN RATHER THAN A CREDENTIAL**: `chatgpt` has no endpoint of
   // its own to name and no key variable at all - it reads the token Codex CLI wrote - so the two fields that
   // would ask for those give way to ONE block that says whether this machine is signed in and carries the one
   // press that fixes it. The model box stays: a model id is not a credential.
@@ -4295,10 +4180,10 @@ function provCodexWatch() {
       provCodexUnwatch();
       return;
     }
-    // **THE PROTOCOL IS THE WHOLE GUARD, NOT `settingsState.provFormOpen`** (measured 2026-11-06, in a real browser): the
+    // **THE PROTOCOL IS THE WHOLE GUARD, NOT `settingsState.provFormOpen`** (measured in a real browser): the
     // form on a machine with NOTHING configured is drawn open by `provApplyView` while `settingsState.provFormOpen` stays
-    // false - it is the variable a press sets - so a tick guarded by it never fetched and a sign-in that landed
-    // was never noticed. `chatgpt` being the protocol IS the block being on screen (`provProtocolBits`).
+    // false - it is the variable a press sets - so a tick guarded by it would never fetch and a sign-in that landed
+    // would go unnoticed. `chatgpt` being the protocol IS the block being on screen (`provProtocolBits`).
     if (settingsState.provProtocol !== "chatgpt") {
       provCodexUnwatch();
       return;
@@ -4344,11 +4229,9 @@ async function provCodexStart() {
 function drawProvider(state) {
   if (!state) return;
   settingsSet({ provState: state });
-  // **THE DRAWER'S ROW SAYS A PLACE, NOT A STATE** (the owner, 2026-11-24). It read `model: <name>` - or
-  // `add model` - because the model chip WAS the model's door. It is `Settings ›` now, words in the markup that
-  // this script never touches: a label the script owns is a label that says something untrue until the script runs,
-  // and this one has nothing to say. What the model IS is the settings page's FIRST BLOCK, one press away, drawn by
-  // the answer below - so the fact did not leave the product, it moved one level in.
+  // **THE DRAWER'S ROW SAYS A PLACE, NOT A STATE**: `Settings ›`, words in the markup that this script never
+  // touches - a label the script owns is a label that says something untrue until the script runs. What the
+  // model IS is the settings page's FIRST BLOCK, one press away, drawn by the answer below.
   // THE EMPTY STATE, THE WARNINGS AND THE SERVER'S OWN NOTICES, above the rows and under the block's label: a
   // machine with nothing configured reads "no model is configured yet" here, and an entry that names a key
   // variable beating the file's key reads the server's sentence verbatim rather than a sentence of this page's.
@@ -4410,8 +4293,7 @@ function drawProvider(state) {
     provSet("provmaxctx", e && e.maxContext ? String(e.maxContext) : "");
     provSet("provmaxtok", e && e.maxTokens ? String(e.maxTokens) : "");
   }
-  // THE KEY ROW'S OWN LINE, said from what is PICKED: whether that name has a value in the pii list. It
-  // replaced the old 'start loombot with X in its environment', which is not where a key lives any more.
+  // THE KEY ROW'S OWN LINE, said from what is PICKED: whether that name has a value in the pii list.
   provKeyMode();
   // A DRAW IS A FRESH FORM, unless the form is OPEN: what somebody has typed into an open form stays 'theirs',
   // so a protocol press after a draw still cannot move it. The placeholders that state each protocol's own
@@ -4422,7 +4304,7 @@ function drawProvider(state) {
   // THE MACHINE'S OWN BOX IS NOT DRAWN FROM HERE: it belongs to the daemon rather than to this form, and it
   // is filled once at load by the dev-only half of this script (daemonBind above). A release has neither.
   // **A DRAW NEVER NAVIGATES** - only provLoad does, and only on the first run. There is no line beside the control
-  // to move any more (the owner, 2026-11-25: a bare sentence between `Settings` and `SESSIONS` read as debris), so
+  // (a bare sentence between `Settings` and `SESSIONS` reads as debris), so
   // what says whether a model is configured is the page's own model block, drawn from this same answer.
   provApplyView();
 }
@@ -4512,7 +4394,7 @@ async function provSave() {
     );
     return;
   }
-  // THE KEY IS A NAME AND TRAVELS AS ONE (2026-10-05): this form holds no secret, so a save sends none, and
+  // THE KEY IS A NAME AND TRAVELS AS ONE: this form holds no secret, so a save sends none, and
   // there is no second request to make afterwards. An EMPTY keyEntry box is sent as an empty string, which the
   // route reads as 'clear this field' - the entry then names no variable and the PROTOCOL's own is used,
   // which is exactly what an empty box means.
@@ -4612,21 +4494,19 @@ async function provSave() {
   // A RENAME IS TWO WRITES - the new entry, then the removal of the old one - and the line says both, because
   // 'x is gone' is the half a person has to be able to see.
   var saved = renamed ? "saved " + name + ", and removed " + renamed : "saved " + name;
-  // **WHAT A NEW SESSION RUNS ON IS THE STATE'S ANSWER, NOT THE CHECK'S** (Xiaohu, 2026-10-21). This half used
-  // to read `got.spec`, which was only ever right because the save's last call verified the DEFAULT - one field
-  // doing two jobs. The call is now about the ENTRY THIS SAVE WROTE (provider_api.ts `save`), so reading it
-  // here would say 'saved beta — new sessions still run on beta' under a machine that runs alpha: the same
-  // lie, moved to the other half of the sentence. `got.state.running` is the resolver's own answer, so each
-  // half is about what it says it is about. No state (an older loombot, a rig) means no claim about what runs.
+  // **WHAT A NEW SESSION RUNS ON IS THE STATE'S ANSWER, NOT THE CHECK'S.** The save's call is about the ENTRY
+  // THIS SAVE WROTE (provider_api.ts `save`), so reading `got.spec` here would say 'saved beta — new sessions
+  // still run on beta' under a machine that runs alpha. `got.state.running` is the resolver's own answer, so
+  // each half is about what it says it is about. No state (an older loombot, a rig) means no claim about what
+  // runs.
   var live = got.state && got.state.running ? got.state.running.spec : null;
   var runs = live
     ? (movesDefault ? " — new sessions run on " + live : " — new sessions still run on " + live)
     : "";
-  // **AND THE LIVE CALL A SAVE ENDS WITH CHECKS THE ENTRY IT JUST WROTE** - the same rule the verify button got
-  // on 2026-10-16, one route over - so the word belongs to the entry named first, and `got.spec` is that entry's
+  // **AND THE LIVE CALL A SAVE ENDS WITH CHECKS THE ENTRY IT JUST WROTE** - the same rule as the verify button,
+  // one route over - so the word belongs to the entry named first, and `got.spec` is that entry's
   // spec. THE ATTRIBUTION STAYS for an answer that is NOT about it: an older loombot, whose save still ends on
-  // the file's default, must not have this entry credited with that one's words - which is exactly what it
-  // used to do, and what a person read as 'beta answered'.
+  // the file's default, must not have this entry credited with that one's words.
   // A rig's answer may carry no spec at all - then there is nothing to attribute the answer to but the entry
   // just saved, which is what the line says.
   var aboutThis = got.spec ? got.spec.indexOf(name + ":") === 0 : true;
@@ -4640,8 +4520,8 @@ async function provSave() {
 /** THE VERIFY BUTTON: the same minimal live call a save ends with, on its own - and for bedrock, the chain
  *  check, which is what 'does this work' means for the one protocol with nothing to type.
  *
- *  **IT VERIFIES WHAT THE FORM SHOWS, WHICH IS WHAT ITS PLACEMENT PROMISES** (Xiaohu, 2026-10-16: the button
- *  reported on the DEFAULT model while sitting in a form open on some other entry). The fields travel exactly
+ *  **IT VERIFIES WHAT THE FORM SHOWS, WHICH IS WHAT ITS PLACEMENT PROMISES** - a button in a form open on one
+ *  entry must not report on the DEFAULT model. The fields travel exactly
  *  as a save sends them, because a save is what the form is FOR: a draft nobody has saved is checked as typed,
  *  an edit is checked as edited, and a row's 'edit' checks THAT row. The server overlays them on the entry the
  *  name box addresses, and writes nothing - a check is not a save, and the config on disk is untouched by it.
@@ -4705,10 +4585,8 @@ function provLoad() {
     return;
   }
   drawProvider(providerBoot);
-  // **THE FIRST RUN IS NOTHING THIS SCRIPT DOES ANY MORE** (card t20261022-t20261023-024629-d583). It used
-  // to NAVIGATE: an answer with no saved entry and nothing resolving is a machine that cannot start a
-  // session, so the page sent the browser to /settings - which was a page then, and is THIS document now,
-  // served already OPEN from this same state (`provider_api.ts` `NO_MODEL_YET` -> `loombot/page_assets.ts`
+  // **THE FIRST RUN IS NOTHING THIS SCRIPT DOES**: a machine that cannot start a session is served THIS
+  // document already OPEN from this same state (`provider_api.ts` `NO_MODEL_YET` -> `loombot/page_assets.ts`
   // `servedPage` -> `shared/settings_view.ts` `VIEW_STATE_SLOT`). The empty state is therefore the first
   // picture even with this file not running, and a script that navigated would be a second, racing answer
   // to a question the document has already settled.
@@ -4738,14 +4616,8 @@ var provButton = document.getElementById("provbtn");
 keepFocus(provButton);
 // NO CLICK HANDLER ON THE CONTROL: it is an ANCHOR to /settings, so the browser does the navigating and
 // cmd-click, middle-click and 'copy link address' all work. There is nothing to do first.
-// **AND THERE IS NO `#provsave` ANY MORE, SO THERE IS NO PRESS TO BIND** (2026-11-28, `68fc187`): the settings
-// page's sheet and its action buttons went with the one card, whose own action control is built by `dialogBuild`
-// and answered by `dialogPress`. What stood here was a handler behind `if (provSaveButton)` for an element no page
-// serves any more - dead, and one of the two references it left behind to the `sheetPress` deleted with the sheet.
 var provAddButton = document.getElementById("provadd");
 keepFocus(provAddButton);
-// (the in-place reveal was withdrawn on 2026-11-26 in favour of a modal, so there is nothing here to hide a row with:
-// the form will be a dialog and the row under it stays where it is.)
 if (provAddButton) {
   provAddButton.onclick = function () {
     provStartAdd();
@@ -4754,9 +4626,6 @@ if (provAddButton) {
 // THE OTHER END OF THE FORM: cancel is the way OUT of a draft, and it is a BUTTON rather than only a key
 // because a phone has no Escape. It cannot touch the file (provCancel sends nothing) and it is drawn only
 // when there is a list to go back to.
-// (`#provcancel` went with the sheet in the same commit: the card's TWO controls are its own, built by
-// `dialogBuild`, and cancel there is `dialogCancel` with this form's own put-back as what it runs - so the page
-// wires no cancel of its own, and a lookup of an id nothing serves is not a binding.)
 // AND ESC IS THE DESKTOP'S HALF OF THE SAME THING - registered as a LAYER at the end of this script, not as a
 // listener here. Escape is decided in ONE place (escLayers), and this form ranks UNDER the drawer and under
 // the endpoint menu. A per-form check would be the bug the stack replaced: one key, two listeners, two files,
@@ -4834,7 +4703,7 @@ if (provNameBox) {
     settingsState.provTouched.provname = true;
   };
 }
-// **THE CHATGPT BLOCK'S ONE PRESS** (2026-11-06), bound like every other verb in this form. It is bound ONCE
+// **THE CHATGPT BLOCK'S ONE PRESS**, bound like every other verb in this form. It is bound ONCE
 // at load and the button is SHOWN or HIDDEN by the state (`provCodexDraw`), so a press that is not drawn
 // cannot fire - which is the page half of the route's single-flight.
 var provCodexButton = document.getElementById("provcodexgo");
@@ -4855,16 +4724,16 @@ if (LOOM_DEV_ONLY) daemonBind();
 provLoad();
 
 // ---------------------------------------------------------------------------------------------------
-// THE SETTINGS PAGE, AND IT IS THE SCREEN WHILE IT IS UP (the owner, 2026-11-24; full screen since 2026-11-25).
+// THE SETTINGS PAGE, AND IT IS THE SCREEN WHILE IT IS UP.
 //
-// **THE SETTINGS PAGE IS A VIEW OF THE APP, AND THIS IS WHAT SHOWS IT** (the owner, 2026-11-25). `#settingspage` is
+// **THE SETTINGS PAGE IS A VIEW OF THE APP, AND THIS IS WHAT SHOWS IT.** `#settingspage` is
 // a TOP-LEVEL element - `shared/web_page_html.ts` inserts it outside `#panel`, last in the body - and
 // `shared/web_panel_css.ts` fixes it to the viewport, so pressing `Settings` gives the page the whole screen and the
 // drawer CLOSES behind it. The bar's `close` puts it away and the conversation is what is left: the drawer stays closed,
 // because a person who has just left a full-screen page wants the session, not the list they pressed the row in.
-// THE FIRST VERSION WAS ONE PRESS CHEAPER AND WRONG: the page was a sibling of `#panelroot` INSIDE the drawer, so
-// every block, form and device sat in a 300-px column on a phone - "这太挤了,不是我的意思" - and that is the whole of
-// why this is a view with an address rather than a swap inside the sidebar.
+// IT IS NOT A SIBLING OF `#panelroot` INSIDE THE DRAWER: there every block, form and device sits in a 300-px
+// column on a phone, which is the whole of why this is a view with an address rather than a swap inside the
+// sidebar.
 //
 // THE ADDRESS IS THE STATE, so a press is a move the BROWSER makes and not a handler of ours: the door is an
 // anchor to `#settings`, this file rewrites its href from `/settings` to that fragment, and the same document is
@@ -4874,8 +4743,8 @@ provLoad();
 // pushState, never a navigation: a document load puts the conversation back at the top).
 const settingsPageEl = document.getElementById("settingspage");
 const panelEl = document.getElementById("panel");
-// WHETHER THIS PAGE IS ON THE SETTINGS PLACE, WHICH **BOTH** HOMES SPELL TWICE (cards t20261020-020225-e8ee and
-// t20261022-t20261023-024629-d583). ANY fragment that begins with `#settings` is the place, so a summary that
+// WHETHER THIS PAGE IS ON THE SETTINGS PLACE, WHICH **BOTH** HOMES SPELL TWICE. ANY fragment that begins with
+// `#settings` is the place, so a summary that
 // begins with those nine characters is the one way this can be wrong (there is no such id in this document).
 // (AN UNDEFINED hash IS A LOCATION THAT HAS NONE - the rigs build their own - and it is not the settings place.)
 function settingsWanted() {
@@ -4905,7 +4774,7 @@ function settingsWanted() {
 function settingsShow(on) {
   if (settingsPageEl) settingsPageEl.hidden = !on;
   if (panelEl) panelEl.hidden = !!on;
-  // **AND THE APP BAR'S ACTION SLOT CHANGES WITH THE VIEW** (the owner, 2026-11-25): one bar, one slot, and this
+  // **AND THE APP BAR'S ACTION SLOT CHANGES WITH THE VIEW**: one bar, one slot, and this
   // attribute is the whole switch - SHELL_CSS shows the close control in it while this page is up, and the apps
   // control when it is not. DELETED rather than set to "session": there are two views and one attribute, so the
   // session view is the ABSENCE of it and no third state can be spelled by accident.
@@ -4914,22 +4783,22 @@ function settingsShow(on) {
     else delete document.body.dataset.view;
   }
   if (!on) {
-    // **AND THE CARD GOES WITH THE PAGE** (2026-11-27): the sheet is the page's own last element now - a sibling of
+    // **AND THE CARD GOES WITH THE PAGE**: the sheet is the page's own last element - a sibling of
     // #settingspage in the body, so that its fixed box is the viewport's and nothing about the page can shift it - so
     // leaving the page has to put the card away with it.
     dialogClose();
     // AND THE DOOR'S MARK COMES OFF WITH THE PLACE. A press on any drawer link marks it .current - the dim "the page
-    // you are on" style (closesDrawer) - and that was written for a link that LEAVES the page, where the arriving
+    // you are on" style (closesDrawer) - and that is written for a link that LEAVES the page, where the arriving
     // document is what takes the mark back. This door leaves nothing: it opens a page in place, and coming back
-    // arrives nowhere, so nothing else ever removes the mark - measured in a real browser (card
-    // t20261024-110104-aa28): after one open and a back, the door still wore 'open current', dim at opacity .55 with
-    // pointer-events:none, and every later press on it hit the early return instead of the door.
+    // arrives nowhere, so nothing else removes the mark - measured in a real browser: after one open and a back,
+    // the door would still wear 'open current', dim at opacity .55 with pointer-events:none, and every later
+    // press on it would hit the early return instead of the door.
     if (settingsDoor) settingsDoor.classList.remove("current");
     return;
   }
   setDrawer(false);
-  // **THE PAGE'S OWN FORM FOLLOWS THE PAGE UP** (2026-11-27): a machine with nothing configured lands on its card,
-  // because the page it belongs to is now the screen.
+  // **THE PAGE'S OWN FORM FOLLOWS THE PAGE UP**: a machine with nothing configured lands on its card,
+  // because the page it belongs to is the screen.
   provApplyView();
   provRefresh();
   piiRefresh();
@@ -4939,17 +4808,15 @@ function settingsShow(on) {
 /** The bar's close control: back to the session view, and the address with it. */
 function settingsBack() {
   if (provOnSettings()) {
-    // A SETTINGS ADDRESS: leaving it is an address change and NOT a navigation (2026-10-24, and it was right the
-    // first time). A document load puts the conversation back at the top and redraws this page from bytes that on
-    // the edge carry no model state, which is what Xiaohu reported twice; `ac2b5f2` made a session switch a
-    // pushState that keeps the log exactly where it is, and this is the same mechanism.
+    // A SETTINGS ADDRESS: leaving it is an address change and NOT a navigation. A document load puts the
+    // conversation back at the top and redraws this page from bytes that on the edge carry no model state; a
+    // session switch is a pushState that keeps the log exactly where it is, and this is the same mechanism.
     history.pushState(null, "", platform.appAddress(deviceMount()));
   } else if (settingsWanted()) {
     // THE FRAGMENT GOES BY A MOVE THAT MOVES NOTHING ELSE. `location.hash = ""` is a fragment navigation, and the
     // indicated part of an EMPTY fragment is the TOP of the document: on a session page scrolled to y=285 of 713,
-    // one press took the conversation to y=0 with no document load (measured in Chrome, card
-    // t20261024-110104-aa28). A pushState moves the address and moves nothing else - and fires no hashchange,
-    // which is why the page is swapped here by hand.
+    // one press takes the conversation to y=0 with no document load (measured in Chrome). A pushState moves the
+    // address and moves nothing else - and fires no hashchange, which is why the page is swapped here by hand.
     history.pushState(null, "", location.pathname + location.search);
   }
   settingsShow(false);
@@ -4962,14 +4829,14 @@ addEventListener("hashchange", settingsFromAddress);
 // Back would land on `/settings` and leave the drawer's own page showing - an address that says one thing and a page
 // that shows another. `popstate` is also how `switchTo` hears a session move, so this joins a listener.
 addEventListener("popstate", settingsFromAddress);
-// THE DOOR'S ADDRESS, SET ONCE, ON BOTH HOMES: the markup ITSELF draws the `#settings` FRAGMENT since 2026-12-07
-// (card t20261207-152717-c152), and this line sets the same attribute, so a build that has not caught up and a
-// script that has cannot disagree about it - a press stays on this page, with no navigation and no socket dropped.
+// THE DOOR'S ADDRESS, SET ONCE, ON BOTH HOMES: the markup ITSELF draws the `#settings` FRAGMENT, and this line
+// sets the same attribute, so a build that has not caught up and a script that has cannot disagree about it - a
+// press stays on this page, with no navigation and no socket dropped.
 const settingsDoor = document.getElementById("provbtn");
 if (settingsDoor) settingsDoor.setAttribute("href", "#settings");
-// **THE WAY OUT IS THE BAR'S ACTION, NOT A CONTROL THIS PAGE DRAWS** (the owner, 2026-11-25): the close control
-// lives in #top's slot (shared/web_page_html.ts), is shown by the one attribute above, and does exactly what the
-// page's own back control did - the same handler, the same pushState, the same absence of a document load.
+// **THE WAY OUT IS THE BAR'S ACTION, NOT A CONTROL THIS PAGE DRAWS**: the close control
+// lives in #top's slot (shared/web_page_html.ts), is shown by the one attribute above, and runs the same
+// handler as Back - the same pushState, the same absence of a document load.
 const settingsCloseBtn = document.getElementById("settingsclose");
 if (settingsCloseBtn) {
   keepFocus(settingsCloseBtn);
@@ -4978,9 +4845,9 @@ if (settingsCloseBtn) {
   };
 }
 
-// **THE ACCOUNT ROW'S PRESS, AND THE ANSWER IT OWES ON THE SPOT** (owner's decision, 2026-11-24). The row is
+// **THE ACCOUNT ROW'S PRESS, AND THE ANSWER IT OWES ON THE SPOT.** The row is
 // ONE control (`shared/account_line.ts` `accountBlock`) and the server draws it in the state the machine is
-// in. **AND ITS WORD IS ONE NAME IN BOTH STATES** (the owner, 2026-11-28): `Remote access`, with the state in
+// in. **AND ITS WORD IS ONE NAME IN BOTH STATES**: `Remote access`, with the state in
 // the phone's ink and `aria-pressed`, because the row is a THING and not an action. THE TWO STATES A SERVER
 // CANNOT KNOW are this function's, because they are about a press that is in flight - `enabling…` while it is
 // being asked (an ACTION, so lower case: the one place on this row a verb is right), and one line under the row
@@ -5067,7 +4934,7 @@ function acctTake(btn, served) {
   btn.disabled = false;
   delete btn.form.dataset.press;
   btn.dataset.state = fresh.dataset.state;
-  // THE STATE SAID BESIDE THE NAME, copied like the ink: the words do not change any more, so a row that repainted
+  // THE STATE SAID BESIDE THE NAME, copied like the ink: the words do not change, so a row that repainted
   // its ink and kept `aria-pressed="false"` would tell a screen reader the opposite of what the colour says.
   btn.setAttribute("aria-pressed", fresh.getAttribute("aria-pressed") || "false");
   btn.form.setAttribute("action", fresh.form.getAttribute("action"));
@@ -5113,7 +4980,7 @@ async function acctComesUp(btn) {
 }
 
 /**
- * **"DISABLE REMOTE ACCESS" IS ASKED, NOT DONE** (the owner, 2026-11-28: 加上确认). The row is a plain form POST
+ * **"DISABLE REMOTE ACCESS" IS ASKED, NOT DONE.** The row is a plain form POST
  * to `/apis/account/unbind` (`shared/account_line.ts`), and that is right: with no script the press still works.
  * But a press that turns remote access off takes away something nobody sees until it is gone - the phone holding
  * this machine drops in the same second, and nothing on the page undoes it. So the script stops the submit and
@@ -5183,18 +5050,14 @@ document.addEventListener("submit", function (e) {
   acctPress(e, form, btn);
 });
 
-// **THE PHONE'S ACCOUNT ROW** (shared/account_line.ts phoneRow; the owner, 2026-11-26): the account's ADDRESS, and the
-// word `account` until one is known. Two things it is not, and both were DELETED rather than drawn:
+// **THE PHONE'S ACCOUNT ROW** (shared/account_line.ts phoneRow): the account's ADDRESS, and the
+// word `account` until one is known. Two things it is not:
 //
-//   * NO DOT. It was the reachability, painted from `whenCarried` - the moment the link to the machine FIRST
-//     answered - so mid-conversation it read GREY while the person was using the machine (the owner, 2026-11-27).
-//     On a phone the page arriving IS the proof that the machine can be reached, so no state is computed here at
-//     all: no mark, no aria-label, no `whenCarried`/`onSaid` subscription behind this row.
-//   * NO SLOT. The address used to arrive as a hole the edge filled per request, and the edge cannot - it holds no
-//     session - so the hole always shipped empty. The phone ASKS for it instead: `GET /apis/servers` answers
-//     `account_email`, and the ask goes to THIS DOCUMENT'S OWN ORIGIN FIRST (`ask` below), because that is the origin
-//     the person is on, the origin the servers page is on - `https://relay.loombot.ai/` answers `<title>Your servers -
-//     loom</title>` - and the only one that costs no CORS at all.
+//   * NO DOT. On a phone the page arriving IS the proof that the machine can be reached, so no state is computed
+//     here at all: no mark, no aria-label, no `whenCarried`/`onSaid` subscription behind this row (a dot painted
+//     from `whenCarried` reads GREY mid-conversation).
+//   * NO SLOT. The edge holds no session, so it cannot fill the address per request; the phone ASKS for it
+//     instead: `GET /apis/servers` answers `account_email` (`ask` below).
 //
 // AN ANSWER THAT DOES NOT COME LEAVES THE WORD: signed out, refused, offline or a CORS refusal all end the same way,
 // and `account` is a row that works. On the LOCAL client `#acctmail` is absent, so this returns before asking
@@ -5203,8 +5066,8 @@ document.addEventListener("submit", function (e) {
 (function () {
   var mail = document.getElementById("acctmail");
   if (!mail) return;
-  // **THE CELL'S WORD IS ITS TEXT, AND THE ROW'S MARK IS NOT PART OF IT** (2026-12-02). Every boxed row of the drawer
-  // leads with a mark now, and this row's is an `<svg>` INSIDE `#acctmail` - so reading `textContent` off the cell
+  // **THE CELL'S WORD IS ITS TEXT, AND THE ROW'S MARK IS NOT PART OF IT.** Every boxed row of the drawer
+  // leads with a mark, and this row's is an `<svg>` INSIDE `#acctmail` - so reading `textContent` off the cell
   // would read the drawing's own (empty) text beside the word, and writing it back would DELETE the drawing. The word
   // is the cell's text nodes, and both helpers below are the only two places this file touches them.
   var said = function () {
@@ -5222,30 +5085,17 @@ document.addEventListener("submit", function (e) {
     mail.appendChild(document.createTextNode(word));
   };
   if (said() === "") say("account");
-  // **THE MACHINE'S OWN ANSWER WINS, AND IT COSTS NO REQUEST** (2026-11-27). A document served BY the machine
+  // **THE MACHINE'S OWN ANSWER WINS, AND IT COSTS NO REQUEST.** A document served BY the machine
   // already carries the address in this cell (`shared/account_line.ts` phoneRow, from the credential's
   // `accountEmail` - what the account service answers at bind time and repeats on every renewal), so the cell
   // reads something other than the word `account` and there is nothing left to ask. The word is what a document
   // that knows no address writes: the EDGE's build serves ONE document to every machine, and a machine whose
-  // credential predates the field has none until its next renewal. Only then is the account service asked,
-  // exactly as it was before - the working path, kept whole, for the reader with no machine answer to prefer.
+  // credential predates the field has none until its next renewal. Only then is the account service asked.
   if (said() !== "account") return;
-  // **WHERE THE ADDRESS IS ASKED: THIS DOCUMENT'S OWN ORIGIN FIRST** (the owner, 2026-11-27). The row's press now goes
-  // to `/`, the servers page on the origin the phone's document is already on, and this ask follows the same rule: a
-  // SAME-ORIGIN `/apis/servers` needs no CORS and no `credentials` option - a same-origin request carries the cookie
-  // the page already holds, which is the whole of what such a route wants.
-  //
-  // MEASURED THE SAME DAY, AND IT IS WHY THE LIST HAS TWO BASES: `https://relay.loombot.ai/apis/servers` answers
-  // **404** right now (`<title>404 - loom relay</title>` - the relay deletes its own `/apis/*` and proxies nothing), so
-  // what actually fills this cell is still the ACCOUNT's answer, asked second and exactly as it was: cross-origin,
-  // CORS-open to this page's origin with the browser's own cookie. The first ask is one small request and it is the one
-  // that will start answering the day that origin serves the route; the second is what keeps the address on screen
-  // until then. NOTHING ELSE CHANGES: the machine's answer still wins above, and the word is still the last word.
-  // **ONE BASE, AND IT IS THE ACCOUNT'S** (2026-12-18, the owner's `1`). This asked `location.origin` first and fell
-  // through to the account, on the theory that this origin might one day serve the route. It will not: the relay
-  // DELETED `/apis/*` and proxies nothing (`apps/loom-relay/wrangler.toml`), so the first ask was a request to a
-  // path this origin refuses - one 404 per page load in the browser's console, measured, and nothing else. The
-  // account's answer is the only one that exists, so it is the only one asked.
+  // **ONE BASE, AND IT IS THE ACCOUNT'S**: the relay serves no `/apis/*` and proxies nothing
+  // (`apps/loom-relay/wrangler.toml`), so a same-origin ask is a 404 in the browser's console on every page load.
+  // The account's answer is the only one that exists, asked cross-origin, CORS-open to this page's origin with the
+  // browser's own cookie.
   var at = platform.accountOrigin();
   if (at !== "" && at.replace(/\/+$/, "") !== location.origin) {
     fetch(at.replace(/\/+$/, "") + "/apis/servers", { credentials: "include" })
@@ -5263,7 +5113,7 @@ document.addEventListener("submit", function (e) {
   }
 })();
 
-// **AND NOTHING IS SAID HERE ABOUT A MACHINE THIS PAGE HAS NOT HEARD FROM** (card t20261020-020225-e8ee).
+// **AND NOTHING IS SAID HERE ABOUT A MACHINE THIS PAGE HAS NOT HEARD FROM.**
 //
 // Every sentence in the model section is a fact about the MACHINE - which models it has, which one is the
 // default - and THE EDGE'S HOME IS STATELESS: the relay holds no model list, and a list IT put into these
@@ -5291,23 +5141,22 @@ if (!settingsState.provState) {
   );
 }
 /**
- * THE SENTENCE GOES WHERE A PERSON LOOKS WHEN HE IS NOT SENT ANYWHERE (cards t20261024-002409-03ed and
- * t20261024-050844-59c9): `#provempty` lives inside the settings sheet, behind a press, while `#panelmsg` is
+ * THE SENTENCE GOES WHERE A PERSON LOOKS WHEN HE IS NOT SENT ANYWHERE: `#provempty` lives inside the settings
+ * sheet, behind a press, while `#panelmsg` is
  * the panel's own line - the one `deleted <name>` appears on - and `#composermsg` is the line a phone actually
  * shows (`panelMsgDoor`). A refusal that keeps the page where it is has to be readable on the page it kept him
  * on, or it is a dead end with a label.
  *
  * AND IT IS `onSaid` RATHER THAN `whenCarried`, BECAUSE A REFUSAL IS THE LAST ANSWER AND NOT THE FIRST.
  * `whenCarried` is a one-shot, spent on the link's first word, and the page this matters for has been WORKING
- * for hours: subscribed that way - which is how this block was written on 2026-10-24 - a 403 four hours in
- * reached no callback at all and drew nothing, which is Xiaohu's own production case with the sentence
- * already in hand. Measured against the code the same day; `onSaid` is that channel.
+ * for hours: subscribed that way, a 403 four hours in would reach no callback at all and draw nothing.
+ * `onSaid` is the channel that carries the last answer.
  */
 onSaid(function (what) {
   if (what && what.ok === false && typeof what.why === "string") {
     panelMsgDoor(what.why, what.repair, what.retry);
   } else if (what && what.ok === true && what.clear === true) {
-    // THE ANSWER THAT ENDS THE ASKING TAKES THE SENTENCE DOWN (card t20261029-022715-5649). A page that says
+    // THE ANSWER THAT ENDS THE ASKING TAKES THE SENTENCE DOWN. A page that says
     // "there is no machine" while it keeps asking must stop saying it when the machine is back, or the one line
     // a person reads on his phone is a lie about a page that has just recovered by itself.
     clearSaid();
@@ -5346,7 +5195,7 @@ settingsFromAddress();
 provApplyView();
 
 // ---------------------------------------------------------------------------------------------------
-// THE SENSITIVE VALUES: WHAT LEAVES THIS MACHINE AS A MARKER INSTEAD OF ITSELF (the owner, 2026-11-24).
+// THE SENSITIVE VALUES: WHAT LEAVES THIS MACHINE AS A MARKER INSTEAD OF ITSELF.
 //
 // ONE READ, ONE ADD, ONE DELETE, AND EVERY ANSWER CARRIES THE WHOLE LIST - so the page never guesses what is left,
 // and a second tab that added a value is drawn by the next read rather than by this one's memory.
@@ -5354,18 +5203,18 @@ provApplyView();
 // **NOTHING HERE IS A RULE.** `loom/pii.ts` decides whether a value is acceptable - a value at all, the
 // name's alphabet, no duplicate, the groups and the length table - and computes the shapes; `loombot/pii_api.ts`
 // calls it and answers with the rows. This block draws them and says what it was told. A value is not in the answer,
-// so there is nothing here that could print one. **THE FORM'S BOX IS A PLAIN FIELD** (the owner, 2026-11-29): a mask
+// so there is nothing here that could print one. **THE FORM'S BOX IS A PLAIN FIELD**: a mask
 // defends against a shoulder, and it costs a typo in the one field where a typo is silent and permanent -- a value
 // entered with one wrong digit never masks anything, and nothing tells the person (`shared/settings_view.ts` carries
-// the reasoning beside the element). What a SAVED value shows is still only its shapes, and that rule is untouched.
+// the reasoning beside the element). What a SAVED value shows is only its shapes.
 //
 // THE ROWS ARE DRAWN BY `textContent` AND NOT BY MARKUP, for the reason the model rows are: a name that somehow held
 // a `<` is a name, not an element.
 /** The sensitive list's one line: a refusal from the server, a confirmation, or nothing. */
 function piiNote(text, bad) {
-  // **WHERE THE TYPING IS** (2026-11-27): while the card holds the value form, a refusal belongs ABOVE ITS FIELDS -
+  // **WHERE THE TYPING IS**: while the card holds the value form, a refusal belongs ABOVE ITS FIELDS -
   // a sentence under the list, one press away from the box that has to be corrected, is a sentence about a form
-  // nobody can see any more. #piimsg keeps the other job it has always had: a READ of the list that could not be
+  // nobody can see. #piimsg keeps its other job: a READ of the list that could not be
   // made has no card to be said in, and that line is on the block.
   if (dialogIs("value") && text) {
     dialogSaid(text, bad);
@@ -5374,13 +5223,13 @@ function piiNote(text, bad) {
   provNote("piimsg", text, bad);
 }
 function piiRow(name, placeholder, shapes) {
-  // **A VALUE IS A ROW LIKE EVERY OTHER ONE** (owner, 2026-12-02): the same four slots the model row and the
+  // **A VALUE IS A ROW LIKE EVERY OTHER ONE**: the same four slots the model row and the
   // device row have: the title is the value's name, the content line is the marker and the shapes, and the action line
   // is `edit` at its left and `delete` at its right.
   // THE MARKER IS THE SERVER'S: it is the exact text a value is replaced with in a transcript, so the page must not
   // spell one of its own and be subtly wrong about the brackets. It leads the content line, and the shapes follow it.
   var about = document.createElement("span");
-  // **A SHORT VALUE HAS NO SHAPES, SO IT HAS NO MARKER EITHER** (owner, 2026-12-20): the server sends shapes only
+  // **A SHORT VALUE HAS NO SHAPES, SO IT HAS NO MARKER EITHER**: the server sends shapes only
   // for a value it MASKS (`loom/pii.ts` `formsOf`), and a value shorter than that is stored for code to use and
   // NOT masked. The row says what is true of it instead of drawing a `[[masked …]]` marker that would never
   // appear, and the sentence is the row's own content, not a second vocabulary.
@@ -5388,8 +5237,8 @@ function piiRow(name, placeholder, shapes) {
     about.appendChild(provBit("piishape", "not masked — too short"));
   } else {
     about.appendChild(provBit("piiplace", placeholder));
-    // **THE SHAPES GO IN A BOX THAT SCROLLS SIDEWAYS** (owner, 2026-12-17). A shape is one long unbreakable run - a
-    // value's own marker, sixty `#` - and drawn straight into the row it made the row, the list and the page as wide
+    // **THE SHAPES GO IN A BOX THAT SCROLLS SIDEWAYS.** A shape is one long unbreakable run - a value's own
+    // marker, sixty `#` - and drawn straight into the row it would make the row, the list and the page as wide
     // as itself. The box keeps the row's width and moves the shape; `.piiscroll` in `shared/panel.css` says why.
     var strip = document.createElement("span");
     strip.className = "piiscroll";
@@ -5399,11 +5248,11 @@ function piiRow(name, placeholder, shapes) {
     }
     about.appendChild(strip);
   }
-  // **THE ROW CARRIES edit AND delete, THE SAME LEFT/RIGHT PAIR A MODEL ROW DOES** (the owner, 2026-11-27): a value is
-  // edited in the card - its name, or the value itself - and until now the only way to correct one was to delete it and
-  // add it again, which leaves this machine with NOTHING registered under that name for the moment between the presses.
-  // **THE PRODUCT'S PRESS, NOT A CLASS THIS LIST MADE UP** (owner, 2026-12-03): `.piirowedit` was a second name for
-  // the control the vocabulary already draws, so the one rule about a destructive press never reached this row.
+  // **THE ROW CARRIES edit AND delete, THE SAME LEFT/RIGHT PAIR A MODEL ROW DOES**: a value is edited in the card -
+  // its name, or the value itself - because correcting one by deleting it and adding it again leaves this machine
+  // with NOTHING registered under that name for the moment between the presses.
+  // **THE PRODUCT'S PRESS, NOT A CLASS THIS LIST MADE UP**, so the one rule about a destructive press reaches
+  // this row.
   var edit = Button({
     children: "edit",
     attributes: {
@@ -5432,7 +5281,7 @@ function piiRow(name, placeholder, shapes) {
       },
     });
   };
-  // **THE STRIP IS Row'S** (2026-12-03): a fragment's children become the strip's children, so the
+  // **THE STRIP IS Row'S**: a fragment's children become the strip's children, so the
   // row's own rule draws these presses instead of a strip inside a strip.
   var acts = document.createDocumentFragment();
   acts.appendChild(edit);
@@ -5447,13 +5296,13 @@ function piiRow(name, placeholder, shapes) {
     href: "",
     className: "piientry",
   });
-  // THE KIND IS THE BLOCK CLASS (2026-12-04): passed as className.
+  // THE KIND IS THE BLOCK CLASS: passed as className.
   return drawn;
 }
 /**
  * ONE ANSWER, DRAWN: one row per registered value, and NOTHING when there is none.
  *
- * A block that has nothing to show shows nothing (the owner, 2026-11-26): the form already says what it is for.
+ * A block that has nothing to show shows nothing: the form already says what it is for.
  */
 function piiDraw() {
   var box = document.getElementById("piilist");
@@ -5474,9 +5323,9 @@ function piiDraw() {
 /**
  * ONE ANSWER, DRAWN: the list, and - when there is one - the line the SERVER said about it.
  *
- * **A SUCCESSFUL WRITE SAYS NOTHING, AND THAT IS THE DESIGN** (the owner, 2026-11-25). This used to add its own
- * confirmation - `saved sin`, `removed sin` - which landed above the form as a bare sentence with no label over it,
- * and read as debris to anyone who did not write it. The row appearing IS the confirmation, and it is the better
+ * **A SUCCESSFUL WRITE SAYS NOTHING, AND THAT IS THE DESIGN.** A confirmation - `saved sin`, `removed sin` -
+ * lands above the form as a bare sentence with no label over it, and reads as debris to anyone who did not write
+ * it. The row appearing IS the confirmation, and it is the better
  * one: it is the value's name, its marker and its shapes, in the list, where the next read will show it anyway.
  * A REFUSAL still speaks, because a refusal that said nothing would be a press that silently did nothing - and the
  * refusals are `got.said`, the server's own words (loom/pii.ts'), not a sentence of this page's.
@@ -5508,17 +5357,17 @@ async function piiRead() {
   return got;
 }
 /**
- * **THE FORM IS SHUT UNTIL ITS ACTION IS PRESSED** (the owner, 2026-11-26): add a value is a PRESS, like add a model,
+ * **THE FORM IS SHUT UNTIL ITS ACTION IS PRESSED**: add a value is a PRESS, like add a model,
  * and the fields it opens are not on the screen until it is. WHAT CLOSES IT AGAIN, and each of the three is a
  * decision: a SUCCESSFUL add (the new row is the confirmation, so there is nothing left to type), the action itself
  * pressed again (and it says so out loud, aria-expanded), and nothing else. A REFUSAL KEEPS IT OPEN, because the
  * value would otherwise have to be typed again.
  */
-// **WHICH VALUE THE CARD IS EDITING, OR null FOR A NEW ONE** (the owner, 2026-11-27), held out here for the
+// **WHICH VALUE THE CARD IS EDITING, OR null FOR A NEW ONE**, held out here for the
 // reason settingsState.provName is held out there: the form is redrawn and the press has to survive it. `null` and a name are
 // the two cases the save reads: null adds, and a name means the answer is an EDIT of that entry.
 /**
- * **THE VALUE FORM, IN THE CARD** (the owner, 2026-11-27). `add a value` opens it empty; a row's `edit` opens it
+ * **THE VALUE FORM, IN THE CARD.** `add a value` opens it empty; a row's `edit` opens it
  * with the NAME filled in and the VALUE BOX EMPTY, because a saved value is never drawn again - and an empty
  * value box means "leave the value as it is" (a filled one replaces it). That asymmetry is the whole of what a
  * person has to know, and it is said by the fields themselves: the name is there to correct, the value is not.
@@ -5621,7 +5470,7 @@ function piiAdd() {
     piiNote("a name is required: it is what the list calls this value", true);
     return null;
   }
-  // **AN EMPTY VALUE BOX IS A RENAME, AND NOT AN EMPTY VALUE** (the owner, 2026-11-27): a saved value is never
+  // **AN EMPTY VALUE BOX IS A RENAME, AND NOT AN EMPTY VALUE**: a saved value is never
   // drawn again, so an edit arrives with that box empty - and empty can only mean 'leave it as it is'. A NEW
   // value has nothing to leave, so there the box is required.
   if (!value && settingsState.piiEditFrom === null) {
@@ -5638,8 +5487,8 @@ function piiAdd() {
     ? { what: "add", name: name, value: value, agent: agent }
     : { what: "edit", name: from, to: name, value: value, agent: agent };
   return piiWrite(body).then(function (got) {
-    // **THE ROW IS THE CONFIRMATION, so a save that worked closes the card it was typed in** (the owner,
-    // 2026-11-26, and unchanged by the card): the row appears, or the row changes, in the list behind it. A
+    // **THE ROW IS THE CONFIRMATION, so a save that worked closes the card it was typed in**: the row appears, or
+    // the row changes, in the list behind it. A
     // refusal keeps the card open with the server's own sentence above the fields - the value does not have to be
     // typed again.
     if (got && got.ok) {
@@ -5652,14 +5501,13 @@ function piiAdd() {
 }
 // THE ACTION THAT REVEALS THAT FORM, and it is a toggle rather than an open-only press: a person who changes their
 // mind must be able to put it away without leaving the page (a phone has no Escape, which is this page's own rule).
-// **THE VALUE FORM'S WAY OUT** (the owner, 2026-11-27): its submit row is cancel / save like every other form's, and
+// **THE VALUE FORM'S WAY OUT**: its submit row is cancel / save like every other form's, and
 // cancel empties the draft rather than leaving it for the next opening.
-// (`#piicancel` went with the sheet too, and the sentence that stood here named `sheetBind` as what bound it.
-// Neither exists: the card's cancel is the card's, and `dialogOpen` hands it `piiCancelValue`.)
+// The card's cancel is the card's, and `dialogOpen` hands it `piiCancelValue`.
 const piiGo = document.getElementById("piiaddgo");
 if (piiGo) {
   piiGo.onclick = function () {
-    // **THE ACTION IS A TOGGLE** (the owner, 2026-11-26): the press that opened the card closes it again, because a
+    // **THE ACTION IS A TOGGLE**: the press that opened the card closes it again, because a
     // phone has no Escape and a page must never offer a form with no way out. It only toggles when it would close
     // the ADD form: with `edit` open, the same press means "start a new one" and it opens that.
     if (dialogIs("value") && settingsState.piiEditFrom === null) dialogCancel();
@@ -5671,20 +5519,19 @@ if (piiForm) {
   // A PAGE WITH NO SCRIPT GETS NOTHING FROM THIS FORM, and that is on purpose: the list it edits is drawn by the
   // script, so the form is the script's own and a submit is cancelled rather than posted (a post would land on a
   // route that answers JSON).
-  // **A SUBMIT IS THE CARD'S PRESS** (2026-11-25): the card's action control is built by `dialogBuild` and calls
-  // `dialogPress`, so a submit of this form goes to the same place - the sheet's own `sheetPress` went with the
-  // sheet (68fc187) and left this handler calling a function that no longer existed. One way to submit a form, and
+  // **A SUBMIT IS THE CARD'S PRESS**: the card's action control is built by `dialogBuild` and calls
+  // `dialogPress`, so a submit of this form goes to the same place. One way to submit a form, and
   // it is the page's one action.
   piiForm.onsubmit = function (e) {
     if (e && e.preventDefault) e.preventDefault();
     void dialogPress();
     return false;
   };
-  // **AND THE KEYBOARD'S ENTER, WHICH NEVER REACHED THAT SUBMIT AT ALL** (measured in Chrome, 2026-11-25, on the
+  // **AND THE KEYBOARD'S ENTER, WHICH NEVER REACHES THAT SUBMIT AT ALL** (measured in Chrome, on the
   // served page): the HTML implicit-submission rule says a form with more than one field that blocks implicit
-  // submission and no submit button of its own must not be submitted - so an Enter in this two-field form fired NO
-  // submit event, and the card went on saying 'save' while nothing happened. (The same key, in a one-field form
-  // built beside it, submitted at once: the key was delivered and the rule is the reason.) So the key asks the card
+  // submission and no submit button of its own must not be submitted - so an Enter in this two-field form fires NO
+  // submit event, and the card goes on saying 'save' while nothing happens. (The same key, in a one-field form,
+  // submits at once: the key is delivered and the rule is the reason.) So the key asks the card
   // for its action here, the way the rename dialog's own field does, and `onsubmit` stays the submit's ONE route.
   // `dialogPress` locks the card for the length of the press, so a browser that does submit implicitly as well
   // cannot send the same press twice.
@@ -5697,7 +5544,7 @@ if (piiForm) {
     void dialogPress();
   };
 }
-// **NOTHING IS READ AT LOAD** (2026-11-24): the list is this machine's and the block is one press away, so the read
+// **NOTHING IS READ AT LOAD**: the list is this machine's and the block is one press away, so the read
 // belongs to the press - `settingsShow` asks on every open, which is also what makes a value added from the terminal a
 // moment ago show up. A read here would be a request on every session page for a list nobody has looked at.
 
@@ -5717,7 +5564,7 @@ var devRevoke = null;
 var devRevokeAll = null;
 // AND THE SHEET'S OWN DOOR TO THE LIST: null on the relay build, where the whole section is folded out, and
 // `devRefresh` on the machine. `settingsOpenNow` calls it on every open, which is the only thing that ever
-// asks for the devices - the list is in this document now, so its PRESENCE no longer says "you are on the
+// asks for the devices - the list is in this document, so its PRESENCE does not say "you are on the
 // settings page" and a fetch at load would be a read nobody asked for on every session page.
 if (LOOM_CAPS_DEVICES) {
   // THE DEVICE LIST AND TAKING ONE BACK ARE THE LOCAL BUILD'S, AND THIS IS HOW THEY ARE ABSENT FROM THE
@@ -5732,7 +5579,7 @@ if (LOOM_CAPS_DEVICES) {
   // `export` between here and `devLoad();`, which is what makes a block safe; `keepFocus` and `authedFetch`
   // are declared outside and used all over the page, so they stay outside.
   /* ==================================================================================================
-   * THE DEVICES, AND TAKING ONE BACK (loom-hq/docs/remote-access.md 7.6; built 2026-10-06).
+   * THE DEVICES, AND TAKING ONE BACK (loom-hq/docs/remote-access.md 7.6).
    *
    * ONE PLACE, AND IT IS A PLACE: /settings/devices is the same document as /settings - a third address,
    * exactly the way /settings/models is the model section's - so the list can be linked to, reloaded and
@@ -5759,18 +5606,16 @@ if (LOOM_CAPS_DEVICES) {
    * focus back to, and the only other redraw happens at load with nothing focused.
    * ==================================================================================================
    */
-  // THE LAST ANSWER, so anything that has to redraw has one to draw from.
-  // **AND IT IS READ NOW** (2026-11-27): the last devices answer, kept so a redraw has one to draw from - and
-  // 'revoke all' reads its live count, because the card's sentence says HOW MANY.
+  // THE LAST DEVICES ANSWER, kept so a redraw has one to draw from - and 'revoke all' reads its live count,
+  // because the card's sentence says HOW MANY.
   var devState = null;
   /** THE ROW'S OWN SENTENCE: when it was paired, and when it was last heard from - or when it was taken away.
    *  ABSOLUTE for the two moments that identify a device (began's own reason: a relative phrase reads as
    *  recency, so two devices would look equally new) and RELATIVE for 'last used', which is a recency question.
    *
-   *  **AND IT DOES NOT SAY WHERE THE REQUEST CAME FROM** (2026-11-06, card t20261106-151811-c2ab). This line
-   *  carried a fourth part: 'seen from', and the peer's address. An address on a customer's own settings page
+   *  **AND IT DOES NOT SAY WHERE THE REQUEST CAME FROM.** An address on a customer's own settings page
    *  answers a question nobody asked, and behind a tunnel it is the tunnel's address rather than the device's -
-   *  so it was not even the fact it looked like. The field is still recorded (devices.ts lastIp, evidence for a
+   *  so it is not even the fact it looks like. The field is still recorded (devices.ts lastIp, evidence for a
    *  reader of the FILE) and this page draws it nowhere: when two rows have to be told apart, the fact that does
    *  it is when each was paired, two words earlier. */
   function devWords(d) {
@@ -5797,31 +5642,29 @@ if (LOOM_CAPS_DEVICES) {
    *
    * THE ROW THAT IS ASKING IS MARKED BY ITS NAME AND BY A BRIGHTER BORDER: 'which one is making this request' is
    * 7.6's own question, and it is also the row whose revocation is a LOGOUT, which a person has to be able to
-   * see before pressing. It used to be marked by a second word ('this device') beside a guessed name, which said
-   * the same thing twice and said the wrong thing first; the name IS the mark now, and the border is the same
-   * fact for somebody reading down the list.
+   * see before pressing. The name IS the mark - a second word ('this device') beside a guessed name would say
+   * the same thing twice and the wrong thing first - and the border is the same fact for somebody reading down
+   * the list.
    */
   function devRow(d) {
-    // **A DEVICE IS A ROW LIKE EVERY OTHER ONE** (owner, 2026-12-02: 这一页的device列表没有复用row对吗？请都改好): the same four slots every other row has: the state cell is nothing (a device has no dot), the title is the name,
+    // **A DEVICE IS A ROW LIKE EVERY OTHER ONE**: the same four slots every other row has: the state cell is nothing (a device has no dot), the title is the name,
     // the content line is what the device is and when it was last seen, and the action line is the one verb that
     // changes it. The row that is asking is `here`, which is the row's own mark for "this is the one you are on".
     var acts = null;
     // A REVOKED ROW CARRIES NO BUTTON, and that is not a disabled control being hidden - there is nothing left to
     // revoke, and the row says 'no longer accepted' in words. A disabled button here would be a control whose only
-    // story is that it used to do something.
+    // story would be one it no longer has.
     if (d.live) {
-      // **THE PRESS IS THE ROW SLOT, NOT A STRIP INSIDE A STRIP** (owner, 2026-12-03): this built a
-      // blockacts div and handed it to Row, which wrapped it in a blockacts of its own. A fragment children
-      // become the strip children, so the row own rule draws this press.
+      // **THE PRESS IS THE ROW SLOT, NOT A STRIP INSIDE A STRIP**: a fragment's children
+      // become the strip's children, so the row's own rule draws this press.
       acts = document.createDocumentFragment();
-      // **PLAIN TEXT, LIKE EVERY OTHER ROW'S VERB ON THIS PAGE** (the owner, 2026-11-26): it was a hollow box, which
-      // made a device row's one control a different drawing from a model row's `edit` / `delete`. The word says what it
+      // **PLAIN TEXT, LIKE EVERY OTHER ROW'S VERB ON THIS PAGE**, so a device row's one control is the same drawing
+      // as a model row's `edit` / `delete`. The word says what it
       // takes away - a trash icon would say "destroy" to this press, to `delete a model` and to `delete a value`, which
       // have three different consequences - and the danger ink is the only other mark it needs.
       var b = Button({ kind: "danger", children: "revoke" });
-      // **NO TOOLTIP, AND THAT IS THE CHANGE** (2026-11-06, card t20261106-151811-c2ab). The hover said 'Revoke
-      // this device' - a second name for a row renamed since - and then explained the press it belongs to, which is a
-      // label with a gloss under it. What a person must not get wrong is said at the press instead: devWarningOne
+      // **NO TOOLTIP**: a hover that names and explains the press is a label with a gloss under it. What a person
+      // must not get wrong is said at the press instead: devWarningOne
       // below asks first, names the row the same way the row names itself, and carries both consequences.
       b.onmousedown = function (e) {
         // THE CARET STAYS WHERE IT WAS, as every control in this file does (keepFocus).
@@ -5845,7 +5688,7 @@ if (LOOM_CAPS_DEVICES) {
     });
     // A REVOKED ROW IS MARKED BY ITS OWN CLASS, which is what makes it look like the record it is - a muted name and a
     // dashed border (.devrow.gone, PANEL_CSS) - rather than like a live row that happens to be missing a button.
-    // THE KIND IS THE BLOCK CLASS (2026-12-04): passed as className, not concatenated onto what the
+    // THE KIND IS THE BLOCK CLASS: passed as className, not concatenated onto what the
     // component decided.
     return drawn;
   }
@@ -5861,7 +5704,7 @@ if (LOOM_CAPS_DEVICES) {
     if (!list) return;
     list.textContent = "";
     var rows = state.devices || [];
-    // **THE LIST IS A LIST** (2026-12-02): the container ships as a <ul class="blocklist"> and every row is an <li>,
+    // **THE LIST IS A LIST**: the container ships as a <ul class="blocklist"> and every row is an <li>,
     // so a screen reader says how many devices there are. `blocklist` owns the bullets, the indent and the hairline.
     fillRowlist(
       list,
@@ -5900,15 +5743,13 @@ if (LOOM_CAPS_DEVICES) {
    * THIS page is about to be logged out. And then the half that matters afterwards: what a revocation does and
    * does not take away. It signs that browser out and it does not switch a machine off, and the way back is a
    * new code from the terminal - the sheet's own sentence (`shared/settings_view.ts`, `#devwhat`), said again
-   * at the press. IT USED TO SAY THE OPPOSITE: that the relay half of remote access "is not built yet", which
-   * was false while the relay was deployed and sold (2026-11-06, card t20261106-071225-ebf0).
+   * at the press.
    */
   function devLossOne(d) {
-    // **ONE SENTENCE, AND IT IS WHAT THE PRESS TAKES AWAY** (the owner, 2026-11-27): a device can no longer open
-    // this machine - and if it is the one asking, the one it is being read on, that is a logout right now. What
-    // the old `confirm()` message also carried (no restart, sessions ending, a fresh code from the terminal) is
-    // the list's own row and the block's own sentence, and a dialog that repeats three of them is the paragraph
-    // this page has struck out four times.
+    // **ONE SENTENCE, AND IT IS WHAT THE PRESS TAKES AWAY**: a device can no longer open
+    // this machine - and if it is the one asking, the one it is being read on, that is a logout right now. The
+    // rest (no restart, sessions ending, a fresh code from the terminal) is the list's own row and the block's own
+    // sentence, and a dialog that repeated them would be the paragraph this page keeps out.
     return d.current
       ? "this browser can no longer open this machine, and it is the one you are reading this on - so this page " +
         "is logged out until it pairs again."
@@ -5956,9 +5797,8 @@ if (LOOM_CAPS_DEVICES) {
     }
     return got;
   }
-  /** ONE ROW'S REVOKE: asked, sent, and the answer draws the list that is left. */
   /**
-   * ONE ROW'S REVOKE, ASKED IN THE CARD AND THEN SENT (the owner, 2026-11-27): `devAskRevoke` holds the question,
+   * ONE ROW'S REVOKE, ASKED IN THE CARD AND THEN SENT: `devAskRevoke` holds the question,
    * this is the write - one press, one request, and the answer draws the list that is left.
    */
   devRevoke = async function (d) {
@@ -6036,11 +5876,10 @@ if (LOOM_CAPS_DEVICES) {
 
   /**
    * **AT LOAD, AND ONLY WHILE THE SHEET IS SHOWING** - which is what keeps PANEL_JS loadable, fetch-free, on
-   * every conversation page and on the picker (a contract two tests hold it to). THE GUARD USED TO BE THE
-   * ELEMENT'S PRESENCE: #devlist existed on one page, so "is there something to fill" and "are we on the
-   * settings page" were the same question. Since 2026-10-23 the sheet is in the ONE document, so the element
-   * is always there and the question is the sheet's own state: a settings ADDRESS opens it before this runs
-   * (`settingsFromAddress`, above), and a press opens it through `settingsOpenNow`, which asks itself.
+   * every conversation page and on the picker (a contract two tests hold it to). The sheet is in the ONE
+   * document, so #devlist is always there and its presence says nothing; the question is the sheet's own state:
+   * a settings ADDRESS opens it before this runs (`settingsFromAddress`, above), and a press opens it through
+   * `settingsOpenNow`, which asks itself.
    */
   function devLoad() {
     var view = document.getElementById("settingsview");
@@ -6077,7 +5916,7 @@ if (LOOM_CAPS_DEVICES) {
 }
 
 /* ==================================================================================================
- * THE TRACES CONSENT: ONE SWITCH, AND THE DOOR THAT DID NOT EXIST (card t20261022-t20261023-042640-be0c).
+ * THE TRACES CONSENT: ONE SWITCH, AND ITS DOOR.
  *
  * THE MARKUP AND EVERY SENTENCE OF THE FIRST PICTURE ARE IN THE SERVED BYTES (`shared/settings_view.ts`
  * `consentState`): whether uploading is on, since when, the workdir it is about, what turning it off does
@@ -6088,11 +5927,9 @@ if (LOOM_CAPS_DEVICES) {
  * `consentPaint` below writes what `consentState` writes, because a page that says one thing before the
  * press and another thing after it is two answers to one question. An edit to one is an edit to both.
  *
- * **AND THE TWIN IS NOW WATCHED** (2026-11-28): the per-role gate reads the RENDERED page, so the first run
- * after the state lines became prose found this half still saying "uploading is OFF ..." - lower case, in the
- * sentence the SCRIPT writes - while the served markup said "Uploading". The one-letter drift this comment has
- * always warned about is now a red claim ("prose: every note starts with a CAPITAL") rather than a thing
- * nobody would notice until they compared two screenshots.
+ * **AND THE TWIN IS WATCHED**: the per-role gate reads the RENDERED page, so a one-letter drift between the
+ * sentence the SCRIPT writes and the served markup ("uploading" against "Uploading") is a red claim ("prose:
+ * every note starts with a CAPITAL") rather than a thing nobody would notice until they compared two screenshots.
  *
  * IT ASKS WHEN THE SHEET OPENS, not at load - the device list's rule, and the reason this panel stays
  * fetch-free on a conversation page. On the machine the truth is already in the bytes, so the read is the
@@ -6230,10 +6067,6 @@ consentLoad();
  * home page loads THIS string plus its own picker script, no PAGE_JS, and gets a working list: the control,
  * the drawer, the scrim, Esc, and the one layout rule the CSS is already in.
  *
- * Everything below moved here FROM client/conversation.js (2026-09-30, unified panels), CUT and not copied, comments
- * and all: the conversation page's script was carrying the list's behaviour, which is how / came to have a
- * banner and /session/<id> a drawer for the same list.
- *
  * IT RUNS AT LOAD, at the end of this string, so on the conversation page it has already run by the time
  * PAGE_JS's own code follows it in the same module script, web.ts inlines both into one block. (The
  * tag itself is NOT spelled out here: this comment is INSIDE that script, where the text would read as a
@@ -6244,10 +6077,6 @@ consentLoad();
  * home page loads THIS string plus its own picker script, no PAGE_JS, and gets a working list: the control,
  * the drawer, the scrim, Esc, and the one layout rule the CSS is already in.
  *
- * Everything below moved here FROM client/conversation.js (2026-09-30, unified panels), CUT and not copied, comments
- * and all: the conversation page's script was carrying the list's behaviour, which is how / came to have a
- * banner and /session/(id) a drawer for the same list.
- *
  * IT RUNS AT LOAD, at the end of this string, so on the conversation page it has already run by the time
  * PAGE_JS's own code follows it in the same module script.
  */
@@ -6255,13 +6084,11 @@ consentLoad();
 // -- and so the draft -- in the composer: focus moves on mousedown, while a click, a link's navigation and a
 // keyboard press (Tab to it, Enter) all still happen. Nothing here calls focus().
 //
-// **A CONTROL YOU PRESS, NEVER A CONTAINER SOMETHING CAN BE TYPED INTO** (measured 2026-10-23, and the bug
-// it caused ran for thirteen days). This cancels mousedown for EVERY press inside el, and cancelling
-// mousedown is what places a caret and what begins a selection drag -- so handing it an element that HOLDS
-// a field makes that field dead to the mouse while it still takes keystrokes, which reads as 'the dialog
-// works but I cannot click or select text in it'. The rename dialog's scrim was handed to it once and that
-// is exactly what happened; `renameScrimMousedown` is what that call site is now. Every caller left in this
-// tree is a button, or the drawer's #scrim, which is an empty div.
+// **A CONTROL YOU PRESS, NEVER A CONTAINER SOMETHING CAN BE TYPED INTO.** This cancels mousedown for EVERY press
+// inside el, and cancelling mousedown is what places a caret and what begins a selection drag -- so handing it an
+// element that HOLDS a field makes that field dead to the mouse while it still takes keystrokes, which reads as
+// 'the dialog works but I cannot click or select text in it'. Every caller in this tree is a button, or the
+// drawer's #scrim, which is an empty div.
 // THE SESSION LIST (#menu). One control, two layouts, and the layout is the one the CSS is in: the same
 // 720px line as its media queries, read at the moment of the click.
 //
@@ -6324,11 +6151,10 @@ if (scrim) {
 // bound to -- so a click that is NOT a link (a row's dots button, the menu's separator, #appclose) leaves
 // the drawer exactly where it was.
 //
-// THE APP MENU IS A ROOT OF ITS OWN, and that is a FIX (2026-10-09). It does not live inside #panel, so
-// until this walked it too, a tab clicked there switched the app UNDER a drawer that stayed open -- and the
-// scrim (fixed, --bg at 70%, after #app in document order, so it dims the app itself) went on covering the
-// app that had just arrived. Xiaohu read that as "the board is grey", and it cleared on a refresh because a
-// phone STARTS closed. The scrim, Esc and the list were the other three exits, wired all along.
+// THE APP MENU IS A ROOT OF ITS OWN. It does not live inside #panel, so unless this walks it too, a tab clicked
+// there switches the app UNDER a drawer that stays open -- and the scrim (fixed, --bg at 70%, after #app in
+// document order, so it dims the app itself) goes on covering the app that has just arrived. The scrim, Esc and
+// the list are the other three exits.
 //
 // EVERY ROOT IS LOOKED UP AND GUARDED, and it has to be: this string is loaded alone on the picker, which
 // has no app menu (and no app at all), and on /settings. Nothing here reaches for a name only one page has.
@@ -6337,35 +6163,32 @@ function closesDrawer(root) {
   root.onclick = function (e) {
     for (var n = e.target; n && n !== root; n = n.parentNode) {
       if (n.getAttribute && n.getAttribute("href")) {
-        // *** A LINK TO THE PAGE YOU ARE ALREADY ON IS NOT A NAVIGATION (Xiaohu, 2026-10-21). *** He pressed
-        // 'new session…' in the sidebar WHILE ON the session it opens: the page reloaded, reconnected its
-        // socket and rebuilt the transcript, for a page that was already in front of him - the slowest
-        // possible way to do nothing. The page marks the current entry itself: `class="… current"` and
-        // `aria-disabled="true"` (loombot/home_page.ts), which until now was only a look. It is the fact:
-        // pressing the page you are on closes the drawer and sends no request.
+        // *** A LINK TO THE PAGE YOU ARE ALREADY ON IS NOT A NAVIGATION. *** Pressing 'new session…' WHILE ON
+        // the session it opens would reload the page, reconnect its socket and rebuild the transcript - the
+        // slowest possible way to do nothing. The page marks the current entry itself: `class="… current"` and
+        // `aria-disabled="true"` (loombot/home_page.ts), and that is the fact: pressing the page you are on
+        // closes the drawer and sends no request.
         if (n.classList && n.classList.contains("current")) {
           setDrawer(false);
           return;
         }
         // AND THE LINK THE READER JUST PRESSED TURNS GREY AT ONCE. `new session…` is the one control here
-        // that LEAVES the page, so it was never disabled: a navigation needs no second press and the page is
-        // gone before anything could show. Over the relay that is not true - the navigation takes a second or
-        // more - so the only feedback was nothing happening, and it read as a dead button. `.current` is the
+        // that LEAVES the page, so it is not disabled: a navigation needs no second press. Over the relay the
+        // navigation takes a second or more, and with nothing happening it reads as a dead button. `.current` is the
         // dim style the sidebar already gives the page you are on (`#panel .open.current`), so the press
         // looks like a press and the page that arrives looks like where you are. Nothing is disabled: a press
         // that does not navigate must still be fixable by pressing again.
         // AND IT IS THE ONLY ENTRY THAT LOOKS CURRENT: the mark is a statement about one page, so adding it
         // here must take it off whatever carried it before. On a plain navigation the new document would do
         // that by arriving; over the relay this panel lives in a frame and a navigation inside it does not
-        // replace the sidebar, so a mark that was only ever ADDED stayed on the old entry and the sidebar
-        // showed two current pages - the one just pressed and the one whose close had just navigated away.
-        // AND THE MARK COMES OFF EVERY OTHER ENTRY, but IT DOES NOT GO ON A LINK THAT ANNOUNCES NOTHING
-        // (the owner's console, 2026-11-06). The strip's fill is a duplicate of the row's own link --
-        // aria-hidden, no tab stop -- and it was the element the console named, "a.fill current": a node
-        // hidden from assistive technology wearing the page's identity. Worse, the early return above reads
-        // that class as "this is the page you are on", so the SECOND press on the strip's empty side answered
-        // with nothing at all, and a mark left on the row behind it swallowed that row's next press. So the
-        // duplicates are cleared like anything else and never marked: a hidden duplicate has no identity to
+        // replace the sidebar, so a mark that was only ever ADDED would stay on the old entry and the sidebar
+        // would show two current pages.
+        // AND THE MARK COMES OFF EVERY OTHER ENTRY, but IT DOES NOT GO ON A LINK THAT ANNOUNCES NOTHING. The
+        // strip's fill is a duplicate of the row's own link -- aria-hidden, no tab stop -- and a node hidden from
+        // assistive technology must not wear the page's identity. Worse, the early return above reads that class
+        // as "this is the page you are on", so a marked fill would answer the SECOND press on the strip's empty
+        // side with nothing at all, and a mark left on the row behind it would swallow that row's next press. So
+        // the duplicates are cleared like anything else and never marked: a hidden duplicate has no identity to
         // carry. The press still closes the drawer and the link still navigates.
         if (n.classList) {
           for (const other of document.querySelectorAll("#panel .open.current")) {
@@ -6440,18 +6263,16 @@ setDrawer(false);
 // THE COMPOSER: the box (#in) and the bar (#bar), on every page that has one -- the conversation at
 // /session/<id>, and the page with no session yet at /.
 //
-// **WHY IT IS HERE AND NOT IN client/conversation.js, WHICH IS WHERE IT LIVED UNTIL 2026-10-06.** The conversation
-// page inlines PANEL_JS and PAGE_JS; the picker page inlines PANEL_JS and its own short script and no
-// PAGE_JS at all. So every behaviour written into PAGE_JS was behaviour the picker page did not have, and
-// two of them were reported by Xiaohu: on / the box did not grow when he typed several lines, and what he
-// typed there was gone the moment he opened a session. One cause, two symptoms -- the same element, the
-// same markup, one difference in which script arrived -- and the fix is the one SHELL_CSS and PANEL_JS
-// itself were extracted on: the string BOTH pages inline, rather than a copy inside each page.
+// **WHY IT IS HERE AND NOT IN client/conversation.js.** The conversation page inlines PANEL_JS and PAGE_JS; the
+// picker page inlines PANEL_JS and its own short script and no PAGE_JS at all. So a behaviour written into
+// PAGE_JS is one the picker page does not have - on / the box would not grow over several lines, and what was
+// typed there would be gone the moment a session opened. The string BOTH pages inline is where it goes, rather
+// than a copy inside each page.
 //
 // NOTHING BELOW MAY READ A NAME THAT PAGE_JS DECLARES. This text runs FIRST (the conversation page is
 // parser + panel + page, in that order), so a const down there would be in its dead zone, and a page that
 // loads PANEL_JS alone would not have it at all. Every element is looked up here instead, and everything
-// the conversation alone needs (the socket, the chips, the renderer, the app panel) stays where it was.
+// the conversation alone needs (the socket, the chips, the renderer, the app panel) stays in PAGE_JS.
 
 // THE PAGE OWN NAME: /session/<id> is a conversation, and every other path is a page with no conversation on it.
 // The picker is "new", which no session id can be -- an id is a run stamp, 20261006T044503 and then -2
@@ -6475,12 +6296,10 @@ const p = (typeof location !== "undefined" && location && location.pathname) || 
 /**
  * THE MOUNT THIS PAGE IS AT **NOW**, for anything that has to name the machine's own path.
  *
- * THIS REPLACED A LOAD-TIME CONSTANT (`base`), and the fault it removes is worth keeping in view: that
- * constant was a second answer to a question `location` already answers, so it could disagree with the
- * first one - and it did, once the page could switch session without reloading. The symptom was exactly one
- * line: `GET /session/<the session the page LOADED with>/shown/<hash>.png 404` at the relay, because the
- * picture's address named the old session while the edge's prefix mapping used the new one. A switch is a
- * NAVIGATION now (so the two cannot disagree), and this function is what the remaining readers share.
+ * ONE ANSWER, READ FROM `location` AT EACH CALL: a load-time constant would be a second answer to a question
+ * `location` already answers, and it disagrees once the page switches session without reloading - the
+ * picture's address names the old session while the edge's prefix mapping uses the new one
+ * (`GET /session/<the session the page LOADED with>/shown/<hash>.png 404` at the relay).
  *
  * SO CONTENT URLS ARE BUILT FROM THIS, NEVER FROM `base`: the picture in the transcript, an upload, an app
  * frame. The page's own API paths (`/apis/...`) are absolute and do not care.
@@ -6491,25 +6310,20 @@ export function contentBase() {
   // `"/" + "/session/<id>"` is `//session/<id>`, and a browser reads a leading `//` as a HOST -- the picker's own
   // move to the session it just made (`pages/home.js`) would go to `http://session/<id>` instead of to the
   // session, which is not a URL bug a test can notice and a person cannot see.
-  //
-  // IT IS THE RULE THE LOAD-TIME `base` ALREADY HAD -- `const base = p.endsWith("/") ? p.slice(0, -1) : p`,
-  // with `p` = `location.pathname` or "" -- so "/" was "" then and this is a function of the same
-  // location now. The `now !== "/"` this was born with (2026-10-18) answered a question nobody asked,
-  // and it answered it the other way: it left the root page mounted at "/".
   return now.endsWith("/") ? now.slice(0, -1) : now;
 }
 /**
  * THE MOUNT A PAGE'S OWN SOCKET HANGS OFF - which is `contentBase()` on every page that IS a conversation,
  * and the PANEL's own mount on a page that is not.
  *
- * WHY IT IS NOT JUST `contentBase()` (2026-11-06, card t20261106-151811-c2ab, the owner's own reading of the
+ * WHY IT IS NOT JUST `contentBase()`: the three settings addresses are NOT documents of their own - `loombot/routes.ts`
  * local /settings page): the three settings addresses are NOT documents of their own - `loombot/routes.ts`
  * answers `/settings`, `/settings/models` and `/settings/devices` with `page()`, the same bytes `/` gets - so
  * `contentBase()` there is `/settings`, the page asked for `/settings/ws`, and nothing in the server answers
  * that. `loombot/routes.ts` registers `/ws` for the page at `/` and `/session/<id>/ws` for a session, and nothing
- * else; the relay's asset layer answers the same 404. It reached nobody as a 404 though: `conversation.js`
- * reads ONE 404 from its own socket as a deletion, so a machine that had never created a session printed
- * 'this session was deleted - start a new one from the panel' to the person who had just installed it.
+ * else; the relay's asset layer answers the same 404. And it would reach nobody as a 404: `conversation.js`
+ * reads ONE 404 from its own socket as a deletion, so a machine that has never created a session would print
+ * 'this session was deleted - start a new one from the panel' to the person who has just installed it.
  *
  * SO THE ADDRESS OF THE SOCKET IS THE ADDRESS OF THE DOCUMENT, NOT OF THE PATH THAT REACHED IT: on a settings
  * page that is the panel's own home - `/` on this machine, and the device's panel through the relay - which
@@ -6529,8 +6343,8 @@ export function socketBase() {
  * carries one more segment pair than the same page does on the machine that holds the data. Every path
  * test in this file is about what the page IS on that machine -- this conversation, the settings page,
  * the picker -- and a test written against `location.pathname` alone answers "not a session page" for
- * for every session the RELAY CLIENT serves. Measured 2026-10-14: `HERE` fell back to "new" and the panel drew the
- * picker over a conversation that was open.
+ * for every session the RELAY CLIENT serves: `HERE` would fall back to "new" and the panel draw the
+ * picker over a conversation that is open.
  *
  * `base` IS NOT THIS, and the difference is the point: `base` is what the page ASKS FOR (its socket, its
  * uploads, its images) and those requests keep the prefix -- the edge's worker is what reads the device
@@ -6557,7 +6371,7 @@ export function deviceMount() {
   return parts[1] === SEAM.SERVER_SEGMENT && parts[2] ? SEAM.SERVER_MOUNT + parts[2] : "";
 }
 /**
- * **THE ADDRESS A NOTIFICATION OPENS** (card t20261031-213512-50fb): `/server/<id>/?session=<id>`.
+ * **THE ADDRESS A NOTIFICATION OPENS**: `/server/<id>/?session=<id>`.
  *
  * WHY THE QUERY AND NOT THE SESSION'S OWN ADDRESS. The push is sealed and sent by the ACCOUNT, which knows a
  * device and a session ID and nothing else - it has never seen a path this page invented. So the one spelling
@@ -6595,8 +6409,8 @@ export function deviceMount() {
 export var HERE = (function () {
   // TWO SPELLINGS OF A SESSION ADDRESS, AND THE PAGE READS BOTH. `/session/<id>` is the machine's own (it serves
   // the page at the address the data lives at); `/session/<id>` is the RELAY's, one path at two layers - the
-  // shape loombot/routes.ts CLIENT_WS already uses for a socket. THE RULE IS NOT `slice(3)` ANY MORE: the two
-  // spellings are different lengths now (2026-11-16, the owner's words), so the offset cannot be a reader's to
+  // shape loombot/routes.ts CLIENT_WS already uses for a socket. THE RULE IS NOT A FIXED `slice`: the two
+  // spellings are different lengths, so the offset cannot be a reader's to
   // remember - `sessionInPath` (`client/platform.shared.js`) is the one place that knows either one.
   var id = sessionInPath(pagePath(p));
   return id === "" ? "new" : id;
@@ -6624,7 +6438,7 @@ export function setHere(id) {
 // honest as the box grows. The name log is the element under the bar on either page, because every guard
 // below reads it and the id is only how THIS page spells the thing the bar sits over.
 export var inp = document.getElementById("in");
-// AND THE WRAPPER'S ONLY JOB IS THE AUTOFILL SUPPRESSION (shared/web_page_html.ts, second rung, 2026-10-24):
+// AND THE WRAPPER'S ONLY JOB IS THE AUTOFILL SUPPRESSION (shared/web_page_html.ts, second rung):
 // a form this page never submits, so the submit is refused HERE rather than by an inline handler, which the
 // page forbids on principle - an inline on... cannot see a module's functions, and the rule is tested.
 const composerform = document.getElementById("composerform");
@@ -6638,8 +6452,8 @@ export var log = document.getElementById("log") || document.getElementById("home
 // Whether the reader is at the live edge of the page. Set here rather than on the conversation page
 // because the picker box grows into the same room.
 export var atBottom = true;
-// **THE READER'S PLACE IS READ FROM THE LOG, BECAUSE THE LOG IS WHAT SCROLLS** (card
-// t20261028-043441-1e6c). The document cannot scroll at all: the shell is a grid whose middle row is the
+// **THE READER'S PLACE IS READ FROM THE LOG, BECAUSE THE LOG IS WHAT SCROLLS.** The document cannot scroll at
+// all: the shell is a grid whose middle row is the
 // transcript (shared/web_shell_css.ts), and #log is the one scroll container in the page. The four readings
 // below are #log's own numbers and nothing else -- scrollTop, clientHeight, scrollHeight, scrollTop again
 // -- and the thing they are read from is the thing that moves.
@@ -6658,13 +6472,13 @@ export function readerHeight() {
 export function readerScrollTo(y) {
   if (!log) return;
   log.scrollTop = y;
-  // WHAT THE PAGE ACTUALLY PUT THE READER AT, READ BACK (card t20261104-174810-7101). A browser clamps the
+  // WHAT THE PAGE ACTUALLY PUT THE READER AT, READ BACK. A browser clamps the
   // write to what there is to scroll, so the number asked for is usually NOT the position the box then holds -
   // and the echo below compares against the box's own.
   wroteY = Math.round(readerY());
 }
 /**
- * **THE ECHO OF THE PAGE'S OWN WRITE IS NOT THE READER** (card t20261104-174810-7101).
+ * **THE ECHO OF THE PAGE'S OWN WRITE IS NOT THE READER.**
  *
  * A write to scrollTop makes the browser fire a scroll event AT THE RENDERING STEP, and by then the transcript
  * may have changed height under it - a picture drawn in the same pass decodes and adds its bytes. MEASURED in
@@ -6677,8 +6491,7 @@ export function readerScrollTo(y) {
  * did not cannot be moved by anything but this code.
  */
 var wroteY = null;
-// **A SWITCH IS A NEW DOCUMENT, SO THE FIRST STICK-TO-BOTTOM IS NOT CONDITIONAL** (card
-// t20261104-174810-7101).
+// **A SWITCH IS A NEW DOCUMENT, SO THE FIRST STICK-TO-BOTTOM IS NOT CONDITIONAL.**
 //
 // A session switch does not navigate: `switchTo` empties the transcript and draws the arriving session's
 // rows in the same box (`client/conversation.js` resetConversation). That makes the arriving transcript a
@@ -6719,7 +6532,7 @@ export function readerNewDocument() {
   arriving = true;
 }
 /**
- * THE ONE STICK-TO-BOTTOM, AND THE ONLY CONDITION ON IT (card t20261104-174810-7101).
+ * THE ONE STICK-TO-BOTTOM, AND THE ONLY CONDITION ON IT.
  *
  * THREE CALLERS AND ONE QUESTION. The conversation page's render calls it once the arriving rows are in the
  * tree (the moment the new content has a height); a picture in that transcript calls it when its bytes arrive,
@@ -6742,8 +6555,8 @@ export function readerStick() {
   edgeSeen = true;
   readerScrollTo(readerHeight());
 }
-// **NOTHING HAS TO REMEMBER THE READER'S PLACE ACROSS DOCUMENTS, BECAUSE NOTHING MAKES A SECOND ONE**
-// (board t20261019-100130-7e52). No code in the tree writes a document over a live one, so a note about
+// **NOTHING HAS TO REMEMBER THE READER'S PLACE ACROSS DOCUMENTS, BECAUSE NOTHING MAKES A SECOND ONE.** No
+// code in the tree writes a document over a live one, so a note about
 // "replaced under a reader who never left" could only ever answer false, be written on every scroll and be
 // read by nothing. What a reader comes back to is decided in ONE place: the first frame's
 // `if (atBottom) readerScrollTo(readerHeight())` (client/conversation.js), which is true in a fresh
@@ -6787,7 +6600,7 @@ function readerMoved() {
   // the reader says nothing about them, whatever the transcript's height has done since.
   if (wroteY !== null && Math.round(readerY()) === wroteY) return;
   // **A READING TAKEN WHILE THE VIEWPORT IS CHANGING HEIGHT IS NOT THE READER'S SCROLL** (iOS's soft
-  // keyboard, card t20261024-183405-a7de): opening the keyboard shrinks the viewport the reader stands
+  // keyboard): opening the keyboard shrinks the viewport the reader stands
   // in, and iOS scrolls the page itself to keep the caret visible, so the scroll events arrive while
   // innerHeight is still moving. Such a reading answers "is the reader at the bottom of a viewport
   // that is going away" -- FALSE for a reader who never moved -- and the demotion it writes turns
@@ -6811,8 +6624,7 @@ function readerMoved() {
   if (atBottom) edgeSeen = true;
   else if (shortfall > 40 + barH) edgeSeen = false;
 }
-// **THE TRANSCRIPT'S EVENTS ARE THE READER'S, BECAUSE THE TRANSCRIPT IS WHAT SCROLLS** (card
-// t20261028-043441-1e6c; it was the window's listener, and the parent's in a frame that scrolled). One
+// **THE TRANSCRIPT'S EVENTS ARE THE READER'S, BECAUSE THE TRANSCRIPT IS WHAT SCROLLS**, not the window's. One
 // listener, on the one scroll container, wherever this page is served from. A document with no #log --
 // /settings, the chrome alone -- listens to nothing, which is right: it has no transcript to follow. The
 // DOM fake has no layout and fires no scroll events, so this is inert there and the readings above are
@@ -6830,29 +6642,25 @@ export function imeEnter(e) {
 
 // **The log must reserve the bar's ACTUAL height, not a guess.**
 //
-// It was a fixed 96px of padding-bottom. The textarea grows to 40vh, so once a message ran past two lines the
-// bar covered the end of the conversation — and because the padding never changed there was nothing to scroll
-// to: the only way to read the covered text was to delete what you had typed. Reported by Xiaohu.
+// A FIXED padding-bottom CANNOT WORK: the textarea grows to 40vh, so once a message runs past two lines the bar
+// covers the end of the conversation, and with padding that never changes there is nothing to scroll to.
 //
 // Called from autoGrow, from the status update and on resize, because all three change the bar's height.
-// A HIDDEN BAR IS NOT A SHORT BAR, and this one is a bug Xiaohu hit on 2026-10-02: on a phone the app panel
-// hides #bar AND #log entirely (the media query in web_shell_css.ts), so offsetHeight reads 0 — and every
-// measurement taken while it is open is a measurement of NOTHING. Typing, then an app opening, then tapping
-// Hide, came back to a collapsed composer: autoGrow had written a 0px height from a textarea that was not
-// rendered, that inline style outlived the panel, and nothing re-ran it until a session switch re-rendered
-// the bar. The guard is inert against the DOM fake, which has no layout at all (offsetHeight is undefined
-// there), so the fake-driven tests keep exercising the paths below.
+// A HIDDEN BAR IS NOT A SHORT BAR: on a phone the app panel hides #bar AND #log entirely (the media query in
+// web_shell_css.ts), so offsetHeight reads 0 — and every measurement taken while it is open is a measurement of
+// NOTHING. autoGrow would write a 0px height from a textarea that is not rendered, and that inline style
+// outlives the panel, leaving a collapsed composer until a session switch re-renders the bar. The guard is
+// inert against the DOM fake, which has no layout at all (offsetHeight is undefined
 function barHidden() {
   return !!bar && bar.offsetHeight === 0;
 }
 export function syncBarSpace() {
   if (!bar || !log.style || barHidden()) return;
-  // THE WALK CORRECTION RUNS FIRST (card t20261025-165753-864d): it may raise the bar onto the
+  // THE WALK CORRECTION RUNS FIRST: it may raise the bar onto the
   // keyboard's top edge, and the shell's own row gives up the room for it (setWalk).
   correctWalk();
-  // AND THE BOTTOM-FOLLOW STANDS DOWN WHILE THE KEYS ARE UP (2026-10-25, card fac6's fifth experiment, and
-  // it is Xiaohu's own observation that made it obvious): the gap appears ONLY when he types at the BOTTOM
-  // of the transcript, and is GONE after scrolling up - because scrolled up `atBottom` is false and this
+  // AND THE BOTTOM-FOLLOW STANDS DOWN WHILE THE KEYS ARE UP: the gap appears ONLY when typing at the BOTTOM
+  // of the transcript, and never scrolled up - because scrolled up `atBottom` is false and this
   // line does not run. Scrolling to `scrollHeight` at the moment the keyboard opens sends the document's end
   // to a place iOS then pans past, and the canvas beyond is the gap. With the keys up the composer is
   // already the document's last element and iOS keeps the caret visible by itself: nothing here needs to
@@ -6879,9 +6687,8 @@ export function keysAreUp() {
   }
   return false;
 }
-// **THE COMPOSER WALKS DOWN WHILE DELETING LINES -- THE CORRECTION PUTS IT BACK** (card
-// t20261025-165753-864d, the fix: Xiaohu's screenshots, rows #27/#153 healthy, #316/#317/#318
-// walking). Per delete an input shrinks the document by a line while scrollY and the bar hold; then a
+// **THE COMPOSER WALKS DOWN WHILE DELETING LINES -- THE CORRECTION PUTS IT BACK** (iOS screenshots: rows
+// #27/#153 healthy, #316/#317/#318 walking). Per delete an input shrinks the document by a line while scrollY and the bar hold; then a
 // vv scroll pans the visual viewport UP a line to keep the caret, and the fixed bar -- a child of the
 // LAYOUT viewport -- is left a line lower on screen: its vv-relative bottom exceeds vv.height by
 // exactly the shortfall, and repeating the delete walks the composer under the keyboard. THE FLUSH
@@ -6890,7 +6697,7 @@ export function keysAreUp() {
 // shortfall -- the bar's margin-bottom, NEVER a page scroll, which would fight the caret-keep -- recomputed
 // on every visual-viewport event while the keys are up, because WebKit decides per delete whether to
 // pan and nothing here may assume either way. The gate is the shortfall beside the VIEWPORT FACT (`barSeat`
-// below): atBottom and edgeSeen both read FALSE on the phone with the keys up (round one), so a flag-gated
+// below): atBottom and edgeSeen both read FALSE on the phone with the keys up, so a flag-gated
 // correction never fires there; and a desktop pinch-zoom -- which makes vvt + vvh fall short of dcm the same
 // way -- is kept off the bar by the same fact, because a zoom leaves `innerHeight` at the layout viewport's
 // height (`barSeat` carries that argument). 8px, because the signal is a 24px line and the vv jitters by
@@ -6901,12 +6708,10 @@ export function walkShortfall(dcm, vvt, vvh) {
   return dcm - (vvt + vvh);
 }
 
-// **THE BAR'S SEAT IS THE FACT'S, NOT THE FOCUS'S** (Xiaohu, 2026-11-07, the second report on the same
-// afternoon: the keys closed, the composer stayed up the screen with the keyboard's height of blank under it,
-// and a reload was still the only thing that put it right -- while ROTATING the phone to landscape and back
-// FIXED it and SCROLLING THE PAGE did NOT. That pair is the diagnosis, and it is his: a value a LAYOUT PASS
-// recomputes is put right by a rotation and by nothing that merely scrolls, and the value left standing is
-// `setWalk`'s own px under the bar -- not a scroll offset, and not the shell's height alone).
+// **THE BAR'S SEAT IS THE FACT'S, NOT THE FOCUS'S.** With the keys closed, a composer left up the screen with
+// the keyboard's height of blank under it is put right by ROTATING the phone and not by SCROLLING the page: a
+// value a LAYOUT PASS recomputes is put right by a rotation and by nothing that merely scrolls, and the value
+// left standing is `setWalk`'s own px under the bar -- not a scroll offset, and not the shell's height alone.
 //
 // THE NUMBERS WERE ALL HERE AND THE GATE THAT USED THEM WAS THE WRONG ONE. `setWalk` (above) writes the walk's
 // shortfall as `margin-bottom` and clears it to "" when the correction answers NO RAISE, and that answer came
@@ -6955,15 +6760,12 @@ export function barSeat(short, layoutH, viewH) {
 function setWalk(raise) {
   if (raise === walkOffset) return;
   walkOffset = raise;
-  // **THE SHELL GIVES UP THE ROOM; THE BAR IS NOT LIFTED OUT OF IT** (card t20261028-043441-1e6c). This
-  // wrote `bar.style.bottom`, which was the correction while the bar was position:fixed -- a box pinned to
-  // the layout viewport could be lifted off its own bottom edge. The bar is the grid's third row now, and a
+  // **THE SHELL GIVES UP THE ROOM; THE BAR IS NOT LIFTED OUT OF IT.** The bar is the grid's third row, and a
   // static box has no bottom; a margin under it raises it by the same number, and the transcript's row
   // shrinks by the same, so the visible area of the log ends where the keyboard starts rather than the
-  // composer floating over text the reader can no longer reach. The gate, the sign, the 8px threshold and
-  // the idempotence are unchanged. THE PHONE IS STILL THE ORACLE for the pan this corrects: the rig cannot
-  // reproduce it (a mocked visual viewport changes what the page READS, not where Chrome paints), which is
-  // what the shrink rig recorded on 2026-10-25.
+  // composer floating over text the reader can no longer reach. THE PHONE IS THE ORACLE for the pan this
+  // corrects: the rig cannot reproduce it (a mocked visual viewport changes what the page READS, not where
+  // Chrome paints).
   bar.style.marginBottom = raise ? raise + "px" : "";
 }
 function correctWalk() {
@@ -6977,7 +6779,7 @@ function correctWalk() {
     vv ? Number(vv.height) : NaN,
   );
   // THE SEAT IS `barSeat`'s ANSWER AND NOT `keysAreUp`'s (see the note beside it): the remembered height
-  // could only ever REFUSE this clear, and a refusal is what the owner's phone showed for a whole afternoon.
+  // could only ever REFUSE this clear.
   // `Number(innerHeight)` rather than the bare name, because a rig hands the page an object that coerces and
   // a browser hands it a number -- one reading, both homes.
   setWalk(barSeat(short, layoutH, Number(innerHeight)));
@@ -6996,9 +6798,8 @@ if (
     correctWalk();
   });
 }
-// **AND THE ONE EVENT A BROWSER OWES US WHEN THE KEYBOARD GOES AWAY** (Xiaohu, 2026-11-07: the composer
-// stayed up the screen after the keys closed and left the keyboard's height of blank under it, and only a
-// reload brought it down). Everything above rides `visualViewport`, and a browser may deliver none of it:
+// **AND THE ONE EVENT A BROWSER OWES US WHEN THE KEYBOARD GOES AWAY.** Everything above rides
+// `visualViewport`, and a browser may deliver none of it:
 // with `interactive-widget` ignored the layout viewport does not change, so not even `resize` on the window
 // arrives -- and the raise `setWalk` wrote then stands, as a bar lifted off its own row with nothing under
 // it. THE BOX LOSING FOCUS IS THE SIGNAL THAT IS ALWAYS DELIVERED: a soft keyboard cannot go away while the
@@ -7009,13 +6810,13 @@ if (inp && typeof inp.addEventListener === "function") {
     syncBarSpace();
   });
 }
-// **A KEYBOARD RESIZE DOES NOT UN-FOLLOW THE BOTTOM** (card t20261024-183405-a7de): the soft keyboard
+// **A KEYBOARD RESIZE DOES NOT UN-FOLLOW THE BOTTOM**: the soft keyboard
 // shrinks the window the reader stands in -- the keyboard moved their window, not their place -- so a
 // reader the page last saw at the live edge is still there, and the resize re-follows them onto the
-// document's end, where every later input's syncBarSpace keeps them. What used to switch the follow
-// off was the wrong measurement this card names: readerMoved's answer, taken while the viewport was
-// the keyboard's rather than the reader's. A reader up in their history (edgeSeen false) is left
-// exactly where they are, as before; a bar the app panel is hiding measures zero and gets no follow,
+// document's end, where every later input's syncBarSpace keeps them. The follow must not be switched off by
+// readerMoved's answer taken while the viewport is the keyboard's rather than the reader's. A reader up in
+// their history (edgeSeen false) is left exactly where they are; a bar the app panel is hiding measures zero
+// and gets no follow,
 // because the fold owns the reader's place across it (hiddenAtBottom, above).
 addEventListener("resize", function () {
   if (!log || !log.style) return;
@@ -7033,14 +6834,13 @@ export function autoGrow() {
   // there and would set a height of "NaNpx". The browser path is unchanged.
   if (!inp || !inp.style || typeof inp.scrollHeight !== "number") return;
   // AND NEVER WHILE THE PANEL HAS THE COMPOSER (barHidden): a textarea that is not rendered reports a
-  // scrollHeight of 0, so this used to write "0px" — see the note on barHidden.
+  // scrollHeight of 0, and writing "0px" collapses the composer — see the note on barHidden.
   if (barHidden()) return;
   inp.style.height = "auto";
-  // THE BOX'S CAP IS THE WINDOW'S, NOT THE TRANSCRIPT'S (card t20261028-043441-1e6c): it is the same 40vh
-  // the stylesheet already caps #in at, and the transcript's height is the wrong number to grow against now
-  // that the composer's own row is what takes the room from it -- a cap read off the log would shrink as the
-  // box grew and the two would chase each other. Before the shell change these were the same number
-  // (readerViewport() was innerHeight); the number is unchanged, its source is now named.
+  // THE BOX'S CAP IS THE WINDOW'S, NOT THE TRANSCRIPT'S: it is the same 40vh
+  // the stylesheet already caps #in at, and the transcript's height is the wrong number to grow against
+  // because the composer's own row is what takes the room from it -- a cap read off the log would shrink as the
+  // box grew and the two would chase each other.
   inp.style.height = Math.min(inp.scrollHeight, Math.round(innerHeight * 0.4)) + "px";
   // The bar just changed height, so what the log has to reserve changed with it.
   syncBarSpace();
@@ -7049,18 +6849,14 @@ export function autoGrow() {
 // 'oninput', not addEventListener, because every other handler on this page is assigned the same way
 // (onkeydown, onclick, onmessage) — and the DOM fake in tests/fixtures/loombot_page.ts runs this
 // script for real, so an API the fake lacks fails the suite rather than the browser.
-// THE DRAFT SURVIVES A WORKSPACE SWITCH. Asked for by Xiaohu 2026-09-23: "the input box content of one
-// workspace will be gone once I switch to another workspace and back. Please fix this so that my type for
-// each workdir is not lost when switch workspace on loombot."
+// THE DRAFT SURVIVES A SESSION SWITCH, so what a person typed for one session is not lost when they switch
+// away and back.
 //
-// Switching SESSION keeps the box now (2026-10-22, card t20261021-041736-11b3): a switch inside the document
-// saves this slot, calls `setHere` (which re-derives it) and restores the new one. It WAS a NAVIGATION when
-// this comment was written -- each session is its own URL, /a/<id> -- so the textarea was a brand new empty
-// element and whatever was typed went with the old document. Hence localStorage, keyed per session
-// ('loom.draft.' + HERE): a half-written message belongs to the conversation it was being written to, so
-// two sessions must not share one slot, and coming back has to find YOUR text rather than the last thing
-// typed anywhere. The app panel's memory is NOT here any more: which frame is open is SURFACE state, held
-// for one visit in memory only (card t20261025-022128-31f0, `visitApp` in conversation.js).
+// A switch inside the document saves this slot, calls `setHere` (which re-derives it) and restores the new
+// one. The slot is localStorage, keyed per session ('loom.draft.' + HERE): a half-written message belongs to
+// the conversation it was being written to, so two sessions must not share one slot, and coming back has to
+// find YOUR text rather than the last thing typed anywhere. The app panel's memory is NOT here: which frame is
+// open is SURFACE state, held for one visit in memory only (`visitApp` in conversation.js).
 //
 // Written on every keystroke, with no throttle: a draft is a few hundred bytes, and setItem on a string that
 // small is not measurable beside the render this page already does on every frame it is pushed.
@@ -7079,7 +6875,7 @@ export function saveDraft() {
 }
 /**
  * THE SESSION'S OWN TEXT, PUT BACK IN THE BOX -- a function because the box outlives the session it was
- * written for, now that a switch is a move rather than a load (2026-10-22, card t20261021-041736-11b3). The
+ * written for: a switch is a move rather than a load. The
  * caller saves the outgoing draft first (`saveDraft` is keyed by `HERE`) and calls this after `setHere`.
  *
  * INTO AN EMPTY BOX ONLY. Nothing else fills it today, and restoring over a more recent draft would destroy
@@ -7105,22 +6901,3 @@ autoGrow();
 // THE ONE LINE THAT TELLS THE TWO BUILDS APART. `startRemote` is a no-op in the LOCAL CLIENT, where the
 // whole call -- and the function -- is gone from the bytes.
 startRemote();
-
-/**
- * THE ACCOUNT LINE, FILLED WHERE THE ACCOUNT IS: the build wrote it with no account in it (one document
- * serves every machine - `tools/client_build.ts` `edgeView`), and only the PLATFORM knows whether this build
- * has one to put there. So the page asks its platform and does not know the difference; the LOCAL CLIENT's hook does
- * nothing because loombot's own page has no account to name, and the RELAY CLIENT resolves the lease it is carrying.
- */
-/**
- * THE ACCOUNT ROW NEEDS NO FILLING, AND THAT IS THE CHANGE (owner's ruling, 2026-11-09, card
- * t20261109-232902-a23b). Until today this page asked its platform for the machine's name and wrote it into
- * `<span class="accthost">` - `/apis/server` here, through the tunnel on the edge, whose document is built
- * ONCE for every machine and so could not carry it. THE ROW NO LONGER NAMES THE MACHINE AT ALL: what that
- * span held was an id nobody can act on (the owner's machine answers with a container's hex hostname,
- * `c0c7db018bed`), and WHICH ACCOUNT the machine belongs to is the fact the row exists for - the door
- * beside it. So the request, the short-name rule and the tooltip patch all went with the span, and
- * `platform.machineName()` went with its only caller (`shared/account_line.ts` says where the words went).
- */
-// AND NO CALL REPLACES IT: the row is rendered, not scripted - the server writes the state word from the
-// same view it writes the dot's class from, so there is nothing for this file to fill in.
