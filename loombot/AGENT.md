@@ -236,9 +236,9 @@ served URLs hashed from the bytes.
 
 `--port`, `--public-host`, `--add-dir`, `--max-processes`, `--max-inline-imgs`, `--max-tokens`,
 `--no-repl-sh` (plus `--help`/`--version`) - and the ones that stay do so because they are
-grants or capabilities (a page cannot grant itself a directory). `--scope` is gone (the scope IS the
-directory), the `--` separator is gone (loombot does not start loom), the names in `ELSEWHERE` are refused
-with WHERE THAT THING WENT, and any other name gets `notALoombotFlag` rather than "unknown option". `parseLoombotArgv` refuses in three
+grants or capabilities (a page cannot grant itself a directory). The scope IS the directory, and
+loombot does not start loom, so there is no `--` separator. Any other name gets `notALoombotFlag` - what
+loombot takes and where everything else lives - rather than "unknown option". `parseLoombotArgv` refuses in two
 passes; loombot builds the object `parseFlags` returns rather than calling it. And `parseArgs` gives a
 declared boolean `false` when its flag is ABSENT - without `default: { "repl-sh": true }` in the spec every
 agent loses its shell, a capability denied by omission.

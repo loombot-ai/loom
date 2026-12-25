@@ -23,12 +23,12 @@
 //
 //   LOOM_LIVE_RELAY=1 deno task test:live:tunnel    (or: deno test -A tests/live/relay_asset_headers.ts)
 //
-// The device id: from LOOM_DEVICE_ID if set, else derived from the relay section of a loombot config this machine
-// actually has. With neither, every test is reported ignored and a line on stderr says why - never a red that
+// The device id: from LOOM_DEVICE_ID if set, else derived from the key in the workdir's own .loom/relay.json. With neither, every test is reported ignored and a line on stderr says why - never a red that
 // means "not configured".
 import { assert, assertEquals } from "@std/assert";
 import { deviceIdOfKey } from "../../relay/admission.ts";
 import { b64urlDecode } from "../../loombot/b64.ts";
+import { readRelaySection, relayPathOf } from "../../loom/providers/config.ts";
 
 const LIVE = Deno.env.get("LOOM_LIVE_RELAY") === "1";
 const ORIGIN = Deno.env.get("LOOM_LIVE_RELAY_ORIGIN") ?? "https://loombot.ai";
@@ -39,28 +39,14 @@ const RIG_PORT = 7788;
 async function deviceId(): Promise<string | null> {
   const given = Deno.env.get("LOOM_DEVICE_ID");
   if (given) return given;
-  const home = Deno.env.get("HOME") ?? "";
-  const extra = Deno.env.get("LOOM_CONFIG");
-  const candidates = [
-    home + "/.loom/config.json",
-    home + "/.loom/loom.json",
-    // a machine whose config is not under its HOME names it here; the repo carries no personal path
-    ...(extra ? [extra] : []),
-  ];
-  for (const path of candidates) {
-    try {
-      const cfg = JSON.parse(await Deno.readTextFile(path)) as { relay?: { deviceKey?: string } };
-      const key = cfg.relay?.deviceKey;
-      // THE PORT IS NOT IN THAT FILE, so the id an unfixed rig reports is the one for `RIG_PORT`: since
-      // 2026-11-10 a server's id is `H(key, port)`, and a config file names only the key. Set
-      // `LOOM_DEVICE_ID` for an exact answer; this branch is the convenience path.
-      if (typeof key === "string" && key.length > 0) {
-        return await deviceIdOfKey(b64urlDecode(key), RIG_PORT);
-      }
-    } catch { /* keep looking */ }
-  }
+  // THE WORKDIR'S OWN RELAY FILE names the key and not the port, so the id this reports is the one for
+  // `RIG_PORT` (a server's id is `H(key, port)`). Set `LOOM_DEVICE_ID` for an exact answer.
+  try {
+    const section = readRelaySection(relayPathOf(Deno.cwd()));
+    if (section !== null) return await deviceIdOfKey(b64urlDecode(section.deviceKey), RIG_PORT);
+  } catch { /* fall through to the reason below */ }
   console.error(
-    "relay_asset_headers: no device id - set LOOM_DEVICE_ID, or run where a loombot config names one. Ignoring.",
+    "relay_asset_headers: no device id - set LOOM_DEVICE_ID, or run in a workdir whose .loom/relay.json names one. Ignoring.",
   );
   return null;
 }

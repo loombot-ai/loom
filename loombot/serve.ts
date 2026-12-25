@@ -117,13 +117,13 @@ loom-hq/docs/runner.md (the loombot sections) and loom-hq/docs/remote-access.md 
 
 /**
  * WHAT LOOMBOT TAKES, in one line, for every refusal below to end with. `USAGE` is the same list - one line
- * per flag, NO reasoning (2026-10-05): a flag's why lives in its own refusal below, which says where the
- * thing it named went, and in loom-hq/docs/runner.md and loom-hq/docs/remote-access.md. A test asserts `--help` names each
+ * per flag, NO reasoning: where everything else lives is the paragraph an unknown flag gets (below), and
+ * loom-hq/docs/runner.md and loom-hq/docs/remote-access.md. A test asserts `--help` names each
  * of these, so the two cannot drift apart without a test going red.
  *
  * ONE SENTENCE IS THE EXCEPTION, AND IT IS ABOUT THE WIRE (2026-10-10, card 28e8): the paragraph above
- * says TLS goes IN FRONT of loombot and the port is never exposed. Every OTHER why can wait for a refusal
- * that names where the thing went; this one cannot, because the mistake is not a flag spelled wrongly but
+ * says TLS goes IN FRONT of loombot and the port is never exposed. Every OTHER why can wait for the paragraph
+ * an unknown flag gets; this one cannot, because the mistake is not a flag spelled wrongly but
  * a loombot reachable from a public interface - the shape a phone reported as
  * `Not Secure - 73.169.158.72:7777`, which listening on 127.0.0.1 only makes unrepresentable
  * (loom-hq/docs/remote-access.md section 3.1).
@@ -156,37 +156,6 @@ const WHERE_THINGS_LIVE =
   "\n  the panel at this loombot's own page (saved in ~/.loom/config.json), the context window is in the" +
   "\n  model ENTRY beside them, and the scope IS the directory you started loombot in." +
   "\n  A flag that belongs to a terminal agent goes to 'loom', which is a different launcher.";
-
-/**
- * THE FLAGS THAT ARE NOT LOOMBOT'S, each with the sentence that says where the setting it names LIVES.
- *
- * REFUSED RATHER THAN ANSWERED WITH "unknown option". Each name is one a person who knows `loom` reaches for,
- * and "unknown option --model" is true, useless, and one step away from the fix, which is a PLACE TO GO
- * rather than a flag to spell differently. Checked against the RAW words before anything parses them,
- * because none of these is declared in this file.
- *
- * A name this table does not hold gets `notALoombotFlag` below, which names what was typed and carries the
- * same four destinations. Nothing is refused without saying where the thing went.
- */
-const ELSEWHERE: Record<string, string> = {
-  scope:
-    "loombot: --scope is not a loombot flag — the scope IS the directory you started loombot in." +
-    "\n    cd ~/work && loombot" +
-    "\n  A service manager writes the same thing as WorkingDirectory=/home/you/work in the unit.",
-  model:
-    "loombot: --model is not a loombot flag — the model is chosen in the panel, with the provider" +
-    '\n  it goes to. Both land in ~/.loom/config.json as an ENTRY, and the file\'s "default" names' +
-    "\n  the entry a new session runs on. 'loom providers' prints the same entries.",
-  "max-context":
-    "loombot: --max-context is not a loombot flag — the context window belongs to the MODEL ENTRY." +
-    '\n  It sits beside the model in ~/.loom/config.json ("maxContext"): 200k is Claude\'s and 32k is' +
-    "\n  a local vLLM's, and the next session uses it with no restart.",
-  resume:
-    "loombot: --resume is not a loombot flag — loombot names every session's conversation after the session." +
-    "\n  A session is started from the page or opened from the list, and its history is" +
-    "\n  <workdir>/.loom/sessions/<id>/conversation.jsonl; 'loom --resume <id>' in that directory opens" +
-    "\n  the same one.",
-};
 
 /**
  * A NAME LOOMBOT DOES NOT HAVE: what it DOES take, and where the rest lives.
@@ -223,14 +192,6 @@ type LoombotParse =
   | { kind: "help" }
   | { kind: "error"; message: string };
 
-/** `--name`, `--name=value` or a lone word: the flag's name as it was TYPED, for a refusal to quote. */
-function flagName(word: string): string | undefined {
-  if (!word.startsWith("--")) return undefined;
-  const body = word.slice(2);
-  const eq = body.indexOf("=");
-  return eq === -1 ? body : body.slice(0, eq);
-}
-
 /**
  * `loombot [options]`: argv in, everything loombot starts with out.
  *
@@ -238,10 +199,9 @@ function flagName(word: string): string | undefined {
  * refusals are the interesting part of this file, and a parser that calls `Deno.exit` can only be tested
  * by spawning a process. `main` owns the printing and the exit code.
  *
- * THREE STEPS. `--` first, because `parseArgs` would take everything after it as words nobody reads. Then
- * every flag that is not loombot's, BY NAME, checked against the RAW words -- so the refusal quotes the flag
- * exactly as it was typed. Only then are loombot's own flags parsed, and an undeclared one is recorded and
- * refused rather than answered with "unknown option" alone.
+ * TWO STEPS. `--` first, because `parseArgs` would take everything after it as words nobody reads. Then
+ * loombot's own flags are parsed, and an undeclared one is recorded and refused with what loombot takes and
+ * where everything else lives, rather than answered with "unknown option" alone.
  *
  * AND THE DIRECTORY A RELATIVE PATH RESOLVES AGAINST IS AN ARGUMENT (`cwd`), not a `Deno.cwd()` read
  * inside. `Deno.cwd()` is a PROCESS global and `deno test --parallel` runs every file in ONE process,
@@ -251,10 +211,6 @@ function flagName(word: string): string | undefined {
 export function parseLoombotArgv(argv: string[], cwd: string = Deno.cwd()): LoombotParse {
   // `--` FIRST, because `parseArgs` would take every word after it as a positional this file never sees.
   if (argv.includes("--")) return { kind: "error", message: notALoombotFlag("--") };
-  for (const word of argv) {
-    const refused = ELSEWHERE[flagName(word) ?? ""];
-    if (refused !== undefined) return { kind: "error", message: refused };
-  }
 
   // RECORDED rather than exited on, for the reason above. `loom`'s posture otherwise: a flag nobody
   // declared is a typo, and silently ignoring one means a server that does not do what was asked and never
@@ -381,8 +337,8 @@ export function parseLoombotArgv(argv: string[], cwd: string = Deno.cwd()): Loom
  *
  * **THE WINDOW AND THE TURN CAP COME FROM THE MODEL'S ENTRY**, passed in with the spec. Both numbers are
  * properties of a model -- 200k is Claude's, 32k is a local vLLM's, and a machine that runs three models
- * has three answers -- so neither has any business on a daemon's command line: `--max-context` is refused
- * (`ELSEWHERE`) and the entry is where the window lives. `agent.maxContext` is therefore the DEFAULT and
+ * has three answers -- so neither has any business on a daemon's command line: loombot has no `--max-context`, and
+ * the entry is where the window lives. `agent.maxContext` is therefore the DEFAULT and
  * the entry BEATS it; the turn cap keeps the flag first (`--max-tokens`, which IS loombot's), because a flag
  * is this run's decision and the entry is the standing one.
  *
@@ -650,8 +606,7 @@ export async function main(argv: string[]): Promise<number> {
   //
   // IT IS ALSO WHY THERE IS NO FLAG FOR IT. A shell already says it (`cd`) and a service manager already
   // says it (`WorkingDirectory=`), so a second spelling would be a second answer to "where does this loombot
-  // work" - and the refusal for `--scope` names both of those rather than the flag it does not want
-  // (`ELSEWHERE`).
+  // work".
   //
   // **REAL PATH.** Every confinement check below is a string comparison against this value, so a scope
   // spelled through a symlink (/tmp on macOS is /private/tmp; a symlinked checkout) would match nothing and
@@ -832,9 +787,7 @@ export async function main(argv: string[]): Promise<number> {
       const relayHost = new URL(relayConfig.url).host;
       if (!publicHosts.includes(relayHost)) publicHosts.push(relayHost);
       // THE LEASE COMES FROM THIS WORKDIR'S OWN FILE (`account.ts` `readLease`), which is what makes a dev
-      // loombot dial on the dev lease and a prod loombot on prod's. THERE IS NO OTHER SOURCE AND NO FALLBACK:
-      // the machine-level `config.relay.lease` this once fell back to is not a field any more, so a
-      // hand-pasted one is refused when the config is parsed rather than picked up here.
+      // loombot dial on the dev lease and a prod loombot on prod's. THERE IS NO OTHER SOURCE AND NO FALLBACK.
       // Whether this machine MAY dial on the lease it gets is decided in ONE place,
       // `startRelay`, beside its check on the id the url names: absence, expiry and another device's lease
       // are one answer there, and a refusal to dial is a null carrying the sentence that explains it.

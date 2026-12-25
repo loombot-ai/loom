@@ -17,8 +17,7 @@ import { assert, assertEquals, assertRejects, assertThrows } from "@std/assert";
 import { join } from "@std/path";
 import {
   ConfigError,
-  parseConfig,
-  readConfig,
+  parseRelay,
   readRelaySection,
   relayPathOf,
   writeConfig,
@@ -53,26 +52,13 @@ async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
 }
 
 Deno.test("relay: a workdir's address and key round-trip through its own relay file", async () => {
-  await withHome(async (home) => {
+  await withHome(async () => {
     const scope = await scratchDir("loom-relay-scope-");
     try {
       const path = relayPathOf(scope);
       writeRelaySection(path, { url: URL, deviceKey: KEY });
       assertEquals(readRelaySection(path), { url: URL, deviceKey: KEY });
       assertEquals(relayConfigOf({ scope }), { url: URL, deviceKey: KEY });
-      // THE MACHINE FILE IS NOT A SOURCE: a section there is read by nothing - not even when the
-      // workdir has no file of its own (the next test pins that half).
-      writeConfig({ providers: {}, relay: { url: URL, deviceKey: KEY } }, { home });
-      assertEquals(
-        readConfig({ home }).relay,
-        { url: URL, deviceKey: KEY },
-        "the machine file still parses - it is simply not read for a relay",
-      );
-      assertEquals(
-        relayConfigOf({ scope }),
-        { url: URL, deviceKey: KEY },
-        "the workdir file still wins",
-      );
     } finally {
       await Deno.remove(scope, { recursive: true }).catch(() => {});
     }
@@ -80,8 +66,7 @@ Deno.test("relay: a workdir's address and key round-trip through its own relay f
 });
 
 Deno.test("relay: a half-written section is refused by the field it is missing", () => {
-  const parse = (relay: unknown) =>
-    parseConfig(JSON.stringify({ providers: {}, relay }), "config.json");
+  const parse = (relay: unknown) => parseRelay(relay, "relay.json");
   // A machine that names a relay but no key would dial, hand over a hello no phone could pin, and look up.
   assertThrows(() => parse({ url: URL }), ConfigError);
   assertThrows(() => parse({ deviceKey: KEY }), ConfigError);
@@ -101,36 +86,10 @@ Deno.test("relay: a workdir that is not registered with one has no relay to dial
       assertEquals(relayConfigOf({ scope }), null);
       writeConfig({ providers: {} }, { home });
       assertEquals(relayConfigOf({ scope }), null);
-      // AND THE MACHINE FILE CANNOT STAND IN FOR IT: this is the rule with no exception clause.
-      writeConfig({ providers: {}, relay: { url: URL, deviceKey: KEY } }, { home });
-      assertEquals(relayConfigOf({ scope }), null, "a machine section is not a workdir's");
     } finally {
       await Deno.remove(scope, { recursive: true }).catch(() => {});
     }
   });
-});
-
-/**
- * A `lease` IS NOT A FIELD OF THIS SECTION: it is refused as an unknown field, BY NAME, with the two fields the
- * section does take - a field a person could paste a lease into and believe. Absence is the normal state: a
- * machine with no subscription relays nothing and says nothing.
- */
-Deno.test("relay: a `lease` in the section is REFUSED by name, and the section is url + deviceKey", () => {
-  const parse = (extra: Record<string, unknown>) =>
-    parseConfig(
-      JSON.stringify({ providers: {}, relay: { url: URL, deviceKey: KEY, ...extra } }),
-      "config.json",
-    );
-  assertThrows(
-    () => parse({ lease: "loom-lease.v1." + "A".repeat(8) + "." + "B".repeat(8) }),
-    ConfigError,
-    "unknown field - relay takes url and deviceKey",
-  );
-  assertEquals(
-    parse({}).relay,
-    { url: URL, deviceKey: KEY },
-    "the two fields it does take, unchanged",
-  );
 });
 
 /**
@@ -142,7 +101,7 @@ Deno.test("relay: a `lease` in the section is REFUSED by name, and the section i
  * key derives - the form BOTH ends read (`relay/device_url.ts`).
  */
 Deno.test("relay: a workdir with no file at all is given one, and its address names the id its key makes", async () => {
-  await withHome(async (home) => {
+  await withHome(async () => {
     const scope = await scratchDir("loom-relay-mint-");
     try {
       const path = relayPathOf(scope);
@@ -183,9 +142,6 @@ Deno.test("relay: a workdir with no file at all is given one, and its address na
 
       // A SECOND ASK IS THE SAME MACHINE: an identity is minted once, not once per press.
       assertEquals(await relaySectionFor({ scope, port: PORT }), minted, "no second key");
-      // AND A MACHINE FILE CANNOT STAND IN FOR IT: that is not this workdir's section, and it never was.
-      writeConfig({ providers: {}, relay: { url: URL, deviceKey: KEY } }, { home });
-      assertEquals(await relaySectionFor({ scope, port: PORT }), minted);
     } finally {
       await Deno.remove(scope, { recursive: true }).catch(() => {});
     }

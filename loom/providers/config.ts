@@ -204,7 +204,7 @@ export const PROTOCOL_INFO: Record<ProviderProtocol, ProtocolInfo> = {
  * nothing that could be dispatched. A vendor spelled as a protocol is what the day was lost to, and a table
  * of label/endpoint/keyEntry cannot repeat it: no branch anywhere asks whether a name is `siliconflow`.
  *
- * IT IS DATA THE FORM FILLS ITSELF FROM: a `datalist` of suggestions under the baseUrl box, and choosing
+ * IT IS DATA THE FORM FILLS ITSELF FROM: a menu of suggestions under the baseUrl box, and choosing
  * one writes the entry's `baseUrl` and `keyEntry` - which is what makes the endpoint and the key entry one
  * answer rather than two (Xiaohu: "choosing one fills BOTH"). Typing is still what it was: any endpoint
  * a person names is accepted, because nothing here validates services.
@@ -342,25 +342,12 @@ export interface LoomConfig {
    */
   default?: string;
   providers: Record<string, ProviderEntry>;
-  /**
-   * READ BY NOTHING (2026-10-18). The relay this machine dials is the WORKDIR's (`relayPathOf`
-   * `<scope>/.loom/relay.json`), and this field survives only because the file it belongs to still parses
-   * one: nothing falls back to it, migrates from it or warns about it, which is the hard cut Xiaohu decided
-   * (relay has no released users). A `relay` section here is simply not read.
-   *
-   * AND IT TAKES `url` AND `deviceKey` AND NOTHING ELSE (2026-11-04). The section used to carry a `lease`
-   * as well - the machine's one entitlement slot, which `account.ts` `readLease` stopped falling back to on
-   * 2026-10-18, so the field was already read by nothing while the parser went on accepting it. It is refused
-   * now, by name, like any other unknown field: a hand-pasted lease dies where it is written rather than
-   * sitting in a file looking like a source of something.
-   */
-  relay?: RelayConfig;
 }
 
 const CONFIG_DIR = ".loom";
 const CONFIG_NAME = "config.json";
 
-const TOP_FIELDS = ["default", "providers", "relay"];
+const TOP_FIELDS = ["default", "providers"];
 const ENTRY_FIELDS = [
   "protocol",
   "model",
@@ -460,11 +447,8 @@ export function parseRelay(raw: unknown, path: string): RelayConfig {
  * (`socket closed: code=1000 reason='replaced by a newer connection'`, measured 2026-10-18; the identity
  * became `H(key, port)` on 2026-11-10, card t20261110-214539-c416).
  *
- * ABSENT IS A NORMAL STATE AND AN UNCONDITIONAL RULE: a workdir with no section dials nothing. Nothing
- * here reads the machine file - not to fall back, not to migrate, not to warn - so `relayConfigOf` has one
- * source and no exceptions. A `relay` section left in `~/.loom/config.json` is simply not read by anything
- * (Xiaohu, 2026-10-18: relay has no released users, a hard cut is cleaner, and a once-only migration is code
- * nothing ever tests), which is also what makes a rollback a copy.
+ * ABSENT IS A NORMAL STATE AND AN UNCONDITIONAL RULE: a workdir with no section dials nothing, and
+ * `relayConfigOf` has this one source and no exceptions.
  *
  * **AND NOTHING HERE CREATES ONE EITHER** (2026-10-19). A workdir that has never bound must be able to GET
  * an identity, and that is `loombot/account.ts` `relaySectionFor` - reached from exactly two places, the
@@ -686,7 +670,6 @@ export function parseConfig(text: string, path: string): LoomConfig {
     }
     config.default = o.default.trim();
   }
-  if (o.relay !== undefined) config.relay = parseRelay(o.relay, path);
   if (o.providers !== undefined) {
     if (o.providers === null || typeof o.providers !== "object" || Array.isArray(o.providers)) {
       throw bad(

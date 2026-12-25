@@ -500,7 +500,7 @@ export async function forgetAccount(deps: AccountDeps): Promise<void> {
   }
   const lease = leasePath(deps);
   if (lease !== null) {
-    // AND ONLY WHEN IT IS THIS STACK'S (2026-10-18). A workdir has ONE lease slot now, so a sign-out that
+    // AND ONLY WHEN IT IS THIS STACK'S (2026-10-18). A workdir has ONE lease slot, so a sign-out that
     // deleted the file blind would take the OTHER stack's lease with it - the thing per-stack storage
     // existed to prevent. The origin inside the file is the guard, exactly as it is on the read path.
     const held = await readLeaseFile(lease, deps.origin);
