@@ -129,7 +129,7 @@ Deno.test("a changed test FIXTURE selects everyone who uses it, and is not itsel
 });
 
 Deno.test("a change NOTHING imports selects nothing: a typo is not a wildcard", () => {
-  const unimported = "tools/turn_latency.ts";
+  const unimported = "tools/bedrock_cache_probe.ts";
   assert(
     !GRAPH.has(unimported),
     unimported + " is in the graph now — a real unimported file is the case here, so pick another",
@@ -457,7 +457,7 @@ Deno.test("a change behind a TYPE edge still selects something: the check bucket
     "loom/sessions.ts",
     "loom/providers/types.ts",
     "relay/peer/noble_entry.ts",
-    "tools/turn_latency.ts",
+    "tools/bedrock_cache_probe.ts",
   ];
   for (const f of cases) {
     const q = plan([f], GRAPH, TESTS);
@@ -562,10 +562,10 @@ Deno.test("a known module selects its known test and NOT an unrelated one", () =
 });
 
 Deno.test("an unreachable changed source is REPORTED, not silently dropped", () => {
-  const changed = ["loom/sessions.ts", "tools/turn_latency.ts"];
+  const changed = ["loom/sessions.ts", "tools/bedrock_cache_probe.ts"];
   const { all } = plan(changed, GRAPH, TESTS);
   // A source nothing imports and no test loads is the silent gap: it must come back NAMED.
-  assertEquals(unreached(changed, all), ["tools/turn_latency.ts"]);
+  assertEquals(unreached(changed, all), ["tools/bedrock_cache_probe.ts"]);
   // A CHANGED TEST FILE IS NEVER A GAP: it selects itself, so naming it would be a lie about the run.
   assertEquals(unreached([SESSIONS_TEST], plan([SESSIONS_TEST], GRAPH, TESTS).all), []);
   // ...and neither is a support file the map expands to real suites.

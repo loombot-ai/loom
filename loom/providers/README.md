@@ -323,8 +323,7 @@ it either.
 **WHY THERE IS NO REFRESH — THE ONE PARAGRAPH TO READ BEFORE CHANGING ANY OF THIS.** Codex CLI renews the
 token; `chatgpt.ts` does not, and the reason is not laziness.
 
-**AND HOW LONG IT ACTUALLY LASTS — MEASURED 2026-11-06 FROM A REAL SIGN-IN.** Measured on the owner's own `auth.json`
-(`deno run -A tools/codex_auth_shape.ts`): the `id_token` — identity, not the API credential — has an hour,
+**AND HOW LONG IT ACTUALLY LASTS — MEASURED 2026-11-06 FROM A REAL SIGN-IN.** Measured on the owner's own `auth.json`: the `id_token` — identity, not the API credential — has an hour,
 and **the `access_token`, the one that goes on the wire, has TEN DAYS** (`exp` = 2026-11-16 on a sign-in made
 on the 6th). So "sign in again" is a ~10-day event, the block shows that date, and the token in the file a
 person signs in for is the one the endpoint checks.

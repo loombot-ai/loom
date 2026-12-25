@@ -184,8 +184,7 @@ Deno.test("library front matter: red as written, still red after deno fmt indent
 
 Deno.test("library front matter: kind and a long description are not required, and every entry's as_of is", () => {
   // `kind` IS NOT REQUIRED, and that is a decision (card t20261108-193153-57a1): nothing declares one and no
-  // reader reads one - `kind` in `tools/library_inventory.ts` included - and `description` is what a reader
-  // selects on.
+  // reader reads one, and `description` is what a reader selects on.
   assertEquals(
     frontMatterProblems(entry(["name: e", "description: d", "as_of: 2026-11-08"])),
     [],

@@ -37,12 +37,6 @@ const WRITER = /\b(?:write|append|create|createNew|truncate)\s*:\s*true\b/;
  */
 const ALLOWED: { file: string; call: string; why: string }[] = [
   {
-    file: "tools/sessreview/trace_turn_cost.ts",
-    call: '"/whole/trace/trace.jsonl"',
-    why:
-      "a TraceFile this tool wrote into its own temp dir a moment ago - not a run folder, never gzipped",
-  },
-  {
     file: "loom/runtime_check.ts",
     call: "Deno.readTextFile(file)",
     why:

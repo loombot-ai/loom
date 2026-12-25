@@ -457,11 +457,6 @@ export const LEDGER: Record<string, Judgment> = {
     why:
       "ONE DECLARATION, TWO SHAPES, BOTH DERIVED: the tally state's `verdict` union and the verdict tool's\n      schema enum are the same two outcomes, and the schema derives its enum from the exported\n      VERDICT_OUTCOMES constant beside the union (rules.ts). The scanner reads source text, so it still sees\n      the literal inside the constant; the derivation is the judgment.",
   },
-  "duplicate: .git, node_modules": {
-    verdict: "distinct",
-    why:
-      "TWO TOOLS, THE SAME TWO NAMES, AND NO EDGE BETWEEN THEM: tools/check_tree.ts walks a tree and tools/prose_paths.ts scans a report, each answering for its own config (both have their own exclude). The idea is the same and the decision is not - neither tool reads the other, and a future third name belongs in whichever tool needs it first (card t20261019-120110).",
-  },
   "duplicate: id, owner": {
     verdict: "distinct",
     why:

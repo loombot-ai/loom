@@ -66,4 +66,4 @@ subject that is still in this checkout.
 - `writing-a-tool-module` — KEEP. A module's `spec` is typed `Record<string, Omit<ToolSpec, "name" | "server">>`
   (`loom/repl/js_repl.ts:1106`) exactly as the entry says, and `example.ts` beside it is the module it quotes.
 - `writing-payloads-in-repl-code` — KEEP. `literal` is a formal parameter of the compiled body and per call
-  (`loom/repl/repl.ts`), and `deno task census:repl-payloads` still exists (`deno.json:14`).
+  (`loom/repl/repl.ts`).

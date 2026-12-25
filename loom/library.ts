@@ -251,10 +251,9 @@ function frontMatter(
  *    written — measured, stage one below — and the very next fmt run is what turns "the salvage reader is
  *    answering" into "the field is gone".
  *  - `kind` is NOT required, and that is a decision rather than an omission. Nothing declares one (measured
- *    2026-10-19: 0 of the 481 entry files in both roots) and nothing reads one — `kind` in
- *    `tools/library_inventory.ts` included. A field with no writer and no reader cannot be required; a file
- *    that declares one must carry it back, which is the rule above and not a second rule. The rename did
- *    not add one: it REMOVED the place a kind used to live (the file name), and `description` carries the
+ *    2026-10-19: 0 of the 481 entry files in both roots) and nothing reads one. A field with no writer and
+ *    no reader cannot be required; a file that declares one must carry it back, which is the rule above and
+ *    not a second rule. The rename did not add one: it REMOVED the place a kind used to live (the file name), and `description` carries the
  *    selection job instead.
  *  - `keywords` is NOT in `FRONT_MATTER_FIELDS`, and that is the same distinction: that list is the
  *    ONE-LINE fields, and `frontMatter` answers a list with the empty string — so the "declared and comes
@@ -501,10 +500,7 @@ export interface SubEntry {
  * IT WAS TWO FUNCTIONS, AND THAT WAS THE BUG (card `t20261108-222122-10d2`). `listEntries` answered "what
  * is an entry in this folder" one FILE per line, for the prompt and for the tools; this one answered it one
  * FOLDER per line, for `read(<folder>)`. Two walks, two granularities, two truths: a folder holding both
- * `README.md` and `AGENT.md` was TWO lines in every prompt and ONE row in a folder read. `listEntries` is
- * DELETED rather than kept as a caller: the tools that need FILE-level counts (`tools/library_tree.ts`,
- * `tools/library_inventory.ts`) expand a folder with their own `ENTRY_FILES` loop, because that is a
- * question about one folder's files and not a second answer to "what is an entry".
+ * `README.md` and `AGENT.md` was TWO lines in every prompt and ONE row in a folder read.
  *
  * A SUB-ENTRY IS A CHILD FOLDER HOLDING AN ENTRY FILE (`ENTRY_FILES`) — the same rule `search`'s `entryOf`
  * and the doctor walk by — so an asset folder beside an entry (`scripts/`, `fixtures/`) is not a row, and a
