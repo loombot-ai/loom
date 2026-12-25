@@ -6658,11 +6658,11 @@ export function syncBarSpace() {
   // is nothing to raise and no document to scroll past.
   if (atBottom) readerScrollTo(readerHeight());
 }
-// **THE SHELL IS THE VISUAL VIEWPORT** — the height the on-screen keyboard leaves, read from the one
-// number that reports it: `visualViewport.height`, written to `--vvh` and read by `html { height:
-// var(--vvh, 100%) }` (shared/panel.css). The composer is the shell's last grid row, so when the keyboard
-// takes 336px of the window the shell is 336px shorter and the composer is the first thing the keyboard
-// does not cover.
+// **THE SHELL IS THE VISUAL VIEWPORT'S BAND** — the height the on-screen keyboard leaves and the pan
+// that puts it there, read from the two numbers that report them: `visualViewport.height` and `.offsetTop`,
+// written to `--vvh` and `--vvt` and read by `body { margin-top: var(--vvt, 0px); height: var(--vvh, 100%)
+// }` (shared/panel.css). The composer is the shell's last grid row, so when the keyboard takes 336px of
+// the window the shell is 336px shorter and the composer is the first thing the keyboard does not cover.
 //
 // NOTHING HERE ASKS "ARE THE KEYS UP", and there is no margin to add or clear: the shell's height IS what
 // is on screen. The old correction raised the bar by `layout − (offsetTop + vv.height)` over a shell that
@@ -6672,10 +6672,14 @@ export function syncBarSpace() {
 // was left standing at the keyboard's height after the keyboard closed; this is a px read from
 // `visualViewport` at the moment of the event that changed it, so nothing is ever left standing.
 //
-// `visualViewport.offsetTop` IS NOT READ: the shell is anchored to the TOP of the layout viewport, and
-// the caret (in the composer, the shell's last row) sits inside the shell — iOS has no reason to pan the
-// visual viewport over a page that is only as tall as the visible area. If a pan is ever seen on the
-// phone (the composer pushed off the top), that is the number to read next.
+// **`visualViewport.offsetTop` TOO** — iOS PANS the visual viewport over the layout viewport to keep the
+// caret in view when the keyboard opens (measured: the visible band is `[offsetTop, offsetTop + height]`,
+// 336 + 343 of a 679 layout — not `[0, height]`). So the shell is PLACED AT THAT BAND: `--vvt` is the
+// offset (`body { margin-top }`), `--vvh` the band's height. Without the offset the shell sits at the
+// layout's top and the band the phone shows is its last slice — the composer at the top of the screen
+// with blank under it (the 2026-12-26 phone report).
+//
+// ONE BAND, TWO NUMBERS, read at the event that changed them.
 function sizeShell() {
   var vv = typeof visualViewport !== "undefined" && visualViewport ? visualViewport : null;
   if (!vv) return;
@@ -6684,6 +6688,13 @@ function sizeShell() {
   var dcm = document.documentElement;
   if (!dcm || !dcm.style) return;
   dcm.style.setProperty("--vvh", h + "px");
+  // the visible band's top; a negative or NaN reading is no pan, and a band that would run past the
+  // LAYOUT viewport's bottom is clamped to it (t + h > L would clip the composer: nothing is scrollable)
+  var t = Math.round(Number(vv.offsetTop));
+  if (!Number.isFinite(t) || t < 0) t = 0;
+  var L = Math.round(Number(dcm.clientHeight));
+  if (Number.isFinite(L) && L > 0) t = Math.min(t, Math.max(0, L - h));
+  dcm.style.setProperty("--vvt", t + "px");
   // THE LOG JUST CHANGED HEIGHT under the reader: one at the bottom stays at the bottom (syncBarSpace),
   // one up in their history is not moved.
   syncBarSpace();

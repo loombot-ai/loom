@@ -730,6 +730,10 @@ export function runPage(
   opens: string[];
   /** Every address move the page made (`pushState`/`replaceState`), in order, as the browser would. */
   address: { how: string; url: string }[];
+  /** THE LAYOUT VIEWPORT'S HEIGHT, as `documentElement.clientHeight`: sizeShell clamps `--vvt` to it. */
+  dcm: (n: number) => void;
+  /** The visual viewport's offset from the layout viewport's top, as `vv.offsetTop`. */
+  vvTop: (n: number) => void;
   /** The visual viewport's height, as `vv.height` -- by default the same slot innerHeight reads. */
   vvHeight: (n: number) => void;
   /** Fire the page's visualViewport listeners for one event type, as the browser would. */
@@ -756,6 +760,8 @@ export function runPage(
   // setter goes out on the bag, because the thing the gap probe exists to measure is the viewport
   // CHANGING SIZE under the reader (a soft keyboard opening), and a constant cannot say that.
   let viewportH = opts.innerHeight ?? 800;
+  // THE LAYOUT VIEWPORT's height, `documentElement.clientHeight` — the same value unless a test moves it.
+  let documentElementH = opts.innerHeight ?? 800;
   // THE VISUAL VIEWPORT, mocked the way the phone measures it: offsetTop/pageTop plain, height the same
   // mutable slot innerHeight reads (the phone reports the visual viewport there), listeners recorded so a
   // test can fire what the page registered. The default height is the reported viewport.
@@ -886,6 +892,10 @@ export function runPage(
     // `style` is where the page writes `--vvh` (its shell height, from visualViewport.height) -- the same
     // setProperty surface body.style carries.
     documentElement: {
+      // THE LAYOUT VIEWPORT's height: sizeShell clamps the band's top to it (`t + h <= clientHeight`).
+      get clientHeight() {
+        return documentElementH;
+      },
       style: {
         props: {} as Record<string, string>,
         setProperty(k: string, v: string) {
@@ -1534,6 +1544,8 @@ export function runPage(
       for (const [t, fn] of nodes.log.elListeners) if (t === "scroll") fn(e);
     },
     innerHeight: (h: number) => void (viewportH = h),
+    dcm: (n: number) => void (documentElementH = n),
+    vvTop: (n: number) => void (fakeVV.offsetTop = n),
     vvHeight: (n: number) => void (vvHeight = n),
     vv: (type: string, e: unknown = {}) => {
       for (const [t, fn] of vvListeners) if (t === type) fn(e);
