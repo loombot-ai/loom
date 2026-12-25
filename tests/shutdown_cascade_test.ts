@@ -89,9 +89,22 @@ async function heard(fifo: string, shell: ShellWorker): Promise<number[]> {
  * injected clock in `tests/shutdown_report_test.ts`, and against a deliberately slow removal below.
  */
 function shape(line: string): string {
+  const phase = "(?:workers|temp dir) [\\d.]+m?s(?: so far)?";
   return line.replace(/pid \d+/g, "pid N").replace(/in [\d.]+m?s/g, "in T")
-    .replace(/ — (workers|temp dir) [\d.]+m?s( so far)?/g, "");
+    .replace(new RegExp(" — " + phase + "(?:, " + phase + ")*", "g"), "");
 }
+
+Deno.test("shape: BOTH phases go, as the report joins them", () => {
+  // The line a loaded full suite produced, when the workers AND the temp dir each cleared the floor.
+  assertEquals(
+    shape("run api — closed in 147ms — workers 79ms, temp dir 68ms"),
+    "run api — closed in T",
+  );
+  assertEquals(
+    shape("run api — closed in 1.2s — workers 79ms, temp dir 0.9s so far"),
+    "run api — closed in T",
+  );
+});
 
 /**
  * A real repl inside a real agent, through the agent's own `repl_run`.
