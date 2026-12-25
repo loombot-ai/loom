@@ -179,7 +179,7 @@ export function jwtClaims(token: string): Wire | undefined {
  *       "last_refresh": "2026-11-06T02:00:00Z" }
  *
  * **THE LAST TWO KEYS IN `tokens` ARE NOT READ, AND THAT IS A DECISION** (measured on a real file,
- * 2026-11-06, `deno run -A tools/codex_auth_shape.ts`): this provider reads `access_token`, `refresh_token`,
+ * 2026-11-06): this provider reads `access_token`, `refresh_token`,
  * `account_id` and the `id_token`'s claims — the four the wire needs — and nothing reads `oauth_provenance`
  * or `login_owner_id`, whose meaning is Codex CLI's business. They are left alone rather than guessed at;
  * a provider that read them would be asserting something about a proto it has never seen the schema of.

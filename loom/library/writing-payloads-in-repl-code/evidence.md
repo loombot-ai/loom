@@ -4,7 +4,7 @@ Part of the `writing-payloads-in-repl-code` entry: [README.md](README.md) says w
 
 ## Not rare: 390 parse failures in 35,489 calls (1.10%)
 
-Counted 2026-10-19 over the whole corpus with `deno task census:repl-payloads --json` — 4 sessions trees,
+Counted 2026-10-19 over the whole corpus — 4 sessions trees,
 714 trace files, 726 MB, 2026-09-29 to 2026-10-19:
 
     35489 repl_run calls        390 that never PARSED — 1.10%, about 20 a day

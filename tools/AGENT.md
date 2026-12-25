@@ -1,6 +1,6 @@
 ---
 name: tools
-description: Read before adding, moving or deleting a file under tools/ - what deno.json actually runs and what is hand-run by design, the rigs a reachability census calls dead, the new typecheck that makes every file a root, the two hooks, what the release tools cost the disk, and the four rigs nothing in the tree names.
+description: Read before adding, moving or deleting a file under tools/ - what deno.json actually runs and what is hand-run by design, the rigs a reachability census calls dead, the new typecheck that makes every file a root, the two hooks, what the release tools cost the disk, and the rigs no task or README names.
 as_of: 2026-10-19
 ---
 
@@ -9,45 +9,39 @@ as_of: 2026-10-19
 When writing a path here: say WHICH TREE it is in (`loom-hq/apps/loom-relay/tools/dev_stack.ts`) - a bare
 `apps/` or `relay/worker/…` fails `ls` here, and the relay's Worker tools moved to the sibling repo.
 
-## What is here, and what actually runs it (measured 2026-10-19)
+## What is here, and what actually runs it
 
-23 `.ts` at the top level, `tools/hooks/` (two POSIX `sh` files, no extension - `deno fmt`/`deno lint` never
-touch them) and `tools/sessreview/` (5 `.ts` + README). **Only a task or a README turns most of them into a
-door somebody walks through**.
+`.ts` files at the top level and `tools/hooks/` (two POSIX `sh` files, no extension - `deno fmt`/`deno lint`
+never touch them). **Only a task or a README turns most of them into a door somebody walks through**.
 
 `deno.json` runs these, and the task name IS the documented door:
 
-    check          deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task test:all
+    check          fmt, lint, check_tree.ts, probes, the gates, then test:changed
     typecheck      deno run -A tools/check_tree.ts          [--explain | --list]
     test           tools/test_changed.ts        (the DEFAULT: only the tests a change can affect)
-    test:all       disk_gate.ts && run_tests.ts (the whole suite, and what `check` runs)
+    test:all       disk_gate.ts && run_tests.ts (the whole suite)
     test:changed   tools/test_changed.ts        audit:lists   tools/list_audit.ts
     test:range     tools/deno_range.ts           (the newest published 2.x: sections above, `--help`)
-    paths:prose    tools/prose_paths.ts         disk          tools/disk_gate.ts
-    library:plan|tree|inventory                 traces:audit|segments|upload   tools/trace_*.ts
-    census:repl-payloads  census:state-lines     build   tools/page_build.ts
+    disk           tools/disk_gate.ts           traces:audit|segments   tools/trace_segments.ts
+    build          tools/page_build.ts
     package        tools/package.ts             release:r2    tools/release_r2.ts
-    smoke, latency (tools/turn_latency.ts), hooks:install
+    smoke, hooks:install
 
 Everything else here is hand-run on purpose, from its own header or its README: `account_e2e.ts`,
-`bedrock_cache_probe.ts`, `codex_auth_shape.ts` (a sign-in probe: prints the SHAPE of Codex
-CLI's `auth.json` — keys, JWT claims, `exp` — and never a token byte), `sessreview/*` (`README.md`), `fake_store.ts`
-(imported by `trace_upload.ts`), `client_build.ts` (imported by `page_build.ts`), and the four below.
+`bedrock_cache_probe.ts`, `fake_store.ts` (imported by `tests/trace_upload_test.ts`), `client_build.ts`
+(imported by `page_build.ts`), and the two below.
 
-## The four files nothing in the tree names
+## The two hand-run files no task or README names
 
-    tools/stream_live_check.ts   tools/trace_e2e.ts   tools/viewer_page_probe.ts
-    tools/sessreview/trace_turn_cost.ts
+    tools/trace_e2e.ts   tools/viewer_page_probe.ts
 
-`git grep -l` for each name (with and without the extension, everywhere including `docs/`) finds only the
-file itself. They are the weakest of the hand-run set: deliberate only by location. The card that counted
-them (t20261019-101809-592b, `19 hand-run tools rigs of the 54`) named these four as the ones with no
-citation at all.
+Only a comment names `trace_e2e.ts` (`shared/settings_view.ts`); nothing names `viewer_page_probe.ts`.
+They are the weakest of the hand-run set: deliberate only by location.
 If you keep one, put a usage line in its header; that is what makes it a rig and not a leftover.
 
 **A census will call these dead, and it is right about reachability and wrong about purpose.** The rule,
 paid for twice (2026-10-05 and again tonight): before deleting a candidate, ask WHO RUNS IT and whether it
-produced anything still cited. Ten `.ts` here have neither an importer nor a `deno.json` task.
+produced anything still cited.
 
 ## `check_tree.ts` - the type gate
 
@@ -98,17 +92,9 @@ spawned fixtures, the MCP servers, the hand-run tools, the `loadTools` payloads.
 ## Adding a tool adds rows to the gate
 
 `deno task audit:lists` (`tools/list_audit.ts`) fails on an unjudged duplicate list/union, and it must be
-run **on the branch that adds the tool** - `tools/library_inventory.ts` was written, merged and shipped RED
-in three rows of its own file (a copy of `ENTRY_FILES`, a copied extension set, a shadow-union) because the
-gate belonged to the previous card. Derive the union from the list the report enumerates, and import the
+run **on the branch that adds the tool**, or the new tool's own copies (a list, an extension set, a
+shadow-union) land red. Derive the union from the list the report enumerates, and import the
 shared constants.
-
-`tools/prose_paths.ts` is deliberately a REPORT, not a gate: most of the ~33 absent paths it finds in
-comments MUST stay absent (dated records, fixture names, `git show <sha>:<path>`). A report that names its
-own examples must exclude them (`NAMES_THE_EXAMPLES` in `prose_paths.ts`, for the same reason). Three
-readings of the same command on the same day differ (the tool's header says 1257 comment sites / 31
-absent, the entry beside it says 1279 / 32, tonight's run says **1285 / 33**) - quote the reading, with the
-command, and never the rounded memory of one.
 
 ## `tools/test_changed.ts` IS `deno task test`, and its failures are silent
 
@@ -155,30 +141,11 @@ marker for a member that has been reparented, and only answers once the port ref
 
 ## Verified stale tonight (kept as entries, corrected here)
 
-- `hand-run-rigs-are-not-dead-code`'s evidence column: `stream_live_check.ts` "cited in docs" and
-  `viewer_page_probe.ts` "cited in docs/release.md" - no file outside `tools/` names either, with or
-  without the `.ts` (2026-10-19).
+- `hand-run-rigs-are-not-dead-code`'s evidence column: `viewer_page_probe.ts` "cited in docs/release.md" -
+  no file outside `tools/` names it, with or without the `.ts` (2026-10-19).
 - `relay-phone-scroll-jump`: the scroll logic lives in `client/panel.js` and `shared/*.ts`.
 - `packaging-loom-artifacts`: the `TIMINGS` line it says a new test must add does not exist; there is no lane
   table.
 - `loom-test-lanes`, `loom-suite-slow-tail`, `agents-run-fast-not-the-gate` quote `deno task check` without
   the `check_tree.ts` step added 2026-10-19.
 - `phone-page-on-the-account-origin`: `tools/page_build.ts` builds `loombot/page_assets.json` only.
-
-## `census:state-lines` - a state line against the folder it sits in (2026-10-20)
-
-    deno task census:state-lines -- ~/Workspace/loombot-ai/loom-hq
-
-A REPORT, not a gate, for the same measured reason as `paths:prose`: an entry under `merged/` KEEPS its
-pre-merge record ("Was: open, small"), so most of what a guard would fail on must stay. Built for card
-t20261020-033331-46a8, whose first deliverable was a NUMBER rather than a fix. Measured over loom-hq's
-427 markdown files: **125 carry a state line** (98 heading-form, 27 plain-line, no overlap); of the 98
-heading-form, 95 sit in a folder named `open`/`merged`/`deferred` and **THREE contradict it** -
-`features/open/dev-only-remote-restart.md` (BUILT and shipped, "nothing outstanding") and
-`bugs/merged/compaction-durable-half-eats-the-ttl.md` (OPEN, under a FIXED banner). Two more rows are
-`findings/` files with a live OPEN - a folder `docs/tracking/README.md` never mentions - and one is
-`features/open/team-libraries.md`, whose `NOT A PRODUCT` has no folder named for it. LOOM-HQ IS NOT IN
-THIS REPO and nothing about it is committed here (a snapshot of a tree outside this repo is a fossil):
-the numbers live in this paragraph and in the card, and
-`~/.loom/library/loom-hq-tracking-state-vs-folder` carries what loom-hq's own guard already checks and
-the three ways it is blind.

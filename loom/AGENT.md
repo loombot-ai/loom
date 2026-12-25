@@ -256,8 +256,6 @@ afterwards.
   matter VALUE is not plain YAML: the first makes `parse` reject the whole block (15 of 158 entry files on
   this machine, which fall back to a line-wise read) and the second silently truncates an unquoted
   description. Fourteen readers became one; do not add a fifteenth.
-- What a root answers is one level deep, so a filed area is invisible to `tools/library_inventory.ts`'s area
-  table - its count for an area is a RESIDUE count. The folder's own count wins (measured for `loombot/`).
 
 ## The repl and its verb surface
 
