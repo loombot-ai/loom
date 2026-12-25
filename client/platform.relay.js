@@ -631,12 +631,12 @@ export function renewalAnswer(answer) {
  * IT IS CALLED FROM THREE PLACES AND IT IS THE SAME ACT IN ALL THREE: `due()` in the status handler (a status
  * that says this page's credential is past its time), `armRenewal`'s timer (the only clock that fires on a page
  * whose link is up, which is the case this card is about), and `mintBeforeDial` (a dial that would otherwise go
- * out with a stale credential). `because` names which, for the live probe and for nothing else.
+ * out with a stale credential).
  *
  * THE GUARD'S RULE IS KEPT AND IT IS KEPT HERE, in one line rather than in each caller: one ask per credential,
  * because a credential only changes when the account issues one (`renewal.asked`).
  */
-function askForLease(because) {
+function askForLease() {
   const lease = leaseHeld();
   // ONE ASK AT A TIME, whatever asked for it: the timer and a status can land in the same second (the timer is
   // armed for the moment the credential enters the window, and the next status is the guard's backstop for
@@ -644,9 +644,6 @@ function askForLease(because) {
   if (lease !== "" && askingFor === lease) return;
   askingFor = lease;
   renewal.asked(lease);
-  try {
-    globalThis.__renewAsk = { at: Date.now(), because: because, leaseLen: lease.length };
-  } catch { /* probe only */ }
   void renew().then(function (r) {
     if (askingFor === lease) askingFor = "";
     const move = renewalAnswer(r);
@@ -709,7 +706,7 @@ export function armRenewal() {
   if (inMs === null) return;
   renewalTimer = setTimeout(function () {
     renewalTimer = null;
-    askForLease("timer");
+    askForLease();
   }, inMs);
   // AND IN A HARNESS THIS TIMER MUST NOT HOLD THE PROCESS OPEN. A browser's `setTimeout` answers a number; the
   // one `deno test` supplies answers a Timeout object with an `unref`, and a page loaded by a test then keeps
@@ -719,14 +716,6 @@ export function armRenewal() {
   try {
     renewalTimer?.unref?.();
   } catch { /* a number has no unref, and needs none */ }
-  try {
-    globalThis.__renewTimer = {
-      armedAt: Date.now(),
-      inMs: inMs,
-      exp: held.exp,
-      beforeMs: RENEW_BEFORE_MS,
-    };
-  } catch { /* probe only */ }
 }
 
 /**
@@ -740,9 +729,6 @@ export function disarmRenewal() {
     clearTimeout(renewalTimer);
     renewalTimer = null;
   }
-  try {
-    globalThis.__renewTimer = null;
-  } catch { /* probe only */ }
 }
 
 /**
@@ -763,7 +749,7 @@ function mintBeforeDial() {
   const held = device === "" ? null : readCredential(safeStore(), device);
   const lease = leaseHeld();
   const act = dialDecision(held, lease, askingFor === lease && askingFor !== "", Date.now());
-  if (act === "mint") askForLease("stale-dial");
+  if (act === "mint") askForLease();
   return act !== "dial";
 }
 
@@ -2825,7 +2811,7 @@ export function startRemote() {
           //
           // ONE ASK, IN ONE PLACE (`askForLease` above): the timer and a stale dial's re-mint come here too,
           // so what a renewal writes and what it does with a live socket cannot differ between three callers.
-          askForLease("status");
+          askForLease();
         }
       },
     });
@@ -3022,11 +3008,7 @@ export function announce(what) {
 function telling(fn, what) {
   try {
     fn(what);
-  } catch (e) {
-    try {
-      globalThis.__announceThrew = String((e && e.stack) || e);
-    } catch { /* nothing to record */ }
-  }
+  } catch { /* one hearer that throws must not take the announcement from the others */ }
 }
 
 /**

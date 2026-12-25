@@ -166,12 +166,6 @@ export interface DialOutOptions {
   aliveTimeoutMs?: number;
   /** How long ONE dial may stay out with no answer before it is given up on (`DIAL_TIMEOUT_MS`, 30 s). */
   dialTimeoutMs?: number;
-  /**
-   * How long a gap between two of the CALLER's ticks has to be before it is evidence that this process itself was
-   * not running (`WAKE_GAP_MS`, four probe intervals). Not a liveness number: `aliveMs` is how often the socket is
-   * asked about while this process runs, and this is how much skipped time means the asking stopped.
-   */
-  wakeGapMs?: number;
 }
 
 /** One browser's session on the connection: its streams, and how it ends. */
@@ -200,8 +194,6 @@ export class DialOut {
    * number. So the gap is measured on this clock, before anything folds it (`tick`).
    */
   private readonly now: () => number;
-  /** The gap that means this process was not running; see `WAKE_GAP_MS`. */
-  private readonly wakeGapMs: number;
   /** The one attempt nothing else has a deadline on; see `DIAL_TIMEOUT_MS`. */
   private readonly dialTimeoutMs: number;
   /** When the caller's tick last ran, on the raw clock. The first tick has nothing to be a gap from. */
@@ -233,7 +225,6 @@ export class DialOut {
     this.log = opts.log ?? (() => {});
     const heartbeatMs = opts.heartbeatMs ?? undefined;
     this.now = opts.now ?? Date.now;
-    this.wakeGapMs = opts.wakeGapMs ?? WAKE_GAP_MS;
     this.dialTimeoutMs = opts.dialTimeoutMs ?? DIAL_TIMEOUT_MS;
 
     // The cap on a forward step is one heartbeat, which is what stops a wake from sleep reading as three
@@ -359,7 +350,7 @@ export class DialOut {
    */
   tick(): void {
     const skipped = this.gapSinceLastTick();
-    if (skipped !== null && skipped > this.wakeGapMs) this.wokeAfter(skipped);
+    if (skipped !== null && skipped > WAKE_GAP_MS) this.wokeAfter(skipped);
     const at = this.clock.read();
     if (this.reconnect.state === "waiting") {
       if (at - this.waitingSince >= this.reconnect.delayMs) this.connect();

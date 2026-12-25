@@ -12,7 +12,6 @@
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
   addDevice,
-  byPub,
   DeviceRepo,
   type DevicesFile,
   devicesPath,
@@ -245,7 +244,6 @@ Deno.test("devices: addDevice refuses anything that is not a public key, and the
     "an empty label gets one, rather than an empty row",
   );
   assertEquals(two.device.id.length, 8, "ids are 8 hex characters");
-  assertEquals(byPub(two.file, PUB)!.id, two.device.id, "and the key finds its device");
   assertEquals(
     addDevice(two.file, { label: "again", pub: PUB2, at: AT, id: two.device.id }).ok,
     false,

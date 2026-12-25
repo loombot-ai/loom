@@ -6,8 +6,7 @@
 //
 // WHAT A PAGE GETS BY IMPORTING IT: this file's own load-time wiring (the drawer, the menu button, the
 // Esc stack, the first paint) and nothing started -- each page calls `panelFirstPaint` and `refreshPanel`
-// with its OWN current id, which is the one thing the pages disagree about, and `setPanelTimer` only if
-// it starts a timer at all, which no page here does.
+// with its OWN current id, which is the one thing the pages disagree about.
 //
 // THE BOOT VALUES ARE NOT DECLARED HERE: `PANEL_BOOT` and `PROVIDER_BOOT` are written into the document
 // AHEAD of this script (`loombot/page_boot.ts`, `page_assets.ts` `servedPage`), and a file that declared
@@ -2404,8 +2403,6 @@ function renewSession() {
  * rather than at the home page. The server validates it as a local path; this only has to send it.
  */
 function leaveForDoor() {
-  // STOPPING A PAGE'S OWN TIMER IS THIS PAGE'S BUSINESS; THE ADDRESS IS THE PLATFORM'S.
-  if (panelTimer) clearInterval(panelTimer);
   var door = platform.doorUrl();
   if (door === null) return;
   location.href = door + "?next=" +
@@ -2635,22 +2632,6 @@ export function refreshPanel(currentId) {
   }
   panelRead();
   return batch.promise;
-}
-// Held so a page's own timer can be stopped on the way to the door. Set by whichever page started one.
-var panelTimer = null;
-
-/**
- * THE PANEL'S TIMER, AS A PAGE SETS IT: a page's own clock, over its OWN current id (and the conversation
- * page also refreshes its tab strip), with the handle kept here so it can be stopped on the way to the
- * door (`leaveForDoor`). NO PAGE IN THIS TREE SETS ONE, so what this setter
- * does is the door's clear, and the rule below.
- *
- * A SETTER RATHER THAN AN EXPORTED `panelTimer`, and that is not tidiness: an imported binding cannot be
- * assigned to, so `panelTimer = setInterval(...)` -- which is what a page's own script said until the poll
- * went -- is a TypeError the moment the page's code is a module. The value and the moment are unchanged.
- */
-export function setPanelTimer(handle) {
-  panelTimer = handle;
 }
 // THE SESSIONS AS OF THIS REQUEST, written in by the server (see panelBootLine in page_boot.ts). null
 // when nothing replaced the line, which is a page served straight out of the module: then the panel arrives

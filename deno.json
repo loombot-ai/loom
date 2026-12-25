@@ -6,7 +6,6 @@
     ".loom",
     "workspaces",
     "dist",
-    "client/.*build.js",
     "loom/library/reading-a-pdf/pdf.min.mjs",
     "loom/library/reading-a-pdf/pdf.worker.min.mjs"
   ],
@@ -147,8 +146,7 @@
       "loom/library/software-engineering/",
       "loom/library/terse-turns/",
       "loom/library/test-it-in-a-browser-you-can-see/",
-      "loom/library/web-research/",
-      "loombot/vendor/preact.min.js"
+      "loom/library/web-research/"
     ]
   },
   "lint": {
@@ -175,7 +173,6 @@
       "loom/library/terse-turns/",
       "loom/library/test-it-in-a-browser-you-can-see/",
       "loom/library/web-research/",
-      "loombot/vendor/preact.min.js",
       "loom/library/reading-a-pdf/pdf.min.mjs",
       "loom/library/reading-a-pdf/pdf.worker.min.mjs"
     ]

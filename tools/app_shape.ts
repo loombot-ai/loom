@@ -40,7 +40,7 @@
  * on 2026-10-09 and tests/app_icon_test.ts exists because of it (see its header).
  *
  * WHAT THIS DOES NOT DECIDE, said here because it is the next question a reader has: which apps use a
- * component layer or Preact. `docs/ui.md`'s countable rule governs that (the board had 29 assembly sites,
+ * component layer. `docs/ui.md`'s countable rule governs that (the board had 29 assembly sites,
  * the viewer 12 — 'either'), and the shape of the FOLDERS says nothing about it.
  *
  * WHAT IT CANNOT SEE, stated rather than implied: a declaration inside `@media`/`@container` is compared like
