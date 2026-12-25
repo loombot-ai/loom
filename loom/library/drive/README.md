@@ -61,7 +61,7 @@ page shows _Google hasn't verified this app_ -> Advanced -> Go to <app> (unsafe)
     await workers.drive.search({ query: "invoice" }); // whole Drive, by name
     await workers.drive.readTextFile({ fileId: "..." });
     await workers.drive.createFolder({ name: "loom" });
-    await workers.drive.uploadFile({ localPath: "/tmp/x.txt", parentFolderId: "<id>" });
+    await workers.drive.uploadFile({ localPath: `${loom.tmpdir}/x.txt`, parentFolderId: "<id>" });
 
 `authListScopes` is the check worth keeping: it reports requested, granted and missing, so "did it really get
 only these two" is a call rather than a belief.
