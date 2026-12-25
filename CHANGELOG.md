@@ -2,9 +2,15 @@
 
 ## Unreleased
 
-- **The page's shell is the visual viewport's height.** `html { height: var(--vvh, 100%) }` and
-  `sizeShell()` (`client/panel.js`) writes `visualViewport.height` to `--vvh` on every resize and scroll of
-  it, so the composer — the shell's last grid row — sits above the on-screen keyboard by construction.
+- **The shell is placed at the visual viewport's BAND, not just sized to it.** `sizeShell()` also
+  writes `visualViewport.offsetTop` to `--vvt` (clamped to the layout viewport's bottom) and `body`
+  carries `margin-top: var(--vvt, 0px); height: var(--vvh, 100%)` — `html` goes back to `height: 100%`:
+  iOS pans the visual viewport when the keyboard opens (the visible band is `[offsetTop, offsetTop +
+  height]`), so sizing the shell without placing it left the phone showing the shell's last slice — the
+  composer at the top of the screen with blank under it (#197's follow-up).
+- **The page's shell is the visual viewport's height** (the band placement is the entry above: `body`
+  reads `--vvh`/`--vvt`; `html` stays `height: 100%`). `sizeShell()` (`client/panel.js`) writes
+  `visualViewport.height` to `--vvh` on every resize and scroll of it, so the composer — the shell's last grid row — sits above the on-screen keyboard by construction.
   The walk correction (`walkShortfall`, `barSeat`, `setWalk` — a margin under `#bar`), the remembered
   `keysAreUp()`/`restingHeight` and their gates are gone; a keyboard resize now just re-follows the
   transcript's end. A page pinch-zoom also resizes the shell now (it writes whatever

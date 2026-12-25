@@ -1713,12 +1713,13 @@ Deno.test("the composer's focusout re-follows the end, and leaves a reader who i
     "a keyboard close does not yank a reader out of their history",
   );
 });
-// **THE SHELL IS THE VISUAL VIEWPORT'S HEIGHT** — the keyboard is what changes that height. `sizeShell`
-// writes `visualViewport.height` into `--vvh` on `<html>` (shared/panel.css: `html { height: var(--vvh,
-// 100%) }`), so the composer — the shell's last grid row — is above the keyboard by construction. No
-// margin, no remembered innerHeight, no question about whether the keys are up: the shell's height IS
-// the keyboard's measurement.
-Deno.test("the shell's height is visualViewport.height, on every resize and scroll of it", () => {
+// **THE SHELL IS THE VISUAL VIEWPORT'S BAND** — the keyboard is what changes it, and iOS also PANS the
+// visual viewport to keep the caret in view: the band the phone shows is `[offsetTop, offsetTop + height]`.
+// `sizeShell` writes both to `<html>`: `--vvh` (height) and `--vvt` (offsetTop); shared/panel.css puts the
+// body there (`margin-top: var(--vvt, 0px); height: var(--vvh, 100%)`). Without the offset the shell sat at
+// the layout's top and the phone showed its last slice — the composer at the top of the screen with blank
+// under it (the 2026-12-26 report).
+Deno.test("the shell is placed at visualViewport's offsetTop and sized to its height", () => {
   const p = runPage({ here: "shell", barHeight: 88, innerHeight: 844 });
   assertEquals(
     p.vvKinds(),
@@ -1726,31 +1727,65 @@ Deno.test("the shell's height is visualViewport.height, on every resize and scro
     "the shell follows every visual-viewport event kind",
   );
   assertEquals(p.docEl.style.props["--vvh"], "844px", "the load sized the shell to the viewport");
-  // THE KEYBOARD OPENS: the visual viewport is 336 shorter, and the shell is that much shorter with it.
-  p.vvHeight(508);
+  assertEquals(
+    p.docEl.style.props["--vvt"],
+    "0px",
+    "and placed it at the top: nothing is panned yet",
+  );
+  // THE KEYBOARD OPENS AND iOS PANS: the band is [336, 336 + 343] of the layout viewport.
+  p.vvTop(336);
+  p.vvHeight(343);
   p.vv("resize");
-  assertEquals(p.docEl.style.props["--vvh"], "508px", "the keyboard's height comes off the shell");
-  // AND THE KEYS CLOSE: the same number comes back, so nothing is left standing.
+  assertEquals(p.docEl.style.props["--vvh"], "343px", "the keyboard's height comes off the shell");
+  assertEquals(p.docEl.style.props["--vvt"], "336px", "and the pan becomes the shell's top");
+  // THE KEYS CLOSE: both numbers come back, so nothing is left standing.
+  p.vvTop(0);
   p.vvHeight(844);
   p.vv("resize");
   assertEquals(p.docEl.style.props["--vvh"], "844px", "the shell follows the keyboard back");
+  assertEquals(p.docEl.style.props["--vvt"], "0px", "and the pan goes with it");
   // A SCROLL OF THE VISUAL VIEWPORT (iOS pans it to keep the caret) IS A READING TOO.
+  p.vvTop(48);
   p.vvHeight(700);
   p.vv("scroll");
   assertEquals(p.docEl.style.props["--vvh"], "700px", "and a scroll is read like a resize");
-});
-// **AND THE CSS READS THAT VARIABLE**: `html { height: var(--vvh, 100%) }`. Without it the JS half above
-// writes a custom property nothing looks at (MUTANT: `height: 100%` back -> this is red).
-Deno.test("web css: html's height is the --vvh variable the page writes, defaulting to 100%", () => {
-  const found: string[] = [];
-  rulesIn(SHEET_TEXT.panel, (sel, body) => {
-    if (sel.trim() === "html") found.push(body);
-  });
-  assertEquals(found.length, 1, "one html rule in the shell sheet");
-  assert(
-    /height:\s*var\(--vvh,\s*100%\)/.test(found[0]),
-    "html's height is --vvh with a 100% default: " + found[0],
+  assertEquals(p.docEl.style.props["--vvt"], "48px", "including its offset");
+  // A NEGATIVE OFFSET IS A RUBBER-BAND OVERSCROLL, NOT A PAN.
+  p.vvTop(-30);
+  p.vv("scroll");
+  assertEquals(p.docEl.style.props["--vvt"], "0px", "a negative offset is no pan");
+  // A BAND THAT WOULD RUN PAST THE LAYOUT VIEWPORT'S BOTTOM IS CLAMPED TO IT (t + h <= clientHeight):
+  // without the clamp the composer's bottom falls outside and nothing is scrollable (measured in Chrome).
+  p.vvTop(600);
+  p.vvHeight(508);
+  p.vv("resize");
+  assertEquals(
+    p.docEl.style.props["--vvt"],
+    "336px",
+    "the band's top is clamped to the layout viewport's bottom: 844 - 508",
   );
+});
+// **AND THE CSS PUTS THE BODY IN THAT BAND**: `margin-top: var(--vvt, 0px); height: var(--vvh, 100%)`.
+// Without it the JS half above writes custom properties nothing looks at (MUTANT: put `height: 100%` back
+// on body -> this is red).
+Deno.test("web css: the body sits at --vvt with height --vvh", () => {
+  const bodies: string[] = [];
+  rulesIn(SHEET_TEXT.panel, (sel, body) => {
+    if (sel.trim() === "body") bodies.push(body);
+  });
+  const band = bodies.filter((b) => /margin-top:\s*var\(--vvt,\s*0px\)/.test(b));
+  assertEquals(band.length, 1, "one body rule places the shell at --vvt");
+  assert(
+    /height:\s*var\(--vvh,\s*100%\)/.test(band[0]),
+    "and its height is --vvh: " + band[0],
+  );
+  // AND `html` IS THE LAYOUT VIEWPORT (100%) — the band is the body's, not the document's.
+  const htmls: string[] = [];
+  rulesIn(SHEET_TEXT.panel, (sel, body) => {
+    if (sel.trim() === "html") htmls.push(body);
+  });
+  assertEquals(htmls.length, 1, "one html rule");
+  assert(/height:\s*100%/.test(htmls[0]), "html's height is 100%: " + htmls[0]);
 });
 Deno.test("a keyboard resize does not un-follow the bottom, and the follow moves the transcript", () => {
   const p = runPage({ here: "gap", barHeight: 88, innerHeight: 844 });

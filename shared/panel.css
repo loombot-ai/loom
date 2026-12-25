@@ -19,22 +19,22 @@
    and the bottom-follow then STOOD DOWN for as long as the toolbar was expanded (it read a 144px drop as a
    keyboard).
 
-   THE SHAPE NOW: html is the VISUAL VIEWPORT's height -- `--vvh`, written from `visualViewport.height` by
-   `sizeShell` in client/panel.js on every resize and scroll of it (the on-screen keyboard is what changes
-   it); 100% is the fallback before the script runs. The body is a grid of three rows -- the top row, the
-   transcript, the composer -- and every one of the three is IN FLOW. There is nothing left to scroll but
-   the transcript, so nothing can move the composer: it is the shell's last row, and the shell is exactly
-   what is on screen — with the keyboard up, the 336px it takes is 336px off the shell, and the composer is
-   the first row above it. (Until 2026-12-26 the shell was the LAYOUT viewport -- a percentage of the
-   initial containing block -- and the keyboard's shortfall was corrected by a margin under #bar. That
-   mechanism is gone; see `sizeShell`.)
+   THE SHAPE NOW: the BODY IS PLACED AT THE VISUAL VIEWPORT'S BAND. `--vvt` (its `offsetTop` — the scroll
+   the phone's own caret-keep applies to the layout viewport when the keyboard opens) and `--vvh` (its
+   height) are written from `visualViewport` by `sizeShell` in client/panel.js on every resize and scroll
+   of it; `body { margin-top: var(--vvt); height: var(--vvh) }` is that band, and 0px / 100% before the
+   script runs. The body is a grid of three rows -- the top row, the transcript, the composer -- all IN
+   FLOW. There is nothing left to scroll but the transcript, so nothing can move the composer: it is the
+   shell's last row, and the shell is exactly what is on screen. (Until 2026-12-26 the shell was the LAYOUT
+   viewport and the keyboard's shortfall was corrected by a margin under #bar. That mechanism is gone; see
+   `sizeShell`.)
 
    WHY A NUMBER FROM THE SCRIPT AND NOT A VIEWPORT UNIT (Xiaohu, 2026-11-07: the keyboard closes and the
    composer does not come back down -- the page keeps the keyboard's geometry and only a RELOAD puts it
    right). A DVH IS A VALUE THE BROWSER COMPUTES and re-evaluates when its own chrome moves, and NOTHING
-   IN THE PAGE READS IT: so nothing here could notice it standing at a keyboard-up height. `--vvh` is a px
-   read from `visualViewport` at the moment of the event that changed it -- a number the page itself wrote,
-   so nothing is ever left standing.
+   IN THE PAGE READS IT: so nothing here could notice it standing at a keyboard-up height. `--vvh` and
+   `--vvt` are px read from `visualViewport` at the moment of the event that changed them -- numbers the
+   page itself wrote, so nothing is ever left standing.
 
    WHY NOT THE LAYOUT VIEWPORT: on a phone the keyboard does not shrink the layout viewport (only the
    visual one), so a shell of 100% stays at the toolbar's height with the keyboard over its bottom row.
@@ -48,18 +48,19 @@
    is not this page. Every other box is out of flow and takes no row: the fixed #panel, #app and #scrim, and
    the two popups (#appmenu, .viewscrim). */
 html {
-  height: var(--vvh, 100%);
+  height: 100%;
   overflow: hidden;
   overscroll-behavior: none;
 }
 body {
   margin: 0;
+  margin-top: var(--vvt, 0px);
   font-size: var(--type-body);
   line-height: 1.5;
   font-family: var(--type-face-prose);
   background: var(--bg);
   color: var(--fg);
-  height: 100%;
+  height: var(--vvh, 100%);
   overflow: hidden;
   overscroll-behavior: none;
   display: grid;
