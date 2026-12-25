@@ -1,16 +1,13 @@
 // GZIP, AT THE ONE PLACE A TEXT RESPONSE LEAVES THE PROCESS.
 //
-// WHY. Every text response loombot sends is written into a Response by hand, and until this file existed not one
-// of them was encoded on the way out: a session page's script is 81,625 characters of minified JavaScript
-// today, plus 273,596 more for the maths renderer, which is a file of its own since 2026-10-14; the shell
-// sheet is 24,627, and a phone on a tunnel pays for every byte of it.
+// WHY. Every text response loombot sends is written into a Response by hand: a session page's script is
+// 81,625 characters of minified JavaScript, plus 273,596 more for the maths renderer (a file of its own);
+// the shell sheet is 24,627, and a phone on a tunnel pays for every byte of it. (Those three are `.length`
+// in `loombot/page_assets.json` -- `scripts.session.release.text`, `libs.katex.asset.text`, `css.text`;
+// the table below is an older measurement, and its plain column is what those files were then.)
 //
-// (Those three are `.length` in `loombot/page_assets.json` -- `scripts.session.release.text`,
-// `libs.katex.asset.text`, `css.text` -- re-measured 2026-10-15. The dated table below is the 2026-10-13
-// measurement, and its plain column is what those files were then.)
-//
-// MEASURED (2026-10-13: a real loombot on loopback, curl's own '%{size_download}' for the BODY bytes on the
-// wire, a request with 'Accept-Encoding: gzip' against the same URL asked for plainly):
+// MEASURED (a real loombot on loopback, curl's own '%{size_download}' for the BODY bytes on the wire, a
+// request with 'Accept-Encoding: gzip' against the same URL asked for plainly):
 //
 //     /                          4,960 ->  2,387   the panel's own document
 //     /pairing                  24,593 -> 10,405   the door's page, with the theme sheet and script inlined
@@ -20,9 +17,9 @@
 //                                                  renderer built in, which is ~105 KB at this ratio
 //     /sessions, /apis/devices            2 ->      2   under the threshold, and left exactly as they were
 //
-// AND NOTHING ELSE MOVED: every one of those plain numbers is byte for byte what the same server sent before
-// this file existed, because a response the wrapper has nothing to say about is returned UNCHANGED rather
-// than re-encoded. That equality is asserted, not asserted-to-be-likely, in tests/loombot_compress_test.ts.
+// AND NOTHING ELSE MOVES: a response the wrapper has nothing to say about is returned UNCHANGED, byte for
+// byte, rather than re-encoded. That equality is asserted, not asserted-to-be-likely, in
+// tests/loombot_compress_test.ts.
 //
 // ONE WRAPPER, AND ONE PLACE THAT DECIDES. A caller hands over the Request and the Response it was about to
 // return, and gets back either that same Response or an encoded one; nothing here knows which route it is

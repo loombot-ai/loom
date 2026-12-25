@@ -1,12 +1,11 @@
 import { b64urlDecode } from "./b64.ts";
 // THE DEVICE TABLE: `~/.loom/devices.json`.
 //
-// **A device credential is a KEYPAIR, and this file holds only the PUBLIC half** (Xiaohu, 2026-10-05;
+// **A device credential is a KEYPAIR, and this file holds only the PUBLIC half** (
 // `loom-hq/docs/remote-access.md` section 3.3). The page generates the private key itself
 // (`generateKey({ extractable: false })`), it never leaves the device, and not even script running on
-// that origin can read it out. So this file — unlike the master key file it replaces — holds NO SECRET:
-// reading it tells you which devices exist, and nothing else. That is the whole point of the change,
-// because the master key was a file that WAS the key to every device.
+// that origin can read it out. So this file holds NO SECRET: reading it tells you which devices exist, and
+// nothing else — where a master key file would be the key to every device.
 //
 // Three things here are deliberate, argued in the doc rather than picked for convenience:
 //
@@ -55,7 +54,7 @@ const PUB_MIN_BYTES = 30;
 const PUB_MAX_BYTES = 200;
 
 /**
- * THE PAIRED-BROWSER TABLE OF A WORKDIR: `<scope>/.loom/devices.json` (card t20261018-201256-0912).
+ * THE PAIRED-BROWSER TABLE OF A WORKDIR: `<scope>/.loom/devices.json`.
  *
  * It is the identity half of the same decision the relay section got: a device row is what a workdir PAIRED
  * (a browser that typed that workdir's code), so two workdirs on one machine have two tables and revoking one

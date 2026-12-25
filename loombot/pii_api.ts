@@ -15,7 +15,7 @@
 //                    { what: "edit", name, to, value? }  -> { ok, rows, said? }
 //                    { what: "delete", name }            -> { ok, rows, said? }
 //
-// `edit` IS TWO WRITES ONE PERSON THINKS OF AS ONE (the owner, 2026-11-27): a rename (`to` differs from `name`),
+// `edit` IS TWO WRITES ONE PERSON THINKS OF AS ONE: a rename (`to` differs from `name`),
 // a replacement (`value` present), or both. AN ABSENT OR EMPTY `value` KEEPS THE VALUE THAT IS THERE - a value
 // is never drawn again once saved, so the editor's box is empty and empty has to mean 'leave it'.
 //

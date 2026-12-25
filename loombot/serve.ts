@@ -1,6 +1,6 @@
 // `loombot` — the loom daemon: many agents, many people, over HTTP.
 //
-// **Why a second binary rather than more flags on `loom`** (Xiaohu, 2026-09-17). The boundary is scope:
+// **Why a second binary rather than more flags on `loom`**. The boundary is scope:
 //
 //     loom     one agent, one conversation, your terminal
 //     loombot    many agents, served over HTTP
@@ -75,8 +75,8 @@ import {
 import { type RelayBox, serveRegistry } from "./routes.ts";
 import { relayConfigOf, type RelayHandle, startRelay } from "./relay.ts";
 import { relayPathOf } from "../loom/providers/config.ts";
-// THE LINK'S OWN FILE (2026-11-18): every line the dial-out says, kept in "<scope>/.loom/loombot/relay.log"
-// beside "shutdown.log", because stderr is a terminal that scrolls and his machine's night left NOTHING to
+// THE LINK'S OWN FILE: every line the dial-out says, kept in "<scope>/.loom/loombot/relay.log" beside
+// "shutdown.log", because stderr is a terminal that scrolls and a night of failures there leaves NOTHING to
 // read. Events only, 1 MB x 2 files, and stderr is unchanged - "relay/log_file.ts" is the whole of it.
 import { RelayLog, relaySink } from "../relay/log_file.ts";
 import {
@@ -121,16 +121,16 @@ loom-hq/docs/runner.md (the loombot sections) and loom-hq/docs/remote-access.md 
  * loom-hq/docs/runner.md and loom-hq/docs/remote-access.md. A test asserts `--help` names each
  * of these, so the two cannot drift apart without a test going red.
  *
- * ONE SENTENCE IS THE EXCEPTION, AND IT IS ABOUT THE WIRE (2026-10-10, card 28e8): the paragraph above
+ * ONE SENTENCE IS THE EXCEPTION, AND IT IS ABOUT THE WIRE: the paragraph above
  * says TLS goes IN FRONT of loombot and the port is never exposed. Every OTHER why can wait for the paragraph
  * an unknown flag gets; this one cannot, because the mistake is not a flag spelled wrongly but
- * a loombot reachable from a public interface - the shape a phone reported as
- * `Not Secure - 73.169.158.72:7777`, which listening on 127.0.0.1 only makes unrepresentable
+ * a loombot reachable from a public interface - a phone showing `Not Secure - <public ip>:7777` - which
+ * listening on 127.0.0.1 only makes unrepresentable
  * (loom-hq/docs/remote-access.md section 3.1).
  *
- * THE WARNING IS XIAOHU'S SENTENCE, WORD FOR WORD (2026-10-10: "whoever gets past this login drives an
- * agent with access to your system"). It names no flag and no mechanism, on purpose: two earlier drafts
- * tried to explain the grant, and both sent a reader looking for something that does not exist -
+ * THE WARNING IS ONE SENTENCE, WORD FOR WORD: "whoever gets past this login drives an agent with access to
+ * your system". It names no flag and no mechanism, on purpose: a sentence that explains the grant sends a
+ * reader looking for something that does not exist -
  * `--allow-all` is DENO's flag, baked into the released launchers at build time (`tools/package.ts`), and
  * loombot refuses the word. What it must not do instead is OVERCLAIM. Deno's grant lifts the runtime's
  * sandbox - network, files, subprocesses, the environment - and that is ONE LAYER of this stack. Above it
@@ -363,10 +363,9 @@ export function agentSessionOptions(
     maxContext: entry?.maxContext ?? agent.maxContext,
     maxTokens: agent.maxTokens ?? entry?.maxTokens,
     // NO `workdir` and no `sessionFile`, deliberately: the registry overrides both from the session's own
-    // directory, so the
-    // directory an agent may write and the file it appends to cannot disagree with the row that was clicked.
-    // The old code spelled the session path at this call site and `list()` spelled another, which is exactly
-    // how a CLI-made conversation came to be opened at a path that did not exist and greeted as new.
+    // directory, so the directory an agent may write and the file it appends to cannot disagree with the row
+    // that was clicked. A session path spelled at this call site while `list()` spelled another would open a
+    // CLI-made conversation at a path that does not exist and greet it as new.
     workdir: "",
   };
 }
@@ -513,7 +512,7 @@ export function sessionOptionsFor(
   const options: SessionOptionsFor = (sess) => {
     let choice = choiceOf.get(sess.id);
     if (choice === undefined) {
-      // **THE CHOICE RIDES WITH THE SESSION** (2026-10-11): `sess.model` is the spec this conversation
+      // **THE CHOICE RIDES WITH THE SESSION**: `sess.model` is the spec this conversation
       // stored beside its own transcript (`registry.ts`), and `sessionProvider` is the ONE place that
       // decides between it and the file's default - so passing it here is the whole of "a session's own
       // model takes effect at its NEXT start", and omitting it is a button that writes a file nothing
@@ -523,8 +522,8 @@ export function sessionOptionsFor(
     }
     return agentSessionOptions(agent, choice.spec, choice.entry);
   };
-  // A SESSION THAT HAS STOPPED FORGETS ITS MODEL (Xiaohu, 2026-10-03: "不动已有 session，重启 session 或新
-  // session 受影响"). The memory above answers the SAME RUN's later questions - the greeting an empty
+  // A SESSION THAT HAS STOPPED FORGETS ITS MODEL: a running session is not touched by a model change, and a
+  // restarted or new one is. The memory above answers the SAME RUN's later questions - the greeting an empty
   // conversation draws - and it must not outlive the agent it was resolved for: without this, changing the
   // model in the page and then RESTARTING that session would leave it on the old one, which is the one case
   // the settings surface promises does not happen. `registry.ts` calls this from `teardown`, after the agent
@@ -593,11 +592,8 @@ export async function main(argv: string[]): Promise<number> {
   // a copy of `js_repl.ts` and its local imports taken at this start, so a merge while it runs cannot put a
   // newer child under this older harness. Once per process, ~55ms measured on this laptop.
   replChild();
-  // **THE SCOPE: the directory loombot was STARTED IN, and it is not a flag** (Xiaohu, 2026-09-23 for the
-  // folder, 2026-10-05 for the flag's removal). "loombot will use the folder as the scope for the picker,
-  // e.g. if loombot starts from ~/workspace, then the picker will be limited to ~/workspace or its
-  // subfolders. This would also mean loombot will use the config saved in ./.loom/loombot instead of
-  // ~/.loom/loombot." So a loombot is a daemon FOR a folder, the way `loom` is an agent for one.
+  // **THE SCOPE: the directory loombot was STARTED IN, and it is not a flag.** A loombot is a daemon FOR a
+  // folder, the way `loom` is an agent for one: its sessions and its `.loom` state live under it.
   //
   // `Deno.cwd()` and not the module's directory, which is the whole point of the feature and the thing
   // that breaks once installed: an installed `loombot` is a launcher script somewhere in ~/.deno/bin, so
@@ -634,7 +630,7 @@ export async function main(argv: string[]): Promise<number> {
   // and its localStorage. It lives inside the scope, so a workspace that is moved or removed takes its
   // retired ids with it, and no rename under `~/.loom` can reach it.
   //
-  // **A FILE IN ANOTHER SHAPE IS A REFUSAL, NOT AN EMPTY PANEL** (2026-11-04). `readRetiredFile` reads one
+  // **A FILE IN ANOTHER SHAPE IS A REFUSAL, NOT AN EMPTY PANEL**. `readRetiredFile` reads one
   // spelling and throws on any other - the path, the shape it expected, and what the file holds - so
   // `Registry` here does not build and this process exits WITHOUT binding. Nothing catches it: a tolerant read
   // would turn a stale file into a panel that came up quietly empty, which is the failure nobody can see. One machine, one spelling, said out loud at boot.
@@ -642,8 +638,8 @@ export async function main(argv: string[]): Promise<number> {
     // THE SESSION BOUNDARY, and it is the SCOPE: the directory loombot was started in, resolved once above.
     // Every session works here — there is no per-session directory and no request can name one — and it is
     // what a session's agent gets as its read/write grant and what the new-session page states out loud.
-    // One value rather than two, so the confinement and the boundary cannot drift apart: since 2026-10-05
-    // this IS the scope, and the directory loombot was started in is the only place it can come from.
+    // One value rather than two, so the confinement and the boundary cannot drift apart: this IS the scope,
+    // and the directory loombot was started in is the only place it can come from.
     workdir: scope,
     // The SAME options in every session: the grants and capabilities this process was started with, and
     // `agentSessionOptions` says what loombot decides on top of them.
@@ -685,7 +681,7 @@ export async function main(argv: string[]): Promise<number> {
     );
   }
   // In memory, per process: a restart ends every session, and a device re-signs itself in without a human
-  // (`loom-hq/docs/remote-access.md` 7.4d). That is the whole cost of not signing cookies any more.
+  // (`loom-hq/docs/remote-access.md` 7.4d). That is the whole cost of not signing cookies.
   const sessions = new SessionTable();
   const nonces = new NonceTable();
   /**
@@ -695,7 +691,7 @@ export async function main(argv: string[]): Promise<number> {
    * log or a page. A restart therefore invalidates every value in flight, which costs nothing: the next
    * request from a phone is stamped with the new one.
    */
-  // **A RIG SAYS ITS MARK; A DEPLOYMENT NEVER DOES** (2026-12-01). The mark is minted per process and written
+  // **A RIG SAYS ITS MARK; A DEPLOYMENT NEVER DOES**. The mark is minted per process and written
   // nowhere, which is right for every deployment and leaves a browser rig with no way in at all: the pairing
   // code goes to a terminal a spawned loombot does not have, and a device signature needs a session in THIS
   // process's table. `LOOMBOT_RIG_MARK` is that way in, and it is a RIG's because nothing but a checkout sets
@@ -731,9 +727,10 @@ export async function main(argv: string[]): Promise<number> {
   /**
    * WHY THIS MACHINE HAS A RELAY SECTION AND NO LINK (`relay.ts` `onRefuse`), and when it said so.
    *
-   * IT IS KEPT BECAUSE `relay: null` WAS A LIE WITH A REASON BEHIND IT (2026-11-11). A workdir with no
-   * section and a workdir whose section cannot be dialled gave `/apis/server` the same answer - no link - so
-   * the machine looked like remote access switched off while it was in fact unreachable and saying nothing.
+   * IT IS KEPT BECAUSE `relay: null` ALONE WOULD BE A LIE WITH A REASON BEHIND IT. A workdir with no section
+   * and a workdir whose section cannot be dialled would give `/apis/server` the same answer - no link - so
+   * the machine would look like remote access switched off while it was in fact unreachable and saying
+   * nothing.
    * The sentence is the daemon's own, written once in `startRelay` and handed here, so this is not a second
    * diagnosis of the same fault.
    */
@@ -754,10 +751,9 @@ export async function main(argv: string[]): Promise<number> {
    */
   async function startRelayLink(): Promise<void> {
     try {
-      // NOTHING IS RENEWED HERE ANY MORE, AND THAT IS THE FIX (2026-10-19, card t20261019-030658-bf89). A
-      // renewal in this function happened ONCE - at boot, or when a panel sign-in landed a session - while a
-      // lease's life is 24 hours, so a machine that stayed up dialled a wire the relay refuses a day later and
-      // nothing could replace it. The renewal now belongs to the LINK and rides its lease timer
+      // NOTHING IS RENEWED HERE: a renewal in this function would happen ONCE - at boot, or when a panel
+      // sign-in landed a session - while a lease's life is 24 hours, so a machine that stayed up would dial a
+      // wire the relay refuses a day later. The renewal belongs to the LINK and rides its lease timer
       // (`relay.ts` `renew`), which is the one occasion that is reachable by a machine whose lease has already
       // run out: the option below is handed the ask and nothing else.
       // A SECOND SIGN-IN RE-READS EVERYTHING, so last time's refusal is not this time's: it is cleared here
@@ -771,7 +767,7 @@ export async function main(argv: string[]): Promise<number> {
         log: (line) => console.error("[loombot] relay: " + line),
       });
       if (relayConfig === null) return;
-      // **THE HEADER GOES IN WHEN THE LINK DOES** (2026-11-18): this is the one path a machine that relays
+      // **THE HEADER GOES IN WHEN THE LINK DOES**: this is the one path a machine that relays
       // takes, so it is also the only place a run's start can be recorded - and a workdir with no relay
       // section grows no file, because absence is the ordinary state and a file that says nothing is noise.
       // Idempotent: the second call (a sign-in) is not a second start.
@@ -804,9 +800,9 @@ export async function main(argv: string[]): Promise<number> {
         renew: async () => {
           // A MACHINE WITH NO ACCOUNT HAS NOTHING TO RENEW, and that is the ordinary state of a workdir that
           // has never bound: nothing is asked of the account service and NOTHING IS SAID, because absence is
-          // not news. This is read as a STATE rather than compared against `renewLeaseOnFile`'s own words,
-          // which is what went wrong here before: that comparison quoted two exact sentences, one of them went
-          // stale in the 2026-10-18 move, and a machine that had not bound got a line about it on every boot.
+          // not news. This is read as a STATE rather than compared against `renewLeaseOnFile`'s own words: a
+          // comparison that quotes exact sentences goes stale the day one of them is reworded, and a machine that
+          // had not bound would then get a line about it on every boot.
           if (await readAccount({ scope, origin: accountAt }) === null) {
             return { lease: null };
           }
@@ -824,7 +820,7 @@ export async function main(argv: string[]): Promise<number> {
         },
       }) ?? undefined;
       // A relay that refused to start has said why, in its own line; this one is for the one that did. A link
-      // with no wire is NOT dialing (finding 1 of card t20261020-0844): it is up and asking, and it has already
+      // with no wire is NOT dialing: it is up and asking, and it has already
       // said which lease is missing.
       if (relay !== undefined && relay.client.state !== "idle") {
         relayLine("dialing out (the address is in " + relayPathOf(scope) + ")");
@@ -841,9 +837,9 @@ export async function main(argv: string[]): Promise<number> {
    * `isOn` is what the panel states, `start` is what a sign-in does, `stop` is what a sign-out does and what
    * the one teardown below does.
    *
-   * **A LINK WITH NO WIRE IS NOT "ON"** (2026-10-20, finding 1 of card t20261020-0844). Since that fix a
-   * machine with no usable lease gets a LINK - it asks for one again on its own tick - so `relay !== undefined`
-   * stopped being the question the panel is asking. `client.state` is `idle` exactly while a link has never
+   * **A LINK WITH NO WIRE IS NOT "ON".** A machine with no usable lease gets a LINK - it asks for one again
+   * on its own tick - so `relay !== undefined` is not the question the panel is asking. `client.state` is
+   * `idle` exactly while a link has never
    * dialled, which is the machine with no wire, and "remote access is off" is what that means to a reader
    * (`routes.ts` `relayOn`, `shared/account_line.ts`). Every other state has a dial out or a socket behind it.
    *
@@ -854,28 +850,27 @@ export async function main(argv: string[]): Promise<number> {
    */
   const relayBox: RelayBox = {
     isOn: () => relay !== undefined && relay.client.state !== "idle",
-    // **THE SERVER'S OWN IDENTITY, ASKED RATHER THAN REMEMBERED** (2026-11-10, card t20261110-214539-c416).
+    // **THE SERVER'S OWN IDENTITY, ASKED RATHER THAN REMEMBERED**.
     // `GET /apis/server` answers "which server is this" with the id it DIALS AS, and that id is derived
     // from this workdir's key and the port this process serves on - the same two facts `startRelay` above is
     // handed, so the id a page reads cannot be one this server does not dial as. Read per call, because a
     // Bind press mints the key mid-life and an identity cached at boot would be null for ever.
     //
-    // AND IT IS THE ONE READER (2026-11-11): `loombot/account.ts` `serverIdHere` is what the Bind press asks
-    // before it answers "you are already bound", so the id this route reports, the id the press compares and
-    // the id the dial announces are one call with one port - the drift between them was the owner's
-    // unreachable machine.
+    // AND IT IS THE ONE READER: `loombot/account.ts` `serverIdHere` is what the Bind press asks before it
+    // answers "you are already bound", so the id this route reports, the id the press compares and the id the
+    // dial announces are one call with one port, and cannot drift apart.
     identity: () => serverIdHere(scope, port),
-    // **THE THIRD ANSWER, AND THE ONE A PERSON NEEDED (2026-11-06).** "Remote access is off" was drawn for a
-    // link that was dialing, a link that was waiting out a backoff and a machine with no lease at all - three
-    // different situations, and the one the owner met was a link that did not know it was dead. The link's own
+    // **THE THIRD ANSWER, AND THE ONE A PERSON NEEDS.** "Remote access is off" alone would be drawn for a
+    // link that is dialing, a link waiting out a backoff and a machine with no lease at all - three different
+    // situations, one of them a link that does not know it is dead. The link's own
     // states collapse to three words here and nowhere else, because `shared/account_line.ts` is rendered by the
     // edge's built document too and may not know the wire.
     //
     // THE INSTANT IS CONVERTED, not passed through: `client.since` is monotonic (the link's clock is guarded
     // against a wake or an NTP step), so the age it reports is subtracted from a wall clock HERE, at read time.
     link: () => {
-      // **NO LINK IS TWO ANSWERS, AND THEY ARE NOT THE SAME ONE** (2026-11-11): a workdir that never bound
-      // has nothing to say (`null`, unchanged), while a machine whose section exists and could not be dialled
+      // **NO LINK IS TWO ANSWERS, AND THEY ARE NOT THE SAME ONE**: a workdir that never bound has nothing to
+      // say (`null`), while a machine whose section exists and could not be dialled
       // has a SENTENCE. That is the person a phone told "that server is not connected to the relay", asking
       // their own daemon why - and `state: "off"` alone would draw the same row a switched-off machine gets.
       if (relay === undefined) {
@@ -890,16 +885,15 @@ export async function main(argv: string[]): Promise<number> {
           : state === "idle" || state === "stopped"
           ? "off"
           : "reconnecting",
-        // **HOW MANY DIALS IN A ROW HAVE FAILED** (2026-11-10, card t20261110-214539-c416): the lead's
-        // question on 2026-11-09, when the machine went unreachable after a relay deploy and the only answer
-        // was 'restart it'. `since` says when the state began, this says whether it is the first retry or the
-        // fortieth, and `relay/protocol.ts` `Reconnect` is where both come from - nothing is counted here.
+        // **HOW MANY DIALS IN A ROW HAVE FAILED**: `since` says when the state began, this says whether it is
+        // the first retry or the fortieth - a better answer than 'restart it' for a machine gone unreachable -
+        // and `relay/protocol.ts` `Reconnect` is where both come from - nothing is counted here.
         failures: relay.client.failures,
         since: Date.now() - relay.client.stateAgeMs,
       };
     },
     // ONE FRAME UP THE DEVICE SOCKET, and `false` when there is no socket to put it on: the tick logs that and
-    // moves on (cards t20261026-050930-1717 and t20261028-040757-2093). The frame carries the session and the state
+    // moves on. The frame carries the session and the state
     // and nothing else; nothing here decides anything - `notify.ts` already did.
     state: (frame) => relay?.state(frame) ?? false,
     tunnelMark,
@@ -914,15 +908,15 @@ export async function main(argv: string[]): Promise<number> {
       relay = undefined;
     },
   };
-  // SIGINT, SIGTERM AND SIGHUP, through the CLI's own listener (`loom/flush_on_signal.ts`). SIGHUP was
-  // missing here: loom's children lead process groups of their own and have no controlling terminal
-  // (`loom/proctree.ts`), so a closed terminal hangs up loombot ALONE, and without a listener its default
-  // action ended loombot with no teardown — the repls, shell workers and MCP servers were reparented to init
-  // and kept running (tests/loombot_hangup_pty_test.ts). The shared listener also starts the teardown only
-  // once: a second Ctrl-C while it runs is not a second `closeAll`. `shutdown` ends in `Deno.exit(0)`, so
-  // the re-raise after it is never reached and the exit code stays the one it always was.
+  // SIGINT, SIGTERM AND SIGHUP, through the CLI's own listener (`loom/flush_on_signal.ts`). SIGHUP matters:
+  // loom's children lead process groups of their own and have no controlling terminal (`loom/proctree.ts`),
+  // so a closed terminal hangs up loombot ALONE, and without a listener its default action ends loombot with
+  // no teardown — the repls, shell workers and MCP servers reparented to init and still running
+  // (tests/loombot_hangup_pty_test.ts). The shared listener also starts the teardown only once: a second
+  // Ctrl-C while it runs is not a second `closeAll`. `shutdown` ends in `Deno.exit(0)`, so the re-raise
+  // after it is never reached and the exit code is `shutdown`'s.
   //
-  // **BEFORE THE DOOR, NOT AFTER THE START-UP TAIL** (measured 2026-12-21, tests/loombot_hangup_pty_test.ts).
+  // **BEFORE THE DOOR, NOT AFTER THE START-UP TAIL** (measured, tests/loombot_hangup_pty_test.ts).
   // From the instant the port is bound loombot answers HTTP, and the relay dial and `sweepStaleRunDirsAtStart`
   // (a TIMER over an awaited walk) come after that: a terminal closing in that window with no listener would end
   // loombot by the DEFAULT SIGHUP action and leave its children running.
@@ -962,11 +956,10 @@ export async function main(argv: string[]): Promise<number> {
       relay: relayBox,
     });
   } catch (e) {
-    // **ONE INSTANCE PER PORT, AND THE BIND IS THE LOCK** (Xiaohu, 2026-10-28: "the problem is binding,
-    // right? if one loombot has already bound, is there a way to stop a second one from binding?"). It already
-    // is: the kernel refuses the second listener on a held port, and that refusal is the whole of what stops
-    // it - so nothing here adds a lock file, a pid file or a scan of the workdir. What was wrong was only
-    // WHAT A PERSON SEES, and it is now ONE SENTENCE: the port, the likeliest holder, and the escape hatch.
+    // **ONE INSTANCE PER PORT, AND THE BIND IS THE LOCK.** The kernel refuses the second listener on a held
+    // port, and that refusal is the whole of what stops it - so nothing here adds a lock file, a pid file or
+    // a scan of the workdir. What matters is WHAT A PERSON SEES, and it is ONE SENTENCE: the port, the
+    // likeliest holder, and the escape hatch.
     // Auto-picking a free port instead would be worse than refusing: the address is printed once and then
     // lives in a bookmark, so a loombot that silently moved is a loombot you cannot find.
     //
@@ -1103,8 +1096,8 @@ export async function main(argv: string[]): Promise<number> {
   await startRelayLink();
   // A blank line, so what follows reads as its own block in a terminal.
   console.error();
-  // **A START PRINTS NO CODE — THE PHONE'S WAY IN IS ASKED FOR, NOT ANNOUNCED** (Xiaohu, 2026-10-06, his last
-  // word on it). It prints none under any circumstances, because A CODE IS PRINTED WHEN SOMEBODY REQUESTS
+  // **A START PRINTS NO CODE — THE PHONE'S WAY IN IS ASKED FOR, NOT ANNOUNCED**. It prints none under any
+  // circumstances, because A CODE IS PRINTED WHEN SOMEBODY REQUESTS
   // THE DOOR - not on the first start of a fresh machine, and not for a local browser either. What this line does
   // is pick which of TWO SENTENCES to say, and the device table opened above is what picks it:
   //
@@ -1116,10 +1109,9 @@ export async function main(argv: string[]): Promise<number> {
   // **AND A REQUEST FOR THE PAGE IS THE ONE THING THAT PRINTS ONE**: a phone opens
   // `/pairing` while somebody is standing at this machine, and the terminal may have scrolled past the code -
   // so the page re-prints the LIVE one, and never rotates it. `pairBanner` is reached from that page and from
-  // nowhere else, which is what "no second caller" means; a second caller is the bug. THE PAGE IS TWO
-  // REQUESTS - the `GET` for a person at the door, and `POST /pairing/code` for a browser
-  // whose own sign-in failed (`routes.ts`, `pair_code.ts` `pairDoor`) - and neither of them rotates anything,
-  // which is the property "no second caller" was protecting. What ends a code is the clock, a redemption,
+  // nowhere else; a second caller is the bug. THE PAGE IS TWO REQUESTS - the `GET` for a person at the
+  // door, and `POST /pairing/code` for a browser whose own sign-in failed (`routes.ts`, `pair_code.ts`
+  // `pairDoor`) - and neither of them rotates anything. What ends a code is the clock, a redemption,
   // three wrong tries, or the process.
   //
   // **STDOUT, AND ONLY WHEN THAT IS A REAL TERMINAL — WHICH IS THE SECURITY OF IT.** A code goes to stdout
@@ -1158,8 +1150,7 @@ export async function main(argv: string[]): Promise<number> {
   async function shutdown(): Promise<void> {
     // The link first: nothing should still be dialing or ticking while agents are being torn down.
     relay?.stop();
-    // **SAY WHAT IS BEING TERMINATED** (Xiaohu, 2026-09-24: "when we stop loombot, can we log what is being
-    // terminated to the screen to give more visibility what is going on?"). One line before anything is
+    // **SAY WHAT IS BEING TERMINATED.** One line before anything is
     // killed, so a person knows it heard them; the tree and a summary when the cascade has settled.
     // `loom/shutdown.ts` holds the whole shape and explains why nothing prints from inside a `stop()`.
     //

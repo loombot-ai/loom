@@ -94,7 +94,7 @@ const CLOSE = [
  * KaTeX, checked and wrapped: the bytes loombot serves at the URL `page_assets.ts` writes into the session
  * page's document ahead of its own script.
  *
- * NOT MINIFIED, and that is a decision (2026-10-14). It is already minified upstream, and esbuild over it
+ * NOT MINIFIED, and that is a decision. It is already minified upstream, and esbuild over it
  * measured 273,144 bytes down to 272,9xx while stripping the version line the file is identified by -- 0.2%
  * of a file a browser keeps for a year. Carrying it verbatim also means the artifact, the page-script gate,
  * the fake-DOM rig and the browser all read the SAME bytes, which is a property worth more than the bytes.

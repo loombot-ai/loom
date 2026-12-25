@@ -60,9 +60,9 @@ interface AgentLine {
 
 /**
  * HOW MANY ENDED AGENTS the payload carries. The cap lives HERE, in the projection every reader of the
- * count gets, rather than in the page that draws it: the popup had grown into the run's HISTORY — 16
- * rows, 13 of them ended, under a footer reading "4 agents" — while the CLI tree, status.ts and `live`
- * itself all speak of what is LIVE (Xiaohu, 2026-10-05).
+ * count gets, rather than in the page that draws it: a popup listing every ended agent becomes the run's
+ * HISTORY — 16 rows, 13 of them ended, under a footer reading "4 agents" — while the CLI tree, status.ts
+ * and `live` itself all speak of what is LIVE.
  *
  * The root and every live agent are always listed; of the ended ones only the most recent few, and the
  * rest are COUNTED in AgentStats.endedEarlier for the one row that accounts for them. One number, so

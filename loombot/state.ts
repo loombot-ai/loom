@@ -27,7 +27,7 @@ import type { WorkerStatus } from "../loom/worker/types.ts";
 
 /**
  * THE STATES A SESSION CAN BE IN, and the wire's vocabulary - **THE ROOT WORKER'S OWN WORDS, NOT A PROJECTION OF
- * THEM** (the owner, 2026-11-28: "show the server's word, delete both foldings").
+ * THEM**.
  *
  * `thinking` (a provider call is in flight and it is the only thing outstanding), `running` (the turn is working -
  * a tool executing, a queued message, the gap between two calls), `waiting` (the root is parked in a `wait()` of
@@ -36,12 +36,11 @@ import type { WorkerStatus } from "../loom/worker/types.ts";
  * `Registry.stalled`), `idle` (a turn ended and nothing is in flight - somebody can give the next instruction) and
  * `closed` (nobody started it, or it was stopped: there is no agent, and the row says so).
  *
- * `busy` USED TO BE ONE OF THE FOUR, and it is the word this list exists to delete. `loom/worker/worker.ts`
- * derives `thinking` and `running` as two real answers - "18 minutes into a provider call" and "wedged" look
- * identical without the first - and this file folded both into `busy`, which the page then folded into `running`
- * a second time. A session that was THINKING said `running`, and no reader could tell which it was. The wire
- * carries the worker's word now and the page draws it; what is left of the projection is `isTurn()`, one line,
- * for the readers that genuinely need a boolean (the banner's predecessor, the panel's Interrupt item).
+ * THERE IS NO `busy`. `loom/worker/worker.ts` derives `thinking` and `running` as two real answers - "18 minutes
+ * into a provider call" and "wedged" look identical without the first - and one word folding both would leave no
+ * reader able to tell which a session was in. The wire carries the worker's word and the page draws it; what is
+ * left of a projection is `isTurn()`, one line, for the readers that genuinely need a boolean (the banner's
+ * predecessor, the panel's Interrupt item).
  *
  * THE TERMINAL WORDS ARE NOT HERE, deliberately: a worker that has stopped is a session with no agent, and that is
  * `closed`. A session's state is not its worker's lifecycle, and the row's own `open`/`running` booleans say the
@@ -72,11 +71,10 @@ export function isTurn(state: SessionState): boolean {
 }
 
 /**
- * THE ONE SENTENCE PER STATE, in Xiaohu's words on the card, AND IT IS THE BANNER'S BODY NOW (2026-11-12): the
- * machine sends the sentence itself (`bannerWords` below, `relay/protocol.ts` `NotifyWords`), so the words a lock
- * screen prints are chosen HERE. The account used to hold this table's twin (`apps/loom-account/src/deliver.ts`) and
- * printed it for every frame - which is why a `parked` banner said "A turn finished": the edge may not read the state
- * word (`notify-path-reads-no-state-words`), so it had one sentence for every state, and the machine has four. A
+ * THE ONE SENTENCE PER STATE, AND IT IS THE BANNER'S BODY: the machine sends the sentence itself (`bannerWords`
+ * below, `relay/protocol.ts` `NotifyWords`), so the words a lock screen prints are chosen HERE. The edge may not
+ * read the state word (`notify-path-reads-no-state-words`), so a table on its side could have only one sentence
+ * for every state - a `parked` banner saying "A turn finished" - and the machine has four. A
  * turn's sentence exists so the vocabulary is whole, not because a phone is ever woken by one.
  */
 export const SENTENCES: Record<SessionState, string> = {
@@ -95,8 +93,8 @@ export const SENTENCES: Record<SessionState, string> = {
  * `status` is the worker's own, `stalled` is `Registry.stalled`. Nothing here is derived twice: the caller reads,
  * this file answers with a word.
  *
- * THERE IS NO `busy` FIELD, and its absence is the change: it was `session.busy`, the lossy projection of the very
- * word `status` already carries, and having both is what let one of them be believed over the other.
+ * THERE IS NO `busy` FIELD: `session.busy` is the lossy projection of the very word `status` carries, and having
+ * both would let one of them be believed over the other.
  */
 export interface Observation {
   /** The root worker's own status word, or `closed` for a session that is not loaded. */
@@ -130,7 +128,7 @@ export function stateOf(o: Observation): SessionState {
   if (o.status === "exited" || o.status === "failed" || o.status === "stopped") return "closed";
   // AND THE STALL, which is this file's own fact and not the worker's: a root that is `parked` or `idle` while the
   // last thing that happened was a notice to you is STOPPED UNTIL YOU ANSWER, and that is what the row must say. The
-  // order is the old one and it matters: a turn in flight that has not failed yet is not parked, even while an older
+  // order matters: a turn in flight that has not failed yet is not parked, even while an older
   // failure is still in the registry (`Registry.stalled` clears on the next turn) - which is why the words above are
   // returned before this line is reached.
   if (o.stalled) return "parked";
@@ -175,9 +173,9 @@ export interface Transition {
  *
  * THE COPY IS THE MACHINE'S TOO, BOTH HALVES OF IT: the TITLE is the session's own name, or the id when it has none -
  * a banner that says nothing is a banner a person cannot place - and the BODY is `SENTENCES[state]`, the one sentence
- * that says what happened. Until 2026-11-12 the edge printed the body from one constant of its own, so a `parked`
- * banner (the machine stopped until somebody answers) arrived saying "A turn finished"; the edge may not read the
- * state word, so the words have to come from here (`relay/protocol.ts` `NotifyWords`).
+ * that says what happened. The edge may not read the state word, so the words have to come from here
+ * (`relay/protocol.ts` `NotifyWords`) - one constant of its own would give a `parked` banner (the machine stopped
+ * until somebody answers) the words "A turn finished".
  */
 export function bannerWords(
   state: SessionState,
@@ -187,15 +185,14 @@ export function bannerWords(
   // caller that cannot say which state this one replaces has no banner to ask for. Required, so a new call site
   // is made to think about it instead of inheriting a silence that looks like a decision.
   was: SessionState | undefined,
-  // THE REASON, WHEN THE MACHINE HAS ONE (the owner, 2026-11-12: `既然loombot会自己决定发什么，那notify完全可以看
-  // 原因啊`). `parked` is not only a failure: it is "the last thing that happened was a notice to you", and while
+  // THE REASON, WHEN THE MACHINE HAS ONE. `parked` is not only a failure: it is "the last thing that happened was
+  // a notice to you", and while
   // `SENTENCES.parked` says the generic sentence, the notice ITSELF says why - "the turn failed: rate limit", "the
   // agent asked a question". So the words come from the notice when there is one, and the sentence is the fallback.
   reason?: string,
 ): NotifyWords | undefined {
   if (state !== "idle" && state !== "parked") return undefined;
-  // **ONE BANNER PER TURN, AND ONLY EVER FOR A TURN** (the owner: 2026-11-09 `idle跳parked就不发`, and 2026-11-12
-  // `loombot启动的时候会推送a turn finished`). A banner says a TURN FINISHED, so the state it came from has to be
+  // **ONE BANNER PER TURN, AND ONLY EVER FOR A TURN.** A banner says a TURN FINISHED, so the state it came from has to be
   // one a turn runs in - `isTurn` below, which is `thinking` or `running` - and nothing else. Every other predecessor
   // is refused, and each is a different reason rather than one rule spelled several ways:
   //
@@ -206,9 +203,8 @@ export function bannerWords(
   //                     nothing here may claim that something did;
   //   `closed`        - **AN OPENING IS NOT A TURN.** `registry.adopt` gives every folder on disk a row with no
   //                     agent at boot ("on the panel, not loaded"), so the last observation of a restored session
-  //                     before the first tick is `closed`, and `closed -> idle` is somebody OPENING it - which is
-  //                     the banner the owner got on starting loombot, saying a turn finished about a turn that
-  //                     never ran.
+  //                     before the first tick is `closed`, and `closed -> idle` is somebody OPENING it - a banner
+  //                     there would say a turn finished about a turn that never ran.
   if (was === undefined || !isTurn(was)) return undefined;
 
   // BOTH STRINGS ARE FLATTENED TO ONE LINE FIRST, THEN CUT - the order matters and both halves are the machine's:
@@ -235,8 +231,8 @@ export function bannerWords(
  *
  * A FRAME IS A TRANSITION AND NOT A STATE: `step` answers `null` for the tick after the first one that saw the
  * same word, which is the whole of the "no repeated frames for the passage of time" rule. There is no timer,
- * no window and nothing stored anywhere but this map: an episode is not a thing any more, because the frame
- * that opened it was the announcement and the frame that closes it is the next one.
+ * no window and nothing stored anywhere but this map: there is no episode, because the frame that opens a state
+ * is the announcement and the frame that closes it is the next one.
  */
 export class SessionStates {
   /** session id -> the state last reported for it, and when it began. A session with no worker is absent. */

@@ -1,10 +1,9 @@
 // WHO LET THIS SOCKET IN, AND WHO TURNED IT AWAY — the app socket's admission decisions, kept as a TALLY.
 //
-// WHY THIS FILE EXISTS. `tests/app_page_token_test.ts` asserts that an app socket is REFUSED by watching the
-// CLIENT, and a refused upgrade looks exactly like a slow one: the socket never opens. So `refused()` there
-// can report "error", "close" or "no answer in 5s" and nothing else — and when it reported the OTHER verdict,
-// "the socket OPENED, and it must not", the file could not say WHICH door had stood open. That is board card
-// t20261009-213743-5340, and the same sentence appears in commit 03ccd29c.
+// WHY THIS FILE EXISTS. A test that asserts an app socket is REFUSED by watching the CLIENT sees a refused
+// upgrade exactly like a slow one: the socket never opens. So it can report "error", "close" or "no answer
+// in 5s" and nothing else — and when it reports the OTHER verdict, "the socket OPENED, and it must not", it
+// cannot say WHICH door had stood open.
 //
 // A CLIENT CANNOT ANSWER IT, and that is not a gap in the test: every refusal on this route is ONE plain 401
 // (`routes.ts`, `unauthorized`), deliberately, so that an unauthenticated caller never learns which of its
@@ -23,7 +22,7 @@
 // SO A SOCKET THAT OPENS HAS AN ENTRY WHOSE VERDICT IS `admit`, naming the door, the app and the kind of
 // credential presented: `admit player-token` for the app's own server. If a check had passed a credential it
 // should not have, the entry says so; if the check was never reached, there is no entry at all. Those two
-// are the answers the card asked for, and the difference the client cannot see.
+// are the two answers a test needs, and the difference the client cannot see.
 //
 // THE ONE RULE, AND IT COVERS ALL THREE THINGS THIS FILE PRODUCES: no credential VALUE and no QUERY STRING is
 // ever recorded, logged or drawn. Not in the tally below, not in the refusal LINE printed once per refusal
@@ -112,11 +111,11 @@ export function admissions(): Admission[] {
 /**
  * HOW MANY REFUSALS THIS PROCESS HAS RECORDED — since it started, or since `clearAdmissions`.
  *
- * A NUMBER, and a number is the whole of what ever crossed (`routes.ts` puts it in the frame): what reaches a
- * browser, and a screenshot of that browser, cannot be a copy of anything secret. It was DRAWN on the status
- * row for a day and Xiaohu had it taken off (2026-10-10: "4 refused" has no place on the bar) — so what makes
- * a refusal noticeable where it happens is the line `noteRefuse` prints, one per refusal, naming the door and
- * the way it failed. That line was always the answer to "why"; the count was only ever the notice.
+ * A NUMBER, and a number is the whole of what crosses (`routes.ts` puts it in the frame): what reaches a
+ * browser, and a screenshot of that browser, cannot be a copy of anything secret. It is NOT drawn on the
+ * status row ("4 refused" has no place on the bar), so what makes a refusal noticeable where it happens is
+ * the line `noteRefuse` prints, one per refusal, naming the door and the way it failed. That line is the
+ * answer to "why"; the count is only the notice.
  *
  * Kept beside the ring rather than derived from it: the tally is BOUNDED and drops its oldest entry, and "how
  * many handshakes were turned away" is not a question 64 entries can answer.
@@ -148,7 +147,7 @@ export function explain(a: Admission): string {
 
 /**
  * The refusals, in the same vocabulary `registered.ts` answers its own comparison in. One word per way of not
- * holding the credential, because "no" alone is the question this card could not answer: a token that did not
+ * holding the credential, because "no" alone cannot answer the question: a token that did not
  * match and a registration that was never looked up are different findings.
  */
 const WHY: Record<string, string> = {

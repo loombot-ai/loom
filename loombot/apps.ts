@@ -1,37 +1,34 @@
 /**
  * THE VOCABULARY OF AN APP: what a name may be, what a file key may be, and what a file is served as.
  *
- * **loombot does not discover apps: an app is an MCP server that REGISTERS itself** (`loombot/registered.ts`,
- * `tracking:apps-register-themselves`; Xiaohu, 2026-09-24: "delete the scan"). loombot holds the bytes it was
- * handed and the app goes when the server stops. Nothing here joins `<workspace>/.loom/apps/<name>`, lists
- * a folder for the tab strip or reads a file for an asset — an app is not a directory.
+ * **loombot does not discover apps: an app is an MCP server that REGISTERS itself** (`loombot/registered.ts`).
+ * loombot holds the bytes it was handed and the app goes when the server stops. Nothing here joins
+ * `<workspace>/.loom/apps/<name>`, lists a folder for the tab strip or reads a file for an asset — an app is
+ * not a directory.
  *
- * Two answers to "what apps exist" is the defect that deletion fixes. A scanned directory outlives the
- * process behind it, so it renders a live-looking page that answers nothing — and the credential had to
- * live on disk, at 0600, because the only thing that could read it was an agent with a shell.
+ * Two answers to "what apps exist" would be a defect. A scanned directory outlives the process behind it, so
+ * it renders a live-looking page that answers nothing — and its credential would have to live on disk.
  *
  * **A DIRECTORY IS STILL A FINE PLACE TO KEEP AN APP'S SOURCE.** `.loom/apps/<name>/{index.html,app.js,
  * rules.ts}` is exactly what `app_mcp.ts --dir` reads at startup and hands over; the layout is "the MCP's
- * business" (Xiaohu, ruling 5) and loombot has no opinion about it.
+ * business" (ruling 5) and loombot has no opinion about it.
  *
  * What is here is the three rules the registration route and the asset route share: a name is a
  * URL segment, a manifest key is a URL path, and a key's extension decides the content type. Nothing in
  * this file touches the filesystem.
  *
- * ONE USER, ONE BROWSER is still assumed (Xiaohu's call): no per-VIEWER token, no multi-tab
+ * ONE USER, ONE BROWSER is assumed: no per-VIEWER token, no multi-tab
  * reconciliation. Every socket on an app sees every frame, which is correct for one user with two tabs
  * open and wrong only for two players sharing a URL — a case this does not claim to serve.
  */
 /**
  * Refuse a name that is not safe as a path segment AND a URL segment.
  *
- * Screened HERE, and `registry.ts` has no counterpart to share the rules with: a workspace id is
- * DERIVED from its path (`slug`) and one that is not in the index resolves to nothing, while an app name
- * comes from the AGENT.
+ * Screened HERE: an app name comes from the AGENT, and nothing upstream has screened it.
  *
- * **THE URL IS THE WHOLE REASON NOW.** A name reaches no filesystem at all: it is the segment in
- * `/session/<id>/app/<name>` and the key of a registration. Every rule below is exactly right for that job, and
- * the code does not change when the reason does; a name that needs percent-encoding, or that a route would
+ * **THE URL IS THE WHOLE REASON.** A name reaches no filesystem at all: it is the segment in
+ * `/session/<id>/app/<name>` and the key of a registration. Every rule below is exactly right for that job;
+ * a name that needs percent-encoding, or that a route would
  * refuse, must be
  * turned down where the app hands it over rather than becoming a tab that 400s when clicked.
  */
@@ -49,7 +46,7 @@ export function badAppName(name: string): string {
 }
 
 /**
- * THE LONGEST TITLE a tab will show. A title is a LABEL (Xiaohu, 2026-09-25: "rename the app"), so the cap
+ * THE LONGEST TITLE a tab will show. A title is a LABEL, so the cap
  * is about the strip — one tab reading a paragraph pushes every other app off it — not about memory.
  */
 export const MAX_APP_TITLE = 64;
@@ -81,7 +78,7 @@ export function checkTitle(name: string, title: unknown): string | undefined {
 }
 
 /** A file inside an app. Checked separately from the app name: same dangers, different message.
- * Exported since 2026-09-24: a REGISTERED app's manifest keys are screened by the same rule, so a file
+ * Exported: a REGISTERED app's manifest keys are screened by the same rule, so a file
  * that could never be fetched is refused where it is handed over rather than 400ing on a click. */
 export function badFileName(file: string): string {
   if (!file) return "a file name cannot be empty";
@@ -100,7 +97,7 @@ export function badFileName(file: string): string {
   if (file.split("/").some((seg) => seg.startsWith("."))) {
     return "a file name cannot start with a dot";
   }
-  // **`__event` IS THE APP'S OWN DATA PATH AND NEVER A FILE** (card t20261024-022904-fb60): loombot serves an
+  // **`__event` IS THE APP'S OWN DATA PATH AND NEVER A FILE**: loombot serves an
   // app's events at `/session/<id>/app/<name>/__event` (`routes.ts`), so an app that shipped a file of that name
   // would have it shadowed by its own channel - the page would fetch its data and get a stylesheet. Refused
   // where the file is handed over, like every other name a URL could never reach.
@@ -145,7 +142,7 @@ const TYPES = new Map<string, string>([
   // A REGISTERED app may hand over any bytes it likes, and the first one that did was a PDF — the file
   // viewer (`loom/library/file-viewer`). Without this line the route answered `application/octet-stream`
   // and Chrome DOWNLOADED the file instead of rendering it, so the app re-stated the type it already knew
-  // and handed its <embed> a `blob:` URL. One line here deleted that workaround.
+  // and handed its <embed> a `blob:` URL.
   ["pdf", "application/pdf"],
 ]);
 

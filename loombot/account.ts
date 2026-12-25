@@ -2,25 +2,25 @@
  * THE MACHINE'S SIDE OF THE ACCOUNT: log in once with a device flow, then renew the relay lease for as long
  * as this machine is entitled.
  *
- * FOUR THINGS THIS FILE IS CAREFUL ABOUT.
+ * FIVE THINGS THIS FILE IS CAREFUL ABOUT.
  *
  * 1. THE DEVICE ID IS COMPUTED FROM THE DEVICE KEY, HERE, BY THE RELAY'S OWN FUNCTION (`deviceIdOfKey`). The
  *    account service never sees the key - holding the thing that admits a machine is not a power it should
  *    have - so the machine tells it which id it is, and the only way for that to be right is for both ends to
  *    run the same derivation. There is one implementation and this is a call to it.
- * 2. ONE CREDENTIAL PER STACK, AND ONE LEASE PER STACK (2026-10-15). The session is 0600 in
+ * 2. ONE CREDENTIAL PER STACK, AND ONE LEASE PER STACK. The session is 0600 in
  *    `<scope>/.loom/account.json`, beside the relay section and the lease it renews
  *    - so a sign-in and a renewal on the dev stack write the dev files AND NOTHING ELSE. One slot for both
- *    stacks was the defect: a dev sign-in overwrote the prod credential and a dev renewal overwrote the prod
- *    lease, and a machine that went back to prod went back to a session somebody else's login had replaced.
+ *    stacks would let a dev sign-in overwrite the prod credential and a dev renewal overwrite the prod lease,
+ *    and a machine that went back to prod would go back to a session somebody else's login had replaced.
  * 3. THE ACTIVE STACK IS THE ENVIRONMENT (`ACCOUNT_ORIGIN`, default https://loombot.ai, read once per
  *    server), NEVER A FILE. `origin` is REQUIRED in `AccountDeps`, so no caller can reach a credential
  *    without naming the stack it is on, and a file whose own `origin` field names another stack reads back as
  *    null. Nothing here decides a stack from what it finds on disk.
  * 4. NO SUBSCRIPTION AND NO SESSION ARE BOTH NORMAL STATES, not errors. A machine with no account file renews
- *    nothing and dials exactly as it did before; a machine whose account says it is not entitled keeps the
+ *    nothing and dials exactly as an unbound machine does; a machine whose account says it is not entitled keeps the
  *    lease it had until it expires, because the relay is the thing that decides, from a signature.
- * 5. **A RENEWAL MAY REPLACE THE CREDENTIAL, AND THE WRITE IS THE DANGEROUS HALF** (2026-10-19). Sessions
+ * 5. **A RENEWAL MAY REPLACE THE CREDENTIAL, AND THE WRITE IS THE DANGEROUS HALF**. Sessions
  *    SLIDE, so the account service answers a renewal with a NEW device session and this file keeps it - written
  *    beside the old one and renamed over it, never truncating a file the machine depends on. A write that
  *    fails leaves the OLD credential in place, says so in one line rather than throwing (`renewLeaseOnFile`),
@@ -82,15 +82,11 @@ const MALFORMED_SECTION_REMEDY =
   "fix that file, or delete it: a workdir with no relay section is given one as it binds.";
 
 /**
- * **THE DEVICE IDENTITY OF A WORKDIR, MINTED WHEN IT HAS NONE** (2026-10-19).
+ * **THE DEVICE IDENTITY OF A WORKDIR, MINTED WHEN IT HAS NONE.**
  *
- * THE HOLE THIS CLOSES WAS FOUND BY PRESSING BIND, and the sentence it replaces is the bug: “loombot has no
- * relay section in this workdir (…), so there is no device key to bind with. Add one (url and
- * deviceKey), then press Bind again” - and NOTHING CAN ADD ONE. A device key is the base64url of 32
- * random bytes, the DEVICE ID IS DERIVED FROM IT (`deviceIdOfKey`), and it is a secret a machine
- * generates for itself. There is no path that can add one (2026-10-18, card t20261018-201256-0912:
- * `writeRelaySection`'s callers were all in `tests/`, measured). A sentence whose next action cannot be
- * taken is not a message, it is a hole.
+ * NOTHING ELSE CAN ADD ONE: a device key is the base64url of 32 random bytes, the DEVICE ID IS DERIVED FROM
+ * IT (`deviceIdOfKey`), and it is a secret a machine generates for itself. A refusal telling a person to add
+ * one would be a sentence whose next action cannot be taken - not a message, a hole.
  *
  * ONE FUNCTION, TWO CALLERS: the panel's Bind POST (`routes.ts`) and `loom account login` (below).
  * THERE IS NO MINT ON THE DIAL PATH, deliberately:
@@ -100,7 +96,7 @@ const MALFORMED_SECTION_REMEDY =
  * THE ADDRESS IS DERIVED AND NOT TYPED: `relay/device_url.ts` `relayUrlFor(relayOrigin(), id)` - the seam's
  * `SERVER_MOUNT` and `DEVICE_PATH` around the id the key just minted makes. That is the only form both ends
  * read, and `loombot/relay.ts` refuses to dial an address that names another device or none. IT IS THE SAME
- * FUNCTION THE READ REPAIRS THROUGH (2026-11-11), so a mint and a repair cannot spell the address differently.
+ * FUNCTION THE READ REPAIRS THROUGH, so a mint and a repair cannot spell the address differently.
  *
  * ABSENT IS MINTED; MALFORMED IS NOT. A file that is not JSON or carries a bad key throws out of
  * `relayConfigOf`, and that throw comes out of here with one remedy appended: the two failures must not
@@ -111,33 +107,31 @@ const MALFORMED_SECTION_REMEDY =
  * ws:// or wss:// must fail HERE, in the press that caused it, rather than leave a file on disk that
  * throws on the next read - which is a broken panel, because the reader is the same one.
  *
- * **AND A SECTION THAT IS ALREADY HERE IS REPAIRED, NOT HANDED BACK** (2026-11-11): `sectionForThisServer`
- * below derives the whole address again - the id this key makes FOR THIS PORT, onto the mount the seam spells
- * today - so a machine bound before the port was part of the identity, and a machine whose credential was
- * written under `/d/`, are both repaired by the press that exists to unstrand them. It keeps the key.
+ * **AND A SECTION THAT IS ALREADY HERE IS REPAIRED, NOT HANDED BACK**: `sectionForThisServer` below derives
+ * the whole address again - the id this key makes FOR THIS PORT, onto the mount the seam spells - so a
+ * machine bound before the port was part of the identity, and a credential written under `/d/`, are both
+ * repaired by the press that exists to unstrand them. It keeps the key.
  */
 /**
- * **THE SECTION ON FILE IS THIS SERVER'S OR IT IS NOT** (2026-11-11, card t20261110-214539-c416).
+ * **THE SECTION ON FILE IS THIS SERVER'S OR IT IS NOT.**
  *
  * `relay.url` carries the id this machine dials as (`/server/<id>/device`), and since the id is `H(key, port)` a
  * address minted for another port - or minted before the port was part of the identity at all - names a
  * server this one is not. `loombot/relay.ts` refuses to dial such an address and prints the corrected one,
  * which is the right diagnosis and an action nobody can take: a person does not edit a `wss://` path by
- * hand, and the press that could mint the right one - THIS FILE, reached from the panel's Bind - was the one
- * handing the file back unchanged. Measured 2026-11-11: a machine in that state said "not dialling - relay.url
- * names device X but this key on port N belongs to device Y" on every boot and never came up.
+ * hand, so the press that can mint the right one - THIS FILE, reached from the panel's Bind - must not hand
+ * the file back unchanged, or a machine in that state says "not dialling" on every boot and never comes up.
  *
  * SO THE ONE READER REPAIRS THE ADDRESS AND NOTHING ELSE. The KEY is never replaced, because the id in that
  * address may already be registered to a person's account, and a machine that silently minted a new key would
  * leave the old row behind and bind a second one. The file's own ORIGIN is kept, so a machine bound to a
  * staging relay stays on it.
  *
- * **AND THE WHOLE ADDRESS IS DERIVED FROM THE SEAM NOW** (2026-11-11): `urlNaming` put the right id into the
- * path the file already wore, which is the second half of the class this card is about - a credential minted
- * under `/d/` kept its `/d/` while its id was corrected, so the repair that exists to unstrand a machine
- * stranded it on the mount instead. Both halves are ONE derivation now (`relay/device_url.ts` `relayUrlFor`):
- * the id this key makes FOR THIS PORT, onto the mount and device path the seam spells today. So a file
- * naming another device and a file wearing a renamed mount are one repair, and it is the same function
+ * **AND THE WHOLE ADDRESS IS DERIVED FROM THE SEAM.** Correcting only the id inside the path a file already
+ * wears would leave a credential minted under `/d/` on its `/d/`, so the repair that exists to unstrand a
+ * machine would strand it on the mount instead. Both halves are ONE derivation (`relay/device_url.ts`
+ * `relayUrlFor`): the id this key makes FOR THIS PORT, onto the mount and device path the seam spells. So a
+ * file naming another device and a file wearing a renamed mount are one repair, and it is the same function
  * `relayConfigOf` reads every dial through.
  */
 async function sectionForThisServer(
@@ -168,7 +162,7 @@ export async function relaySectionFor(
     readonly scope: string;
     /**
      * THE PORT THE SERVER THAT IS BINDING SERVES ON - a required argument, because the id this file mints is
-     * derived from `(key, port)` (2026-11-10). `loombot/serve.ts`'s panel Bind hands it the port its door is
+     * derived from `(key, port)`. `loombot/serve.ts`'s panel Bind hands it the port its door is
      * bound to; `loom account login` hands it `--port`, which defaults to `DEFAULT_PORT` (`loombot/ports.ts`).
      * A section minted for one port and then dialled by a server on another is refused BY NAME at dial time
      * (`loombot/relay.ts` `idMismatch`), with the address the real port makes in the sentence.
@@ -206,14 +200,14 @@ export interface AccountFile {
   /**
    * The sealed device session. A credential: this file is 0600 and is never printed.
    *
-   * **A RENEWAL REPLACES IT** (2026-10-19). A device session slides, so `POST /apis/lease` answers with a new one and
+   * **A RENEWAL REPLACES IT**. A device session slides, so `POST /apis/lease` answers with a new one and
    * `renewLeaseOnFile` writes it here - the same field, a newer seal, and the copy the machine was holding is
    * not recalled by the service (which is why a failed write costs nothing: see `writeAccount`).
    */
   readonly session: string;
 
   /**
-   * **THE ACCOUNT THIS MACHINE IS BOUND TO** (2026-10-15), as the account service itself named it: the
+   * **THE ACCOUNT THIS MACHINE IS BOUND TO**, as the account service itself named it: the
    * `account` field of the device-flow token answer, which is the id the service signs into every lease it
    * issues. It is kept here because THE PANEL HAS TO SAY WHO THIS MACHINE IS BOUND TO and nothing else on the
    * machine knows: this file is the only thing a sign-in writes, and the lease is absent on a machine that is
@@ -226,16 +220,15 @@ export interface AccountFile {
   readonly account?: string | undefined;
 
   /**
-   * **THE ACCOUNT'S ADDRESS, AS THE SERVICE SPELLS IT** (2026-11-27), the `account_email` field of the device
+   * **THE ACCOUNT'S ADDRESS, AS THE SERVICE SPELLS IT**, the `account_email` field of the device
    * flow's token answer and of a renewal's lease answer (both read the account row's `email`).
    *
-   * WHY IT IS STORED AT ALL, and why now: the phone's account row shows the address, and the only caller that
-   * knows which account a machine is bound to is this file. Adding the field later would mean every install
-   * then in existence needed a re-bind or a backfill; today almost nothing does, so the machine keeps it from
-   * the first exchange it makes - and an install bound before the field existed heals on its next renewal
-   * (`renewLeaseOnFile`), through an answer that renewal already receives.
+   * WHY IT IS STORED AT ALL: the phone's account row shows the address, and the only caller that knows which
+   * account a machine is bound to is this file. So the machine keeps it from the first exchange it makes - and
+   * a credential without it heals on its next renewal (`renewLeaseOnFile`), through an answer that renewal
+   * already receives.
    *
-   * OPTIONAL, AND TOLERATED ABSENT: every credential written before this field existed has none, and NOTHING
+   * OPTIONAL, AND TOLERATED ABSENT: an older credential has none, and NOTHING
    * HERE MAY FAIL A TURN OVER IT - it is a name to show, not a thing any call is authorised by. A file without
    * one reads back without one, exactly the way `account` above does, and the row says `account` until a
    * renewal brings it.
@@ -245,7 +238,7 @@ export interface AccountFile {
 
 export interface AccountDeps {
   /**
-   * THE WORKDIR THIS LOOMBOT SERVES (card t20261018-201256-0912). The lease is PER WORKDIR because it carries
+   * THE WORKDIR THIS LOOMBOT SERVES. The lease is PER WORKDIR because it carries
    * the device id it was issued to (`usableLease` checks it) and two workdirs hold two device keys, so one
    * lease can only match one of them. A caller that names no workdir has no lease at all.
    */
@@ -264,27 +257,23 @@ export interface AccountDeps {
  * THE SERVER'S ID FROM THIS WORKDIR'S KEY AND THE PORT IT SERVES ON: one line over the relay's own
  * derivation (`relay/admission.ts` `deviceIdOfKey`), and the reason this wrapper exists is only that the key
  * arrives here as the base64url text a config file holds.
- *
- * THE NAME MOVED FROM `machineId` TO `serverId` WITH THE MODEL (2026-11-10, card t20261110-214539-c416):
- * the id names a SERVER, the machine is the key, and a function called `machineId` that answers a server's id
- * is the sort of name a later reader trusts and does not check.
  */
 export async function serverId(deviceKey: string, port: number): Promise<string> {
   return await deviceIdOfKey(b64urlDecode(deviceKey), port);
 }
 
 /**
- * **THIS WORKDIR'S SERVER ID FOR `port`, ASKED OF THE ONE DERIVATION** (2026-11-11, card
- * t20261110-214539-c416): the key comes from the relay section on file, the id from `deviceIdOfKey`, and
+ * **THIS WORKDIR'S SERVER ID FOR `port`, ASKED OF THE ONE DERIVATION**: the key comes from the relay
+ * section on file, the id from `deviceIdOfKey`, and
  * `null` when there is no section this machine can read (absent, or a file its own reader refuses) - which is
  * the honest answer for a workdir that has never bound.
  *
  * IT EXISTS SO THAT THREE READERS CANNOT DIVERGE. `GET /apis/server` reports the id a page sees
  * (`loombot/serve.ts` `identity`), the panel's Bind press asks whether the credential it already holds is
  * THIS server's (`loombot/routes.ts`), and the dial announces it (`loombot/relay.ts`) - all three from this
- * call, for the port the socket is really on. The defect this replaces was exactly two spellings of "read the
- * section, derive for this port", and they drifted the day the port became half of the id: the account held
- * one id and the relay was told another.
+ * call, for the port the socket is really on: two spellings of "read the section, derive for this port"
+ * drift the moment the port is half of the id, and then the account holds one id while the relay is told
+ * another.
  */
 export async function serverIdHere(scope: string, port: number): Promise<string | null> {
   let section: RelayConfig | null;
@@ -302,7 +291,7 @@ export async function serverIdHere(scope: string, port: number): Promise<string 
 /**
  * THIS WORKDIR'S CREDENTIAL: `<scope>/.loom/account.json`, 0600, beside the relay section and the lease.
  *
- * THE SESSION BELONGS TO A DEVICE, AND A DEVICE IS NOW A WORKDIR (2026-10-18). What this file holds is not only
+ * THE SESSION BELONGS TO A DEVICE, AND A DEVICE IS A WORKDIR. What this file holds is not only
  * "which account": it carries `deviceId` and a session the account service minted FOR THAT DEVICE, so two
  * workdirs sharing one file overwrite each other's session and only the one that signed in last can renew its
  * lease. Measured, not reasoned: with two workdirs on one stack, the second sign-in left the first refusing -
@@ -320,10 +309,9 @@ export function leasePathOf(scope: string): string {
 }
 
 /**
- * THIS WORKDIR'S LEASE, AND NOTHING ELSE (Xiaohu, 2026-10-18). It carries the device id it was issued to, and
- * with one device per workdir it can only belong to one of them. There is no legacy path here and no migration -
- * a once-only move is code nothing ever tests, and there is no release to be compatible with. A caller that
- * names no workdir has no lease, which is the honest answer.
+ * THIS WORKDIR'S LEASE, AND NOTHING ELSE. It carries the device id it was issued to, and with one device per
+ * workdir it can only belong to one of them. There is no legacy path here and no migration - a once-only
+ * move is code nothing ever tests. A caller that names no workdir has no lease, which is the honest answer.
  */
 export function leasePath(deps: AccountDeps): string | null {
   return deps.scope === undefined ? null : leasePathOf(deps.scope);
@@ -370,14 +358,11 @@ async function readAccountFile(path: string | null): Promise<AccountFile | null>
  *
  * A file that exists and is not this stack's - or is not a credential at all - reads back as null rather than
  * falling through to something older: a torn or garbled file is PRESENT, and "present but wrong" is a
- * different answer from "absent". THERE IS NO FALLBACK AT ALL, AND NO OTHER SLOT TO FALL BACK TO: the
- * machine-level one (`~/.loom/accounts/<stack>.json`) went with the move to one file per workdir, and since
- * 2026-10-30 nothing here reads, moves or mentions it.
+ * different answer from "absent". THERE IS NO FALLBACK AT ALL: the credential is the workdir's file, and
+ * there is no other slot.
  */
 export async function readAccount(deps: AccountDeps): Promise<AccountFile | null> {
-  // ONE FILE, AND IT IS THE WORKDIR'S. The machine-level slot (`~/.loom/accounts/<stack>.json`) is not read,
-  // not moved and not mentioned - the cut the relay section and the lease already took, and for the same
-  // reason: what it carries (this device's session) belongs to a workdir.
+  // ONE FILE, AND IT IS THE WORKDIR'S: what it carries (this device's session) belongs to a workdir.
   const own = await readAccountFile(accountPathOf(deps.scope));
   return own !== null && own.origin === deps.origin ? own : null;
 }
@@ -387,7 +372,7 @@ export async function readAccount(deps: AccountDeps): Promise<AccountFile | null
  * same one: a sign-in started for one account may not land in another's file, and that mismatch is the only
  * way a caller can get this wrong, so it is refused rather than quietly written elsewhere.
  *
- * **AND IT IS NEVER TRUNCATED (2026-10-19).** This write is where a SLIDING session lands: the account service
+ * **AND IT IS NEVER TRUNCATED.** This write is where a SLIDING session lands: the account service
  * hands a renewal a new credential and this is what replaces the one on disk, so a machine that lost the file
  * halfway through would hold NOTHING - and a machine that has to be walked to and typed six digits into is
  * exactly what the sliding horizon exists to avoid. `writeFileAtomic` writes the bytes beside the file and
@@ -470,7 +455,7 @@ export async function writeLease(lease: string, deps: AccountDeps): Promise<void
  * read (`readLeaseFile` below) - so a dev loombot on a machine whose prod session sits in the config does not
  * dial on prod's lease.
  *
- * THERE IS NO FALLBACK (card t20261018-201256-0912): this one file is the whole answer, and a caller with no
+ * THERE IS NO FALLBACK: this one file is the whole answer, and a caller with no
  * workdir is answered null rather than sent looking in a machine-level slot.
  */
 export async function readLease(deps: AccountDeps): Promise<string | null> {
@@ -490,7 +475,7 @@ export async function forgetAccount(deps: AccountDeps): Promise<void> {
   const path = accountPathOf(deps.scope);
   if (path !== null) {
     // AND ONLY WHEN IT IS THIS STACK'S, for the reason the lease below is checked too: a workdir holds ONE
-    // credential file now, so a sign-out that deleted it blind would take the other stack's session with it.
+    // credential file, so a sign-out that deleted it blind would take the other stack's session with it.
     const held = await readAccountFile(path);
     if (held !== null && held.origin === deps.origin) {
       await Deno.remove(path).catch(() => {
@@ -500,9 +485,9 @@ export async function forgetAccount(deps: AccountDeps): Promise<void> {
   }
   const lease = leasePath(deps);
   if (lease !== null) {
-    // AND ONLY WHEN IT IS THIS STACK'S (2026-10-18). A workdir has ONE lease slot, so a sign-out that
-    // deleted the file blind would take the OTHER stack's lease with it - the thing per-stack storage
-    // existed to prevent. The origin inside the file is the guard, exactly as it is on the read path.
+    // AND ONLY WHEN IT IS THIS STACK'S. A workdir has ONE lease slot, so a sign-out that deleted the file
+    // blind would take the OTHER stack's lease with it - the thing per-stack storage exists to prevent. The
+    // origin inside the file is the guard, exactly as it is on the read path.
     const held = await readLeaseFile(lease, deps.origin);
     if (held !== null) {
       await Deno.remove(lease).catch(() => {
@@ -587,10 +572,10 @@ export interface DeviceLogin {
   readonly deviceId: string;
   readonly account?: string | undefined;
   /**
-   * AND THE ACCOUNT'S ADDRESS, out of the same answer (2026-11-27): `POST /apis/device/token` carries it beside
-   * the account id, so a credential written from now on holds it from its FIRST write and no install ever has
-   * to be backfilled. Absent when the service sends none - an older account service, or an account no provider
-   * named - and absent is nothing to fail over.
+   * AND THE ACCOUNT'S ADDRESS, out of the same answer: `POST /apis/device/token` carries it beside
+   * the account id, so a credential written here holds it from its FIRST write. Absent when the service
+   * sends none - an older account service, or an account no provider named - and absent is nothing to fail
+   * over.
    */
   readonly accountEmail?: string | undefined;
 }
@@ -633,10 +618,10 @@ export async function requestDeviceCode(opts: {
       capabilities: [...CAPABILITIES],
     }),
   });
-  // **A PROXY'S ERROR PAGE IS NOT JSON, AND WITHOUT THIS IT REACHES A PERSON AS A SyntaxError** (2026-10-20,
-  // finding 12 of card t20261020-0844): `renewLease` and `revokeSelf` in this file both guard this read, and
-  // the two device-flow reads did not - so a 502 from anything standing in front of the account came out as
-  // `Unexpected token '<'`, and the sentence below, which names the service and the status, was never reached.
+  // **A PROXY'S ERROR PAGE IS NOT JSON, AND WITHOUT THIS IT REACHES A PERSON AS A SyntaxError**: a 502 from
+  // anything standing in front of the account would come out as `Unexpected token '<'`, and the sentence
+  // below, which names the service and the status, would never be reached. `renewLease` and `revokeSelf` in
+  // this file guard the same read.
   const minted = (await ask.json().catch(() => ({}))) as CodeResponse;
   if (!ask.ok || typeof minted.device_code !== "string" || typeof minted.user_code !== "string") {
     throw new Error("the account service would not mint a code: " + (minted.message ?? ask.status));
@@ -708,7 +693,7 @@ export async function pollDeviceToken(opts: {
  * reason rather than an exception: an account that has stopped paying must leave a machine that dials, is
  * refused by the relay, and says so in one line.
  *
- * WHY A RENEWAL ANSWERS WITH A CREDENTIAL (2026-10-19). Sessions SLIDE, and the device session is the half
+ * WHY A RENEWAL ANSWERS WITH A CREDENTIAL. Sessions SLIDE, and the device session is the half
  * that has to travel: the machine's credential is replaced by the call it already makes every 24 hours, and
  * `renewLeaseOnFile` is what writes it back. An answer with no `device_token` is an older account service,
  * which is why the field is optional here rather than required - this machine then keeps what it has.
@@ -746,7 +731,7 @@ export async function renewLease(opts: {
     // THE NEW SESSION COMES OUT OF THE SAME ANSWER AS THE LEASE, and it is a CREDENTIAL: the caller writes it
     // back, and it is never logged (`deps.log` is handed verdicts in `renewLeaseOnFile`, not this).
     //
-    // **AND SO DOES THE ADDRESS** (2026-11-27), which is the whole reason the field is worth keeping: this
+    // **AND SO DOES THE ADDRESS**, which is the whole reason the field is worth keeping: this
     // renewal is the ONLY call a bound machine makes that the account service answers, so it is the only place
     // an install bound before the field existed can learn its own address - `GET /apis/servers` wants a
     // browser's session, which a server does not have. Absent (an older service, or an account with no address)
@@ -762,10 +747,8 @@ export async function renewLease(opts: {
     };
   }
   if (body.error === "not_entitled") return { reason: "this account has no subscription" };
-  // THE SERVICE NAMES ITS OWN REASON - a 401 is not always a stale session, and inventing words here costs
-  // a live run. It cost one: this file sent the session as a cookie, and then nested its own headers object
-  // inside itself so that no authorization header went out at all - and the unit test that should have
-  // caught it was never read, because the rig was failing and the test output was scrolled past.
+  // THE SERVICE NAMES ITS OWN REASON - a 401 is not always a stale session (a session sent as a cookie, or
+  // a request with no authorization header at all, is a 401 too), and words invented here would hide which.
   return {
     reason: "the account refused the renewal: " + (body.error ?? answer.status) +
       (body.message === undefined ? "" : " - " + body.message),
@@ -783,41 +766,25 @@ const ACCOUNT_REVOKE_PATH = "/apis/servers/:id/revoke";
  * than an exception: a machine that has decided to forget its session must not stay signed in because the
  * account service was unreachable, and the caller prints this line instead of propagating it.
  *
- * **ITS SPELLING IS `ACCOUNT_REVOKE_PATH` BELOW, AND IT IS NOT IN `relay/seam.ts`** (2026-11-11, the owner: the
- * product's noun is SERVER, and the account's rows are servers, so `/apis/devices/<id>/revoke` became
- * `/apis/servers/<id>/revoke`). The seam table looks like the right home for it - the account registers the
- * pattern in `flow.ts` and preflights it in `clients.ts`, this function posts to it - and it is not, for a
- * MEASURED reason: `relay/seam.generated.ts` is the BROWSER bundle's copy (`client/` imports `relay/peer/*`), so
- * an entry there ships to every served page, and `tests/client_build_test.ts` refuses a `/revoke` in that
- * bundle - it went red the moment the entry existed. So the pattern is written once per runtime that ASKS it:
- * the account's `src/flow.ts` `SERVER_REVOKE_PATH`, and this file's constant, each pinned by its own side.
+ * **ITS SPELLING IS `ACCOUNT_REVOKE_PATH` BELOW, AND IT IS NOT IN `relay/seam.ts`.** The seam table looks
+ * like the right home for it - the account registers the pattern in `flow.ts` and preflights it in
+ * `clients.ts`, this function posts to it - and it is not, for a MEASURED reason: `relay/seam.generated.ts`
+ * is the BROWSER bundle's copy (`client/` imports `relay/peer/*`), so an entry there ships to every served
+ * page, and `tests/client_build_test.ts` refuses a `/revoke` in that bundle. So the pattern is written once
+ * per runtime that ASKS it: the account's `src/flow.ts` `SERVER_REVOKE_PATH`, and this file's constant, each
+ * pinned by its own side.
  *
- * **THE BUG THIS PARAGRAPH WAS REWRITTEN FOR** (2026-10-21, card t20261021-185514-a6a4, after it had left
- * seven machine rows on the test account). Commit 99f7d23 moved every one of LOOMBOT'S OWN actions under
- * `/apis` and swept this URL up with them, so this function had been posting to
- * `https://loombot.ai/apis/devices/<id>/revoke` while the account answered that verb at
- * `/devices/<id>/revoke`. No zone route carried `/apis/*` to that service THEN (its `wrangler.toml` named
- * eleven patterns: `account*`, `auth/*`, `client/*`, `device*`, `devices*`, `lease*`, `operator*`, `signin*`,
- * and three for `traces`), so the request landed on the web site, which answers a POST to a page path with
- * **405 and an EMPTY body**. Two probes, one host, one bogus id, the same POST twice:
- * `/apis/devices/<id>/revoke` → `405`, no content-type, no body; `/devices/<id>/revoke` → `401
- * {"error":"no_session","message":"revoking a machine needs the account's own session, or that machine's own
- * device session"}`. So every Unbind revoked nothing at the account and the row stayed, and the 405 - read
- * below as "that machine is gone" - told a person the opposite of what was true.
- *
- * **THE ZONE HAS MOVED ON SINCE, SO THE PATH IS NOT THE WAGER IT WAS** (2026-11-08, card
- * t20261108-195036-075d): every machine-facing verb is under `/apis/` and ONE pattern, `loombot.ai/apis/*`,
- * carries all of them (`apps/loom-account/worker/origin.ts` `DOCUMENTED_PATTERNS`, and its offline `coverage`
- * rule) - which is why the 2026-11-11 rename above needs no zone change, and why a verb added under that
- * prefix is reachable the day it is written.
+ * **THE PATH MUST BE ONE THE ACCOUNT'S ZONE ROUTE CARRIES.** A POST to a path no zone route sends to the
+ * account lands on the web site, which answers **405 and an EMPTY body** - and that, read below as "that
+ * machine is gone", would tell a person the opposite of what is true while the row stays. ONE pattern,
+ * `loombot.ai/apis/*`, carries every machine-facing verb (`apps/loom-account/worker/origin.ts`
+ * `DOCUMENTED_PATTERNS`, and its offline `coverage` rule), so a verb added under that prefix is reachable the
+ * day it is written.
  *
  * AND THE DEVICE SESSION IS EXACTLY WHAT THAT ROUTE WANTS, which is what makes this call the right one.
  * `revokeMachine` reads a browser's account cookie first and, with none, the machine's OWN device session
  * (`readDeviceSession`: the sealed `dev` token, carrying the device id and the user), and a device session
- * may revoke the one machine it is for and no other - precisely "unbind this machine". That branch has been
- * in that service's source since 2026-10-12 and the deployed service answers it today; an earlier version of
- * this comment said the route read `accountOf` only and 401'd a device, which was read off the source without
- * ever asking the service.
+ * may revoke the one machine it is for and no other - precisely "unbind this machine".
  */
 export async function revokeSelf(opts: {
   readonly account: AccountFile;
@@ -857,8 +824,8 @@ export async function revokeSelf(opts: {
         (answer.headers.get("content-type") ?? "absent") +
         "), so it is not this service's own words: something else answers that path"
       : "";
-    // **ONE ANSWER IS ABOUT THE ACCOUNT, EVERY OTHER ONE IS A REFUSAL, AND THE STATUS ALONE DECIDES NEITHER**
-    // (2026-10-21). `404 no_such_device` is the account saying it holds no LIVE machine of that id for that
+    // **ONE ANSWER IS ABOUT THE ACCOUNT, EVERY OTHER ONE IS A REFUSAL, AND THE STATUS ALONE DECIDES NEITHER**.
+    // `404 no_such_device` is the account saying it holds no LIVE machine of that id for that
     // user (`revokeDevice` matches `revoked_at IS NULL`), and that is what a machine somebody removed from the
     // account page gets on its own Unbind. It is the dead end the sentence below exists for: "remove this
     // machine from the machine list" would send the person back to the act that took it off, and "press
@@ -876,8 +843,8 @@ export async function revokeSelf(opts: {
     }
     // EVERYTHING ELSE IS THE ACCOUNT REFUSING *THIS DEVICE*, AND THAT IS NOT THE SAME FACT. A 401, a 403 or a
     // 405 means the account would not take this revocation and may still be listing this machine; reporting
-    // it as "no machine of this id any more" claims a row is gone that is not there - which is how a revoke
-    // that never happened went unnoticed for seven runs. A 4xx without an `error` of its own, and a 5xx, get
+    // it as "no machine of this id any more" claims a row is gone that is not - and a revoke that never
+    // happened goes unnoticed. A 4xx without an `error` of its own, and a 5xx, get
     // the same treatment: the number, and whatever else was in the answer.
     return { reason: "the account would not revoke this machine: " + said + notJson };
   } catch (e) {
@@ -909,17 +876,16 @@ export async function renewLeaseOnFile(deps: AccountDeps): Promise<string> {
   if (fresh !== null) return "the lease on file is still usable";
   const got = await renewLease({ account, fetch: deps.fetch });
   if ("reason" in got) return got.reason;
-  // **THE NEW SESSION GOES ON FILE FIRST, AND A WRITE THAT FAILED IS SAID RATHER THAN HIDDEN** (2026-10-19).
+  // **THE NEW SESSION GOES ON FILE FIRST, AND A WRITE THAT FAILED IS SAID RATHER THAN HIDDEN**.
   // The renewal answered with a credential this machine has to keep, and writing it is the dangerous half: a
   // machine that lost its credential to a half-written file is a machine somebody has to walk to and type six
   // digits into. So the old file is untouched until the new one is whole (`writeAccount` writes a temp file and
   // renames), a failure names what is STILL THERE, and the service has not recalled the token the machine
-  // holds - so the next renewal tries again and nothing about this machine's access changed today.
+  // holds - so the next renewal tries again and nothing about this machine's access changes.
   const trouble: string[] = [];
-  // **THE ADDRESS HEALS ON THIS WRITE, WITH NO RE-BIND AND NO EXTRA CALL** (2026-11-27). A credential written
-  // before the field existed has none, and this renewal is the only answer a bound machine ever receives that
-  // could carry one - so it is written back HERE, on the same atomic write as the slid session rather than in a
-  // second one. "Re-bind to see your address" is exactly the migration the field was added early to avoid.
+  // **THE ADDRESS HEALS ON THIS WRITE, WITH NO RE-BIND AND NO EXTRA CALL.** A credential without the field
+  // has none, and this renewal is the only answer a bound machine ever receives that could carry one - so it
+  // is written back HERE, on the same atomic write as the slid session rather than in a second one.
   //
   // ONE WRITE, AND ONLY WHEN SOMETHING MOVED: a renewal that answered neither a new session nor an address
   // leaves the file untouched, so an ordinary day costs no disk write at all.
@@ -943,10 +909,10 @@ export async function renewLeaseOnFile(deps: AccountDeps): Promise<string> {
       );
     }
   }
-  // AND THE LEASE LANDS EITHER WAY, WITH ITS OWN FAILURE SAID RATHER THAN THROWN. It used to throw here, and
-  // the reason for the change is where this runs: a renewal happens in the BACKGROUND - a serve loop and a
-  // cron both call this - and a tick that throws is a line nobody reads. The lease already on file is still
-  // there (that write is atomic too) and the next renewal tries again.
+  // AND THE LEASE LANDS EITHER WAY, WITH ITS OWN FAILURE SAID RATHER THAN THROWN, because of where this
+  // runs: a renewal happens in the BACKGROUND - a serve loop and a cron both call this - and a tick that
+  // throws is a line nobody reads. The lease already on file is still there (that write is atomic too) and
+  // the next renewal tries again.
   try {
     await writeLease(got.lease, deps);
   } catch (e) {
@@ -964,24 +930,22 @@ export async function renewLeaseOnFile(deps: AccountDeps): Promise<string> {
  *     ACCOUNT_ORIGIN=https://loombot.ai deno run -A loombot/account.ts login
  *     deno run -A loombot/account.ts renew      # one renewal, for a cron or for seeing why not
  *
- * THERE IS NO --origin FLAG ANY MORE (2026-10-15). WHICH STACK THIS MACHINE IS ON IS THE ENVIRONMENT:
- * `ACCOUNT_ORIGIN`, the same variable loombot reads, default https://loombot.ai. A flag here was a SECOND answer
- * to a question that must have exactly one - a machine signed into dev by flag and then started as prod would
- * hold a dev credential on a prod server, which is what reading the origin from one place prevents.
+ * THERE IS NO --origin FLAG. WHICH STACK THIS MACHINE IS ON IS THE ENVIRONMENT: `ACCOUNT_ORIGIN`, the same
+ * variable loombot reads, default https://loombot.ai. A flag here would be a SECOND answer to a question that
+ * must have exactly one - a machine signed into dev by flag and then started as prod would hold a dev
+ * credential on a prod server, which is what reading the origin from one place prevents.
  *
  * The six digits are printed only on a terminal (`pairBanner`'s rule, for the same reason: a code that reaches
  * a log is a code somebody else can use). The device key comes from THIS WORKDIR's relay section, and a
- * workdir that has never bound is GIVEN one as this command runs (`relaySectionFor`, 2026-10-19) - so
+ * workdir that has never bound is GIVEN one as this command runs (`relaySectionFor`) - so
  * “log in” is a command a machine with no identity yet can actually run.
  */
 if (import.meta.main) {
-  // **THE VERB IS ARGUMENT 0, WHICH IS WHERE IT IS** (2026-10-19). `Deno.args` is the ARGUMENTS and nothing
-  // else - it does not carry the script name - so the line below used to read `const [, sub, ...rest]`, which
-  // took the verb out of argument 1 and DROPPED ARGUMENT 0 IN SILENCE. `deno run -A loombot/account.ts login`,
-  // the spelling the header above documents, printed the usage line and never reached the device flow, while
-  // `x login` - a placeholder nobody would type on purpose - was the spelling that worked. There is ONE
-  // spelling now and it is the documented one; the placeholder is refused BY NAME below, because the silent
-  // agreement between "no verb" and "the verb, one argument over" is what kept this shape invisible.
+  // **THE VERB IS ARGUMENT 0, WHICH IS WHERE IT IS.** `Deno.args` is the ARGUMENTS and nothing else - it
+  // does not carry the script name - so reading the verb out of argument 1 would DROP ARGUMENT 0 IN SILENCE:
+  // the documented `deno run -A loombot/account.ts login` would print the usage line while `x login` - a
+  // placeholder nobody would type on purpose - worked. The placeholder is refused BY NAME below, because a
+  // silent agreement between "no verb" and "the verb, one argument over" is what hides that shape.
   const [sub, ...rest] = Deno.args;
   const flag = (name: string): string | undefined => {
     const i = rest.indexOf("--" + name);
@@ -989,7 +953,7 @@ if (import.meta.main) {
   };
   /**
    * THE PORT THIS SERVER WILL SERVE ON, from `--port` or from `DEFAULT_PORT` - and a bad one is REFUSED BY
-   * NAME (2026-11-10). Half a server's identity is a port, so `--port 0` or `--port 78oo` must not quietly
+   * NAME. Half a server's identity is a port, so `--port 0` or `--port 78oo` must not quietly
    * become some other number: `Number("78oo")` is NaN and `NaN` would derive an id nobody could ever dial.
    */
   const portFlag = (text: string | undefined): number => {
@@ -1015,11 +979,11 @@ if (import.meta.main) {
     "): a server's identity is its key PLUS its port, so a server started with --port N" +
     "\n  logs in with --port N, and a login for one port does not admit a server on another.";
   /**
-   * EVERY REFUSAL NAMES THE ARGUMENT IT READ (2026-10-19), which is why this is a function and not one
-   * `throw new Error(usage)` in the last branch. ONE STRING COVERED THREE DIFFERENT FAULTS - no verb at all,
-   * a word that is not a verb, and the verb you meant sitting one argument over - so a test that spawned any
-   * of the three and asserted that string was green whichever one it had actually caused, and a person
-   * reading it could not tell which mistake they had made. (Personal library,
+   * EVERY REFUSAL NAMES THE ARGUMENT IT READ, which is why this is a function and not one
+   * `throw new Error(usage)` in the last branch. ONE STRING FOR THREE DIFFERENT FAULTS - no verb at all, a
+   * word that is not a verb, and the verb you meant sitting one argument over - would let a test that
+   * spawned any of the three and asserted that string pass whichever one it had actually caused, and a
+   * person reading it could not tell which mistake they had made. (Personal library,
    * `a-refusal-test-cannot-name-its-branch`.)
    */
   const refuse = (because: string): never => {
@@ -1033,12 +997,11 @@ if (import.meta.main) {
     }
     // WHICH WORKDIR IS THIS: where the command was run, which is what `loombot/main.ts` makes the scope too.
     const scope = Deno.cwd();
-    // **AND IT IS GIVEN A DEVICE KEY IF IT HAS NONE, which is why the refusal that used to stand here is
-    // gone.** “no relay section in …, so there is no device key to log in with” asked a person to type
-    // a secret only the machine can make (2026-10-19): the same mint the panel's Bind presses is
-    // `relaySectionFor`, so a workdir that has never bound can be logged in with one command. A file that
-    // will not parse still refuses, in the reader's own words, and is never replaced.
-    // **THE PORT IS REQUIRED BY THE IDENTITY AND OPTIONAL TO A PERSON** (2026-11-10): this command runs in a
+    // **AND IT IS GIVEN A DEVICE KEY IF IT HAS NONE**: a person cannot type a secret only the machine can
+    // make, and the same mint the panel's Bind presses is `relaySectionFor`, so a workdir that has never
+    // bound can be logged in with one command. A file that will not parse still refuses, in the reader's own
+    // words, and is never replaced.
+    // **THE PORT IS REQUIRED BY THE IDENTITY AND OPTIONAL TO A PERSON**: this command runs in a
     // workdir, not inside the server, so it has no running server's port to read - the person's own `--port`
     // is the fact, and `DEFAULT_PORT` is what they get when they type none, which is exactly what a loombot
     // started with no `--port` uses. A login at the wrong port is REFUSED BY NAME at dial time rather than
@@ -1061,7 +1024,7 @@ if (import.meta.main) {
       origin,
       deviceId: got.deviceId,
       account: got.account,
-      // THE ADDRESS FROM THE SAME EXCHANGE (2026-11-27), so the credential this command writes is already whole
+      // THE ADDRESS FROM THE SAME EXCHANGE, so the credential this command writes is already whole
       // and nothing has to be healed later.
       accountEmail: got.accountEmail,
       session: got.session,
@@ -1070,7 +1033,7 @@ if (import.meta.main) {
       "  this server (port " + port + ") is now known as " + got.deviceId + " to " + origin,
     );
     // THE WORKDIR'S LEASE, because the lease carries the device id it was issued to and this command ran in
-    // one workdir: without the scope here the renewal has nowhere to write it (found by running it, 2026-10-18).
+    // one workdir: without the scope here the renewal has nowhere to write it.
     console.log("  " + (await renewLeaseOnFile({ scope, origin })));
   } else if (sub === "renew") {
     console.log(await renewLeaseOnFile({ scope: Deno.cwd(), origin }));

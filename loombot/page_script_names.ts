@@ -1,26 +1,15 @@
-// THE GATE ON A PAGE'S CLIENT CODE, AND THE THREE FAILURES OF 2026-10-06 IT EXISTS FOR.
+// THE GATE ON A PAGE'S CLIENT CODE.
 //
-// A page's script used to be CODE NOBODY READ: it was assembled at import time out of template literals
-// -- PANEL_JS, PAGE_JS, PARSER_JS and whatever a page builder added of its own -- and the browser was the
-// first and only thing that ever parsed the result. `deno check` and `deno lint` saw the LITERAL, never
-// its contents, and three of these shipped on 2026-10-06:
-//
-//   1. after a merge, devPost/devRefresh still called authOk(), which the merge had deleted -- two
-//      ReferenceErrors on main, with both static gates green.
-//   2. the second of those two sites was reported by a test as "the list was not drawn", which is what an
-//      undefined name looks like from the outside: a symptom, never the fault.
-//   3. the composer's growth and draft lived in PAGE_JS while `/` inlines only PANEL_JS, so one
-//      `<textarea id="in">` behaved differently on two pages -- found only by typing in a real browser.
-//
-// **WHAT CHANGED ON 2026-10-15 IS WHERE THE CODE IS, NOT WHAT THIS CHECKS.** The client is real modules
-// under `client/` now, bundled by `tools/page_build.ts`, and `deno fmt`, `deno lint` and `deno check` all
-// read the files themselves. Two things still need a gate, and the second is the one no compiler has:
+// The client is real modules under `client/`, bundled by `tools/page_build.ts`, and `deno fmt`, `deno lint`
+// and `deno check` all read the files themselves. Two things still need a gate, and the second is the one
+// no compiler has:
 //
 //   * A BUNDLER RESOLVES IMPORTS AND SAYS NOTHING ABOUT A FREE NAME. `esbuild` leaves an identifier no
-//     module declares as a global reference, so a call to a function that no longer exists still builds
-//     green and still throws in a browser. That is failure 1.
+//     module declares as a global reference, so a call to a function that does not exist builds green and
+//     throws in a browser - and a test sees only the symptom ("the list was not drawn"), never the fault.
 //   * A PAGE CAN LOAD A MODULE ANOTHER PAGE DOES NOT, and a behaviour that belongs to an element BOTH
-//     pages ship has to be on both. That is failure 3, stated as a contract in SHARED_WITH_THE_ELEMENT.
+//     pages ship has to be on both, or one `<textarea id="in">` behaves differently on two pages. That is
+//     stated as a contract in SHARED_WITH_THE_ELEMENT.
 //
 // WHAT IT CHECKS, in the words the codebase already uses:
 //
@@ -43,11 +32,11 @@
 //                  resolved against the modules before it on the page (legal, and counted) and reported
 //                  only if no earlier module on that page declares it either.
 //   TS2451/TS2300  one name declared twice in one module, which is a SyntaxError in the browser -- and
-//                  reported by THIS check since the move, with no second parser: a temp file carrying an
-//                  `export` is a module to TypeScript, where a duplicate is an error. It used to need a
-//                  `deno lint` run, because a .js file with no export is a SCRIPT, where two function
-//                  declarations of one name are legal (and on a classic page the browser agrees).
-//   TS1xxx         the module does not parse at all -- the class the stray-escaping bug belonged to.
+//   TS2451/TS2300  one name declared twice in one module, which is a SyntaxError in the browser -- and
+//                  reported by THIS check with no second parser: a temp file carrying an `export` is a
+//                  module to TypeScript, where a duplicate is an error (in a .js file with no export, a
+//                  SCRIPT, two function declarations of one name are legal).
+//   TS1xxx         the module does not parse at all -- a stray escape, for one.
 //
 NaN;
 
@@ -202,8 +191,8 @@ function specifiers(text: string): string[] {
  */
 function withoutImports(text: string): string {
   // A NAMESPACE IMPORT BINDS A NAME OF ITS OWN, AND IT IS LOCAL, so removing the statement leaves a free name
-  // that is nobody's export (2026-10-17: `import * as platform from "./platform.js"` in `client/panel.js`, and
-  // five uses of `platform` reported as undefined). Its members come from the module and this gate cannot see
+  // that is nobody's export (`import * as platform from "./platform.js"` in `client/panel.js` would leave
+  // every use of `platform` reported as undefined). Its members come from the module and this gate cannot see
   // through the object - what it checks is that a name HAS a declaration, not that a member is right - so the
   // binding is declared here and the statement goes. The WALK is unaffected: `pageModules` reads the raw
   // text, so the module it names is still in the page's list.
@@ -211,9 +200,9 @@ function withoutImports(text: string): string {
     /^import\s+\*\s+as\s+([A-Za-z_$][\w$]*)\s+from\s+["'][^"']+["'];?[ \t]*$/gm,
     "var $1 = {};",
   );
-  // **AND AN ALIASED IMPORT BINDS THE NAME IT IS USED BY** (2026-11-29): `import { row as rowOf }` declares
-  // `rowOf`, and a file that says `rowOf(...)` was reported as an undefined name because the export it names is
-  // `row`. The statement is replaced by ONE declaration per name it binds, which is what the import made.
+  // **AND AN ALIASED IMPORT BINDS THE NAME IT IS USED BY**: `import { row as rowOf }` declares `rowOf`, not
+  // the `row` it names. The statement is replaced by ONE declaration per name it binds, which is what the
+  // import made.
   return namespaced.replace(/^import\b[\s\S]*?["'][^"']*["'];?[ \t]*$/gm, (statement) => {
     const braces = /\{([\s\S]*?)\}/.exec(statement);
     if (braces === null) return "";
@@ -241,21 +230,20 @@ function join(from: string, spec: string): string {
  * WHAT THE BUNDLER REPLACES BEFORE ANYTHING RUNS: the three names `tools/page_build.ts` `defines`.
  *
  * They are the flags the client's code is built with -- the dev-only region, and the two constants the
- * door's module used to take as arguments -- and esbuild substitutes them as CONSTANTS, so no file declares
+ * door's module is built with -- and esbuild substitutes them as CONSTANTS, so no file declares
  * them and TypeScript would report every use as an undefined name. This is where a page gets them, and it is
  * a chunk like any other: the list above is read out of the code that defines them, and a use survives the
  * build either way (a define with no name to replace is a no-op).
  */
 const BUILT_WITH = [
   "var LOOM_DEV_ONLY = null;",
-  // A FOURTH NAME, `LOOM_REMOTE`, LIVED HERE FOR ONE DAY: the RELAY CLIENT was a branch of `remote.js`
-  // (`if (!LOOM_REMOTE) return;`) and the local build was supposed to drop it. MEASURED 2026-10-14: a
-  // define cuts a BRANCH and not an IMPORT, so the branch went and `@noble` and the relay's transport came
-  // with it into `loombot/page_assets.json` (session page 81,503 -> 143,800 bytes, none of it reachable).
-  // The two builds now disagree about a FILE (`tools/page_build.ts` `localRemote`), the define is gone,
-  // and the same safety applies to the three below: a name that is NOT one of the bundler's defines is
-  // still reported, which `tests/page_script_names_test.ts` proves with a mutation.
-  // THE CAPABILITY FLAGS THE TRIM USES (2026-10-17): `client/panel.js` gates the device UI on these, and
+  // NO `LOOM_REMOTE` DEFINE: a define cuts a BRANCH and not an IMPORT, so a relay branch dropped by a define
+  // still brings `@noble` and the relay's transport into `loombot/page_assets.json` (measured: session page
+  // 81,503 -> 143,800 bytes, none of it reachable). The two builds disagree about a FILE instead
+  // (`tools/page_build.ts` `localRemote`), and the same safety applies to the three below: a name that is
+  // NOT one of the bundler's defines is still reported, which `tests/page_script_names_test.ts` proves with
+  // a mutation.
+  // THE CAPABILITY FLAGS THE TRIM USES: `client/panel.js` gates the device UI on these, and
   // `tools/client_build.ts` `REMOTE_CAPS` sets them to false for the RELAY CLIENT, so the LOCAL CLIENT has to
   // declare them too or every use here is an undefined name.
   "var LOOM_CAPS_DEVICES = true;",
@@ -336,7 +324,7 @@ function deviceParts(at: string, body: string, from: string): ScriptChunk[] {
 
 /**
  * Every page loombot serves, built by the code that serves it. `/` is not a third one: it is the SESSION
- * document with no session in it (2026-10-22, card t20261022-043219-09eb), so the page this gate walks for
+ * document with no session in it, so the page this gate walks for
  * `/session/<id>` is the page it walks for `/`.
  *
  * The list of PAGES is written here, and it has to be: nothing enumerates the route table for a reader.
@@ -347,14 +335,11 @@ function deviceParts(at: string, body: string, from: string): ScriptChunk[] {
 export async function pages(): Promise<Page[]> {
   const sources = [
     {
-      // **ONE ENTRY FOR ONE DOCUMENT** (cards t20261022-043219-09eb and t20261022-t20261023-024629-d583).
-      // This list had three: `/session/<id>`, `/` and `/settings`, each walking a document of its own. There is
-      // one document now - `/session/<id>`, `/`, `/settings`, `/settings/models` and `/settings/devices` are the
-      // same bytes (`routes.ts` `page()`, and `tests/loombot_routes_test.ts` asserts the identity) - so three
-      // walks of it would be one check reported three times. THE ADDRESS IS NAMED, not assumed:
-      // `tests/loombot_routes_test.ts` is where "every address answers with this document" is a fact.
-      // THE NAME IS `/` AND THE OTHER FOUR ADDRESSES ARE THE SAME DOCUMENT: `/session/<id>`, `/settings`,
-      // `/settings/models`, `/settings/devices`. A gate entry per address would walk one document five times.
+      // **ONE ENTRY FOR ONE DOCUMENT.** `/session/<id>`, `/`, `/settings`, `/settings/models` and
+      // `/settings/devices` are the same bytes (`routes.ts` `page()`, and `tests/loombot_routes_test.ts`
+      // asserts the identity), so a gate entry per address would walk one document five times. THE NAME IS
+      // `/`, and `tests/loombot_routes_test.ts` is where "every address answers with this document" is a
+      // fact.
       at: "/",
       kind: "session" as PageKind,
       html: PAGE,
@@ -435,12 +420,11 @@ const SYNTAX = /^TS1\d\d\d$/;
 
 /**
  * WHAT A NAME CHECK CANNOT REACH: an element that two pages ship, whose BEHAVIOUR lives in one page's
- * string. Case 3 of 2026-10-06 was exactly this, and it was invisible to every checker INCLUDING the one
- * above: no name was undefined -- `/` had simply never been given the code that grows the composer and
- * remembers the draft, because that code lived in PAGE_JS, which `/` does not inline. Nothing in the text
- * says so; only the person who knows what a composer is.
+ * module. No name is undefined when a page was simply never given the code that grows the composer and
+ * remembers the draft, so every checker INCLUDING the one above misses it. Nothing in the text says so;
+ * only the person who knows what a composer is.
  *
- * What can be checked is a contract, in the terms the fix itself used: these behaviours belong to the
+ * What can be checked is a contract: these behaviours belong to the
  * composer, the composer is ONE element on every page that ships it, so every such page must carry them.
  *
  * The names are written here on purpose, and this is the one list in this file that has to be. A parser can
@@ -532,7 +516,7 @@ async function denoRun(args: string[]): Promise<string> {
     stdout: "piped",
     stderr: "piped",
     // NO_COLOR because the output is parsed. The parent environment is spread in as well: Deno MERGES this
-    // option with the parent (measured 2026-10-06), so DENO_DIR survives -- said explicitly because a child
+    // option with the parent (measured), so DENO_DIR survives -- said explicitly because a child
     // without it re-downloads every type definition this check depends on.
     env: { ...Deno.env.toObject(), NO_COLOR: "1" },
   });
@@ -549,8 +533,8 @@ export interface Options {
    */
   also?: { page: string; chunk: ScriptChunk };
   /**
-   * A STRING TAKEN OFF A PAGE, for the other half of the same proof: a page that no longer loads a file
-   * it used to load must have its use of what that file declared reported BY NAME. The name is a chunk
+   * A STRING TAKEN OFF A PAGE, for the other half of the same proof: a page that stops loading a file must
+   * have its use of what that file declared reported BY NAME. The name is a chunk
    * key (`katex`), and the test that uses it removes the library the session page really loads.
    */
   without?: { page: string; key: string };
@@ -581,13 +565,11 @@ export async function checkPageScripts(opts: Options = {}): Promise<Report> {
   const dir = await Deno.makeTempDir({ prefix: "loom-page-scripts-" });
   try {
     const stem = (s: string) => s.replace(/[^A-Za-z0-9]+/g, "_");
-    // A CHUNK KEEPS ITS OWN EXTENSION (2026-10-31). Every chunk was written as `.js` until `client/panel.js`
-    // began importing a `.ts` module (the row's machine name, 2026-10-29, gone 2026-11-09; the seam's own copy
-    // today). A `.js` temp file holding `export interface`
-    // is a SYNTAX ERROR to both readers below - `deno check` reported it as a finding on a page that is
-    // fine, and `deno doc` answered with a warning instead of JSON, which threw out of this function and
-    // failed all three tests in `tests/page_script_names_test.ts`. The EXTENSION of the module is what
-    // decides how its text is read, so the write follows it.
+    // A CHUNK KEEPS ITS OWN EXTENSION. `client/panel.js` imports `.ts` modules (the seam's own copy), and a
+    // `.js` temp file holding `export interface` is a SYNTAX ERROR to both readers below - `deno check`
+    // reports it as a finding on a page that is fine, and `deno doc` answers with a warning instead of JSON,
+    // which throws out of this function. The EXTENSION of the module is what decides how its text is read,
+    // so the write follows it.
     const chunkPath = new Map<string, string>();
     for (const [key, c] of chunkOf) {
       const path = dir + "/" + stem(key) + (key.endsWith(".ts") ? ".ts" : ".js");
@@ -691,11 +673,11 @@ export async function checkPageScripts(opts: Options = {}): Promise<Report> {
       }
     }
 
-    // NO SECOND PARSE IS NEEDED ANY MORE (2026-10-15). The chunk files carry their `export`s, so TypeScript
-    // reads each module AS a module, where two declarations of one name are TS2451/TS2300 and are already
-    // in `findings` above. What the run below used to catch -- a FUNCTION declared twice, which is legal in
-    // a .js file that TypeScript parses as a script -- is a build error esbuild reports before anything is
-    // served, and `tests/loombot_page_assets_test.ts` is what keeps a stale artifact from being served.
+    // NO SECOND PARSE IS NEEDED. The chunk files carry their `export`s, so TypeScript reads each module AS a
+    // module, where two declarations of one name are TS2451/TS2300 and are already in `findings` above. A
+    // FUNCTION declared twice in a .js file that TypeScript parses as a script is a build error esbuild
+    // reports before anything is served, and `tests/loombot_page_assets_test.ts` is what keeps a stale
+    // artifact from being served.
     const lintMs = 0;
 
     // THE CONTRACT, over the same mapping and the same declared sets: a page that ships an element must

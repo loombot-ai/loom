@@ -1,4 +1,4 @@
-// THE TRACES CONSENT OF ONE WORKDIR: READ IT, AND TURN IT ON OR OFF (card t20261022-t20261023-042640-be0c).
+// THE TRACES CONSENT OF ONE WORKDIR: READ IT, AND TURN IT ON OR OFF.
 //
 // TWO ROUTES UNDER ONE PATH, `/apis/consent`, and the PATH rather than the verb is the choice worth arguing:
 // the record this writes is ONE THING with ONE FIELD, so "on" and "off" are the same act with a different
@@ -11,7 +11,7 @@
 // which is the boundary that matters - flipping this switch is not something a caller without a session on
 // this machine gets to do.
 //
-// THE WRITER IS NOT HERE, AND THAT IS THE POINT. `loom/providers/config.ts` `setConsent` already IS the
+// THE WRITER IS NOT HERE, AND THAT IS THE POINT. `loom/providers/config.ts` `setConsent` IS the
 // writer: it stamps `at` when uploads are turned ON, KEEPS the old `at` through a revoke, writes the file
 // 0600 with the mkdir the relay section's writer uses, and answers null when there was nothing to revoke.
 // A second writer here would be a second answer to "what does a revoke do to the time", which is the one

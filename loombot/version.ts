@@ -1,7 +1,7 @@
 /**
  * WHAT A CLIENT MAY RELY ON — one list, named for BEHAVIOUR, never for a version number.
  *
- * THE PROBLEM THIS SOLVES (`Xiaohu, 2026-10-13`): the remote client is served from the edge and is always the
+ * THE PROBLEM THIS SOLVES: the remote client is served from the edge and is always the
  * newest release, while a loombot on someone's machine can be months old. The client therefore has to ask what
  * it is talking to BEFORE it trusts anything — and a version number is the wrong answer to that question,
  * because numbers drift: "v3" says nothing about whether `devices.revoke` is there, and two forks can both
@@ -9,8 +9,8 @@
  *
  * THE NAMES ARE BEHAVIOURS, NOT URLS. A route can be renamed, split or served by a different handler and the
  * behaviour is the same; a name pinned to `/apis/devices/revoke` would force this list to change for a reason no
- * client cares about. Every name below is justified by calls the SHIPPED client already makes (measured
- * 2026-10-13 by grep over `client/`), so the list describes today rather than an intention.
+ * client cares about. Every name below is justified by calls the SHIPPED client makes (by grep over
+ * `client/`), so the list describes today rather than an intention.
  *
  * IT GROWS AND NEVER SHRINKS *in meaning*: a name is added when a client needs something new, and a name is
  * REMOVED only when no supported client can want it — because removal is what "too old to bind" is made of.

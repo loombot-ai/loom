@@ -1,11 +1,9 @@
 // THE PHONE'S WAY IN: one six-digit code, five minutes, single use, in memory, one at a time, dead after three
-// wrong tries - and NOTHING ELSE. There is no QR code any more (Xiaohu, 2026-10-05): it was the "discovery
-// before there is a directory" mechanism, and relay replaces that discovery with the account's device list, so
-// drawing one now would be building the thing the next release deletes. What replaced it on the page is a
-// sentence, and what a phone does instead is TYPE the six digits.
+// wrong tries - and NOTHING ELSE. There is no QR code: discovery is the account's device list, and what a
+// phone does is TYPE the six digits.
 //
-// **A REQUEST MAY SHOW A CODE; IT MAY NEVER REPLACE ONE** (this is the security of the whole file, and it was
-// RESTATED 2026-10-05, after Xiaohu asked for a code when a phone connects): `mint()` REPLACES what is live,
+// **A REQUEST MAY SHOW A CODE; IT MAY NEVER REPLACE ONE** (this is the security of the whole file): `mint()`
+// REPLACES what is live,
 // so a request that minted would let anything able to reach `/pairing` — a neighbour on the tunnel, a page
 // that rebound DNS onto this machine — rotate the code forever, and the six digits on the terminal would never
 // survive long enough to be typed. That denial needs NO CREDENTIAL AT ALL, which is why it is the one thing
@@ -14,22 +12,19 @@
 // the person may simply have missed it) and mints only when there is NOTHING to show. `pairBanner` is that rule
 // in one function: THE LIVE ONE, OR A FIRST ONE — and never the third thing, which is replacing a live one.
 //
-// **AND A CODE IS PRINTED WHEN SOMEBODY REQUESTS THE DOOR — A START PRINTS NONE, EVER** (Xiaohu, 2026-10-06,
-// his last word on it: a code printed at startup is out of date, it should print when it is asked for, even
-// for a local browser). The start used to be `pairBanner`'s second caller, and that is what put a code on
-// a terminal nobody had asked anything of — first unconditionally, then while the table held no live device.
-// Both are gone. What a start says is `pairBootLine`: the already-paired sentence, or the
-// nothing-paired-yet sentence naming the page, or `PAIR_CODE_NEEDS_TTY` with no terminal — no code in any
-// of the three, not on the first start of a fresh machine and not for a local browser either.
-// `pairBootLine` therefore takes NO CODE STORE: a boot line that cannot mint is one that cannot print a
-// code, which is the rule as a signature rather than as a promise about today's body. `pairBanner` has
-// TWO callers left, and both of them are the page's own request: the `GET` for a person at the door
-// (`serve.ts` `showPairCode`), and the ask the page makes after a sign-in that FAILED (`routes.ts`
-// `POST /pairing/code`). A caller that is not the page — the start line, or any other route — is the bug
-// rather than a feature.
+// **AND A CODE IS PRINTED WHEN SOMEBODY REQUESTS THE DOOR — A START PRINTS NONE, EVER**: a code printed at
+// startup is out of date before anybody asks for it, even for a local browser. What a start says is
+// `pairBootLine`: the already-paired sentence, or the nothing-paired-yet sentence naming the page, or
+// `PAIR_CODE_NEEDS_TTY` with no terminal — no code in any of the three, not on the first start of a fresh
+// machine and not for a local browser either. `pairBootLine` therefore takes NO CODE STORE: a boot line that
+// cannot mint is one that cannot print a code, which is the rule as a signature rather than as a promise
+// about today's body. `pairBanner` has TWO callers, and both of them are the page's own request: the `GET`
+// for a person at the door (`serve.ts` `showPairCode`), and the ask the page makes after a sign-in that
+// FAILED (`routes.ts` `POST /pairing/code`). A caller that is not the page — the start line, or any other
+// route — is the bug rather than a feature.
 //
-// **AND A SHOWING IS EARNED BY THE REQUEST, NOT BY THE ABSENCE OF A COOKIE** (2026-10-21, card
-// t20261021-003315-7b45; rewritten 2026-11-08). `pairDoor` below is the other half of "who may be shown
+// **AND A SHOWING IS EARNED BY THE REQUEST, NOT BY THE ABSENCE OF A COOKIE.** `pairDoor` below is the other
+// half of "who may be shown
 // one", and it asks about THE REQUEST rather than about the device table: a restart empties the session
 // table (`sessions.ts`) exactly as fifteen idle minutes empty a cookie, so every lapsed browser arrives
 // looking like a stranger - so the door shows a code only for a request that was NOT sent here; one that
@@ -41,9 +36,9 @@
 // through a pipe, or behind `> file` there is NO code at all, and `PAIR_CODE_NEEDS_TTY` says why" true rather
 // than hoped for.
 //
-// Xiaohu, 2026-10-03: "本地登陆没问题。手机登陆需要二维码，5 分钟、一次有效。" The code is the WAY IN
-// (`loom-hq/docs/remote-access.md` 7.4d): a redeemed code does not mint a cookie here at
-// all — it enrolls a DEVICE, which then signs for a short-lived session (`auth.ts` `enrollRoute`).
+// The code is the WAY IN for a phone, five minutes and one use (`loom-hq/docs/remote-access.md` 7.4d): a
+// redeemed code does not mint a cookie here at all — it enrolls a DEVICE, which then signs for a
+// short-lived session (`auth.ts` `enrollRoute`).
 //
 // WHY A CODE AT ALL: the master key is 32 hex characters, and on a phone that means pecking them out - once a
 // month, per browser, with the phone's keypad in the way. Six digits can be read off this machine's screen and
@@ -89,10 +84,9 @@ export const PAIR_CODE_MAX_WRONG = 3;
  * machine that runs this way is one that was enrolled while somebody was watching, and the sentence is here so
  * that the absence of a code reads as a decision rather than as a bug.
  *
- * **IT POINTS AT WHERE A CODE COMES FROM, NOT AT A RESTART** (Xiaohu, 2026-10-06). It used to end with "start
- * it in one, or restart it in one to ask again", and once asking became a REQUEST for the pairing page that
- * clause was a lie: restarting asks for nothing and prints nothing. What it says instead is the one thing that
- * is true — a code comes from a request for the pairing page, and here there is nowhere for it to go.
+ * **IT POINTS AT WHERE A CODE COMES FROM, NOT AT A RESTART**: restarting asks for nothing and prints
+ * nothing. What it says is the one thing that is true — a code comes from a request for the pairing page,
+ * and here there is nowhere for it to go.
  */
 export const PAIR_CODE_NEEDS_TTY =
   "no pairing code (a terminal is required): loombot's output is not a terminal, and the code a request for " +
@@ -125,9 +119,8 @@ function codeLine(code: string, at: string): string {
  * header). Nothing here replaces a live code, and nothing anywhere else does either - what ends one is the
  * clock, a redemption, three wrong tries, or the process.
  *
- * **IT HAS EXACTLY ONE CALLER: THE REQUEST** (Xiaohu, 2026-10-06). The start was the second one — it called
- * this and printed a code nobody had asked for — and the boot line below now answers with one of two sentences
- * and never reaches a store at all. A second caller of THIS function is the bug, not a feature.
+ * **IT HAS EXACTLY ONE CALLER: THE REQUEST.** The boot line below answers with one of two sentences and
+ * never reaches a store at all. A second caller of THIS function is the bug, not a feature.
  *
  * `isTerminal` is handed in rather than read here, because the decision is the interesting part and a decision
  * whose refusal branch is only reachable from a real terminal is one nobody can test: `serve.ts` passes
@@ -141,26 +134,24 @@ export function pairBanner(
   if (!opts.isTerminal) return { text: PAIR_CODE_NEEDS_TTY, onStdout: false, minted: false };
   // SHOWING IS NOT MINTING, AND `minted` SAYS WHICH ONE HAPPENED. `mint()` is reached only when there was
   // nothing to re-print, so a REQUEST that found a live code reports `minted: false` - the field's own
-  // words (see `PairLine`), and the fact a caller has to decide "was a code just made" with. It read
-  // `true` for every showing, which is the one answer this file may not give.
+  // words (see `PairLine`), and the fact a caller has to decide "was a code just made" with. `true` for
+  // every showing is the one answer this file may not give.
   const live = codes.live();
   const code = live ?? codes.mint();
   return { text: codeLine(code.code, opts.at), onStdout: true, minted: live === undefined };
 }
 
 /**
- * **WHETHER A GET /pairing EARNS A SHOWING — AND THE DOOR CANNOT KNOW WHO WILL SIGN ITSELF IN**
- * (2026-10-21, card t20261021-003315-7b45, second reading; rewritten 2026-11-08).
+ * **WHETHER A GET /pairing EARNS A SHOWING — AND THE DOOR CANNOT KNOW WHO WILL SIGN ITSELF IN.**
  *
- * THE COMPLAINT THAT STARTED THIS was six digits printed on the way through, with nobody at the machine.
- * The cause is a session's life, read literally: the cookie is `Max-Age=900` and the table's entry is an
- * ABSOLUTE fifteen minutes (`sessions.ts` `SESSION_TTL_MS`, and `verify` refuses rather than extends), so a
- * browser left idle for a quarter of an hour arrives at the guard with a cookie the table has already
- * expired. The guard answers it the way it answers any browser it does not recognise - `303
- * /pairing?next=...` - and that browser is NOT a stranger: its device's private key is in its own IndexedDB,
- * which no cookie expiry touches. The page's script reads that key, takes a nonce and signs itself back in
- * with no input at all (`client/device.js` `signIn`), then lands on `next`. Every part of that works. The
- * code printed on the way was the only thing in it nobody used.
+ * A SESSION'S LIFE, read literally: the cookie is `Max-Age=900` and the table's entry is an ABSOLUTE
+ * fifteen minutes (`sessions.ts` `SESSION_TTL_MS`, and `verify` refuses rather than extends), so a browser
+ * left idle for a quarter of an hour arrives at the guard with a cookie the table has already expired. The
+ * guard answers it the way it answers any browser it does not recognise - `303 /pairing?next=...` - and
+ * that browser is NOT a stranger: its device's private key is in its own IndexedDB, which no cookie expiry
+ * touches. The page's script reads that key, takes a nonce and signs itself back in with no input at all
+ * (`client/device.js` `signIn`), then lands on `next`. Every part of that works, and six digits printed on
+ * the way, with nobody at the machine, would be the only thing in it nobody used.
  *
  * WHY THE DOOR CANNOT TELL THE TWO CALLERS APART, and why this is not a predicate on the device table: what
  * decides is a key in the BROWSER's storage, and a navigation never carries it. A `GET /pairing` carries a
@@ -175,13 +166,11 @@ export function pairBanner(
  *                            there is no live one: this is the whole reason a code exists.
  *   sent here by the guard   nothing here and nothing minted. The page signs itself in and lands; if it
  *                            CANNOT - no key at all, a revoked device, a throttle - it makes the one request
- *                            that asks and the six digits appear then. That is the cleared-site-data case the
- *                            old rule served, and it is not allowed to need anything more than a browser.
+ *                            that asks and the six digits appear then. That is the cleared-site-data case,
+ *                            and it is not allowed to need anything more than a browser.
  *
  * `why` IS THE OTHER HALF OF THE ANSWER: the words the `GET /pairing` log line ends with when nothing was
- * shown, so a later reader of loombot's stderr can tell WHICH of the two reasons a request had. The condition
- * that used to stand at that line (`held === undefined && !show`) could never be true, so the line said
- * nothing about no code at all, and the words it would have said described a rule already retired.
+ * shown, so a later reader of loombot's stderr can tell WHICH of the two reasons a request had.
  *
  * BOTH FAIL CLOSED WHEN FORGED: a stranger who adds `?next=/` denies THEMSELF the showing at the GET - and
  * is handed a code by their own page a moment later, because a browser with no key is exactly what reaches
@@ -203,9 +192,9 @@ export function pairDoor(
 }
 
 /**
- * **A START PRINTS NO CODE AT ALL — IT SAYS WHICH OF TWO SENTENCES IT IS** (Xiaohu, 2026-10-06, his last word
- * on it). The device table is the one thing it is asked for, and the answer picks the SENTENCE; it never
- * decides whether a code appears, because nothing at boot appears as one any more.
+ * **A START PRINTS NO CODE AT ALL — IT SAYS WHICH OF TWO SENTENCES IT IS.** The device table is the one
+ * thing it is asked for, and the answer picks the SENTENCE; it never decides whether a code appears, because
+ * nothing at boot appears as one.
  *
  * THE BRANCHES, and why each is where it is:
  *

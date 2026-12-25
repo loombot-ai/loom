@@ -1,5 +1,4 @@
-// PASTED FILES: the staging area between a paste in loombot's composer and the message that carries it
-// (tracking:images-attach-in-markdown-out, build step 3).
+// PASTED FILES: the staging area between a paste in loombot's composer and the message that carries it.
 //
 // **THE UPLOAD HAPPENS AT THE SEND**, one POST per attachment: the draft holds the bytes IN THE BROWSER (`client/draft.js`) and nothing reaches this machine
 // until somebody has decided to send it — which also means these refusals are SAID AT THE SEND, in this
