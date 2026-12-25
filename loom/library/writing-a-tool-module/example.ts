@@ -5,7 +5,7 @@
  *
  * Load it and see the report for yourself:
  *
- *     await loadTools("tally", "loom/library/writing-a-tool-module/example.ts")
+ *     await loadTools("tally", "<this folder>/example.ts")
  */
 let ticks = 0;
 let timer: ReturnType<typeof setInterval> | undefined;

@@ -20,7 +20,7 @@ To start an MCP server instead, that is `startWorker.mcp` and a different entry
 Any `.ts`/`.js` module. **Every export becomes a member of the namespace**; the functions get
 signatures, and a non-function export is reachable as `tools.<name>.<key>` too.
 
-    await loadTools("tally", "loom/library/writing-a-tool-module/example.ts")
+    await loadTools("tally", "<this folder>/example.ts")
     tools.tally.watch(300)      // a function export
     tools.tally.VERSION         // a value export, reachable, no signature
 
