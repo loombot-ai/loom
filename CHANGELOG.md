@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **`search`'s `limit` description says to return only what the agent will read**: the repl shows about
+  8 KB of a value in all (about the first 5 KB and the last 3 KB), so the example is
+  `const r = await search(...); return { truncated: r.truncated, files: r.files.slice(0, 10).map(f =>
+  ({ path: f.path, score: f.score, hits: f.hits.length, more: f.more,
+  description: f.lib?.description?.slice(0, 120) })) }`. The old advice — `result.files.slice(0, 50)` —
+  was tens of KB (measured 17–157 KB) of ranked library files and came back as a head+tail preview.
 - **`search`'s result items are called FILES, not "rows".** The tool description and the `limit` error
   said "the most ROWS returned" for an array that is `files` — one item per file — and now say files; the
   tool description and the comments with it. `DEFAULTS.rows` is `DEFAULTS.files`. The words only: the
