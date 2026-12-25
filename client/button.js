@@ -1,6 +1,6 @@
 /**
  * A PRESS. An `href` makes it an `<a>`, so a press that is an ADDRESS can never post - the same rule `Row` follows
- * for a row with no address (owner, 2026-12-01: 没有href的时候不应该用<a>).
+ * for a row with no address.
  *
  * THE CLASSES ARE THE PRODUCT'S, NOT THIS FILE'S: `.blockaction` and `.commit` are `loom/shared/type_scale.ts`'s
  * vocabulary, drawn by the account page's sheet and by the panel's, so a press built here and a press built there
@@ -21,7 +21,7 @@ export function Button(state) {
   if (s.attributes) {
     for (const name of Object.keys(s.attributes)) el.setAttribute(name, String(s.attributes[name]));
   }
-  // **NO CAPABILITY CHECK** (the probe gate, 2026-12-03): the page, its bundle and the daemon ship together, so a
+  // **NO CAPABILITY CHECK** (the probe gate): the page, its bundle and the daemon ship together, so a
   // branch for a caller that might not pass a press is a branch nothing can reach. A caller with no press leaves it
   // undefined, and a press that fires on undefined is a bug report rather than a page that quietly does nothing.
   el.onclick = s.onPress;

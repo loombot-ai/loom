@@ -6,7 +6,7 @@
 // plugin, because esbuild's `alias` matches package names rather than relative paths). So the relay file
 // cannot import `./platform.js`: the substitution is applied before a byte is emitted, so that import would
 // resolve to the relay file ITSELF. And it would be wrong even if it resolved - the stub's no-ops are pieces
-// this build must not carry, which is the measurement the seam exists for (2026-10-14: with the branch cut by
+// this build must not carry, which is the measurement the seam exists for (with the branch cut by
 // a `define`, the relay transport still landed in the local build, 81,503 -> 143,800 bytes).
 //
 // WHAT IS NOT HERE IS THE POINT OF THE SPLIT, and it is most of both files. Where a request goes, what renews
@@ -23,16 +23,16 @@
 // graph carries no relay transport - `client/AGENT.md`, and `tools/page_build.ts` asserts the rule.
 
 /**
- * A SESSION ID AS A PATH SEGMENT, or `""` when the id is not one (card t20261024-034422-d92f).
+ * A SESSION ID AS A PATH SEGMENT, or `""` when the id is not one.
  *
  * THE EMPTY STRING IS THE REFUSAL, AND IT IS NOT AN ADDRESS: every caller checks it before the value becomes
  * an `href` or a `history.pushState`, and it is what a caller that forgets gets - where `null` would
  * concatenate into `"null/upload"`. It is not a throw, because one caller is a click handler
  * (`client/conversation.js` `switchTo`) where an exception is a press that does nothing and says nothing.
  *
- * WHAT IT WAS BEFORE: `encodeURIComponent(id)` alone, and `encodeURIComponent(undefined)` is the STRING
- * "undefined" - so `/a/undefined` and `/s/undefined` were minted for a page that named no session, 17 times in
- * one day of the relay's traffic. Both homes spelled the guard, and this is the guard.
+ * `encodeURIComponent(id)` alone is not enough: `encodeURIComponent(undefined)` is the STRING "undefined", and a
+ * page that named no session would mint `/session/undefined` (17 times in one day of the relay's traffic). Both
+ * homes need the guard, and this is the guard.
  */
 export function sessionSegment(id) {
   if (typeof id !== "string" || id === "") return "";

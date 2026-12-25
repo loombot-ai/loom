@@ -1,12 +1,15 @@
-// THE WORDS A SPAN IS SAID IN - the ladder `client/panel.js` has printed every duration with since 2026-11-06,
-// lifted out so a row drawn anywhere says a day the same way. NOTHING HERE TOUCHES THE DOM.
+// THE WORDS A SPAN IS SAID IN - the ladder `client/panel.js` prints every duration with, here so a row drawn
+// anywhere says a day the same way. NOTHING HERE TOUCHES THE DOM.
 
 export const MINUTE_S = 60;
 export const HOUR_S = 60 * MINUTE_S;
 export const DAY_S = 24 * HOUR_S;
 export const MONTH_S = 30 * DAY_S;
 
-/** A WALL-CLOCK INSTANT THIS PAGE MAY MEASURE FROM, or null when the record carries none. */
+/**
+ * A WALL-CLOCK INSTANT THIS PAGE MAY MEASURE FROM, or null when the record carries none. An absent timestamp is
+ * not time zero: `registry.list` answers 0 for one, and `Date.now() - 0` would print "498327h".
+ */
 export function instantAt(at) {
   return typeof at === "number" && isFinite(at) && at > 0 ? at : null;
 }

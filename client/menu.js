@@ -2,12 +2,11 @@
 // THE `var` IS THE PANEL'S OWN SPELLING (client/panel.js carries the same ignore): these modules are
 // concatenated into one served script by tools/page_build.ts, and a `let` in one of them is a name the
 // next one cannot redeclare.
-// THE MENUS: ONE OPEN AT A TIME, AND A PRESS ANYWHERE ELSE SHUTS IT (2026-12-05).
+// THE MENUS: ONE OPEN AT A TIME, AND A PRESS ANYWHERE ELSE SHUTS IT.
 //
-// **THIS WAS `client/panel.js`'s, AND ONLY THE PANEL COULD HAVE IT.** The registry and the two closers
-// lived in a 6,000-line file, so the account page - which has a menu too - could not reach them and grew
-// its own `<details>`, which the browser closes only when its own summary is pressed. The owner asked for
-// the same behaviour twice, in two places, and got it once.
+// **THIS IS ITS OWN FILE SO EVERY PAGE CAN HAVE IT.** A registry inside `client/panel.js` cannot be reached by
+// the account page - which has a menu too - so it would grow its own `<details>`, which the browser closes only
+// when its own summary is pressed: the same behaviour asked for in two places, delivered once.
 //
 // A MENU REGISTERS HERE: a name, how to ask whether it is open, and how to close it. Opening one calls
 // `shutMenu` with its own name; anything else that is open closes first. A press outside every open menu
@@ -80,7 +79,7 @@ export function escTop() {
  *
  * AND `getAttribute` IS NOT GUARDED, on purpose: a node on this walk is an element, and an element always has
  * it. A `typeof` here would be a tombstone - a branch no request reaches - which is what `tools/probe_gate.ts`
- * refuses, and it refused this line the first time it was written.
+ * refuses.
  */
 function keeps(node) {
   if (node.dataset && node.dataset.menuKeep !== undefined) return true;

@@ -1,4 +1,4 @@
-// THE SETTINGS PAGE'S OWN STATE, IN ONE OBJECT AND BEHIND ONE DOOR (2026-12-05, card 4cd0).
+// THE SETTINGS PAGE'S OWN STATE, IN ONE OBJECT AND BEHIND ONE DOOR.
 //
 // `client/panel.js` held the settings page's state as twenty-odd module-level `var`s beside the panel's own -
 // the provider form's draft, the model picker, the sensitive values, the devices and the consent switch - and

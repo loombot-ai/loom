@@ -1,5 +1,4 @@
-// THE PAGE'S MARKDOWN DOM OUTPUT AND CODE HIGHLIGHTER, as a MODULE (2026-10-15; it was a fragment
-// interpolated into the page's script by `client/conversation.js`).
+// THE PAGE'S MARKDOWN DOM OUTPUT AND CODE HIGHLIGHTER, as a MODULE.
 //
 // **IT PARSES NOTHING.** `../loom/markdown/parse.js` is the one parser -- the CLI, the file viewer and
 // this page all import the same file, so a markdown bug is still fixed in one place -- and the import
@@ -442,13 +441,13 @@ function inlineInto(el, nodes) {
       // THE PICTURE IS ASKED FOR THROUGH THE PLATFORM: WHERE it is depends on the home - on the machine
       // this is a path loombot serves itself, and through the relay the same path is one the relay does NOT
       // have, so the bytes have to come down the tunnel (platform.relay.js assetUrl). A blank goes in
-      // first, so no browser request is ever made for the un-mapped path (measured 2026-10-18: it 404ed
-      // at the relay, and the log said so).
+      // first, so no browser request is ever made for the un-mapped path (measured: it 404s
+      // at the relay).
       pic.src = BLANK_PIXEL;
       shownUrl(shownNow[n.href]).then(function (u) {
         pic.src = u;
       });
-      // NO SENTENCE FOR A PICTURE THAT FAILED (Xiaohu, 2026-10-24): the browser's own broken-image glyph is
+      // NO SENTENCE FOR A PICTURE THAT FAILED: the browser's own broken-image glyph is
       // clearer than a paragraph about an edge case.
       pic.alt = altText(n.children);
       el.appendChild(pic);
@@ -538,12 +537,12 @@ function tableEl(b) {
  * gives each level another step. **Never compare indents here**: two renderers that each did is exactly
  * what flattened a three-level document into seventeen siblings.
  *
- * THE NUMBERING RULE IS PER LEVEL. A NUMBER THE MODEL CHOSE IS A REFERENCE, NOT A STYLE (Xiaohu,
- * 2026-10-12). A list written 1. 4. 2. is a deliberate order, and the text around it points at those
+ * THE NUMBERING RULE IS PER LEVEL. A NUMBER THE MODEL CHOSE IS A REFERENCE, NOT A STYLE. A list written 1. 4. 2.
+ * is a deliberate order, and the text around it points at those
  * numbers, so drawing it 1. 2. 3. makes the page point at the wrong item. But a list written ALL 1s is the
  * lazy convention and numbering it is exactly what its writer wanted: so all 1s is left to the browser
  * (which numbers 1..n), and ANY other numbering is kept verbatim with li@value -- value on the first item
- * says where the list begins, which is the whole of what a start= would have said (the 2026-10-06 fix).
+ * says where the list begins, which is the whole of what a start= would have said.
  * Each nested level is its own list, so four `1.`s written under a parent number 1..4 THERE, instead of
  * continuing the outer count -- which is exactly what their author meant by all 1s.
  *
