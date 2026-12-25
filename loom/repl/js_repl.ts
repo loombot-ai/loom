@@ -1512,7 +1512,7 @@ async function freeStaleWorker(verb: string, name: string): Promise<void> {
  * `startWorker.mcp(name, command, args?, opts?)` — start an MCP server and mount its tools as
  * `workers.<name>.<tool>`, returning the signature of each one.
  *
- * `command` is a bare command: a path (`/Users/me/.aim/mcp-servers/slack-mcp`) or something on PATH
+ * `command` is a bare command: a path (`/Users/me/mcp-servers/slack-mcp`) or something on PATH
  * (`slack-mcp`), with `args` if it needs any. **A `command` beginning `http://` or `https://` is a
  * REMOTE server instead** — Streamable HTTP only; the SSE transport is not spoken — which is unambiguous because no
  * executable path can start that way. Nothing is declared anywhere and there is no config to look in:

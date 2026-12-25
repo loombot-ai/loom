@@ -104,7 +104,7 @@ const head = (dir: string) => git(["rev-parse", "HEAD"], dir);
  * then `../loombot-ai/library`, and it probes by SPAWNING git with the candidate as its cwd - so a path that does
  * not exist makes `Deno.Command` THROW instead of answering a status, and the search died on its first miss:
  * `deno task library:mirror --dry` refused with `Failed to spawn '/usr/local/bin/git': No such cwd
- * '/Users/xxie/Workspace/library'` on the machine where the SECOND candidate is the checkout.
+ * '<home>/Workspace/library'` on the machine where the SECOND candidate is the checkout.
  *
  * The fixture is the same shape: a root whose sibling `library` is a plain directory and whose sibling
  * `loombot-ai/library` is a repository.
@@ -201,8 +201,8 @@ Deno.test("library mirror: a record from a commit that is not an ancestor of HEA
  * **A WORKTREE'S SIBLINGS ARE NOT THE REPOSITORY'S SIBLINGS** (2026-12-11, the first real run).
  *
  * `resolvePublicDir` searched `../library` / `../loombot-ai/library` from the root it was given - right in the
- * main checkout, and WRONG in a worktree: from `/Users/xxie/Workspace/loom-wt/212f` the real mirror is at
- * `/Users/xxie/Workspace/loombot-ai/library`, two levels up and across, so `deno task library:mirror --dry`
+ * main checkout, and WRONG in a worktree: from `~/Workspace/loom-wt/212f` the real mirror is at
+ * `~/Workspace/loombot-ai/library`, two levels up and across, so `deno task library:mirror --dry`
  * refused with "no checkout of the mirror" while the mirror sat there. It now asks the REPOSITORY
  * (`git rev-parse --git-common-dir`, whose parent is the main checkout) where its siblings are.
  *

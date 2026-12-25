@@ -119,8 +119,8 @@ What each needs; every one of these is an env var or a flag now, none a path wri
 
 The pass that wrote this file removed every personal absolute path (`/Users/<name>`) from tracked
 files — 33 files, 116 occurrences. What replaced them: env indirections at the six code sites, a fixture
-board for the frame-cost rig, and `~` in prose and evidence records. `git grep "/Users/"` is empty
-here, and it is a check worth re-running after any edit that quotes a machine.
+board for the frame-cost rig, and `~` in prose and evidence records. `git grep "/Users/"` finds no
+one's real home here, and it is a check worth re-running after any edit that quotes a machine.
 
 ## Deliberately not in the repository
 

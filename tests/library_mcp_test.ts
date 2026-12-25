@@ -37,7 +37,7 @@ import { getTool, listTool, type Setting, syncTool } from "../loom/library/mcp/l
 // ── the stub account ─────────────────────────────────────────────────────────────────────────────────
 
 /** A handle the stub answers under: the name a stranger would type at /library/<handle>. */
-const HANDLE = "xxie";
+const HANDLE = "alice";
 
 /** One request the stub received, kept whole so a test can assert what was and was not sent. */
 interface Recorded {
@@ -940,7 +940,7 @@ Deno.test("get — both a place and an id is refused, and so is a content id", a
       () =>
         fetchEntry(
           { origin: set.origin, session: "x" },
-          { handle: "xxie", slug: "a", id: "b" },
+          { handle: "alice", slug: "a", id: "b" },
           set.into,
         ),
       Refused,
