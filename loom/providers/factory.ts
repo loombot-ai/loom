@@ -251,8 +251,8 @@ async function awsTarget(
   // to keep in a file. The spec that asked is the one that gets 1.1.
   if (http1) aws.http1 = true;
   if (entry.profile) {
-    const { fromNodeProviderChain } = await import("@aws-sdk/credential-providers");
-    aws.credentials = fromNodeProviderChain({ profile: entry.profile });
+    const { awsCredentials } = await import("./aws_creds.ts");
+    aws.credentials = awsCredentials(entry.profile);
   }
   return aws;
 }

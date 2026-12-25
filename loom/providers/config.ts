@@ -1618,11 +1618,7 @@ export async function bedrockDiagnostics(
     const { awsCredentials, resolveRegion } = await import("./aws_creds.ts");
     const region = entry.region ?? await resolveRegion();
     bits.push("region " + region + (entry.region ? "" : " (resolved)"));
-    const credentials = entry.profile
-      ? (await import("@aws-sdk/credential-providers")).fromNodeProviderChain({
-        profile: entry.profile,
-      })
-      : awsCredentials();
+    const credentials = awsCredentials(entry.profile);
     await withDeadline(credentials(), opts.deadlineMs ?? 4000);
     bits.push("chain resolves");
   } catch (e) {
