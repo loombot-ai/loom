@@ -88,12 +88,13 @@ Deno.test("a bare sleep whose parent is gone is NAMED, and is too young to be TA
     const rows = await suspectRows();
     const row = rows.find((r) => r.pid === pid);
     assert(row, "a parentless sleep must be a suspect: " + JSON.stringify(rows.slice(0, 8)));
-    // THE WHOLE ARGV, exactly — the report prints what it matched, so a row that matched something else
-    // would be visible as a wrong command rather than a wrong count.
-    assertEquals(
-      row.command,
-      "sleep " + secs,
-      "the matched row is the sleep itself, not a shell around it",
+    // THE ARGV ENDS IN THE SLEEP — the report prints what it matched, so a row that matched something else
+    // would be visible as a wrong command rather than a wrong count. Its head is the host's: `sleep`, or
+    // the multi-call coreutils that a shebang `sleep` runs as.
+    assert(
+      ["sleep " + secs, "/usr/bin/coreutils --coreutils-prog-shebang=sleep /usr/bin/sleep " + secs]
+        .includes(row.command),
+      "the matched row is the sleep itself, not a shell around it: " + row.command,
     );
     // THE RULE THAT KEEPS A BUILD RUNNING RIGHT NOW: it is listed, and --kill may not take it.
     assertEquals(
@@ -115,7 +116,7 @@ Deno.test("a bare sleep whose parent is gone is NAMED, and is too young to be TA
  *
  * Every one of them is a shape that EXISTS on a working machine — somebody's Slack, somebody's foreground
  * sleep, a shell whose command line merely holds the word, a `grep` looking for one, a name that begins with
- * "sleep" — and the last line is the leak: `sleep 3671`, orphaned, which is what forty of them looked like.
+ * "sleep" — and the leak: `sleep 3671`, orphaned, which is what forty of them looked like.
  */
 const FIXTURE = [
   "  PID  PPID ELAPSED  COMMAND",
@@ -128,15 +129,18 @@ const FIXTURE = [
   "  107     1   00:30 sleep 3671", // THE LEAK — and young, so the report names it and the kill leaves it
   "  108     1   41:49 sleep 39689", // THE LEAK, old: this is what --kill takes
   "  109  9038   02:26 zsh -l", // somebody's shell
+  "  110     1   05:00 /usr/bin/coreutils --coreutils-prog-shebang=sleep /usr/bin/sleep 3671", // THE LEAK where `sleep` is a multi-call coreutils script
+  "  111     1   00:00 /usr/bin/coreutils --coreutils-prog-shebang=timeout /usr/bin/timeout 3671", // another program of it
+  "  112     1   00:00 /usr/bin/coreutils --coreutils-prog-shebang=sleep /usr/bin/sleep 3671 1", // its second argument
 ].join("\n");
 
 Deno.test("the classes name the leak and NOTHING a person started", () => {
   const rows = parseProcs(FIXTURE);
-  assertEquals(rows.length, 9, "the fixture must parse — one row per process");
+  assertEquals(rows.length, 12, "the fixture must parse — one row per process");
   assertEquals(
     suspects(rows).map((r) => r.pid),
-    [108, 107],
-    "only the two parentless sleeps are suspects, oldest first",
+    [108, 110, 107],
+    "only the parentless sleeps are suspects, oldest first",
   );
   assertEquals(
     oldEnough(suspects(rows)).map((r) => r.pid),
@@ -156,9 +160,9 @@ Deno.test("the classes name the leak and NOTHING a person started", () => {
   );
   assertEquals(
     rows.filter((r) => !matchesCommand(r.command)).map((r) => r.pid),
-    [101, 103, 104, 105, 106, 109],
-    "somebody's app, a shell holding the word, a grep, a second argument, a longer name and somebody's " +
-      "interactive shell are not rows",
+    [101, 103, 104, 105, 106, 109, 111, 112],
+    "somebody's app, a shell holding the word, a grep, a second argument, a longer name, somebody's " +
+      "interactive shell, and another multi-call program or a second argument to it are not rows",
   );
 });
 
