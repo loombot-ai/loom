@@ -253,8 +253,8 @@ function frontMatter(
  *  - `kind` is NOT required, and that is a decision rather than an omission. Nothing declares one (measured
  *    2026-10-19: 0 of the 481 entry files in both roots) and nothing reads one. A field with no writer and
  *    no reader cannot be required; a file that declares one must carry it back, which is the rule above and
- *    not a second rule. The rename did not add one: it REMOVED the place a kind used to live (the file name), and `description` carries the
- *    selection job instead.
+ *    not a second rule. The rename did not add one: it REMOVED the place a kind used to live (the file
+ *    name), and `description` carries the selection job instead.
  *  - `keywords` is NOT in `FRONT_MATTER_FIELDS`, and that is the same distinction: that list is the
  *    ONE-LINE fields, and `frontMatter` answers a list with the empty string — so the "declared and comes
  *    back empty" rule would red every entry that uses the field. `keywords` has its own reader

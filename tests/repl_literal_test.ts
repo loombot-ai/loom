@@ -10,11 +10,12 @@ import { agentSaw, run } from "./rollout_fixtures.ts";
 // of the body's `AsyncFunction`. That invariant is what these tests exist for, and it is asserted twice:
 // here on the compiled source, and in the run, where the value has to arrive byte-identical.
 //
-// WHY IT IS WORTH 20 LINES, with the number rather than the impression. A census over the 2026-10-19
-// corpus (4 sessions trees, 714 trace files, 726 MB, 20 days): 35489 `repl_run` calls and 390 of them that never PARSED, 366 of those carrying a quote — 1.10%, about 20 a day. The library
-// entry's own rule (`SyntaxError` AND `js_repl.ts` in the stack) counts 109 here, and it CANNOT be
-// counting parse failures at all: `syntaxReport` formats a message and prints the body, it never emits
-// the stack, so a parse failure contains no `js_repl.ts` to find.
+// WHY IT IS WORTH 20 LINES, with the number rather than the impression. A census over the 2026-10-19 corpus
+// (4 sessions trees, 714 trace files, 726 MB, 20 days): 35489 `repl_run` calls and 390 of them that never
+// PARSED, 366 of those carrying a quote — 1.10%, about 20 a day. The library entry's own rule (`SyntaxError`
+// AND `js_repl.ts` in the stack) counts 109 here, and it CANNOT be counting parse failures at all:
+// `syntaxReport` formats a message and prints the body, it never emits the stack, so a parse failure contains
+// no `js_repl.ts` to find.
 
 // A payload that no hand-built literal survives, and every element of it is from this machine's own
 // failures: a backtick, `${...}`, both quote kinds, a lone backslash, a heredoc terminator, the full-width

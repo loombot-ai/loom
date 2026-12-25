@@ -15,7 +15,7 @@
 // NOTHING OPENS A SOCKET UNLESS A SINK IS HANDED IN, and nothing is registered anywhere: no default, no
 // environment lookup, no singleton. `sink` absent or null captures nothing and SAYS SO. That is the state of
 // this machine today — the transport half is a card of its own — and it is also the property the
-// `--deny-net` and `permissions: {net: false}` runs in `tests/trace_upload_test.ts` pin: with consent off
+// `permissions: {net: false}` runs in `tests/trace_upload_test.ts` pin: with consent off
 // this function returns before it can reach a verb, so there is no socket to deny.
 //
 // AND THE DECISION IS NOT RE-DECIDED HERE. `mayUpload` is asked FIRST, so a workdir that has not consented

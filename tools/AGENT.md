@@ -1,6 +1,6 @@
 ---
 name: tools
-description: Read before adding, moving or deleting a file under tools/ - what deno.json actually runs and what is hand-run by design, the rigs a reachability census calls dead, the new typecheck that makes every file a root, the two hooks, what the release tools cost the disk, and the rigs nothing in the tree names.
+description: Read before adding, moving or deleting a file under tools/ - what deno.json actually runs and what is hand-run by design, the rigs a reachability census calls dead, the new typecheck that makes every file a root, the two hooks, what the release tools cost the disk, and the rigs no task or README names.
 as_of: 2026-10-19
 ---
 
@@ -9,18 +9,17 @@ as_of: 2026-10-19
 When writing a path here: say WHICH TREE it is in (`loom-hq/apps/loom-relay/tools/dev_stack.ts`) - a bare
 `apps/` or `relay/worker/…` fails `ls` here, and the relay's Worker tools moved to the sibling repo.
 
-## What is here, and what actually runs it (measured 2026-10-19)
+## What is here, and what actually runs it
 
-23 `.ts` at the top level, `tools/hooks/` (two POSIX `sh` files, no extension - `deno fmt`/`deno lint` never
-touch them). **Only a task or a README turns most of them into a
-door somebody walks through**.
+`.ts` files at the top level and `tools/hooks/` (two POSIX `sh` files, no extension - `deno fmt`/`deno lint`
+never touch them). **Only a task or a README turns most of them into a door somebody walks through**.
 
 `deno.json` runs these, and the task name IS the documented door:
 
-    check          deno fmt --check && deno lint && deno run -A tools/check_tree.ts && deno task test:all
+    check          fmt, lint, check_tree.ts, probes, the gates, then test:changed
     typecheck      deno run -A tools/check_tree.ts          [--explain | --list]
     test           tools/test_changed.ts        (the DEFAULT: only the tests a change can affect)
-    test:all       disk_gate.ts && run_tests.ts (the whole suite, and what `check` runs)
+    test:all       disk_gate.ts && run_tests.ts (the whole suite)
     test:changed   tools/test_changed.ts        audit:lists   tools/list_audit.ts
     test:range     tools/deno_range.ts           (the newest published 2.x: sections above, `--help`)
     disk           tools/disk_gate.ts           traces:audit|segments   tools/trace_segments.ts
@@ -32,17 +31,17 @@ Everything else here is hand-run on purpose, from its own header or its README: 
 `bedrock_cache_probe.ts`, `fake_store.ts` (imported by `tests/trace_upload_test.ts`), `client_build.ts`
 (imported by `page_build.ts`), and the two below.
 
-## The two files no task, workflow or doc names
+## The two hand-run files no task or README names
 
     tools/trace_e2e.ts   tools/viewer_page_probe.ts
 
-`git grep -l` for each name finds only the file itself and, for `trace_e2e.ts`, one comment in
-`shared/settings_view.ts`. They are the weakest of the hand-run set: deliberate only by location.
+Only a comment names `trace_e2e.ts` (`shared/settings_view.ts`); nothing names `viewer_page_probe.ts`.
+They are the weakest of the hand-run set: deliberate only by location.
 If you keep one, put a usage line in its header; that is what makes it a rig and not a leftover.
 
 **A census will call these dead, and it is right about reachability and wrong about purpose.** The rule,
 paid for twice (2026-10-05 and again tonight): before deleting a candidate, ask WHO RUNS IT and whether it
-produced anything still cited. Ten `.ts` here have neither an importer nor a `deno.json` task.
+produced anything still cited.
 
 ## `check_tree.ts` - the type gate
 
@@ -93,9 +92,8 @@ spawned fixtures, the MCP servers, the hand-run tools, the `loadTools` payloads.
 ## Adding a tool adds rows to the gate
 
 `deno task audit:lists` (`tools/list_audit.ts`) fails on an unjudged duplicate list/union, and it must be
-run **on the branch that adds the tool** - one tool was written, merged and shipped RED
-in three rows of its own file (a copy of `ENTRY_FILES`, a copied extension set, a shadow-union) because the
-gate belonged to the previous card. Derive the union from the list the report enumerates, and import the
+run **on the branch that adds the tool**, or the new tool's own copies (a list, an extension set, a
+shadow-union) land red. Derive the union from the list the report enumerates, and import the
 shared constants.
 
 ## `tools/test_changed.ts` IS `deno task test`, and its failures are silent
