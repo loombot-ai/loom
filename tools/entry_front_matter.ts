@@ -13,7 +13,7 @@
 // then drops every key it indented, `as_of` first among them. `deno fmt --check` is RED on the bytes as
 // written and GREEN after, so the one red reading a writer could have seen is gone by the time a commit
 // carries the file; the hook therefore runs THIS BEFORE it applies fmt, and refuses. Nothing else in the tree
-// notices: measured 2026-10-19, card `t20261019-121452-8e5a`.
+// notices: measured 2026-10-19.
 import { resolve } from "@std/path";
 import { parse } from "@std/yaml";
 import { frontMatter } from "../loom/front_matter.ts";
@@ -51,7 +51,7 @@ function fieldsOf(body: string): Record<string, string> {
  * salvage reader read them. An unquoted colon is the only cause it repairs; anything else it reports.
  */
 // NO `path` PARAMETER ANY MORE: it was only ever handed to `frontMatterProblems`, whose second argument went
-// when `as_of` became a rule for every entry (card t20261108-193153-57a1).
+// when `as_of` became a rule for every entry.
 function fix(body: string): { fixed: string } | { refuse: string } {
   const span = BLOCK.exec(body);
   if (span === null) return { refuse: "it has no `---` block to repair" };
@@ -130,7 +130,7 @@ const roots = libraryRoots(BUILTIN_DIR, userLibrary(undefined));
  * WHICH ROOT A FINDING WAS READ IN, AND WHETHER IT IS RETIRED - the two things the line a writer sees has to
  * carry, and neither is readable from an absolute path alone.
  *
- * WHY `_removed/` EARNS A LINE (card t20261020-035139-91f8): this guard reads BOTH roots, so an entry that is
+ * WHY `_removed/` EARNS A LINE: this guard reads BOTH roots, so an entry that is
  * OUT OF CIRCULATION can still refuse a push - measured 2026-10-20, when a retired entry's bare `Was: ` in
  * `~/.loom/library/_removed/relay-phone-scroll-jump/README.md` refused a push of `loom-hq`, a repo that does
  * not contain the file. `_removed/` is skipped by the library LISTING and read by `search` and by this guard,

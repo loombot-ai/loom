@@ -169,7 +169,7 @@ link sitting on a corpse is that the log has NO line at all, which is what makes
       # 185 passed | 0 failed (11s)
 
 - **`deno run -A relay/peer/dev_check.ts` RUNS, AND SPAWNS ITS WORKER IN THE OTHER CHECKOUT** (repaired
-  2026-10-20, card `t20261019-114111-50c8`; from 2026-10-17 until then it did not run AT ALL — exit 1 in
+  2026-10-20; from 2026-10-17 until then it did not run AT ALL — exit 1 in
   0.4 s, `Failed to spawn '.../bin/wrangler': No such cwd '.../relay/worker'`, which is everything it said
   while the gate kept type-checking it). `LOOM_RELAY_APP` names the app it runs `wrangler dev` in (default
   `~/Workspace/loombot-ai/loom-hq/apps/loom-relay`, the shape `tools/account_e2e.ts` uses for the
@@ -229,8 +229,8 @@ was removed were retired to `~/.loom/library/_removed/`.
   `relay/peer/main.ts`. That file is deleted, and the gate is `tools/check_tree.ts`, which hands every file
   to `deno check` (441 of them today). Its method — count importers over BOTH repos, then check the file
   itself — is exactly why this area was worth sweeping.
-- **`relay-lease-keypair-must-be-set-on-both-sides`** — CORRECTED in the library on 2026-10-20 (card
-  `t20261020-0844`), because it is mis-cited AND one of its mechanism sentences had moved. The check it names
+- **`relay-lease-keypair-must-be-set-on-both-sides`** — CORRECTED in the library on 2026-10-20,
+  because it is mis-cited AND one of its mechanism sentences had moved. The check it names
   first is `loom-hq/apps/loom-relay/index.ts:293` (`:406` and `:453` are the two client-side ones), not
   `relay/worker/index.ts:100-111` — `relay/worker/` has not been in this repo since 2026-10-17 — the
   optional-secret note is that app's `workerd.ts:53-70`, and both `wrangler` lines run in `apps/loom-relay`.

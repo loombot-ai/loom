@@ -1,6 +1,6 @@
 // THE PAGE'S OWN SERVICE WORKER, AS BYTES: WHAT MAKES AN APP PAGE A DOCUMENT AT A REAL ADDRESS.
 //
-// THE FAULT THIS EXISTS FOR, MEASURED 2026-10-21 AND AGAIN TONIGHT (card t20261022-032133-ed06): through the
+// THE FAULT THIS EXISTS FOR, MEASURED 2026-10-21 AND AGAIN TONIGHT: through the
 // relay an app page reached the panel's frame as `URL.createObjectURL(blob)` - `client/platform.relay.js`
 // `assetUrl` fetched the machine's path down the tunnel and handed the frame those bytes. A `blob:` document's
 // BASE URL IS OPAQUE, so nothing inside it resolves: `<link rel="stylesheet" href="/theme.css">` and
@@ -130,7 +130,7 @@ self.addEventListener("activate", function (event) {
 
 self.addEventListener("fetch", function (event) {
   const request = event.request;
-  // A GET, AND A POST TO AN APP'S OWN PATH. An app is FETCH-FIRST (card t20261024-022904-fb60): its assets
+  // A GET, AND A POST TO AN APP'S OWN PATH. An app is FETCH-FIRST: its assets
   // are GETs and its DATA is one POST to /session/<session>/app/<name>/__event, and both are carried here because
   // both are the same mechanism - if the data took a second one, the second one would be the socket this
   // design deleted. Nothing else is: a WebSocket is never offered to a fetch handler at all, and a POST

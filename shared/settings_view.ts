@@ -157,7 +157,7 @@ export const DAEMON_SECTION = `<section id="settingsdaemon">
  * pairing half had been live for a day, the design had been on paper since section 7.6, and a phone you
  * could pair was a phone you could never take back except by hand-editing a JSON file.
  *
- * IT IS THE MACHINE'S AND NOT THE PHONE'S (2026-10-19, card t20261019-055724-c662): the relay client's
+ * IT IS THE MACHINE'S AND NOT THE PHONE'S: the relay client's
  * bundle folds this code out entirely (`LOOM_CAPS_DEVICES`), so its document carries none of this markup.
  * A phone cannot revoke the phone it is being read on, and "impossible by construction" beats "hidden".
  *
@@ -206,7 +206,7 @@ export const DEVICE_SECTION = `<section id="settingsdevices" class="settingsbloc
 </section>`;
 
 /**
- * **THE TRACES CONSENT: THE DOOR THIS FEATURE NEVER HAD** (card t20261022-t20261023-042640-be0c).
+ * **THE TRACES CONSENT: THE DOOR THIS FEATURE NEVER HAD**.
  *
  * `loom/trace_sink.ts` has carried a compacted segment to the account service on four routes, gated on
  * `<workdir>/.loom/consent.json`, since the trace work landed - and NOTHING in the product wrote that

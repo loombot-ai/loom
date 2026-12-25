@@ -818,8 +818,8 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
 - **KNOWN AND NOT FIXED IN THIS RELEASE:** notifications (moved to loombot.ai, a later release), and the
   presence fan-out on a large account.
 
-- **A download works in a RELAYED page: the bytes come over the app's own channel, in chunks** (card
-  `t20261028-010039-c7a2`). Xiaohu pressed Download on a file in the viewer from his PHONE and nothing
+- **A download works in a RELAYED page: the bytes come over the app's own channel, in chunks**.
+  Xiaohu pressed Download on a file in the viewer from his PHONE and nothing
   happened. The route was `http://127.0.0.1:<port>/d/<token>` (`download.ts`, `Deno.serve` on an ephemeral
   loopback port) — and that URL is resolved by THE BROWSER'S machine, where 127.0.0.1 is the phone. The
   app channel is the one carriage a relayed page has (`relay/peer/sw_source.ts` `CARRIED_FRAME` carries
@@ -840,7 +840,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   UTF-8 text, and a boundary that seeks one byte past the offset it reports.
 
 - **The upload answered the guard's 401 instead of renewing, so a stale session was a picture that never
-  landed** (card `t20261027-042210-28cd`). Xiaohu's screenshots failed with "did not get a readable answer
+  landed**. Xiaohu's screenshots failed with "did not get a readable answer
   from the machine -- press send again (why=upload-answer)" and `<run>/uploads/` stayed empty. MEASURED on a
   loombot started for the purpose: `POST /a/<id>/upload` with a live session cookie answers `200` with the
   chip and stages the file, and the same POST with a cookie that names a session the machine no longer has
@@ -861,7 +861,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   chip rides the frame; without one the composer quotes `401 unauthorized` and `(HTTP 401)`. Mutant:
   `uploadFetch` returning the 401 instead of re-asking turns the test red.
 
-- **An app closes with loombot: bridge death is an exit, not a recovery** (card `t20261027-030142-88f8`).- **An app closes with loombot: bridge death is an exit, not a recovery** (card `t20261027-030142-88f8`).
+- **An app closes with loombot: bridge death is an exit, not a recovery**.- **An app closes with loombot: bridge death is an exit, not a recovery**.
   Xiaohu's ruling reverses app-revive - 'loombot重启就mcp就没了，app也消失': a loombot restart takes the
   registration, the tab and the panel with it, so the process f6b7's re-registration ladder kept alive
   was re-mounting a page on a strip nobody can see. In the shared channel layer
@@ -881,7 +881,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   death-exit, and the second-outage test keeps the reset property and now ends on the second outage.
 
 - **A ghost registration cannot outlive its server: an ending tells loombot before it exits, and loombot
-  reaps what a killed process leaves** (card `t20261026-194612-b639`). Captured live on 2026-10-26:
+  reaps what a killed process leaves**. Captured live on 2026-10-26:
   the viewer MCP was SIGTERM'd mid-life, its unregister never landed, and loombot kept the registration —
   so every re-registration after it, INCLUDING from a fresh process, was refused with "cannot register
   app viewer: it is already registered by MCP server ...". The app's name was held by a corpse and the
@@ -906,7 +906,7 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   carry the new tests (`tests/app_ghost_test.ts`, plus `tests/channel_test.ts`). Six mutants, each
   compiled and each killed; two of the first attempts were vacuous and the mutants said so.
 - **The machine mints its own VAPID key the first time Notifications turns on, and the paste field
-  dies** (card `t20261026-050929-85ce`). Asking a self-hosted user to paste a private JWK was spike
+  dies**. Asking a self-hosted user to paste a private JWK was spike
   plumbing, not product: on the first toggle that can subscribe, the page asks `POST /apis/push/key`
   and the machine generates an EC P-256 pair over WebCrypto, stores it in `<scope>/.loom/push.json`
   (0600), and serves the public half - the page subscribes with that half and hands the subscription
@@ -924,8 +924,8 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   and both mutants are killed: a toggle that regenerates an existing key, and a served half that
   does not match the signing key.
 
-- **A SIGSEGV from the test RUNNER is now a sentence, not a re-run invitation** (card
-  `t20261024-074409-7785`). Measured on 2026-10-24: `deno test -A --parallel tests/` died with exit 139
+- **A SIGSEGV from the test RUNNER is now a sentence, not a re-run invitation**.
+  Measured on 2026-10-24: `deno test -A --parallel tests/` died with exit 139
   **3 of 6 runs** (plus the five the card records), every one of them the `deno test` process ITSELF, with
   **zero failures** and the last lines of output being tests that PASSED — so the gate's last words taught
   the reader to run it again until it was green, which is the reflex `a-red-gate-is-a-question` exists to
@@ -942,8 +942,8 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   instead (the files you changed; count runs, never one green one). `tests/run_tests_test.ts` pins the
   sentence, and `tests/test_changed_test.ts` pins that the step has a wrapper at all.
 
-- **A machine that was away for a MOMENT is no longer reported as a machine that is gone** (card
-  `t20261025-022128-934f`). Xiaohu restarted loombot at about 2:25 and read the address the account page had been
+- **A machine that was away for a MOMENT is no longer reported as a machine that is gone**.
+  Xiaohu restarted loombot at about 2:25 and read the address the account page had been
   reached by: `why=no-machine&device=0ee9507ec6d31077132cf25347d859f0`, the machine OFFLINE on that page — and a
   refresh a moment later said ONLINE and connectable. The relay knows a machine by the socket it holds, so for the
   seconds the machine spent reconnecting its object answered "there is no machine here", the relay client's status
@@ -970,8 +970,8 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   pressed twice. What is NOT changed: the four 403 sentences and their behaviours, and `fc1d22e`'s sentence for a
   refused dial (card 2804's lane).
 
-- **The task board's list carries a ROW, and a card's body is its own request** (card
-  `t20261024-052218-0bb3`). Measured on Xiaohu's own board: 164 cards, 1,556,519 bytes of text of which the
+- **The task board's list carries a ROW, and a card's body is its own request**.
+  Measured on Xiaohu's own board: 164 cards, 1,556,519 bytes of text of which the
   front matter is 71,138 (4.6%) — and every re-read sent all of it, because `rules.ts` `boardFrame` read
   every file and put every record's full text in the frame, while a click did not ask for a row (`showing`
   folded the state and the page drew the detail out of the frame it already had). The same board today, 259
@@ -995,8 +995,8 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   that fix is independent of the bytes on the wire, and two changes in one commit cannot be measured apart.
   The browser proof is Xiaohu's; `test/browser-test/`'s board rigs were not run for this.
 
-- **An app's push NAMES THE PARTS that changed and carries ONE NUMBER for how new it is** (cards
-  `t20261024-054221-779a` and `t20261024-061052-2740`; Xiaohu: "the file viewer is a file or folder path plus
+- **An app's push NAMES THE PARTS that changed and carries ONE NUMBER for how new it is**
+  (Xiaohu: "the file viewer is a file or folder path plus
   an optional line number; the board is the task list... but if a TASK's status changes, does that change also
   force the front end to switch what it is showing?"). `CLIENT_EVENT_APP` is now
   `{event:"app", app, parts:["list"], rev:12}`, and every frame an app writes to a page carries the same two
@@ -1017,8 +1017,8 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   reads on every notice. `loombot/app_channel.ts` keeps nothing — the dedupe is the page's, because the page is
   the only thing that knows what it has drawn.
 
-- **A refusal says WHICH of the account's four it was, and stops taking the page away** (card
-  `t20261024-050844-59c9`). `POST /client/lease` answered **403 five times in four hours against eighteen
+- **A refusal says WHICH of the account's four it was, and stops taking the page away**.
+  `POST /client/lease` answered **403 five times in four hours against eighteen
   successes** on Xiaohu's own relay page, and every one of them redirected to the account page in the same
   turn the answer arrived - so the sentence the account had just sent (`phone_revoked`, `device_revoked`,
   `not_entitled`, `too_many_clients`: one status, four different remedies) was never on a screen he could
@@ -1038,8 +1038,8 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   `test/browser-test/lease_renewal_probe.ts`'s r3 verdict is now the sentence on screen and the press, and its
   browser proof has not been run: that is Xiaohu's.
 
-- **An app is fetch-first: its data is one POST, and a change is one message** (card
-  `t20261024-022904-fb60`, Xiaohu: "I want simple and efficient"). The service worker at the edge already
+- **An app is fetch-first: its data is one POST, and a change is one message**
+  (Xiaohu: "I want simple and efficient"). The service worker at the edge already
   carries an app's HTML, CSS and `app.js` under `/d/<device>/a/<session>/app/<name>/`, so the app's DATA now
   takes that same carriage instead of the socket that had none: the page POSTs `{event, data}` to
   `__event` under its own address (`loombot/routes.ts`, resolved by `app_channel.ts` `appCall` — one request at
@@ -1056,8 +1056,8 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   own page test) is the rest of the card, and the injected token, redial and frame-decode jobs in
   `appPageSnippet` are deleted with the last of them.
 
-- **Unbind revokes again: loombot was asking a path the account service does not own** (card
-  `t20261021-185514-a6a4`). `revokeSelf` posted to `<account>/apis/devices/<id>/revoke` — commit `99f7d23`
+- **Unbind revokes again: loombot was asking a path the account service does not own**.
+  `revokeSelf` posted to `<account>/apis/devices/<id>/revoke` — commit `99f7d23`
   moved every one of LOOMBOT'S OWN actions under `/apis` and swept an EXTERNAL URL up with them — so the POST
   landed on the web site, which answers a page path with **405 and an empty body**. Nothing was ever revoked:
   seven rig runs left seven machine rows on the test account, each reported as `409 the account has no machine
@@ -1067,8 +1067,8 @@ stands in for them; the notification moved to loombot.ai and ships in a later re
   person can act on. Measured end to end by `test/browser-test`, which grew an eighth step for it: bind,
   unbind as the device, read the account's list. The machine leaves it, and the rig no longer revokes by hand.
 
-- **REVERTED: `4dbbc78`, "a compiled loom re-execs itself for its repl child"** (card
-  `t20261021-150542-d5ad`). It worked: with `PATH=` emptied, `loom --doctor` exited 0 and a repl turn wrote
+- **REVERTED: `4dbbc78`, "a compiled loom re-execs itself for its repl child"**.
+  It worked: with `PATH=` emptied, `loom --doctor` exited 0 and a repl turn wrote
   its file, and the child revoked `ffi`, `sys`, remote `import` and `run` — every grant that CAN be narrowed
   at runtime. What it could not do is the thing the card was for: `Deno.permissions.revoke({path})` on a
   globally granted read/write/net is a silent no-op, because it purges granted DESCRIPTORS and never

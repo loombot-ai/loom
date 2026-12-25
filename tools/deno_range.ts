@@ -312,7 +312,7 @@ async function checkVersion(
 
   // THE WHOLE SUITE ON THE OTHER INTERPRETER, opt-in because it is minutes. PATH is the mechanism:
   // `deno task test:all` spawns `deno`, so putting this one first is what switches the interpreter. IT MUST BE
-  // `test:all` SINCE 2026-11-08 (card t20261108-042014-c746): `deno task test` is the SELECTION now, and asking
+  // `test:all` SINCE 2026-11-08: `deno task test` is the SELECTION now, and asking
   // the range question of a subset would answer a different one.
   if (suite) {
     const t = performance.now();

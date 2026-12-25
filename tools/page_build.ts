@@ -380,7 +380,7 @@ export interface SizeRow {
   gzip: number;
 }
 
-/** THE TABLE, ALIGNED, ONE ROW PER ARTIFACT (card t20261109-053307-f3e2): bytes, then gzip. */
+/** THE TABLE, ALIGNED, ONE ROW PER ARTIFACT: bytes, then gzip. */
 export function sizeTable(rows: SizeRow[]): string {
   const thousands = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
   const widths = rows.map((r) => thousands(r.bytes).length);
@@ -394,7 +394,7 @@ export function sizeTable(rows: SizeRow[]): string {
 }
 
 /**
- * A MINIFIED ARTIFACT, ASSERTED RATHER THAN ASSUMED (card t20261109-053307-f3e2).
+ * A MINIFIED ARTIFACT, ASSERTED RATHER THAN ASSUMED.
  *
  * WHY THIS IS NOT "THE FILE IS SMALL". A size passes by accident: a build that shipped half the code is
  * small, and one measured against the wrong baseline is small. So there are three signatures, and the
@@ -486,7 +486,7 @@ export function assertMinified(label: string, text: string, sig: MinifySignature
  * rig, which runs a bundle through `new Function`.
  */
 export function withoutExports(text: string): string {
-  // THREE SPELLINGS, AND EACH ONE IS A DIFFERENT THING (card t20261109-053307-f3e2):
+  // THREE SPELLINGS, AND EACH ONE IS A DIFFERENT THING:
   //
   //   `\nexport { a, b };`      an unminified bundle. `a` and `b` are already in the scope the page's code
   //                            follows in, so the line is dropped.
@@ -546,7 +546,7 @@ export async function renderAssets(): Promise<PageAssets> {
       );
     }
     const skel = skeleton(parts, kind);
-    // **THE SHEET, SHUT, IN THE ONE DOCUMENT** (card t20261022-t20261023-024629-d583). It goes at the END of
+    // **THE SHEET, SHUT, IN THE ONE DOCUMENT**. It goes at the END of
     // `between` - after the panel and the scrim, before the script - so document order paints it over both
     // (this page sets no z-index anywhere and `tests/web_test.ts` pins that zero), and the CLIENT build puts
     // the edge's copy in exactly the same place (`tools/client_build.ts`).
@@ -620,7 +620,7 @@ export function renderJson(assets: PageAssets): string {
 
 if (import.meta.main) {
   const assets = await renderAssets();
-  // THE SIZE TABLE, AND IT IS THE BUILD'S REPORT RATHER THAN A SUMMARY (card t20261109-053307-f3e2): every
+  // THE SIZE TABLE, AND IT IS THE BUILD'S REPORT RATHER THAN A SUMMARY: every
   // artifact this build makes, its bytes, and the bytes a browser downloads after gzip.
   // `String.length` is not what goes on the wire when a page's script is not ASCII.
   const rows: SizeRow[] = [];

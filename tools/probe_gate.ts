@@ -1,7 +1,7 @@
 /**
  * THE TOMBSTONE GATE: a capability probe on OUR OWN surface is a branch no request can reach.
  *
- * WHY, IN ONE CASE (card t20261108-045557-799a). `client/platform.relay.js`'s `probeLink` asked the link with
+ * WHY, IN ONE CASE. `client/platform.relay.js`'s `probeLink` asked the link with
  * `alive`, with a fallback `typeof client.ping === "function"` documented as "for a client built before `alive`
  * existed". That branch cannot run: the page and the bundle it rides are deployed together, so there is no
  * older client to fall back to - and the evening spent chasing a reconnect loop was spent in exactly that

@@ -540,7 +540,7 @@ button:disabled {
   opacity: .45;
   cursor: default;
 }
-/* A TAB IS A ROW OF THE THEME'S MENU NOW (card t20261021-063446-f637), not a chip of its own: the row's
+/* A TAB IS A ROW OF THE THEME'S MENU NOW, not a chip of its own: the row's
    face, its padding, its hover and the marker for the tab on screen all come from shared/theme.ts's
    .loom-menu-panel, which is what makes this menu and the agent menu and an app's own header menu look like
    one product. What is left here is the two facts that are a TAB's rather than a row's: its title is written
@@ -942,8 +942,8 @@ button:disabled {
   margin: 0 0 calc(-1 * var(--sp-2)) calc(-1 * var(--sp-2));
   text-decoration: none;
 }
-/* THE STRIP'S FACE STOPS AT THE STRIP: a CHILD combinator, not a descendant one (card
-   t20261021-063446-f637). These three buttons are the row's own, and the menu that opens from the same strip
+/* THE STRIP'S FACE STOPS AT THE STRIP: a CHILD combinator, not a descendant one.
+   These three buttons are the row's own, and the menu that opens from the same strip
    is the THEME's (shared/theme.ts, .loom-menu-panel) -- its rows are plain rows with no box of their own. A
    descendant selector reached INTO that menu and drew a bordered box round every item, which is the "every
    item sits in its own box" this card was filed about; the fix is that the strip's rule cannot reach them at

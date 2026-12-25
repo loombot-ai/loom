@@ -49,7 +49,7 @@
 #     LOOM_VERSION      an ESCAPE HATCH: testing, and going back to an older release. Left unset, the
 #                       version comes from the bucket's own pointer ($LOOM_BASE_URL/current), which is
 #                       what publishing a release moves. The built-in default is only the fallback for
-#                       when that pointer cannot be read (t20261010-192247-b1cd).
+#                       when that pointer cannot be read.
 #     LOOM_BASE_URL     where the release is served       (default: https://downloads.loombot.dev)
 #     LOOM_INSTALL_DIR  where the launchers go            (default: $HOME/.local/bin)
 #     LOOM_BUNDLE_DIR   where the bundle is unpacked, under $LOOM_BUNDLE_DIR/<version>
@@ -124,7 +124,7 @@ tmp=$(mktemp -d) || die "could not create a temporary directory"
 trap 'rm -rf "$tmp"; rm -f "$install_dir/.loom.new" "$install_dir/.loombot.new"; if [ -n "$staging" ]; then rm -rf "$staging"; fi' EXIT HUP INT TERM
 
 # ---- WHICH RELEASE: the escape hatch, else the bucket's pointer, else the built-in default ----------
-# THE POINTER IS HOW A NEW RELEASE REACHES AN OLD INSTALLER (t20261010-192247-b1cd). The bucket root
+# THE POINTER IS HOW A NEW RELEASE REACHES AN OLD INSTALLER. The bucket root
 # carries a version-independent plain-text object, `current`, holding one line: the release to install.
 # Publishing moves that pointer LAST, after the artifacts are up -- so a reader sees either the old
 # version with its files there, or the new one with its files there, never a pointer at an empty

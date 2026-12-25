@@ -1,4 +1,4 @@
-// THE PHONE: ONE DRAWING, AND IT IS NOT DRAWN HERE (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`).
+// THE PHONE: ONE DRAWING, AND IT IS NOT DRAWN HERE (owner's ruling, 2026-11-09).
 //
 // A press that says `Use from another device` reads faster with the thing it is about beside it, and the ACCOUNT
 // PAGE says the same phrase about the same press (`apps/loom-account/src/blocks/machines.ts`, its empty state).

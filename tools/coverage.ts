@@ -2,7 +2,7 @@
  * `deno task coverage` - THE FULL SUITE, WITH COVERAGE, AND THE LINES IT NEVER EXECUTED, RANKED BY THE SHAPE THAT
  * HIDES A TOMBSTONE.
  *
- * WHY (card t20261108-045557-799a). A branch nobody can reach is invisible in source: it looks exactly like the
+ * WHY. A branch nobody can reach is invisible in source: it looks exactly like the
  * live ones, and the only thing that can tell you it was never taken is a run that counted. `client/platform.relay.js`
  * had `typeof client.ping === "function"` as a fallback "for a client built before `alive` existed", and it cost an
  * evening chasing a reconnect loop the fallback itself produced. The probe gate (`tools/probe_gate.ts`) refuses the

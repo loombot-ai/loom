@@ -23,7 +23,7 @@
  *     edge cannot fail at run time, because the types it names are erased and the module is never loaded;
  *   - the tests worth CHECKING are the ones that reach it AT ALL — the rest of that walk, plus the changed
  *     files themselves — type-checked with `deno check` whenever the selection to run does not already
- *     cover them (card `t20261010-012311-810c`).
+ *     cover them.
  * Dropping type edges instead would leave "a type changed and nothing ran": the blind spot this file's
  * dispatch exists to avoid. The reason a type edge was ever a problem is a BARREL — `loombot/web.ts`
  * re-exports `WebItem` (a type) beside the page's scripts, so importing only the type joined a caller to
@@ -632,7 +632,7 @@ export interface Plan {
   /**
    * THE FILES `check` LEFT OUT BECAUSE THE RUN COVERS THEM, sorted — named so the exemption is a DECISION
    * THE TOOL STATES, not an absence nobody can see. A green `test:changed` here does NOT mean these
-   * type-check, and that is the whole harm of the hole (card `t20261013-204500-c31a`: an agent reported
+   * type-check, and that is the whole harm of the hole (an agent reported
    * `fast` EXIT 0 on a tree, and the same tree on main went red in 3.6 seconds with 663 type errors).
    */
   skipped: string[];
@@ -662,7 +662,7 @@ export function plan(changed: string[], graph: Graph, tests: string[]): Plan {
  * 0 when there is nothing to do.
  */
 /**
- * WHERE THIS TOOL CAN REASON AT ALL (card `t20261108-042014-c746`). A changed path under one of these is a
+ * WHERE THIS TOOL CAN REASON AT ALL. A changed path under one of these is a
  * module an import graph can answer for; a path anywhere else — `gym/`, `docs/`, a root-level file — is a
  * change whose test story this graph does not know, and a selection there would be a guess dressed up as a
  * verdict. `cli/` is on the list because the card names it and there is no such directory today: a promise
@@ -689,7 +689,7 @@ export const RUNNER_PATHS = ["deno.json", "tools/run_tests.ts", "tools/test_chan
 
 /**
  * THE FILES NO IMPORT EDGE JOINS TO THE TESTS THAT USE THEM — the one blind spot the whole-graph scan cannot
- * close, so it is written down rather than left silent (card `t20261108-042014-c746`: "a small explicit map
+ * close, so it is written down rather than left silent ("a small explicit map
  * for the fixtures/support files ... keep that map SHORT and honest"). Every entry is a file a test READS AT
  * RUN TIME, with its readers NAMED from a grep, and `tests/test_changed_test.ts` asserts all four properties
  * of each one: the file exists, every reader is a test file in the tree, the file has NO import edge (or the
@@ -1118,9 +1118,9 @@ async function main(): Promise<number> {
   }
   const checked = new Set(toCheck);
   // SAID OUT LOUD, beside the other "why this is not in the list" lines. The type check is skipped for a
-  // file the run above already reaches — a deliberate speed choice (see the header, and card
-  // `t20261010-012311-810c`) — but a choice the tool PRINTS is not the same thing as a silence, and the
-  // silence bought an agent a green run on a tree that was red on main (card `t20261013-204500-c31a`).
+  // file the run above already reaches — a deliberate speed choice (see the header) — but a choice the
+  // tool PRINTS is not the same thing as a silence, and the silence bought an agent a green run on a tree that was
+  // red on main.
   const skippedCheck = skipped.filter((f) => !goneSet.has(f));
   if (skippedCheck.length > 0) {
     console.log(
@@ -1129,7 +1129,7 @@ async function main(): Promise<number> {
     );
     console.log(
       "     a green run here does NOT mean these type-check" +
-        " (card t20261013-204500-c31a); `deno task check` is the gate.",
+        "; `deno task check` is the gate.",
     );
   }
   for (const f of changed) {

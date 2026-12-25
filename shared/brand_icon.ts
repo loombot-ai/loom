@@ -106,7 +106,7 @@ const DARK_STRIP_RULE = "<style>@media (prefers-color-scheme: dark){svg{stroke:#
   END_TAG + "style>";
 
 const CUTS: Array<[string | RegExp, string]> = [
-  // THERE IS NO CUT FOR THE AUTHOR'S NOTE, AND THAT IS THE FIX (2026-12-06, card t20261207-023345-73a7): the
+  // THERE IS NO CUT FOR THE AUTHOR'S NOTE, AND THAT IS THE FIX: the
   // note was an XML comment INSIDE the literal, and `tools/page_build.ts` `clientBundle` refuses any bundle
   // carrying an HTML comment opener - rightly, because it puts the parser into its escaped state - so the
   // panel could not import this module at all. It is a `//` note above `LOOMBOT_SVG` now, which is where a
@@ -207,8 +207,8 @@ export function menuMark(): string {
 // the glyph a person reads as "this is where it happens next". The point of the draft is that the input is
 // thread, not an arrow.
 //
-// IT WAS AN XML COMMENT INSIDE THE LITERAL BELOW UNTIL 2026-12-06, and it is a `//` note now (card
-// t20261207-023345-73a7). The note is for the person reading this file; it is not part of the drawing, and
+// IT WAS AN XML COMMENT INSIDE THE LITERAL BELOW UNTIL 2026-12-06, and it is a `//` note now.
+// The note is for the person reading this file; it is not part of the drawing, and
 // having it in the string was what kept the mark out of the page bundle: `tools/page_build.ts` `clientBundle`
 // refuses any script carrying an HTML comment opener or a script terminator, because either one breaks the
 // `<script>` element the page's code is written into. Nothing is lost by the move - `stripped()` used to cut
@@ -231,8 +231,8 @@ export const LOOMBOT_SVG = String
  * think about it. There is no head CONSTRUCTOR to hang it on (each of the four builds its own head, three in
  * their own file and the door in `auth.ts`), so this is the one place the icon is named.
  *
- * THE THREE FORMS A PAGE OR A TAB RECEIVES, AND THE ONE PLACE THEY ARE MADE (2026-12-06, card
- * t20261207-023345-73a7). `navMark()` is a function and is the only one the BROWSER calls; these three are
+ * THE THREE FORMS A PAGE OR A TAB RECEIVES, AND THE ONE PLACE THEY ARE MADE.
+ * `navMark()` is a function and is the only one the BROWSER calls; these three are
  * `let`s filled by `fill()` at the foot of this file, and that is not a style choice. A bundler cannot see
  * that a value computed from the art is never READ by the browser, so `export const faviconUrl = tabUrl()`
  * would put `tabMark()` - and with it the dark-strip rule, which is a `<style>` element - into EVERY page's
