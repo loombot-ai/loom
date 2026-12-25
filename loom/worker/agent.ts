@@ -340,7 +340,7 @@ export const NATIVE_ARGS = {
     ),
   }).describe(
     `Run code in a persistent repl: \`code\` is the BODY OF AN ASYNC FUNCTION, so \`await\` works at the top level and the value you \`return\` is this call's result. Deno, and PLAIN JAVASCRIPT — TypeScript type syntax is a SyntaxError. Relative paths resolve against your workdir. To FIND something in code or a library, \`await search(...)\` — no shell, so no quoting. What it takes, the \
-row shape it returns and what it skips are printed in your prompt, and \`help(search)\` renders the same text.
+shape it returns and what it skips are printed in your prompt, and \`help(search)\` renders the same text.
 
 ASYNCHRONOUS: either the value is this call's result, or the code KEEPS GOING in the background and its value reaches you later as a \`[loom] repl:<name>\` message. Either way the value reaches you exactly once.
 

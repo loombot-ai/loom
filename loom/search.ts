@@ -3,50 +3,50 @@
 // tracking:search-verb-measurement (240 trials: Haiku pass 36/60 -> 48/60, code-task tokens halved).
 //
 // THE CONTRACT (Xiaohu, 2026-10-20, card t20261020-041001-f536; it REPLACES the two-array one of
-// 2026-10-19, card t20261019-055831-dbf5): ONE array of rows, ONE row shape, and `lib` saying which kind of
-// row it is — `files: [{ path, score?, hits: [{ line, text }], lib }]`:
+// 2026-10-19, card t20261019-055831-dbf5): ONE array, ONE shape, and `lib` saying which kind of
+// file it is — `files: [{ path, score?, hits: [{ line, text }], lib }]`:
 //
-//   score   present when the ENTRY ranking scored this row (the field was already optional on entry rows);
-//           absent on every row the ranking did not score, which is every ordinary file
+//   score   present when the ENTRY ranking scored this file (the field was already optional on entry files);
+//           absent on every file the ranking did not score, which is every ordinary file
 //   hits    the file's first HITS_PER_ROW matching lines, for EVERY file kind — a library entry is a FILE,
-//           so its matching lines are as real as any file's — one row per LINE however many matches that
+//           so its matching lines are as real as any file's — one hit per LINE however many matches that
 //           line holds, and NEVER filtered: a match on a front-matter line is a SIGNAL (the file is about
 //           that thing), not a duplicate to hide
 //   more    present only when the file had MORE matching lines than that: how many were left out, so the
-//           row still says how many matched
+//           file still says how many matched
 //   lib     the entry's front matter, PROJECTED to { name, description, asOf } — or `null`, which is how a
-//           row says "not a library entry" as DATA, rather than as something a caller infers from a path
+//           file says "not a library entry" as DATA, rather than as something a caller infers from a path
 //
-// ONE ORDER, and it is the only thing a caller has to know: a row the ranking SCORED comes first, by score
-// then path; every other row follows in path order. TWO ARRAYS (`files` for code, `entries` for the library)
+// ONE ORDER, and it is the only thing a caller has to know: a file the ranking SCORED comes first, by score
+// then path; every other file follows in path order. TWO ARRAYS (`files` for code, `entries` for the library)
 // answered two questions and nothing in the object said which — the failure card t20261019-074316-e80c
-// recorded. A row's `text` is the line AS `read` renders it (indentation kept; only a line past LINE_CAP is
+// recorded. A file's `text` is the line AS `read` renders it (indentation kept; only a line past LINE_CAP is
 // cut, and the cut is marked), and `context: n` brings the neighbouring lines back as further hits in the
 // same list, so a hit block is exactly what `read` prints for those lines.
 //
 // THE RESULT CARRIES ONLY WHAT CANNOT BE COMPUTED FROM `files`: `truncated` (something was left out — the
-// row cap, a row's hit cap, or the time budget), `stopped` (the time budget ran out, and what it had searched when it did),
+// file cap, a file's hit cap, or the time budget), `stopped` (the time budget ran out, and what it had searched when it did),
 // `hint` (a string that looks like grep syntax, or a phrase of several words, matched nothing as the literal
 // it is) and `missing` (`in`
 // paths that do not exist). The counts `total`/`shown` are GONE: with a cap they would be arithmetic over
 // the array, and a caller can do that sum itself.
 //
-// WHY THE ROWS ARE A FIELD AND NOT THE RETURN VALUE ITSELF. The agreed shape is a bare array, and a bare JS
+// WHY THE FILES ARE A FIELD AND NOT THE RETURN VALUE ITSELF. The agreed shape is a bare array, and a bare JS
 // array cannot say a cap happened: `encode` (loom/repl/js/value.ts) stringifies a top-level array ELEMENT BY
-// ELEMENT, so a non-index property (`rows.truncated = true`) is dropped in SILENCE — the very omission
+// ELEMENT, so a non-index property (`files.truncated = true`) is dropped in SILENCE — the very omission
 // `truncated` and `stopped` exist to prevent. So the array is ONE field and the flags sit beside it.
 //
-// ONE RULE FOR BOTH MODES, which is why `limit` is simple again: it is the most ROWS returned and it
-// defaults to `DEFAULTS.rows`, whether the call is a search or a listing. The rows are already in the order
-// the caller would have seen them — scored rows first, then path order — so a cut cannot hide the best of
+// ONE RULE FOR BOTH MODES, which is why `limit` is simple again: it is the most FILES returned and it
+// defaults to `DEFAULTS.files`, whether the call is a search or a listing. The files are already in the order
+// the caller would have seen them — scored files first, then path order — so a cut cannot hide the best of
 // them, and `truncated` says when it cut. The ranked-entries cap and `limit`'s old three meanings are GONE:
 // the caller is a program and can cut its own result.
 //
-// THE HIT CAP CAME BACK, as a fixed number per ROW and not an option, because the caller's program is not
+// THE HIT CAP CAME BACK, as a fixed number per FILE and not an option, because the caller's program is not
 // the only reader: the agent reads the VALUE, and the repl shows about 8 KB of it. Measured on 0.3.20: a search of
 // a library entry folder holding a 300-case file returned 400 hit lines and 59 KB, so the agent got a
 // preview and a pointer to a log (the test's 300-case file: 38.7 KB before the cap, 2.9 KB after). HITS_PER_ROW says why it is 20; `more` keeps the count, and the
-// lines themselves are `read`'s, from the line numbers the row already gives.
+// lines themselves are `read`'s, from the line numbers the hits already give.
 //
 // WHAT ELSE STAYS: the TIME bound (`budgetMs`/`stopped`), because it cannot be computed from the result and
 // it says when it happened.
@@ -65,7 +65,7 @@
 // the point rather than a defect: it is how the entry the word is ABOUT outranks one that mentions it in
 // passing. `keywordProblems` in loom/library.ts refuses only internal repetition — the same word twice, or a
 // copy of the entry's own `name`. `lib` does NOT grow a field:
-// the row's front matter stays `{ name, description, asOf }`, which is what a listing shows.
+// the file's front matter stays `{ name, description, asOf }`, which is what a listing shows.
 //
 // Decisions it carries (Xiaohu, 2026-09-27/28/29): `in` takes PATHS only and defaults to the workdir — no
 // keyword: this agent's library roots are the value `loom.libraries`, passed like any array of paths
@@ -98,7 +98,7 @@ interface SearchOpts {
   in?: string | string[];
   files?: string;
   /**
-   * The most ROWS returned, for a search and a listing alike (default `DEFAULTS.rows`), because a result cannot be unbounded.
+   * The most FILES returned, for a search and a listing alike (default `DEFAULTS.files`), because a result cannot be unbounded.
    */
   limit?: number;
   /** Lines either side of each hit, brought back as further hit entries (default 0: the hit lines alone). */
@@ -113,17 +113,17 @@ export interface Hit {
   text: string;
 }
 /**
- * ONE ROW FOR ONE FILE, whatever kind of file it is — which is the whole point of this shape.
+ * ONE ITEM PER FILE, whatever kind of file it is — which is the whole point of this shape.
  *
- * Every row carries `path`, `hits` and `lib`. `score` is present when the entry ranking scored this row, and
- * absent on every row the ranking did not score; `more` is present only when the file matched on more lines
+ * Every file carries `path`, `hits` and `lib`. `score` is present when the entry ranking scored this file, and
+ * absent on every file the ranking did not score; `more` is present only when the file matched on more lines
  * than `hits` holds. `hits` and `lib` are always there —
  * `lib: null` is what says "not a library entry", so a caller never asks whether a field exists, and there
- * is only ever ONE row for a file: an entry's lines and its front matter are the same row.
+ * a file appears ONCE: an entry's lines and its front matter come back together.
  */
 export interface Row {
   path: string;
-  /** Present when the entry ranking scored this row; absent on every row it did not score. */
+  /** Present when the entry ranking scored this file; absent on every file it did not score. */
   score?: number;
   /** The first HITS_PER_ROW matching lines, in line order, one per line — `[]` when no line matched. */
   hits: Hit[];
@@ -140,9 +140,9 @@ export interface Lib {
   asOf: string;
 }
 interface SearchResult {
-  /** THE rows: one array, one shape, one order — see the contract at the top of this file. */
+  /** THE files: one array, one shape, one order — see the contract at the top of this file. */
   files: Row[];
-  /** Something was left out (the row cap, a row's hit cap, or the time budget). Never a silent omission. */
+  /** Something was left out (the file cap, a file's hit cap, or the time budget). Never a silent omission. */
   truncated: boolean;
   stopped?: string;
   /** Set when a string query that looks like grep/regex syntax, or a phrase, matched nothing as the literal it is. */
@@ -154,8 +154,8 @@ interface SearchResult {
 const OPTS = ["in", "files", "depth", "limit", "context", "budgetMs"];
 const SIZE_CAP = 1_000_000; // bytes; bigger files are skipped (generated, data, bundles)
 const LINE_CAP = 160; // chars of one hit line
-export const DEFAULTS = { rows: 100, budgetMs: 10_000 };
-// MATCHING LINES PER ROW. A hit is at most LINE_CAP chars plus ~30 bytes of JSON, so 20 of them are under 4 KB
+export const DEFAULTS = { files: 100, budgetMs: 10_000 };
+// MATCHING LINES PER FILE. A hit is at most LINE_CAP chars plus ~30 bytes of JSON, so 20 of them are under 4 KB
 // — half of the ~8 KB the repl shows of a value, leaving the other half for the rest of the result. That bound
 // is for the hit lines alone: `context: n` asks for up to 2n more lines per hit, and gets them. And 20
 // lines are enough to see where a file matches and pick a narrower query or a `read` range.
@@ -172,9 +172,9 @@ const STOP = new Set(
 // A TOKEN IS A RUN OF LETTERS OR DIGITS IN ANY SCRIPT, AND ONE STRING IS ONE TOKEN ON BOTH SIDES — the same
 // function reads the QUERY and the DOCUMENTS, so the two cannot disagree about what a word is unless this line
 // makes them. `[^a-z0-9]+` agrees for ASCII and DROPS every other character: `心跳` tokenized to `[]`, so
-// `search(["心跳"])` still found the lines (the line matcher compares substrings) and scored every row 0 —
-// `rankEntries` keeps only `score > 0` — and the rows came back UNRANKED in path order while `search("心跳")`
-// ranked the same rows 5, 1, 1 (card t20261107-054120-c3f1, measured both ways). NO character splitting and
+// `search(["心跳"])` still found the lines (the line matcher compares substrings) and scored every file 0 —
+// `rankEntries` keeps only `score > 0` — and the files came back UNRANKED in path order while `search("心跳")`
+// ranked the same files 5, 1, 1 (card t20261107-054120-c3f1, measured both ways). NO character splitting and
 // no n-grams: a CJK word is ONE token, exactly as an English one is, and splitting it into characters would
 // rank a file that holds the characters anywhere above the entry that is ABOUT the word.
 //
@@ -432,7 +432,7 @@ function shownPath(p: string, cwd: string): string {
   return r && !r.startsWith("..") && !isAbsolute(r) ? r.split(SEPARATOR).join("/") : p;
 }
 
-/** Path order: the order of a listing, of every unranked row, and the tie-break inside a score. */
+/** Path order: the order of a listing, of every unranked file, and the tie-break inside a score. */
 function byPath(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
@@ -482,7 +482,7 @@ function entryOf(p: string, text: string): Doc | undefined {
     body: text,
   };
 }
-/** The three keys the ROW carries — always all three, an absent one as "" — so the shape never varies. */
+/** The three keys the FILE carries — always all three, an absent one as "" — so the shape never varies. */
 function libOf(doc: Doc): Lib {
   return { name: doc.name, description: doc.description, asOf: doc.asOf };
 }
@@ -694,13 +694,13 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
         );
       }
     }
-    // ONE number, not a second shape, and ONE meaning: the most ROWS returned. It used to take
+    // ONE number, not a second shape, and ONE meaning: the most FILES returned. It used to take
     // `{ files, hits, entries }` — a caller had to know WHICH dimension they were capping before they could
     // cap it — and its default capped the hits of EVERY search at 200, which is a terminal's problem and not a
-    // program's. One rule for both modes: the most ROWS, default DEFAULTS.rows, and truncated says when it cut.
+    // program's. One rule for both modes: the most FILES, default DEFAULTS.files, and truncated says when it cut.
     if (opts.limit !== undefined && (!Number.isInteger(opts.limit) || opts.limit < 0)) {
       throw new Error(
-        "search: limit is a whole number of rows (0 = none returned) — the most rows returned, for a search and a listing alike",
+        "search: limit is a whole number of files (0 = none returned) — the most files returned, for a search and a listing alike",
       );
     }
     if (opts.context !== undefined && (!Number.isInteger(opts.context) || opts.context < 0)) {
@@ -795,15 +795,15 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
     const keep = fileGlob(opts.files);
 
     if (listing) {
-      // LIST: ONE row per file, in path order — an entry file carrying its front matter in `lib`, every other
+      // LIST: ONE item per file, in path order — an entry file carrying its front matter in `lib`, every other
       // file with `lib: null` — and no ranking, so no `score`, and no lines to show, so `hits: []` (the shape
       // does not change with the mode: an empty array is a value, a missing field would be a branch). This is
       // the browse view: `search({ in: <entry folder>, depth: 1 })`.
       const all = new Set<string>();
       for (const r of roots) await walk(r, keep, over, stop, (p) => void all.add(p), maxDepth);
-      // THE ROW CAP APPLIES TO BOTH MODES — a result cannot be unbounded — and `truncated` says when it cut, because a cap nobody is told about is the one failure this verb must not have. A search stops at the first `DEFAULTS.rows` rows in the order it would have returned them (scored rows first, then path order), so the cut cannot hide the best of them.
+      // THE FILE CAP APPLIES TO BOTH MODES — a result cannot be unbounded — and `truncated` says when it cut, because a cap nobody is told about is the one failure this verb must not have. A search stops at the first `DEFAULTS.files` files in the order it would have returned them (scored files first, then path order), so the cut cannot hide the best of them.
       // The order is the path a CALLER sees, and the cap goes on BEFORE anything is read.
-      const cap = opts.limit ?? DEFAULTS.rows;
+      const cap = opts.limit ?? DEFAULTS.files;
       const listed = [...all].sort((a, b) => byPath(shownPath(a, dir), shownPath(b, dir)));
       const shown = listed.slice(0, cap);
       res.truncated = cap < listed.length;
@@ -827,7 +827,7 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
         lines: string[];
         /** The 1-based numbers of EVERY matching line, in line order. */
         hits: number[];
-        /** The entry this file IS, when its name and its front matter say so — the row's `lib`. */
+        /** The entry this file IS, when its name and its front matter say so — the file's `lib`. */
         doc?: Doc;
       };
       const found: Found[] = [];
@@ -860,7 +860,7 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
           const text = await textOf(p);
           stop.searched++;
           if (text === undefined) continue;
-          // A LIBRARY ENTRY IS A FILE. It is ranked AND its matching lines are its own, in the SAME row: it
+          // A LIBRARY ENTRY IS A FILE. It is ranked AND its matching lines are its own, in the SAME item: it
           // used to be diverted to the entry half before the line half ever saw it, which is why an entry's
           // hits came back empty — and why the two halves seemed to answer different questions
           // (card t20261019-074316-e80c: that measurement was about the QUERY being read two ways, a literal
@@ -890,8 +890,8 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       // ranked by path, so the order never depends on the order the files were read in.
       const scoreOf = new Map<string, number>();
       for (const { doc, score } of rankEntries(docs, q)) scoreOf.set(doc.path, score);
-      // ONE ROW PER FILE. `context: n` brings n lines either side of each hit back as FURTHER HITS in that
-      // row's list: one entry per line, merged and in line order, so a hit with its context is the block
+      // ONE ITEM PER FILE. `context: n` brings n lines either side of each hit back as FURTHER HITS in that
+      // item's list: one entry per line, merged and in line order, so a hit with its context is the block
       // `read` prints for those lines. Deduped, so two hits nearer than 2*context give their shared lines once.
       const hitsOf = (x: Found): Hit[] => {
         const list: Hit[] = [];
@@ -906,15 +906,15 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
         }
         return list;
       };
-      // The matching lines NOT in the row: past the last line it returned, so a match that came back as a
+      // The matching lines NOT in `hits`: past the last line the item returned, so a match that came back as a
       // later hit's `context` neighbour is never also counted as left out.
       const moreOf = (x: Found): number => {
         const last = Math.min(x.lines.length, x.hits[HITS_PER_ROW - 1] + ctx);
         return x.hits.filter((n) => n > last).length;
       };
       let rows: Row[] = found
-        // A ROW HAS TO SAY SOMETHING: a matching line, or a ranking. An entry file that matched no line AND
-        // that the ranking did not score has nothing to say and is not a row — without this it would be a row
+        // A FILE HAS TO SAY SOMETHING: a matching line, or a ranking. An entry file that matched no line AND
+        // that the ranking did not score has nothing to say and is not returned — without this it would come back
         // with `hits: []` and no score, i.e. every entry in the tree appearing in every search's answer.
         .filter((x) => x.hits.length > 0 || scoreOf.has(x.path))
         .map((x) => {
@@ -927,19 +927,19 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
             lib: x.doc ? libOf(x.doc) : null,
           };
         });
-      // ONE ORDER, and a caller can predict it: a row the ranking SCORED comes first (by score, then path), and
-      // every other row follows in path order.
+      // ONE ORDER, and a caller can predict it: a file the ranking SCORED comes first (by score, then path), and
+      // every other file follows in path order.
       rows.sort((a, b) => {
         if (a.score !== undefined || b.score !== undefined) {
           return (b.score ?? -Infinity) - (a.score ?? -Infinity) || byPath(a.path, b.path);
         }
         return byPath(a.path, b.path);
       });
-      // A SEARCH IS CAPPED LIKE A LISTING — ONE RULE FOR BOTH MODES: the most rows returned, default
-      // `DEFAULTS.rows`, and `truncated` says when it cut. The rows are already in the order the caller
+      // A SEARCH IS CAPPED LIKE A LISTING — ONE RULE FOR BOTH MODES: the most files returned, default
+      // `DEFAULTS.files`, and `truncated` says when it cut. The files are already in the order the caller
       // would have seen them (scored first, then path order), so a cut cannot hide the best of them,
-      // and a caller who needs every row raises `limit` and asks again.
-      const cap = opts.limit ?? DEFAULTS.rows;
+      // and a caller who needs every file raises `limit` and asks again.
+      const cap = opts.limit ?? DEFAULTS.files;
       if (cap < rows.length) {
         rows = rows.slice(0, cap);
         res.truncated = true;

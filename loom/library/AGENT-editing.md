@@ -55,7 +55,7 @@ made there is overwritten.
   `FRONT_MATTER_FIELDS` — that list is the one-line fields, and a list reads back as `""` there. **Most
   entries get none**: a keyword every entry carries stops distinguishing anything.
 - **A CJK keyword is ONE TOKEN on both sides**: `tokens()` (`loom/search.ts`)
-  split on `[^a-z0-9]+`, so `心跳` tokenized to `[]` — `search(["心跳"])` found its rows and ranked none of
+  split on `[^a-z0-9]+`, so `心跳` tokenized to `[]` — `search(["心跳"])` found its files and ranked none of
   them, while `search("心跳")` ranked them 5, 1, 1. The split is `[^\p{L}\p{N}]+` now, and a CJK word is
   never split into characters.
 - **A run writes into the PERSONAL root (`~/.loom/library`), not into this tree.** This one is edited with the

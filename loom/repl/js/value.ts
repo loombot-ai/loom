@@ -36,7 +36,7 @@ export type CoercionKind = "undefined -> omitted" | "undefined -> null" | "Date 
  * becomes JSON. That is the one place the contract needs reading twice, and it is Xiaohu's spec.
  *
  * **AN ARRAY CARRIES NO METADATA.** The top-level branch walks the INDICES, and `JSON.stringify` itself
- * drops non-index properties of an array, so `rows.truncated = true` on a returned array reaches nobody
+ * drops non-index properties of an array, so `files.truncated = true` on a returned array reaches nobody
  * and says nothing — a silent loss in the one place this module exists to refuse them. A verb whose result
  * is an array AND has a flag to report puts the array in a field and the flag beside it (the shape `search`
  * arrived at on 2026-10-20, card t20261020-041001-f536).
