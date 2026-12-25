@@ -2,9 +2,6 @@
 
 ## Unreleased
 
-- **`search()`'s default result fits the repl's ~8 KB preview.** A search returns 20 rows by default, and 8
-  when the entry ranking scored a row; a scored row carries its first 2 matching lines (`more` counts the rest).
-  Pass `limit` for more rows, and `read` the file for more lines.
 - **A `relay` key in `~/.loom/config.json` now refuses the config like any unknown field.** Delete the key;
   the relay a workdir dials is its own `.loom/relay.json`.
 - **loombot's removed flags (`--scope`, `--max-context`) and loom's `--model` and `--resume` get the same
