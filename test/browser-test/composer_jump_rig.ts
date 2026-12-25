@@ -39,7 +39,6 @@ const EXPOSE = `
   d("viewport", function () { return function () { return readerViewport(); }; });
   d("height", function () { return function () { return readerHeight(); }; });
   d("atBottom", function () { return function () { return atBottom; }; });
-  d("keysAreUp", function () { return function () { return keysAreUp(); }; });
   d("scrollTo", function () { return function (v) { return readerScrollTo(v); }; });
   d("syncBarSpace", function () { return function () { return syncBarSpace(); }; });
   P.has = true;
@@ -275,7 +274,6 @@ const SAMPLE = `(function () {
     out.readerY = Math.round(p.y() * 10) / 10;
     out.readerVp = p.viewport();
     out.readerH = p.height();
-    out.keysAreUp = p.keysAreUp();
   } catch (e) { out.readerErr = String(e); }
   return out;
 })()`;
@@ -305,7 +303,6 @@ const FOLLOW = `(function () {
   var p = window.__page;
   if (!p || !p.has) return "no page";
   if (!p.atBottom()) return "up";
-  if (p.keysAreUp()) return "keys";
   p.scrollTo(p.height());
   return "followed";
 })()`;
@@ -447,7 +444,6 @@ const pick = (s: Sample) => ({
   bar: s.barTop + ".." + s.barBottom,
   gap: s.gap,
   lastBottom: s.lastBottom,
-  keys: s.keysAreUp,
   atB: s.atBottom,
   ps: s.pageScrolls,
   ds: s.docScrolls,
@@ -465,7 +461,7 @@ const table = steps.map((s) =>
   `ps=${String(s.at.pageScrolls).padStart(2)} ds=${String(s.at.docScrolls).padStart(3)} ls=${
     String(s.at.logScrolls).padStart(3)
   } ` +
-  `atB=${s.at.atBottom} keys=${s.at.keysAreUp}`
+  `atB=${s.at.atBottom}`
 ).join("\n");
 
 sock.close();

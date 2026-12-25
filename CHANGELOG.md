@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- **The page's shell is the visual viewport's height.** `html { height: var(--vvh, 100%) }` and
+  `sizeShell()` (`client/panel.js`) writes `visualViewport.height` to `--vvh` on every resize and scroll of
+  it, so the composer — the shell's last grid row — sits above the on-screen keyboard by construction.
+  The walk correction (`walkShortfall`, `barSeat`, `setWalk` — a margin under `#bar`), the remembered
+  `keysAreUp()`/`restingHeight` and their gates are gone; a keyboard resize now just re-follows the
+  transcript's end. A page pinch-zoom also resizes the shell now (it writes whatever
+  `visualViewport.height` reports, zoomed or not).
 - **`search`'s `limit` description says to return only what the agent will read**: the repl shows about
   8 KB of a value in all (about the first 5 KB and the last 3 KB), so the example is
   `const r = await search(...); return { truncated: r.truncated, files: r.files.slice(0, 10).map(f =>
