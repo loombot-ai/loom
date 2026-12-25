@@ -1867,6 +1867,7 @@ async function runPage(
       return {
         load: (path: string, text: string) =>
           Object.assign(ed, { path, text, editable: false, loads: ed.loads + 1 }),
+        path: () => ed.path,
         setEditable: (on: boolean) => void (ed.editable = on),
         text: () => ed.text,
         // A NEW HISTORY, as code.js's is: a new state, which no update listener hears as an edit.
@@ -2484,6 +2485,87 @@ Deno.test("viewer page: a re-read of the file being edited keeps the editor; a d
     [p.mode(), p.el("view").style.display, p.el("view").innerHTML],
     ["view", "", "<h1>S</h1>"],
     "a different file must come back to the view, not keep an editor open over it",
+  );
+});
+
+/**
+ * **THE EDITOR'S TEXT IS ONE FILE'S, AND A FLUSH MUST NEVER WRITE IT INTO ANOTHER** (2026-12-25, measured in
+ * a live session: the human edited Untitled.md, clicked the crumb, opened Iris's Story.md, pressed Edit —
+ * and Iris's Story.md was overwritten with Untitled.md's 35 lines). A markdown file's VIEW mode never
+ * reloads the editor (`drawText`), so after a switch `ed` still holds the LAST file's text, and `pick`
+ * flushes BEFORE `enterEdit` loads the new text: `flush` sent the old buffer under the NEW path and the
+ * version on show — which the server accepted, because that path is editable and the version matched.
+ * Mutant: the guard `ed.path() !== cur.path` removed from `flush` → the first assertEquals sees an edit
+ * for /w/s.md carrying "# A\n".
+ */
+Deno.test("viewer page: opening another file and pressing Edit never writes the old buffer into it", async () => {
+  const p = await runPage();
+  const A = {
+    ...TS,
+    kind: "markdown",
+    path: "/w/a.md",
+    display: "a.md",
+    text: "# A\n",
+    html: "<h1>A</h1>",
+  };
+  const B = {
+    ...TS,
+    kind: "markdown",
+    path: "/w/s.md",
+    display: "s.md",
+    text: "# S\n",
+    html: "<h1>S</h1>",
+    version: 2,
+  };
+  await p.up(A);
+  await p.click("edit");
+  assertEquals(p.ed.text, "# A\n");
+  // THE HUMAN MOVES TO ANOTHER FILE: a `show` frame (a row click or the crumb), drawn as view mode.
+  await p.changed(B);
+  assertEquals(p.mode(), "view");
+  await p.click("edit");
+  assertEquals(
+    p.lastSent("edit"),
+    undefined,
+    "the previous file's text was sent under the new path: " + JSON.stringify(p.lastSent("edit")),
+  );
+  assertEquals(p.ed.text, "# S\n", "the editor must hold the file on show");
+});
+
+/**
+ * AND THE DEBOUNCE THAT WAS STILL PENDING WHEN THE OTHER FILE LANDED: a crumb or a row click sends
+ * `open_path` without awaiting `flush` (unlike `pick`), so the timer fires with `cur` already the NEW
+ * file — the guard drops it there too (it used to be sent under the new path).
+ */
+Deno.test("viewer page: typing still queued when another file lands goes nowhere, not into the new file", async () => {
+  const p = await runPage();
+  const A = {
+    ...TS,
+    kind: "markdown",
+    path: "/w/a.md",
+    display: "a.md",
+    text: "# A\n",
+    html: "<h1>A</h1>",
+  };
+  const B = {
+    ...TS,
+    kind: "markdown",
+    path: "/w/s.md",
+    display: "s.md",
+    text: "# S\n",
+    html: "<h1>S</h1>",
+    version: 2,
+  };
+  await p.up(A);
+  await p.click("edit");
+  p.type("# A typed\n");
+  await p.changed(B);
+  p.advance(250);
+  await p.settle();
+  assertEquals(
+    p.lastSent("edit"),
+    undefined,
+    "the queued edit was sent after the switch: " + JSON.stringify(p.lastSent("edit")),
   );
 });
 

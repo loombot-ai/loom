@@ -1357,6 +1357,14 @@ function flush() {
   editTimer = 0;
   sent = sent.then(() => {
     if (!cur || !cur.editable || !ed) return;
+    // THE EDITOR HOLDS ONE FILE'S TEXT — only ever flush it into THAT file. A markdown file's VIEW mode
+    // never reloads the editor (drawText), so after switching files `ed` still holds the LAST file's text
+    // while `cur` is the new one; `pick` flushes BEFORE `enterEdit` loads the new text, so the flush
+    // sent the old text under the new path and overwrote Iris's Story.md with Untitled.md (2026-12-25).
+    // `cur` IS READ HERE, WHEN THE PREVIOUS SEND SETTLES, not when flush was called — and that is why an
+    // edit still queued when another file landed (a crumb or row click does not await flush) is DROPPED:
+    // the old file's tail is never re-routed under the new path, and it is not put back in the editor.
+    if (ed.path() !== cur.path) return;
     const text = ed.text();
     if (text === cur.text) return;
     sending = text;
