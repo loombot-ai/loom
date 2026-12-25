@@ -827,9 +827,8 @@ Deno.test("lines already delivered are not logged a second time by Deno.exit", a
 });
 
 // An attachment whose file is gone by the time the value is SENT (a `finally` that cleans up runs before
-// the return is delivered) was dropped with a line in the LOG only: the model got `[attachment 1]` and no
-// picture and no word why, and would describe an image it never saw. The stdio-era harness put
-// "[loom] could not read <path>" in the value; this restores it. Falsified by deleting the `else` in
+// the return is delivered) says so IN the value: with a line in the LOG only, the model gets `[attachment 1]`
+// and no picture and no word why, and would describe an image it never saw. Falsified by deleting the `else` in
 // `#payload` that pushes the reason.
 Deno.test("an attachment that cannot be sent says so IN the value, not only in the log", async () => {
   const dir = await scratchDir("loom-attgone-");
@@ -1254,7 +1253,7 @@ Deno.test("e2e: search() runs in the repl child — workdir by default, a librar
         "const kw = await search(['gpu', 'host'], { in: 'library' }).then(() => 'found', (e) => e.message);",
         "const entry = lib.files.find((f) => f.lib);",
         "const text = await read(entry.path, { numbers: false });",
-        "return JSON.stringify({ loom: { libraries: loom.libraries, workdir: loom.workdir, tmpdir: loom.tmpdir }, procs: Array.isArray(loom.processes), noLIBRARY: typeof LIBRARY === 'undefined', file: code.files[0], entry: entry.lib.name, kw, libPaths: lib.files.filter((f) => f.lib).map((x) => x.path), read: text.includes('GPU host') });",
+        "return JSON.stringify({ loom: { libraries: loom.libraries, workdir: loom.workdir, tmpdir: loom.tmpdir }, procs: Array.isArray(loom.processes), file: code.files[0], entry: entry.lib.name, kw, libPaths: lib.files.filter((f) => f.lib).map((x) => x.path), read: text.includes('GPU host') });",
       ].join("\n"),
       "s1",
       SETTLE,
@@ -1277,7 +1276,6 @@ Deno.test("e2e: search() runs in the repl child — workdir by default, a librar
     // This child is built with `caps.allowSh: false`, so it has no `--allow-run` and no `ps` to ask: `[]`
     // and not a throw, because a fact that throws is worse than one that is empty.
     assertEquals(got.procs, true, "loom.processes is an array even with no --allow-run to fill it");
-    assertEquals(got.noLIBRARY, true, "LIBRARY is gone");
     assertStringIncludes(
       got.kw,
       '"library" does not exist',

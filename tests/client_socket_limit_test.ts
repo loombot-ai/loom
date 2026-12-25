@@ -163,11 +163,7 @@ Deno.test("client: a tab the account disconnected says so, and offers the press 
 Deno.test("client: no close the protocol can send stops this page for good - except the one a person pressed", async () => {
   const page = await platform();
   // THE LIST IS `relay/protocol.ts` `CLOSE_CODES`, READ RATHER THAN WRITTEN HERE, and that is the whole point: a
-  // close added there is a close this test reads, and one deleted there cannot be quietly kept alive by a stale
-  // copy in a test. `SESSION_ENDED` - {1008, "the device ended this session"} - was the entry whose sentence was
-  // TERMINAL, and it had one producer: a `drop` frame from the machine, sent when loombot's own session map was
-  // full (card t20261103-162746-54c1). Frame, constant and page branch are deleted together, because a page that
-  // stops on a FAULT can never come back by itself - which is what the owner saw on a third tab.
+  // close added there is a close this test reads. A page that stops on a FAULT can never come back by itself.
   for (const close of CLOSE_CODES) {
     const status: Status = {
       phase: "waiting",
@@ -186,15 +182,8 @@ Deno.test("client: no close the protocol can send stops this page for good - exc
   assertEquals(CLOSE_CODES.filter((close) => close.terminal).map((close) => close.code), [
     DISCONNECTED_CLOSE.code,
   ]);
-  // THE DELETED SENTENCE IS IN NO ENTRY, which is a different assertion from the loop above: the table can be
-  // honest about a terminal flag and still carry the words, and the words are what a person reads.
-  assert(
-    !CLOSE_CODES.some((close) => /ended this session/i.test(close.reason)),
-    "the deleted terminal sentence is back in the protocol's table: " + JSON.stringify(CLOSE_CODES),
-  );
-  // AND 1008 - the code that sentence was sent with, still producible today for a socket that spoke too fast -
-  // is nobody's sentence any more: not said, and not even quotable. It is a fact about a flood, which is what
-  // the page's own list said it was all along.
+  // AND 1008 - producible for a socket that speaks too fast - is nobody's sentence: not said, and not even
+  // quotable. It is a fact about a flood.
   const tooFast: Status = {
     phase: "waiting",
     why: "socket closed: code=1008",

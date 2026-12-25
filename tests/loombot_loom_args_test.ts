@@ -399,7 +399,7 @@ Deno.test("loombot --help: TLS goes IN FRONT of the port, and the warning says w
       said,
   );
   // 3. IF A MENTION OF `--allow-all` IS THERE AT ALL, IT NAMES ITS OWNER. There is none today, on purpose;
-  // a mention with no Deno in its own sentence reads as a flag of ours, which is what this line used to say.
+  // a mention with no Deno in its own sentence reads as a flag of ours.
   // NO MINIMUM COUNT: a sentence that stops naming the flag has not claimed anything false.
   for (const mention of said.matchAll(/--allow-all/g)) {
     const m = mention.index ?? 0;
@@ -423,7 +423,7 @@ Deno.test("loombot --help: TLS goes IN FRONT of the port, and the warning says w
     false,
     "and must not list it as a flag: " + help.out,
   );
-  // 5. THE FACTS THE WARNING RESTS ON, NEITHER OF THEM IN THE WARNING: the word it used to name is not a
+  // 5. THE FACTS THE WARNING RESTS ON, NEITHER OF THEM IN THE WARNING: `--allow-all` is not a
   // flag of ours (`loombot` refuses it), and the grant it is about really exists - Deno's, baked into the
   // launchers where they are built, with no runtime switch. That is why a released loombot behind one login
   // is the thing not to expose.
@@ -438,8 +438,7 @@ Deno.test("loombot --help: TLS goes IN FRONT of the port, and the warning says w
   }
   // THE ONE PLACE THE SHIPPED PATH GRANTS IT is the launcher a bundle carries: it runs both programs with
   // `--allow-all`, exactly as the checkout launcher does, so a released loombot behind one login is the thing
-  // not to expose. (It was the `deno compile` line in tools/package.ts until the compiled flavour was deleted
-  // on 2026-10-22; there is no baked-in grant left anywhere.)
+  // not to expose.
   const launcher = await Deno.readTextFile(new URL("../packaging/loom.sh", import.meta.url));
   assertStringIncludes(
     launcher,
@@ -454,13 +453,13 @@ Deno.test("loombot --help: TLS goes IN FRONT of the port, and the warning says w
   );
 });
 Deno.test("loombot: LOOM_PROD in loombot's OWN environment decides the RELEASE, and --prod is a typo", () => {
-  // prod mode is ENVIRONMENT-ONLY since 2026-10-02 (Xiaohu), and loombot is exactly where that matters:
+  // prod mode is ENVIRONMENT-ONLY, and loombot is exactly where that matters:
   // `agentOptions` runs in LOOMBOT's process, so the variable is resolved ONCE, here, and then travels as a
   // session option (`prod`) - which `serve.ts` reads as the one answer to "is this host a release?": the
   // page half it serves and whether the dev-only close route is registered. Nothing is passed on the
-  // command line for it - there is no flag to pass. Since 2026-10-29 it no longer reaches the SYSTEM
-  // PROMPT (the field's own note is in `loom/worker/rollout.ts`); the prompt is pinned, build-shape and
-  // all, in `tests/rollout_surface_test.ts`.
+  // command line for it - there is no flag to pass. It does not reach the SYSTEM PROMPT (the field's own
+  // note is in `loom/worker/rollout.ts`); the prompt is pinned, build-shape and all, in
+  // `tests/rollout_surface_test.ts`.
   //
   // MUTANT: read the flag again (`resolveProd(args.prod, ...)`) - the first assertion has nothing to
   // read, and the second pair are refused instead of being accepted.
@@ -485,7 +484,7 @@ Deno.test("loombot: LOOM_PROD in loombot's OWN environment decides the RELEASE, 
     if (before === undefined) Deno.env.delete("LOOM_PROD");
     else Deno.env.set("LOOM_PROD", before);
   }
-  // And the flag is GONE: refused by `ELSEWHERE`'s generic paragraph, which names it and says that a flag
+  // And `--prod` / `--no-prod` are refused by `ELSEWHERE`'s generic paragraph, which names the flag and says that a flag
   // belonging to a terminal agent goes to `loom`.
   for (const flag of ["--prod", "--no-prod"]) {
     const msg = refused([flag]);

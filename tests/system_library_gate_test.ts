@@ -21,7 +21,7 @@ import {
   summary,
   SYSTEM_DOCUMENTATION,
 } from "../tools/system_library_gate.ts";
-// NO `ROOT` CONSTANT ANY MORE: the gate's own command judges the SOURCE (`scanSystemSource`: this repo's
+// NO `ROOT` CONSTANT: the gate's own command judges the SOURCE (`scanSystemSource`: this repo's
 // folders plus the pinned entries in the cache), so a test that resolved `BUILTIN_DIR` itself would be
 // testing the copy the build writes rather than the tree a publish carries.
 

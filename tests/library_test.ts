@@ -110,9 +110,8 @@ Deno.test("skills: the prompt names the roots AND lists every skill with its pat
 });
 
 Deno.test("skills: the section grows with TOP-LEVEL skills, which is the price of being read", () => {
-  // The trade, stated as a test so nobody re-optimises it back by accident. A constant-length section
-  // was the old goal and it bought a prompt that cost nothing and taught nothing. The cap asked for by
-  // that older comment now exists and is depth 1 — see the nesting test below — so this pins the half
+  // The trade, stated as a test so nobody re-optimises it by accident: a constant-length section costs
+  // nothing and teaches nothing. The cap is depth 1 — see the nesting test below — so this pins the half
   // that must still grow: every skill at the top level earns its line.
   withHome(() => {
     // Built in the SYSTEM tree, because that is the only one listed — see the writable-roots test.
@@ -134,8 +133,7 @@ Deno.test("skills: the section grows with TOP-LEVEL skills, which is the price o
 Deno.test("skills: a CANDIDATE tree can be pointed at, and is the one named", () => {
   // The knob prompt optimization turns. The system tree is read where it lies, so evaluating a
   // candidate library is passing a different path — no copy, nothing machine-global, and therefore two
-  // rollouts can carry different libraries at the same time. That last part is what the old
-  // install-time copy made impossible, since it wrote one shared directory.
+  // rollouts can carry different libraries at the same time.
   withHome(() => {
     const candidate = tree({ "README.md": "---\nname: skills\ndescription: a candidate\n---\n" });
     const ctx = contextFor(candidate);

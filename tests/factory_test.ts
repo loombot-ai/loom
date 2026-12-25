@@ -15,10 +15,9 @@ Deno.test("factory: openai:MODEL@URL splits into the two halves", () => {
 });
 
 Deno.test("factory: no @ is REFUSED — there is no second place the endpoint can come from", () => {
-  // This returned `{model}` with no `baseUrl` while `LOOM_OPENAI_BASE_URL` existed to complete it. The
-  // variable is gone: half an answer in argv and the other half in the environment is how the pair came
-  // apart, and a stale export sent a run somewhere nobody named. The message must show the FORM, since
-  // "no endpoint" alone does not say where to put one.
+  // No environment variable completes an endpoint: half an answer in argv and the other half in the
+  // environment is how a pair comes apart, and a stale export sends a run somewhere nobody named. The
+  // message must show the FORM, since "no endpoint" alone does not say where to put one.
   const e = assertThrows(() => splitOpenAiSpec("gpt-4o-mini"), Error, "no endpoint");
   assertStringIncludes((e as Error).message, "openai:MODEL@URL");
 });
@@ -130,7 +129,7 @@ Deno.test("factory: each provider gets its key from the PII LIST through the fac
   const base = `http://127.0.0.1:${server.addr.port}`;
   try {
     // A PRIVATE HOME (`withPiiHome`): the process's own pii list is not this test's, and neither is the
-    // environment - so there is no window to serialise across the run's isolates any more.
+    // environment - so there is no window to serialise across the run's isolates.
     await withPiiHome(
       { OPENAI_API_KEY: "sk-openai-pii", ANTHROPIC_API_KEY: "sk-anthropic-pii" },
       async () => {

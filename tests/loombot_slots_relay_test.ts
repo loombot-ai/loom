@@ -1,24 +1,16 @@
 /**
- * **`GET /slots` IS GONE, AND THE ONE FIXED THING IT WAS FIXED FOR IS NOT.**
+ * **THE DOCUMENT ROUTE TELLS A PHONE FROM THE MACHINE.**
  *
- * WHAT THE ROUTE WAS. The home page a browser at this machine gets is built HERE, with the account line
- * substituted in (`page_assets.ts` `servedPage`), and `servedPage` tells `accountBlock` whether the request
- * arrived down this machine's relay link - the one thing that keeps the Bind/Unbind form off a PHONE
- * (`account_line.ts`: a phone holds neither credential that could authorise either). The page the EDGE served
- * was the same sketch built at the relay with `#account` EMPTY, and the carried client filled it with
- * `fetch("/slots")` over its own tunnel (`client/remote.js` `fillPageSlots`). THAT PAGE, the artifact it came
- * from and the service worker its request rode are ONE RETIREMENT (2026-10-17, `relay_migration_test.ts`), so
- * the route that existed for its two holes has no consumer left and is not answered any more.
+ * The home page a browser at this machine gets is built HERE, with the account line substituted in
+ * (`page_assets.ts` `servedPage`), and `servedPage` tells `accountBlock` whether the request arrived down this
+ * machine's relay link - the one thing that keeps the Bind/Unbind form off a PHONE (`account_line.ts`: a phone
+ * holds neither credential that could authorise either). loombot's own page is served to a browser at the
+ * machine and - through the tunnel - to a phone, and `onRelay` decides which branch of the account line that
+ * reader gets.
  *
- * WHAT SURVIVES, AND WHAT THIS TEST PINS. The DOCUMENT route: loombot's own page is served to a browser at the
- * machine and - through the tunnel - to a phone, and `onRelay` still decides which branch of the account line
- * that reader gets. That is the measurement the old route test was built around (MEASURED 2026-10-16: /slots
- * answered BYTE-IDENTICAL markup with and without the mark, both carrying `action="/apis/account/unbind"`, while
- * `GET /` correctly did not), and it is the half that was RIGHT all along.
- *
- * THIS IS A ROUTE TEST, NOT A UNIT TEST, for the reason it always was: the unit half - that `servedPage` and
- * `pageSlots` produce the same two strings - is `tests/loombot_version_test.ts`, and what a request makes of
- * them (a real loombot, a real door, the process's own mark) is only visible here.
+ * THIS IS A ROUTE TEST, NOT A UNIT TEST: the unit half - that `servedPage` and `pageSlots` produce the same two
+ * strings - is `tests/loombot_version_test.ts`, and what a request makes of them (a real loombot, a real door,
+ * the process's own mark) is only visible here.
  */
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
@@ -63,7 +55,7 @@ async function doorBody(body: AsyncIterable<Uint8Array> | Uint8Array): Promise<s
   return out;
 }
 
-/** ONE REQUEST TO `/slots`, TWO WAYS: through this process's own door, and off it. */
+/** ONE REQUEST, TWO WAYS: through this process's own door, and off it. */
 function asker(port: number, cookie: string, through: Door) {
   return async (path: string, downTunnel: boolean, accept: string): Promise<Answer> => {
     const headers: Record<string, string> = { host: "127.0.0.1:" + port, accept };
@@ -91,11 +83,11 @@ Deno.test("the document route tells a phone from the machine", async () => {
       provider: "scripted:[]",
     }),
   });
-  // THE STACK IS HANDED TO THE SERVER, not set on the process (2026-10-17): `serveRegistry` takes `accountAt`
+  // THE STACK IS HANDED TO THE SERVER, not set on the process: `serveRegistry` takes `accountAt`
   // for it -- the origin it resolves at boot, "resolved ONCE by whoever starts this server" -- which is the
   // seam `home` and `scope` already use. It is a parameter rather than a `Deno.env.set` because this suite runs
   // every FILE in ONE process (`deno test --parallel`: an isolate per file, ONE environment), so a sibling's
-  // origin was what this server booted on, and the credential written below then read back as null.
+  // origin would be what this server boots on, and the credential written below would read back as null.
   const server = serveRegistry(reg, 0, {
     ...AUTH,
     scope: home,
@@ -137,8 +129,7 @@ Deno.test("the document route tells a phone from the machine", async () => {
       "the relaying request is the panel, as the door's stamp always made it",
     );
     assertEquals(local.status, 200, "and so is the one at the machine");
-    // **A PHONE GETS NO ROW AT ALL NOW** (owner's decision, 2026-11-24, `shared/account_line.ts`
-    // `accountBlock`): the row is one press, and a phone holds neither credential that could authorise one - so
+    // **A PHONE GETS NO ROW AT ALL** (`shared/account_line.ts` `accountBlock`): the row is one press, and a phone holds neither credential that could authorise one - so
     // there is nothing to draw and nothing to read. What is asserted is the ABSENCE, on both counts: no row, and
     // no account id anywhere in the bytes a phone is served.
     assert(

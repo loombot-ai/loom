@@ -4,22 +4,21 @@
  *
  * Every reader decides "is this folder an entry?" by the FILE NAME (`search`'s `entryOf`, `subEntries`, the
  * doctor's `loadEntries`). So a half-renamed library does not fail: the folders whose file was not renamed
- * simply stop being found, with no error and no line in any report, and the knowledge they hold is gone from
- * every listing and every ranking. That is why the migration was all-or-nothing and why this file exists as a
- * test rather than as a note: it reads the tree twice, from two independent directions, and asserts the two
- * readings agree.
+ * simply stop being found, with no error and no line in any report, and the knowledge they hold drops out of
+ * every listing and every ranking. So this file reads the tree twice, from two independent directions, and
+ * asserts the two readings agree.
  *
  * THE TWO READINGS. One is the filesystem: walk the root and count the folders that hold an entry file. The
  * other is `search({ in: root })` — the verb an agent actually uses — and the assertion is that EVERY folder
  * holding a `README.md` comes back as a ROW WITH FRONT MATTER in `lib`, i.e. as an ENTRY, not merely as a
- * file. A count printed beside a pass is the point: "648 entries" is what a reader can compare against the
- * number they wrote down before the rename, and a bare green is not.
+ * file. A count printed beside a pass is the point: "648 entries" is what a reader can compare against a
+ * number they wrote down, and a bare green is not.
  *
  * THREE EXCLUSIONS, and each is the reader's own scope rather than a convenience:
  *
- *   _removed   the library's retirement folder. `search` skips a directory named `_removed` WHOLE (measured
- *              2026-10-19: a retired entry came back RANKED, which is a retired instruction handed to an
- *              agent), so it is not in `search`'s answer and must not be in this one either.
+ *   _removed   the library's retirement folder. `search` skips a directory named `_removed` WHOLE (a
+ *              retired entry that ranks is a retired instruction handed to an agent), so it is not in
+ *              `search`'s answer and must not be in this one either.
  *   probes     `loom/library.ts`'s `NOT_ENTRIES`: measurement inputs, not entries. A folder named `probes`
  *              is not an entry and is not descended into, by the listing and by the front-matter guard.
  *   hidden     `.git` and an editor's junk, which no reader walks.

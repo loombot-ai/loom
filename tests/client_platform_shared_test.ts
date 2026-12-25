@@ -1,21 +1,16 @@
-// THE TWO HOMES MUST SPELL A RULE THE SAME WAY, AND THIS IS THE TEST THAT WOULD HAVE CAUGHT TONIGHT
-// (card t20261107-235135-2747).
+// THE TWO HOMES MUST SPELL A RULE THE SAME WAY (card t20261107-235135-2747).
 //
-// THE OWNER'S QUESTION started it: `platform.relay.js` cannot import `platform.js`, because the build
-// substitutes that specifier with the relay file itself (`tools/client_build.ts` `PLATFORM_SEAM`) and the
-// stub's no-ops are bytes the RELAY build must not carry. The question underneath that one was right: with no
-// way to share, the same rule gets WRITTEN TWICE - and a fix reaches one copy, the other keeps the old shape.
-// Two rules were found spelled twice (2026-11-08), each verbatim, once in each file:
+// `platform.relay.js` cannot import `platform.js`, because the build substitutes that specifier with the relay
+// file itself (`tools/client_build.ts` `PLATFORM_SEAM`) and the stub's no-ops are bytes the RELAY build must not
+// carry. With no way to share, the same rule gets WRITTEN TWICE - and a fix reaches one copy only. Two such rules:
 //
 //   1. `if (typeof id !== "string" || id === "") return ""` - `sessionAddress`'s refusal of an id that is not
-//      one, whose miss is a page NAVIGATING to an address for nothing - `/a/undefined` on the machine and
-//      `/s/undefined` at the edge then, `/session/undefined` on both now (card t20261024-034422-d92f,
-//      and 17 of them in one day of the relay's traffic).
+//      one, whose miss is a page NAVIGATING to an address for nothing (`/session/undefined`).
 //   2. `const scheme = location.protocol === "https:" ? "wss://" : "ws://"` - the conversation socket's
 //      address, whose miss is a socket the browser refuses to open as mixed content, on a page that then says
 //      only "disconnected".
 //
-// BOTH NOW LIVE IN `client/platform.shared.js`, WHICH NEITHER PLATFORM FILE OWNS, and this file holds the claim
+// BOTH LIVE IN `client/platform.shared.js`, WHICH NEITHER PLATFORM FILE OWNS, and this file holds the claim
 // that they are the SAME rule on both sides. It is the only kind of test that can: every behavioural test in
 // this tree runs ONE home, so a rule re-spelled in the other is green everywhere else.
 //

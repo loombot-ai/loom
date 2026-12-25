@@ -102,7 +102,7 @@ Deno.test("served pages: no aria-hidden subtree holds anything that can take the
     new URL("../loom/library/file-viewer/assets/index.html", import.meta.url).pathname + search;
   const pages: Record<string, string> = {
     // THE DOCUMENT LOOMBOT SERVES, built by the same function a request goes through -- with rows, because a
-    // page with none of them is a state the panel's markup no longer has to be able to carry.
+    // page with none of them is a state the panel's markup does not have to carry.
     "/session/s1": servedPage({
       rows: [{
         id: "s1",

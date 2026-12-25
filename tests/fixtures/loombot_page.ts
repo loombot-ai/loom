@@ -4,13 +4,9 @@
 // after an update, and that is decided by the renderer, not by the browser. `new Function` runs the real
 // page script, so this cannot drift from what is shipped the way a transcribed copy would.
 //
-// SPLIT 2026-10-10 (board t20261009-223009-ad45): this was lines 1053-1631 of
-// `loombot_disk_history_and_push_test.ts` — the harness, 600 lines of it — plus the twelve helpers that
-// were scattered among its web tests (`byTag`, `press`, `renderMd`, `textOf`, `mdShape`, `buttonIn`,
-// `settled`, `pasteFiles`, `openMenu`, `panelRowEl`, `byClass`, `renderAs`, `mdHtml`). Every web test
-// file imports this one; nothing here imports the registry fixture.
+// Every web test file imports this one; nothing here imports the registry fixture.
 // THE BYTES OF THE LIBRARY THE PAGE IS SERVED BESIDE, for the one test that has to take them away again: the
-// page's script uses the name `katex` and no longer declares it, and `noKatex` below leaves that name
+// page's script uses the name `katex` and does not declare it, and `noKatex` below leaves that name
 // declared by nothing -- which is the page a browser is in when that file does not arrive.
 import { KATEX_JS } from "../../loombot/web_katex_js.ts";
 import { SESSION_JS, withoutImports } from ".././page_script.ts";
@@ -581,7 +577,7 @@ export function runPage(
      * bytes in the air while it moves the clock.
      */
     uploadGate?: Promise<void>;
-    /** What GET /workspaces answers (the panel poll), as registry.list() rows. Absent, the old non-array
+    /** What GET /workspaces answers (the panel poll), as registry.list() rows. Absent, a non-array
      * answer, which the panel ignores. */
     workspaces?: Record<string, unknown>[];
     /**
@@ -593,7 +589,7 @@ export function runPage(
     /**
      * WHAT THE MACHINE REFUSES THE START WITH (card t20261024-181820-e632): a status and the TEXT body,
      * exactly what loombot answers — 404 `no such session: <id>` for a stale row, 500 `cannot open ...`
-     * for one it cannot start, and — the OLDER MACHINE — the generic fallthrough 404, body `not found`.
+     * for one it cannot start, and — a machine without the route — the generic fallthrough 404, body `not found`.
      * The page must say this body, not swallow it.
      */
     openRefused?: (id: string) => { status: number; body: string } | undefined;
@@ -658,9 +654,9 @@ export function runPage(
   /** Every object URL the page made and has not revoked, with the blob behind it. */
   urls: Map<string, unknown>;
   /**
-   * THE SERVER SAYING A LIST MOVED, which is what the page's own 3 s poll used to be: loombot nags the socket
-   * and the page re-reads. This is the ONLY way a SECOND answer reaches drawTabs or the panel now (2026-10-19,
-   * card t20261019-213042-a6d0: the conversation page has no clock at all, see client/conversation.js).
+   * THE SERVER SAYING A LIST MOVED: loombot nags the socket and the page re-reads. This is the ONLY way a
+   * SECOND answer reaches drawTabs or the panel (card t20261019-213042-a6d0: the conversation page has no
+   * clock at all, see client/conversation.js).
    *
    * apps by default, because that is what a strip test is asking about; sessions for the panel's own list.
    */
@@ -718,7 +714,7 @@ export function runPage(
    * scroll event is fired). Fire `logScroll()` for the reading that follows it, as a browser would. */
   scrollY: (y: number) => void;
   /** FIRE #LOG'S OWN SCROLL EVENT, which is the reader moving: the page answers with atBottom and the edge
-   * memory (PANEL_JS readerMoved). The window's events are `win` and are no longer the reader's. */
+   * memory (PANEL_JS readerMoved). The window's events are `win` and are not the reader's. */
   logScroll: (e?: unknown) => void;
   /** THE VIEWPORT CHANGING SIZE UNDER THE READER: 844 -> 508 is a soft keyboard opening. The page
    * reads innerHeight as a bare name, so the rig hands it a valueOf object (see viewportH above). */
@@ -838,9 +834,8 @@ export function runPage(
     // THE APP PANEL. getElementById returns undefined for anything missing here, so an element the page
     // uses unconditionally — appframes is the container the pool hangs its frames in (one per open app,
     // built by openApp through document.createElement, which the fake below answers) — must exist or the
-    // whole script throws before a single test runs. (The panel's bar -- appname, appfold -- is gone:
-    // 2026-09-26. The one static appframe went with card t20261025-165029-f0bb: a test that wants a frame
-    // reads it out of appframes.children, by data-app and data-session.)
+    // whole script throws before a single test runs. (A test that wants a frame reads it out of
+    // appframes.children, by data-app and data-session.)
     tabs: new El(),
     app: new El(),
     appframes: new El(),
@@ -859,8 +854,8 @@ export function runPage(
     // you are (phone only, by CSS); the app menu's control.
     menu: new El("button"),
     menubadge: Object.assign(new El("span"), { hidden: true }),
-    // #where itself: the line a phone draws, which now carries the tooltip that used to be only on the
-    // name inside it, since the stylesheet hides the name (2026-10-02).
+    // #where itself: the line a phone draws, which carries the tooltip, since the stylesheet hides the name
+    // inside it.
     where: new El("span"),
     wheredot: new El("span"),
     wherename: new El("span"),
@@ -998,14 +993,13 @@ export function runPage(
     },
   };
   // **THE LOG'S SCROLL BOX, AND IT IS THE PAGE'S ONLY SCROLL CONTAINER** (card t20261028-043441-1e6c). The
-  // document does not scroll at all any more -- the shell is a grid and the transcript fills its own row --
-  // so the three numbers the page reads are #log's own: where the reader is (scrollTop), the room they see
-  // the transcript through (clientHeight), and how tall it is (scrollHeight). They are wired to the SAME
-  // controls a test already drives, so a test's geometry means what it always meant, read off the box that
-  // moves: `scrollY(y)` puts the reader at y, `innerHeight(h)` is the room (the page read the window's
-  // height for exactly that before), and `body.scrollHeight` is the transcript's height. A WRITE to
-  // scrollTop is the page's own bottom-follow, so it is recorded in `scrolls` as [0, y] -- the shape the
-  // old scrollTo(0, y) left behind -- which is what every fold and render assertion is about.
+  // document does not scroll at all -- the shell is a grid and the transcript fills its own row -- so the
+  // three numbers the page reads are #log's own: where the reader is (scrollTop), the room they see the
+  // transcript through (clientHeight), and how tall it is (scrollHeight). They are wired to the SAME controls
+  // a test already drives, read off the box that moves: `scrollY(y)` puts the reader at y, `innerHeight(h)` is
+  // the room, and `body.scrollHeight` is the transcript's height. A WRITE to scrollTop is the page's own
+  // bottom-follow, so it is recorded in `scrolls` as [0, y], which is what every fold and render assertion is
+  // about.
   Object.defineProperties(nodes.log, {
     scrollTop: {
       get: () => pageScrollY,
@@ -1017,12 +1011,11 @@ export function runPage(
     clientHeight: { get: () => viewportH },
     scrollHeight: { get: () => doc.body.scrollHeight },
   });
-  // THE SHELL'S WINDOW, when this page is a FRAME in one (opts.frame): a window in the parts the page USED
-  // to touch -- where it is scrolled to, how tall it is, how far down its document goes, and the scrolls it
-  // was asked for. THE PAGE READS NONE OF IT ANY MORE (card t20261028-043441-1e6c): the transcript scrolls
-  // itself inside whatever frame it is in, so the shell's window can never be the reader's, and the one
-  // thing a test can say about it is that the page neither read it nor asked it to scroll. It stays here so
-  // that a load served as a frame is still served as a frame.
+  // THE SHELL'S WINDOW, when this page is a FRAME in one (opts.frame): where it is scrolled to, how tall it is,
+  // how far down its document goes, and the scrolls it was asked for. THE PAGE READS NONE OF IT (card
+  // t20261028-043441-1e6c): the transcript scrolls itself inside whatever frame it is in, so the shell's window
+  // can never be the reader's, and the one thing a test can say about it is that the page neither read it nor
+  // asked it to scroll. It stays here so that a load served as a frame is still served as a frame.
   const parentScrolls: [number, number][] = [];
   const parentListeners: [string, (e: unknown) => void][] = [];
   const parentWin = {
@@ -1038,11 +1031,10 @@ export function runPage(
    * THE PAGE'S ADDRESS, as the page reads it: handed in as `location`, and the base a fake socket resolves
    * its own URL against (FakeWS, below).
    *
-   * THE FIELDS THE PAGE ACTUALLY READS (2026-10-18). It reads eight: pathname, href, host, origin, and the
-   * three that were missing here - `protocol` (the scheme `openConversationSocket` builds its URL from),
-   * `search`, and `replace`. The old four were enough while the page's mount was a load-time CONSTANT; now
-   * that the mount is read off `location`, a fake that is missing a field fails somewhere unrelated to the
-   * test's subject - which is what a SOCKET missing one did too (`FakeWS.url`, below).
+   * THE FIELDS THE PAGE ACTUALLY READS: pathname, href, host, origin, `protocol` (the scheme
+   * `openConversationSocket` builds its URL from), `search`, and `replace`. The mount is read off
+   * `location`, so a fake that is missing a field fails somewhere unrelated to the test's subject - as a
+   * SOCKET missing one does too (`FakeWS.url`, below).
    */
   const fakeloc = {
     pathname: opts.path ?? "/session/" + (opts.here ?? "x"),
@@ -1308,7 +1300,7 @@ export function runPage(
             ? { ok: true, apps: none ? [] : (opts.apps ?? []) }
             : url === "/apis/sessions" && opts.workspaces
             // **EVERY ROW THIS RIG SERVES CARRIES THE STATE WORD** (card t20261104-060017-0253): a machine's row
-            // says `state` now, not `status`, and a test that hands this rig the OLD fields gets them translated
+            // says `state`, not `status`, and a test that hands this rig `status` fields gets them translated
             // here - once, for every test - rather than 40 assertions being rewritten to speak a fixture's
             // vocabulary. `stalled` is `parked`, a turn in flight is `busy`, and no worker is `closed`.
             ? opts.workspaces.map((row) => ({
@@ -1484,9 +1476,9 @@ export function runPage(
       for (const [t, fn] of winListeners) if (t === type) fn(e);
     },
     deliver: (payload: unknown) => {
-      // **A CONVERSATION FRAME NO LONGER CARRIES THE SESSION'S STATE** (card t20261104-060017-0253), and this rig
+      // **A CONVERSATION FRAME DOES NOT CARRY THE SESSION'S STATE** (card t20261104-060017-0253), and this rig
       // is where a test's fake machine is brought up to the wire: a page's status comes from the CONTROL frame, sent
-      // once per transition, so a frame that still says `status`, `busy` or `stalled` gets the state frame it
+      // once per transition, so a frame that says `status`, `busy` or `stalled` gets the state frame it
       // implies delivered first. The page under it is the real page, and what these tests assert is what it DRAWS.
       const frame = payload as {
         type?: string;
@@ -1559,9 +1551,8 @@ export function runPage(
     /** Every object URL the page made and has not revoked, with the blob behind it. */
     urls: objectUrls,
     // A FRAME, with whatever else the server put in it: `sessions` carries its rows and the ids that are gone
-    // (loombot/routes.ts pushClients). A frame with NEITHER is a shape this machine no longer sends - the bare
-    // name was for a page older than it, and the page is served by the machine (`web_conversation_test.ts`
-    // asserts the page does nothing with one).
+    // (loombot/routes.ts pushClients). A frame with NEITHER is a shape this machine does not send
+    // (`web_conversation_test.ts` asserts the page does nothing with one).
     nudge: async (
       event: "sessions" | "apps" = "apps",
       frame: Record<string, unknown> = {},
@@ -1673,15 +1664,12 @@ export function byTag(root: El, tag: string): El[] {
  * delivered frame - and they must say the same thing (card t20261104-060017-0253).
  */
 function stateWord(row: Record<string, unknown>): string {
-  // `stalled` IS AN OBJECT ON THE WIRE (`{at, text}`: when it failed and in what words) and `true` in the older
-  // rows the early tests still build, so both are the same fact here.
+  // `stalled` IS AN OBJECT ON THE WIRE (`{at, text}`: when it failed and in what words) and `true` in the simpler
+  // rows some tests build, so both are the same fact here.
   if (row.stalled !== undefined && row.stalled !== false && row.stalled !== null) return "parked";
   if (row.status === "closed") return "closed";
-  // **THE WORD IS THE SERVER'S AND THIS RIG NO LONGER FOLDS IT** (the owner, 2026-11-28: "show the server's word,
-  // delete both foldings"). It used to answer `busy` for a running or thinking root, which is the machine's half of
-  // the defect: a test that delivered `status: "thinking"` was handed a frame saying `busy`, and the page then drew
-  // `running` for it. `thinking` and `running` are passed through as themselves, so a test's frame says what the
-  // machine would say.
+  // **THE WORD IS THE SERVER'S AND THIS RIG DOES NOT FOLD IT**: `thinking` and `running` are passed through as
+  // themselves, so a test's frame says what the machine would say.
   if (row.status === "running") return "running";
   if (row.status === "thinking") return "thinking";
   if (row.status === "waiting") return "waiting";

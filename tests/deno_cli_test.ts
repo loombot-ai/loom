@@ -1,14 +1,14 @@
 // WHICH DENO RUNS A CHILD THAT IS ITSELF A DENO PROGRAM, AND WHAT A PERSON IS TOLD WHEN IT NEVER BECOMES ONE.
 //
 // The answer is one line (`denoCommand()` returns `Deno.execPath()`), and the point of this file is that it
-// STAYS one line. The reflex it replaced is worth naming, because it is the wrong answer: a `deno compile`d
+// STAYS one line, because the PATH-lookup reflex is the wrong answer: a `deno compile`d
 // artifact's `execPath()` is the ARTIFACT, which answers `unknown option --quiet` AND EXITS 0 - so a repl
 // child dies with nothing written and nothing said, and every gate stays green because it reads the exit
 // code. Measured 2026-09-30, both ways: from the checkout the repl wrote its file; from the artifact the
 // turn exited 0 having written nothing.
 //
-// No compiled artifact ships (`docs/release.md`, 2026-10-21), which is why there is no PATH lookup and no
-// fallback here any more. `packaging/loom.sh` is the ONE place that says there is no deno on this machine,
+// No compiled artifact ships (`docs/release.md`), which is why there is no PATH lookup and no fallback here.
+// `packaging/loom.sh` is the ONE place that says there is no deno on this machine,
 // it says it before this process exists, and it names the supported RANGE - so a second copy of that
 // sentence in TypeScript could only ever drift from it.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";

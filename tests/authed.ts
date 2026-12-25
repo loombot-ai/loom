@@ -6,11 +6,9 @@ import { signedBytes } from "../loombot/device_auth.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 
 /**
- * THE TABLES A TEST'S SERVER USES - AND WHY A COOKIE CAN NO LONGER BE MADE OUT OF THIN AIR (2026-10-05).
+ * THE TABLES A TEST'S SERVER USES - AND WHY A COOKIE CANNOT BE MADE OUT OF THIN AIR.
  *
- * Until the master key was deleted, a test could mint a usable cookie with no server at all: the cookie was a
- * signature over the token, so anyone holding the token could compute one. That went with the token. A session
- * is now an OPAQUE ID whose sha256 sits in a table, and an id exists only if something put it there - so an
+ * A session is an OPAQUE ID whose sha256 sits in a table, and an id exists only if something put it there - so an
  * authenticated request in a test has to come from a table the SERVER also holds.
  *
  * Hence this module exports the TABLES rather than a function that fabricates a cookie, and a test hands them

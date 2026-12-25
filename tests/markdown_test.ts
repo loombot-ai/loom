@@ -52,8 +52,7 @@ Deno.test("markdown: a fenced block is syntax highlighted, not painted one colou
 
 Deno.test("markdown: a repl_run block is highlighted as the JavaScript it is", () => {
   // A `repl_run` block reaches the renderer because agents write them — in prose, in a doc, in this
-  // repo's own markdown. The fenced CALL syntax that first put them on screen is gone (`84918cb`); the
-  // highlighting was kept with the blocks, deliberately, because they still have to be readable.
+  // repo's own markdown - and they have to be readable.
   //
   // Without the mapping, `repl_run` is an unknown info string and `language()` falls back to the UNION
   // of every keyword set, which colours Python's `def` and shell's `fi` inside JavaScript.
@@ -177,8 +176,8 @@ Deno.test("markdown: an ordered list is numbered from its first item, sequential
 
 /**
  * The SAME report through the terminal: the blank line is the blank line of tests/markdown_parse_test.ts
- * ("a blank line between list items does not end the list"). One list is numbered 1. 2. 3. where three
- * lists used to draw, each from its own first item.
+ * ("a blank line between list items does not end the list"). One list is numbered 1. 2. 3., not three
+ * lists each numbered from its own first item.
  *
  * WHAT THIS PINS THAT THE PARSER TEST CANNOT: a loose list draws TIGHT here. The parser does not wrap an
  * item in a paragraph (the decision is written out in loom/markdown/parse.js), so the source's blank
@@ -214,18 +213,17 @@ Deno.test("markdown: a nested list restarts at 1 under its parent, and keeps the
 /**
  * Visible columns, the way a terminal counts them: escapes are free, CJK is two wide.
  *
- * **Deliberately not `unicodeWidth`, which is what the renderer now uses.** A test that measures
+ * **Deliberately not `unicodeWidth`, which is what the renderer uses.** A test that measures
  * with the implementation's own oracle cannot fail when that oracle is wrong — it just agrees with
- * it, which is exactly how the emoji bug stayed invisible: this helper used to carry a COPY of
- * `markdown.ts`'s hand-written range table, so it scored ✅ as one column too, and every "every row
- * is the same width" assertion passed on a table whose right edge was visibly ragged.
+ * it, and every "every row is the same width" assertion passes on a table whose right edge is
+ * visibly ragged.
  *
  * So the widths below are the *terminal's* answer, obtained by printing each character to a real
  * Apple Terminal (`TERM=xterm-256color`) and reading back the cursor column with a DSR
  * (`\x1b[6n`) report. They are measurements, not a second guess at the Unicode tables.
  */
 const WIDE_MEASURED = new Set(
-  // Measured 2 columns. The dingbats/symbols the renderer used to score as 1 are the bug.
+  // Measured 2 columns.
   [
     0x2705,
     0x274c,
@@ -392,14 +390,10 @@ Deno.test("markdown: wide characters are measured as two columns", () => {
 });
 
 Deno.test("markdown: an emoji outside the CJK and 0x1f300 blocks is still two columns", () => {
-  // Reported with this exact table: the rows containing ✅/❌ came out one column WIDER than the
-  // border, so the right edge was ragged. ✅ is U+2705 and ❌ is U+274C — Miscellaneous Symbols and
-  // Dingbats, which sit BELOW the 0x2e80 lower bound of the old CJK range and nowhere near
-  // 0x1f300, so the hand-written table scored them 1 while every terminal draws 2.
-  //
-  // Measured in Apple Terminal before the fix: rows 4-7 advanced the cursor to column 101 while
-  // the frame was 100 — and `markdown.ts`'s own oracle called all of them 100, which is why this
-  // shipped. Asserted here with the independent `cols` above, not with `unicodeWidth`.
+  // ✅ is U+2705 and ❌ is U+274C — Miscellaneous Symbols and Dingbats, which sit BELOW the 0x2e80
+  // lower bound of the CJK range and nowhere near 0x1f300, and every terminal draws them 2 columns. Scored
+  // 1, the rows containing them come out one column WIDER than the border, so the right edge is ragged.
+  // Asserted here with the independent `cols` above, not with `unicodeWidth`.
   const src = "| command | result |\n|---|---|\n" +
     "| `open -a Preview main.pdf` (app already running) | ✅ frontmost = Preview |\n" +
     '| bare `tell application "Preview" to activate` | ❌ returns 0, frontmost stays Terminal |\n' +
@@ -483,7 +477,7 @@ Deno.test("markdown: a wrapped line that exactly fills its column stays inside t
   const out = atWidth(100, src);
   assertEquals(rowWidths(out).length, 1, `ragged frame: ${rowWidths(out).join()}`);
   assert(rowWidths(out)[0] <= 100, `${rowWidths(out)[0]} columns overflows a 100-column terminal`);
-  // The row that used to be 101 still carries its text, wrap and all.
+  // The row whose wrap lands on the boundary still carries its text, wrap and all.
   assertStringIncludes(out, "sharding +");
   assertStringIncludes(out, "gym:merge");
 });

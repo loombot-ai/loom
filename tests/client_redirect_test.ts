@@ -1,35 +1,25 @@
 /**
  * THE RELAY CLIENT'S THREE ANSWERS, DRIVEN BY HAND (card t20261022-032215-74eb).
  *
- * WHAT IS BEING PINNED, and it is Xiaohu's requirement stated twice: "when there is no permission, or when the
- * credential has expired, must not sit at `connecting...`. It should redirect to the account page immediately" -
- * and then, correcting the design, "the third case, a credential accepted and the machine genuinely absent,
- * should ALSO redirect, so the person can see which machines are online and which are not."
- *
- * AND SINCE 2026-10-25 NO ANSWER NAVIGATES AT ALL (card t20261025-022128-934f). Every row below is a SENTENCE on
- * the page the person is already looking at and at most ONE PRESS: a status that arrives on a socket is a moment,
- * and Xiaohu's own page turned a machine's two-second reconnection into a machine that was gone.
+ * WHAT IS BEING PINNED: NO ANSWER NAVIGATES (card t20261025-022128-934f). Every row below is a SENTENCE on the
+ * page the person is already looking at and at most ONE PRESS: a status that arrives on a socket is a moment, a
+ * page that navigates on it turns a machine's two-second reconnection into a machine that is gone, and a page
+ * that navigates cannot say why.
  *
  * SO THE PAGE HAS FOUR ANSWERS AND ONE NON-ANSWER, AND THE NON-ANSWER IS THE ONE EASY TO BREAK:
  *
- *   no credential (no lease, no ticket)          -> NOT the account any more (2026-10-25). The page says what it
- *                                                  is missing, offers the account page as one press, and stays.
- *                                                  It left on the spot until then: 74eb's decision, and the same
- *                                                  flaw `99439e3` found on the 403s.
- *   the relay says there is no device            -> NOT the account any more (2026-10-25), and NOT on the first
- *                                                  answer. The answer is read again across a bounded window -
+ *   no credential (no lease, no ticket)          -> NOT the account. The page says what it is missing, offers
+ *                                                  the account page as one press, and stays.
+ *   the relay says there is no device            -> NOT the account, and NOT on the first answer. The answer is
+ *                                                  read again across a bounded window -
  *                                                  three reads, ~5 seconds - and a machine that comes back
  *                                                  produces NOTHING AT ALL: no sentence, no control, no
  *                                                  navigation. Only a machine that STAYS absent earns the
  *                                                  relay's own sentence, its reason word, and ONE PRESS.
- *   the account CUT THIS PHONE OFF (403)         -> NOT the account any more (2026-10-24, card
- *                                                  t20261024-050844-59c9). The page STAYS and says WHICH of the
- *                                                  account's four it was, in the account's own words, with the
- *                                                  account page as ONE PRESS under the sentence. It used to
- *                                                  redirect - `03ed`'s decision, and the flaw in it is
- *                                                  Xiaohu's question: "if I am redirected, where does that
- *                                                  sentence show?" Nowhere. A page that navigates cannot say
- *                                                  why, which is exactly what he hit on production.
+ *   the account CUT THIS PHONE OFF (403)         -> NOT the account (card t20261024-050844-59c9). The page STAYS
+ *                                                  and says WHICH of the account's four it was, in the
+ *                                                  account's own words, with the account page as ONE PRESS
+ *                                                  under the sentence.
  *   THE RENEWAL'S SESSION WAS NOT ON THE REQUEST -> NOT the account: the page stays, says the account's own
  *   (401)                                          sentence, and offers the sign-in. This row is card
  *                                                  t20261024-002409-03ed, and it is why `unrenewable` and
@@ -40,7 +30,7 @@
  *
  * WHY THIS IS A TEST OF FUNCTIONS AND NOT OF THE PAGE. `client/platform.relay.js` is only ever run by a
  * browser, so nothing in it is reachable from `deno test` unless a decision is a function of its own - the
- * conclusion the two-bug hunt of 2026-10-18 reached about this file, and the reason `renewalGuard` and
+ * reason `renewalGuard` and
  * `upNow` are spelled the way they are. The module is imported DYNAMICALLY, after the names a build replaces
  * are put on `globalThis`, because a static import is hoisted above them and the page reads them as it loads.
  */
@@ -85,8 +75,8 @@ type RefusalPlan = {
 
 /**
  * THE PAGE'S OWN ACTS, HANDED TO `carryOutRefusal` SO THAT THE ORDER CAN BE RECORDED RATHER THAN ASSUMED.
- * `go` IS IN THE TYPE AND IS NEVER CALLED by the page any more: a test passes one to prove that nothing
- * navigates, and it is optional so that a caller cannot be obliged to write a leave it must not have.
+ * `go` IS IN THE TYPE AND IS NEVER CALLED by the page: a test passes one to prove that nothing navigates, and
+ * it is optional so that a caller cannot be obliged to write a leave it must not have.
  */
 type RefusalActs = {
   say(what: RefusalPlan["say"]): void;
@@ -221,11 +211,11 @@ Deno.test("client: a refused credential leaves, a network that did not answer do
 
 Deno.test("client: 403 leaves for the account and 401 keeps the page where it is", async () => {
   const page = await platform();
-  // THE SPLIT IS THE BUG (card t20261024-002409-03ed). The account answers a renewal in two ways that used to
-  // be one `leave`: 403 is the account refusing THIS PHONE - kicked, the machine gone, no subscription, no free
-  // slot - and every one of those is fixed on the account page and by nothing here. 401 is "the account's
-  // session was not on this request", which a press of Connect repairs, and leaving on it took Xiaohu off his
-  // machine on a phone and asked him to start again over a login that was never broken.
+  // THE SPLIT IS THE BUG (card t20261024-002409-03ed). The account answers a renewal in two ways: 403 is the
+  // account refusing THIS PHONE - kicked, the machine gone, no subscription, no free slot - and every one of
+  // those is fixed on the account page and by nothing here. 401 is "the account's session was not on this
+  // request", which a press of Connect repairs; leaving on it would take a person off their machine and ask
+  // them to start again over a login that was never broken.
   assert(page.unrenewable(403), "403 is the account refusing this phone, so it earns the redirect");
   for (const status of [401, 404, 400, 409, 429, 500, 503, 200, 0, undefined]) {
     assertEquals(
@@ -249,12 +239,11 @@ Deno.test("client: a 401's press is the DOOR, at this page's own origin and with
   // THE BROWSER THIS TEST NEEDS: the origin the door is derived from, and nothing else on this path.
   g.location = { origin: RELAY_ORIGIN, replace: () => true, search: "" };
   const door = page.repairDoor();
-  // IT IS THE RELAY'S FRONT PAGE (2026-11-12, the owner: a failure used to send him to the account page, which no
-  // longer lists machines) - and it RESOLVES TO THE ORIGIN THIS DOCUMENT WAS SERVED FROM, which is what makes a
-  // local stack send its own person to its own door.
+  // IT IS THE RELAY'S FRONT PAGE - and it RESOLVES TO THE ORIGIN THIS DOCUMENT WAS SERVED FROM, which is what makes
+  // a local stack send its own person to its own door.
   assertEquals(door.href, RELAY_ORIGIN + "/");
   assertEquals(new URL(door.href).origin, RELAY_ORIGIN);
-  // THE WORDS SAY WHERE IT GOES, and the page it used to name is not in them.
+  // THE WORDS SAY WHERE IT GOES.
   assertEquals(door.label, "your servers");
   assert(!/account page/i.test(door.label), door.label);
   // THE DOOR IS THE ROOT: no route of the account's to keep in step, and no reason word - the servers list reads
@@ -363,8 +352,7 @@ Deno.test("client: each of the four refusals says its own sentence, in the accou
       message,
       code + " was answered with a different sentence: " + plan.say.why,
     );
-    // AND THE PRESS IS THERE, at the account page for THIS machine: it is where each of the four is fixed, and
-    // it is the same address a redirect used to carry, so a press is never a worse destination than that was.
+    // AND THE PRESS IS THERE, at the account page for THIS machine: it is where each of the four is fixed.
     assert(plan.say.repair !== null, code + " offered no way to the account page");
     assertEquals(
       plan.say.repair!.href,
@@ -583,12 +571,12 @@ Deno.test("client: an absent machine is read again before it is believed, and on
     windowMs >= 2000 && windowMs <= 5000,
     "the window is " + windowMs + "ms of wall clock, not 'about five seconds'",
   );
-  // SAID ONCE - AND THE ASKING DOES NOT STOP THERE (card t20261029-022715-5649). This row used to read
-  // `nothing`, and `nothing` was the terminal state a person met as "it does not connect until I refresh": the
-  // window had spent its one read before the machine was back, and every later answer said nothing at all.
-  // What a status says after the sentence is `wait` - the sentence is on the screen and the next ask is already
-  // armed (`sayAbsent` arms `readAgain(ABSENT_RETRY_MS)`) - and it stays `wait` on every answer after it,
-  // because "there is no machine now" is not a promise about a minute's time.
+  // SAID ONCE - AND THE ASKING DOES NOT STOP THERE (card t20261029-022715-5649). A row that read `nothing` here
+  // would be the terminal state a person meets as "it does not connect until I refresh": the window spends its
+  // one read before the machine is back, and every later answer says nothing at all. What a status says after
+  // the sentence is `wait` - the sentence is on the screen and the next ask is already armed (`sayAbsent` arms
+  // `readAgain(ABSENT_RETRY_MS)`) - and it stays `wait` on every answer after it, because "there is no machine
+  // now" is not a promise about a minute's time.
   const fourth = page.absentStep(third.grace, ABSENT, 6500);
   assertEquals(fourth.act, "wait", "the sentence became the end of the asking again");
   assertEquals(page.absentStep(fourth.grace, ABSENT, 60_000).act, "wait");
@@ -715,11 +703,11 @@ Deno.test("client: a machine that comes back inside the window produces NOTHING"
   assertEquals(back.grace.rereads, 0);
   assertEquals(back.grace.since, null);
   assertEquals(back.grace.said, false);
-  // AND `handshaking` IS NOT THE SAME FACT, WHICH IS WHAT THE LIVE RELAY TAUGHT ON 2026-10-28. It used to be treated
-  // as one - "the relay admitted this page's socket, so a device is attached" - and that is true of a machine that
-  // is on its way back. It is ALSO the phase of every dial before its answer: with no device at all the relay
-  // admits, says `NO_DEVICE_CLOSE` and closes two seconds later, and the page reports `handshaking` in between.
-  // Counting those as recoveries reset the window on every read, and the relay's sentence reached nobody.
+  // AND `handshaking` IS NOT THE SAME FACT. "The relay admitted this page's socket, so a device is attached" is
+  // true of a machine that is on its way back. It is ALSO the phase of every dial before its answer: with no
+  // device at all the relay admits, says `NO_DEVICE_CLOSE` and closes two seconds later, and the page reports
+  // `handshaking` in between. Counting those as recoveries would reset the window on every read, and the relay's
+  // sentence would reach nobody.
   const admitted = page.absentStep(read(first.grace), { phase: "handshaking", why: null }, 2000);
   assertEquals(admitted.act, "hold", "an unanswered handshake is being treated as an answer");
   assertEquals(admitted.grace.rereads, 1, "a held handshake threw the window's count away");
@@ -759,7 +747,7 @@ Deno.test("client: an answered join is UP once, and the hello behind it is not a
     { up: true, changed: false },
     "one connection announced itself twice",
   );
-  // THE OLD RELAY, WHICH SENDS NO ACK AT ALL: `handshaking` straight to `ready` is still exactly one change.
+  // A RELAY THAT SENDS NO ACK AT ALL: `handshaking` straight to `ready` is still exactly one change.
   assertEquals(page.linkUpStep(false, { phase: "ready", why: null }), { up: true, changed: true });
   // AND A LINK THAT DROPS IS DOWN, so the next one is a new change rather than a continuation.
   assertEquals(page.linkUpStep(true, { phase: "waiting", why: null }), {
@@ -785,11 +773,11 @@ Deno.test("client: an ANSWERED join is not an absent machine, so nothing is read
 
 Deno.test("client: the window's timer asks the LINK, not the clock - a held socket is not a read", async () => {
   const page = await platform();
-  // THE ABSENCE THIS WINDOW WAS LOSING (measured on the live relay, 2026-10-28, device frozen: three closes a
-  // second, no sentence at 105 seconds). The timer used to ask `absentStep` with NO STATUS, so the only way it could
-  // hear that a machine had come back was a status callback that had already given the window back - and every
-  // read it made came back as `handshaking`, which gave it back again. It asks about NOW instead, and the two
-  // answers differ by the one fact the page has: is the relay still holding my socket?
+  // THE ABSENCE THIS WINDOW MUST NOT LOSE (device frozen: three closes a second). A timer that asked `absentStep`
+  // with NO STATUS could hear that a machine had come back only through a status callback that had already given
+  // the window back - and every read it made would come back as `handshaking`, which gives it back again. It asks
+  // about NOW instead, and the two answers differ by the one fact the page has: is the relay still holding my
+  // socket?
   const open = page.absentStep(page.absentGrace(), ABSENT, 1000).grace;
   // HELD: a socket the relay admitted and is still holding a gap later has a device socket on the other side of it.
   const held = page.absentStep(open, page.heldStatus("handshaking", null), 3500);
@@ -993,9 +981,9 @@ Deno.test("client: the absent sentence is this page's own, and it says so even w
     /try again/i.test(page.UNREACHABLE_SENTENCE),
     "the sentence leaves a person nothing to do",
   );
-  // AND THE WORD LEFT THE LINE, NOT THE BUILD (owner, 2026-11-24): `leavingFor` still decides it, and the account
-  // page's address still carries it (`accountAddress`, tested above) - what changed is that a person is no longer
-  // shown a token they cannot act on. MUTANT: the parenthetical put back, which reds the line before this one.
+  // AND THE WORD IS NOT ON THE LINE, BUT IS IN THE BUILD: `leavingFor` still decides it, and the account page's
+  // address still carries it (`accountAddress`, tested above) - a person is not shown a token they cannot act on.
+  // MUTANT: the parenthetical put back, which reds the line before this one.
   assertEquals(page.leavingFor({ phase: "stopped", why: NO_DEVICE_CLOSE.reason }), "no-machine");
   // AND A WINDOW THAT CLOSED ON ITS DEADLINE HAS NO STATUS IN HAND: the same sentence, so the page cannot end up
   // saying nothing - or the other fact's words - in that case.
@@ -1033,9 +1021,9 @@ Deno.test("a machine that is CONNECTED and not answering is ASKED ABOUT AGAIN, i
   const plan = p.absentAct(unanswered, WHERE);
   assertEquals(plan.say.why, DEVICE_UNANSWERED_CLOSE.reason);
   assertEquals(plan.say.retry ?? null, null, "the page stopped asking at the sentence");
-  // AND THE PRESS IS THE DOOR. NO REASON WORD RIDES IT ANY MORE (2026-11-12): the word travelled in the account
-  // page's address, and the servers list reads no query - the SENTENCE above it is where the word lives now
-  // (asserted on the line before), and the press is one destination for every fact on this path.
+  // AND THE PRESS IS THE DOOR, AND NO REASON WORD RIDES IT: the servers list reads no query - the SENTENCE above
+  // it is where the word lives (asserted on the line before), and the press is one destination for every fact on
+  // this path.
   const g = globalThis as unknown as Record<string, unknown>;
   g.location = { origin: RELAY_ORIGIN, replace: () => true, search: "" };
   assertEquals(plan.say.repair?.href, RELAY_ORIGIN + "/", "the press is not the door");

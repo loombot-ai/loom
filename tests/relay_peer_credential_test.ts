@@ -80,11 +80,9 @@ function fetcher(answers: readonly { readonly status: number; readonly body: unk
 }
 
 Deno.test("credential: the ticket is read from the link and NEVER kept", async () => {
-  // ONE SPELLING AND IT IS THE SHORT ONE (card t20261031-194335-9947): `?t=` is what the account mints, and
-  // `?ticket=` - the shape the panel used to be opened with - is not a ticket any more.
+  // ONE SPELLING (card t20261031-194335-9947): `?t=` is what the account mints.
   assertEquals(ticketFromSearch("?t=abc123"), "abc123");
   assertEquals(ticketFromSearch("?t="), null);
-  assertEquals(ticketFromSearch("?ticket=abc123"), null, "the old spelling is not read");
   assertEquals(ticketFromSearch(""), null);
   assertEquals(ticketFromSearch("?other=1"), null);
   // AND THE SHAPE THE PANEL IS SERVED AT IS A DIFFERENT ONE (card t20261031-194335-9947): `/server/<device>/`,

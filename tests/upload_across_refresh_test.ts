@@ -53,9 +53,8 @@ Deno.test("a picture whose bytes did not come down the tunnel is NEVER named on 
   const mounted = "/session/20261002T033536/upload/8e4ab7a9-60ef-4c4d-83e2-0882055e520c.png";
 
   const came = assetSrc(null);
-  // THE INVARIANT, and the one the old fallback broke: whatever an <img> is handed must not be a path this
-  // host has to answer, because `<img src>` carries no credential and the relay's router refuses every path
-  // that is not the document or a socket. (Measured: the edge answered 404 in its own words, 67 bytes.)
+  // THE INVARIANT: whatever an <img> is handed must not be a path this host has to answer, because `<img
+  // src>` carries no credential and the relay's router refuses every path that is not the document or a socket. (Measured: the edge answered 404 in its own words, 67 bytes.)
   assertEquals(came, MISSING_ASSET);
   assert(came !== machinePath, "the machine's own path was handed to the element");
   assert(came !== mounted, "the page's mount spelling was handed to the element");

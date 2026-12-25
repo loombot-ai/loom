@@ -222,8 +222,8 @@ Deno.test("what is still open is counted once, and a running command is not coun
   });
 });
 
-// A COMMAND THAT FAILS BEFORE IT RUNS is the case a dropped promise used to take the whole repl down
-// with: an unhandled rejection ends this process — and the value the body had already returned dies
+// A COMMAND THAT FAILS BEFORE IT RUNS is a dropped promise that would take the whole repl down with
+// it: an unhandled rejection ends this process — and the value the body had already returned dies
 // with it. The failure is DELIVERED instead, and the repl is still there afterwards.
 Deno.test("a dropped command that fails is delivered rather than allowed to kill the repl", async () => {
   await driven(async (repl, said) => {
@@ -309,7 +309,7 @@ Deno.test("the meta says what will never arrive, and where to look instead", asy
     "resources was neither absent nor naming http: " + JSON.stringify(first.resources),
   );
   // ...AND THE SENTENCE IS PROMISED ONLY WHERE THE COUNT WAS TAKEN, which is the permission the
-  // line above grants and what these two lines used to demand anyway. `agent.ts` builds "N
+  // line above grants. `agent.ts` builds "N
   // resource(s) are still open (...) and are not promises ... Read the log and check
   // loom.processes" under `if (resources?.length)`, and then assigns it only while `message` is
   // still FREE (`if (leftRunning.length && !meta.message)`, after the still-running, error and
@@ -318,17 +318,12 @@ Deno.test("the meta says what will never arrive, and where to look instead", asy
   // from a finished exec - and each side of that fact gets the assertion it can honour:
   //
   //   - WITH a count: the exec finished, returned its value and did not fail, so `message` was free
-  //     and the sentence MUST be there. This is what the test exists for, and it is unchanged.
+  //     and the sentence MUST be there. This is what the test exists for.
   //   - WITHOUT one: the count could not be taken, so no sentence exists to find. What is left to
   //     prove is that the BODY ran - its value came back, which a silently skipped call cannot fake
   //     - and that no sentence was invented for a count nobody could take.
   //
-  // MEASURED 2026-10-15: the unconditional pair redded the inner-loop task (then `fast`, deleted
-  // 2026-10-19 for card t20261019-063715-1525) with `Expected actual:
-  // "undefined" to contain: "not promises"` - the count was simply not taken in that process -
-  // while the sibling exact assertion in "what is still open is counted once" above passed in the
-  // same run. Same shape as the red recorded above, one field further down. A red in the branch
-  // below carrying a `still running` sentence means the listener never bound, which is a DIFFERENT
+  // A red in the branch below carrying a `still running` sentence means the listener never bound, which is a DIFFERENT
   // fact and worth the red.
   if (first.resources === undefined) {
     assertEquals(

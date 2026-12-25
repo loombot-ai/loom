@@ -153,7 +153,7 @@ Deno.test("registry: a closed conversation that does not PARSE projects a notice
 });
 
 Deno.test("registry: a workspace with no conversation projects nothing, and is not greeted", async () => {
-  // The half of the old rule that WAS load-bearing, kept: a greeting names a provider, and a workspace that
+  // A greeting names a provider, and a workspace that
   // is not loaded has none. Nothing on disk means nothing to show — not a banner claiming otherwise.
   //
   // MUTANT: returning `[welcomeItem(...)]` from `diskItems` when there is no file. Fails here.

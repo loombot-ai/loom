@@ -153,14 +153,10 @@ export function pidAlive(pid: number): boolean {
 /**
  * Kill a BARE PID with everything under it, wait until they are all gone, and say HOW THE TREE WAS READ.
  *
- * THE DEFECT THIS EXISTS TO END, measured 2026-11-09. `reap(pid)` — the local helper in
- * `tests/doctor_test.ts` (and its copy in `tests/repl_subprocess_leak_test.ts` and
- * `tests/runtime_check_test.ts`'s inline `Deno.kill`) — was SIGCONT+SIGKILL on the pid it was handed, and
- * the pid it is handed is a SHELL: `sh -c 'sleep 3671; :'` is a shell that FORKS `sleep` (a shell given one
- * simple command execs it, which is why the `; :` is there at all). So every `orphan()` those files cleaned
- * up left its `sleep` standing, reparented to init: the suite had accumulated 40 of them, ~20 of them older
- * than the lane that counted them, and `deno task orphans` could not see a single one — a bare `sleep`
- * carries no loom marker, and the tool matched workerd/esbuild/wrangler/`while :`.
+ * THE PID IT IS HANDED IS OFTEN A SHELL: `sh -c 'sleep 3671; :'` is a shell that FORKS `sleep` (a shell
+ * given one simple command execs it, which is why the `; :` is there at all). A kill of that pid alone leaves
+ * its `sleep` standing, reparented to init, and `deno task orphans` cannot see it — a bare `sleep` carries no
+ * loom marker.
  *
  * THE WALK COMES BEFORE THE KILL. A dead parent's children are already reparented, and no walk finds them
  * afterwards — the same order and the same reason `killTree` above and `loom/doctor.ts`'s sweep have.
@@ -168,9 +164,8 @@ export function pidAlive(pid: number): boolean {
  * (`loom/proctree.ts`).
  *
  * **AND THE WALK CAN FAIL, WHICH IS NOT THE SAME AS FINDING NOTHING** (card t20261109-232317-f26b). This
- * used to read `descendants()`, which answers `[]` for a `ps` that exited 1 or printed nothing; the root
- * was then killed alone and the caller was told `alive: []` — a passing test on a half kill. It now reads
- * `walkDescendants` and RETURNS the reading, so the answer is a value a caller must look at: `ReapOutcome`.
+ * reads `walkDescendants`, not an answer of `[]` for a `ps` that exited 1 or printed nothing, and RETURNS the
+ * reading, so the answer is a value a caller must look at: `ReapOutcome`.
  * The root is still killed when the tree could not be read, deliberately — a live process is worse than an
  * unattributed grandchild — and `assertTreeWalked` is what turns the half kill into a failing sentence.
  *
@@ -192,7 +187,7 @@ export async function reapTree(pid: number, { graceMs = 2000 } = {}): Promise<Re
   const doomed = walk.read === "walked" ? walk.pids : [];
   const all = [...doomed, pid];
   // SIGCONT first: a process stopped on purpose cannot die of a signal it never handles, and a stopped
-  // shell still holds its children (the reason the old `reap()` sent this).
+  // shell still holds its children.
   for (const p of all) {
     try {
       Deno.kill(p, "SIGCONT");
@@ -215,10 +210,10 @@ export async function reapTree(pid: number, { graceMs = 2000 } = {}): Promise<Re
  * Run `body` with a spawned process, and kill its whole tree afterwards however `body` ends.
  *
  * **THE CHILD LEADS A PROCESS GROUP OF ITS OWN** (`OWN_GROUP`), so the teardown is `kill(-pgid)` and "gone"
- * is the group being empty — no `ps`, and stronger than the walk it replaced for a job already reparented
- * to init, which the walk could not find. WEAKER only for a descendant that LEAVES the group (`setsid`, a
- * nested loom's own detached children, a pty runner's session): the walk caught one of those only while its
- * parent was still alive. `reapTree` keeps the walk for a pid a test did not spawn as a group leader.
+ * is the group being empty — no `ps`, and stronger than a walk for a job already reparented to init, which a
+ * walk cannot find. WEAKER only for a descendant that LEAVES the group (`setsid`, a nested loom's own
+ * detached children, a pty runner's session): a walk catches one of those only while its parent is still
+ * alive. `reapTree` keeps the walk for a pid a test did not spawn as a group leader.
  * The group kill (`killTree({ group: true })`) relies on the BODY NOT HAVING REAPED THE CHILD: a body that
  * awaits `child.status` frees the pid, and once the group is empty its id can be reused.
  *
@@ -227,8 +222,7 @@ export async function reapTree(pid: number, { graceMs = 2000 } = {}): Promise<Re
  * all, and then the only thing that can reclaim the process is a later `loom --doctor` reading the file.
  *
  * **A TEARDOWN THAT DID NOT EMPTY THE GROUP FAILS THE TEST.** The kill runs after the body in both paths —
- * there is no `finally` to be skipped. (It used to be a walk, and the walk's own failure — a `ps` that could
- * not answer, card t20261109-232317-f26b — was the sentence; with no walk there is no such failure.) **It
+ * there is no `finally` to be skipped. **It
  * never replaces the body's own error**: where the body threw, the sentence goes to stderr and the body's
  * error is rethrown, because that error is the evidence somebody needs.
  */
@@ -341,7 +335,7 @@ export async function processesMatching(
     if (sibs) sibs.push(pid);
     else byParent.set(ppid, [pid]);
     // `ps` shows this scan's own `ps` and the shell that ran it; a caller's marker cannot be in them, but
-    // excluding self is what the old `| grep -v grep` was for and it costs one comparison.
+    // excluding self costs one comparison.
     if (pid !== Deno.pid && hit(command)) {
       rows.push({ pid, ppid, command, ours: false });
     }

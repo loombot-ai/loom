@@ -290,7 +290,7 @@ export function terminalChild(name = "quick"): string {
  * agent rather than in the test process, since a test cannot reach into a repl to await anything.
  *
  * Needed on its own for the one test that needs a terminal AGENT rather than merely a terminal
- * child: an agent has no ending of its own any more, so `{ttlSec}` plus this poll is the only way to
+ * child: an agent has no ending of its own, so `{ttlSec}` plus this poll is the only way to
  * reach one deliberately instead of racing the clock.
  */
 export function untilTerminal(name: string, ms = 5_000): string {

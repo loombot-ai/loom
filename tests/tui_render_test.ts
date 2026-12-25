@@ -252,8 +252,8 @@ Deno.test("tui: an idle frame is not redrawn — the status row has no timer of 
 const footerRow = (t: Tui) => t.vt.screen().findIndex((l) => /^\s*\d+\/\d+\b/.test(l));
 
 Deno.test("tui: an overlay takes the ALTERNATE screen, and gives the conversation back untouched", async () => {
-  // The pager used to draw in the live region: a frame `rows - 6` tall scrolled the log up, and `q`
-  // left the prompt near the top with the scrolled-off conversation unrecoverable. On the alternate
+  // Drawn in the live region, a frame `rows - 6` tall would scroll the log up, and `q` would leave the
+  // prompt near the top with the scrolled-off conversation unrecoverable. On the alternate
   // screen the overlay has a screen to itself, and leaving it restores the primary exactly — `less`.
   const t = await openTui([{ final: "the answer" }], { cols: 60, rows: 16 });
   try {
@@ -438,9 +438,9 @@ const fg = () => Deno.kill(Deno.pid, "SIGCONT");
 Deno.test("tui: Ctrl-Z hands the terminal back, and `fg` redraws under the shell without erasing the conversation", async () => {
   // Job control is implemented, not inherited: raw mode clears ISIG, so \x1a arrives as a byte. What the
   // shell gets must be a terminal it can use — cooked, cursor visible, bracketed paste off, primary
-  // screen — and what `fg` gets back must be the conversation. The bug this pins (93d4645): the old
-  // resume repainted through ink's `writeToStdout`, whose first act is `eraseLines(<frame height>)` from
-  // BELOW the shell's rows, so a live region taller than those rows walked up into the log and took the
+  // screen — and what `fg` gets back must be the conversation. A resume
+  // that repainted through ink's `writeToStdout`, whose first act is `eraseLines(<frame height>)` from
+  // BELOW the shell's rows, would walk a live region taller than those rows up into the log and take the
   // last question and answer off the screen for good. A four-line draft makes the frame that tall.
   let atStop: { raw: boolean; cursor: boolean; alt: boolean; paste: boolean } | undefined;
   const t = await openTui([{ final: "the answer" }], {
@@ -556,9 +556,7 @@ Deno.test("tui: Ctrl-C is the only key that interrupts a turn — Esc does not",
 });
 
 Deno.test("tui: Ctrl-D mid-turn is DECLINED in the log, above the prompt, and the turn goes on", async () => {
-  // Ctrl-D during a turn used to commit to the exit and print "finishing the turn in flight" BELOW the
-  // prompt, on stderr, after the UI had gone. It means "no more input", which is only true with nothing
-  // in flight: mid-turn it declines, says so where you are reading, and the prompt stays.
+  // Ctrl-D means "no more input", which is only true with nothing in flight: mid-turn it declines, says so where you are reading, and the prompt stays.
   const t = await openTui([slowExec(1200), { final: "the answer" }], { cols: 60 });
   let exited = false;
   t.exited.then(() => exited = true);
@@ -583,7 +581,7 @@ Deno.test("tui: Ctrl-D mid-turn is DECLINED in the log, above the prompt, and th
 });
 
 Deno.test("tui: a resize is ink's alone — the box comes back, with no padding written", async () => {
-  // A second resize handler used to write newline padding before ink repainted: ~780 newlines for one
+  // A second resize handler writing newline padding before ink repaints leaves ~780 newlines for one
   // drag-resize, 87% of scrollback blank, and the box absent from the screen afterwards.
   const t = await openTui([{ final: "the answer" }], { cols: 60, rows: 16 });
   try {

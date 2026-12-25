@@ -152,7 +152,7 @@ Deno.test("openai wire: no endpoint is a LOUD failure, not a silent default to O
   // show the form that supplies one.
   //
   // Checked on the CONSTRUCTOR as well as on `factory.ts`'s parse, because a programmatic caller reaches
-  // this directly and there is no longer any environment fallback behind it.
+  // this directly and there is no environment fallback behind it.
   let message = "";
   try {
     new OpenAIProvider("qwen38", "", undefined);

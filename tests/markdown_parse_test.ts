@@ -41,7 +41,7 @@ function para(md: string): string {
 
 Deno.test("parse: CommonMark 6.1 code spans, including the ones that cross a line", () => {
   // 344 and 346 are skipped: raw HTML and an autolink winning over a code span, neither of which this
-  // parser reads. 334-337 cross a line: the old TUI and viewer never saw a whole paragraph, the tree does.
+  // parser reads. 334-337 cross a line, and the tree sees the whole paragraph.
   const cases: [number, string, string][] = [
     [328, "`foo`", "<code>foo</code>"],
     [329, "`` foo ` bar ``", "<code>foo ` bar</code>"],

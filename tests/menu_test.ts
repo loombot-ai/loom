@@ -102,8 +102,7 @@ Deno.test("menu: the highlight is clamped when the list narrows", () => {
   const m = { at: wide.length - 1, dismissedFor: null };
   const narrow = menuItems("/h", m);
   assert(narrow.length < wide.length, "the list really did narrow");
-  // Asserted through `menuKey`, which is where the clamp has to hold: a `selected()` helper used to sit
-  // beside it doing the same arithmetic for nobody but this line, so it was deleted.
+  // Asserted through `menuKey`, which is where the clamp has to hold.
   const enter = menuKey(m, narrow, { name: "return" }, "/h");
   assertEquals(enter.submit, "/help", "Enter runs a command that is actually shown");
   assertEquals(menuWindow(narrow, m.at).shown[0].name, "help", "and it is the row on screen");

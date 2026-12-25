@@ -2,11 +2,9 @@
  * THE BROWSER RIGS CANNOT GO STALE SILENTLY: two checks, no browser, in the normal gate.
  *
  * WHY. The rigs in `test/browser-test/` drive a real Chrome and are NOT in `deno task check` (a gate that needs a
- * browser is red on a machine without one). So when the page's markup moved - every row became the product's
- * Block between 2026-12-02 and 2026-12-05 (`client/block.js`, 99d25ce7 renamed the classes) - a third of the rigs
- * went on asking for classes nothing drew, and nothing said so until someone ran them on 2026-12-20: `role_gate.ts`
- * failed early on `.piirowdel` and judged five roles over ZERO elements, `settings_page_shots.ts` timed out on
- * `.modelact`, `model_dialog_rig.ts` read `.dialogtitle`.
+ * browser is red on a machine without one). So when the page's markup moves, a rig goes on asking for classes
+ * nothing draws - failing early on a missing element, judging over ZERO elements, or timing out - and nothing
+ * says so until someone runs it.
  *
  * EVERY NAME A RIG ASKS THE PAGE FOR IS ONE THE PAGE STILL DRAWS. `tools/rig_selectors.ts` reads each rig's
  * `#id`s and `.class`es out of its own source (comments stripped) and looks for each where the product's markup
@@ -16,9 +14,9 @@
  * and an element the rig draws itself has a `rig-` name. There is no allowance list: a rig
  * that asks for a name nothing draws is fixed, not excused.
  *
- * WHAT IT CANNOT SEE, said so a green here is not over-read: a class that is still drawn but no longer marks the
- * element the rig means (`#settingspage .block` meant a settings SECTION before every row was a `.block`, and is
- * live by name), a selector assembled at run time, and anything about layout - which is what the rigs themselves,
+ * WHAT IT CANNOT SEE, said so a green here is not over-read: a class that is still drawn but does not mark the
+ * element the rig means (`#settingspage .block` is live by name but marks every row, not a settings section), a
+ * selector assembled at run time, and anything about layout - which is what the rigs themselves,
  * run by `deno task browser-rigs`, are for.
  *
  * THE IMPORTS ARE THE POINT as much as the assertions: `tools/test_changed.ts` selects a test by what it imports,

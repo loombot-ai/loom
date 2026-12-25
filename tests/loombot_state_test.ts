@@ -1,11 +1,8 @@
 // WHAT A SESSION'S STATE IS, AND WHEN A FRAME IS OWED FOR IT (card t20261104-060017-0253).
 //
-// This file replaced `loombot_notify_test.ts`, and the tests it does NOT have are the point: the GRACE is gone (so
-// there is no "a state that heals inside the one second produces nothing"), the interruption decision is gone (so
-// there is no "while a turn is in flight nothing is sent") and the episodes are gone (so there is no "two turns
-// that end are two notifications"). Every one of those was about DEBOUNCING AN ANNOUNCEMENT, and the announcement
-// is now a fact about the present: one control frame per transition, which the panel draws and the relay reads.
-// What is here is that function, and the four words it refuses to confuse.
+// The announcement is a fact about the present: one control frame per transition, which the panel draws and the
+// relay reads, so nothing here debounces it. What is here is that function, and the four words it refuses to
+// confuse.
 import { assert, assertEquals } from "@std/assert";
 import type { WorkerStatus } from "../loom/worker/types.ts";
 import {
@@ -40,10 +37,9 @@ Deno.test("the four states are the wire's words too, and each has one sentence",
 });
 
 Deno.test("the word is the root's own: thinking and running are two answers, a stall is parked, a quiet one is idle", () => {
-  // **THE TWO THAT USED TO COLLAPSE** (the owner, 2026-11-28). `loom/worker/worker.ts` derives `thinking` when the
-  // only thing outstanding is the model and `running` otherwise; this function used to fold both into `busy`, and the
-  // page folded that into `running` again. MUTANT, confirmed red: `if (o.status === "thinking") return "running"` -
-  // the defect, in one line - and the first assertion goes.
+  // **THINKING AND RUNNING ARE TWO ANSWERS.** `loom/worker/worker.ts` derives `thinking` when the only thing
+  // outstanding is the model and `running` otherwise, and this function keeps the two apart. MUTANT, confirmed red:
+  // `if (o.status === "thinking") return "running"` - and the first assertion goes.
   assertEquals(stateOf(seen({ status: "thinking" })), "thinking");
   assertEquals(stateOf(seen({ status: "running" })), "running");
   // AND A ROOT IN ITS OWN WAIT IS ITS OWN WORD: not working, not stopped, and it can be woken.
@@ -60,16 +56,15 @@ Deno.test("the word is the root's own: thinking and running are two answers, a s
 });
 
 Deno.test("the banner's words: idle and parked say them, a turn in flight and closed say nothing", () => {
-  // THE ONE PLACE THE DECISION IS TAKEN (2026-11-04, the owner's decision on card t20261104-060017-0253): whether an
+  // THE ONE PLACE THE DECISION IS TAKEN: whether an
   // interruption is worth it is a fact about a conversation, so it is decided here and the frame carries the answer by
   // including `notify` or leaving it out. MUTANTS, each fails here: include it for a turn in flight (a phone buzzing because a
   // turn STARTED); include it for `closed` (buzzing because a row left); return a banner whose title is "" (the wire
   // refuses an empty string, so the frame would be dropped rather than sent).
   //
-  // AND THE BANNER IS TWO STRINGS SINCE 2026-11-12 (the owner: `notify 里装的是什么？不是应该是notify的内容吗？`). The TITLE
-  // names the session; the BODY is what happened, from `SENTENCES`. The edge used to print the body from one constant
-  // of its own - it may not read the state word - so `thinking -> parked`, the machine stopped until somebody answers,
-  // arrived on a lock screen saying "A turn finished". TWO MUTANTS ARE THE WHOLE OF THIS TEST: make the body a
+  // AND THE BANNER IS TWO STRINGS. The TITLE names the session; the BODY is what happened, from `SENTENCES`. The
+  // edge may not read the state word, so a body from one constant would say "A turn finished" on a lock screen
+  // for `thinking -> parked`, the machine stopped until somebody answers. TWO MUTANTS ARE THE WHOLE OF THIS TEST: make the body a
   // constant (`body: SENTENCES.idle` for every state) and the `parked` assertion goes red; drop the title
   // (`title: ""`, or return only the body) and the `idle` one does.
   //
@@ -104,11 +99,10 @@ Deno.test("the banner's words: idle and parked say them, a turn in flight and cl
   assertEquals(bannerWords("idle", "s1", "the auth bug", "parked"), undefined);
   assertEquals(bannerWords("parked", "s1", "the auth bug", "thinking")?.title, "the auth bug");
   assertEquals(bannerWords("idle", "s1", "the auth bug", "thinking")?.title, "the auth bug");
-  // **A BANNER ANNOUNCES A TRANSITION, SO THE STATE IT CAME FROM HAS TO HAVE HAD A TURN IN IT** (the owner,
-  // 2026-11-12: `loombot启动的时候会推送a turn finished`). a turn in flight is the only state a banner may follow (`isTurn`). `undefined` is a
-  // state seen for the FIRST time (nothing was observed to finish) and `closed` is a session being OPENED (the test
-  // below) - and both of those used to ask for a banner saying a turn had finished. MUTANTS, each fails here: put
-  // the `closed` pair back to words (an opening banners on every restart); let an undefined predecessor
+  // **A BANNER ANNOUNCES A TRANSITION, SO THE STATE IT CAME FROM HAS TO HAVE HAD A TURN IN IT.** a turn in flight is
+  // the only state a banner may follow (`isTurn`). `undefined` is a state seen for the FIRST time (nothing was
+  // observed to finish) and `closed` is a session being OPENED (the test below). MUTANTS, each fails here: give
+  // the `closed` pair words (an opening banners on every restart); let an undefined predecessor
   // through (the first tick after a restart banners for every restored session).
   assertEquals(bannerWords("idle", "s1", "the auth bug", "closed"), undefined);
   assertEquals(bannerWords("parked", "s1", "the auth bug", "closed"), undefined);
@@ -123,13 +117,11 @@ Deno.test("the banner's words: idle and parked say them, a turn in flight and cl
 });
 
 /**
- * A BANNER IS ONE LINE, AND THE FLATTENING HAPPENS BEFORE THE CUT (2026-11-12).
+ * A BANNER IS ONE LINE, AND THE FLATTENING HAPPENS BEFORE THE CUT.
  *
- * THE FACT IS FROM THE EDGE LANE THAT SHIPPED THE NEW FRAME: `notify` is `{title, body}` now, both bounded at 160,
- * and the edge PRINTS THEM VERBATIM - it deleted its own `sessionNameOf`, which used to flatten control characters,
- * collapse whitespace and cap the name at 40. So the wire bounds each string's LENGTH and NOTHING bounds its SHAPE,
- * and a session named with a newline wraps the banner again (the 2026-11-01 complaint). The shape rule moved into
- * `bannerWords`, the function that chooses the words, and this is its witness.
+ * `notify` is `{title, body}`, both bounded at 160, and the edge PRINTS THEM VERBATIM. So the wire bounds each
+ * string's LENGTH and NOTHING bounds its SHAPE, and a session named with a newline would wrap the banner. The
+ * shape rule is in `bannerWords`, the function that chooses the words, and this is its witness.
  *
  * THE MUTANT, confirmed red: delete the `flatten(...)` around the title in `loombot/state.ts` and the first assertion
  * below reports the newline and the tab back. Deleting it around the BODY turns nothing here red, because every
@@ -137,8 +129,8 @@ Deno.test("the banner's words: idle and parked say them, a turn in flight and cl
  * two lines must not reach a lock screen) and the title assertions are the live ones.
  */
 Deno.test("a banner's strings are one line, and the cut cannot eat the words", () => {
-  // A TAB, A NEWLINE AND A RUN OF SPACES in one name: the title holds none of them, and the newline that used to wrap
-  // the banner is a single space between two words.
+  // A TAB, A NEWLINE AND A RUN OF SPACES in one name: the title holds none of them, and the newline is a single
+  // space between two words.
   const wrapped = bannerWords("idle", "s1", "the\tauth\nbug", "thinking");
   assertEquals(wrapped, { title: "the auth bug", body: "a turn finished" });
   assert(
@@ -247,7 +239,7 @@ Deno.test("the turn gate comes FIRST: a stalled session resuming its turn is not
   assertEquals(stateOf(seen({ status: "parked" })), "idle");
   assertEquals(stateOf(seen({ status: "parked", stalled: true })), "parked");
   // THE PROJECTION, IN ONE LINE, AT THE READER THAT NEEDS IT: a turn is in flight under two of those words and no
-  // others - which is exactly what `busy` used to say, and all it was ever good for.
+  // others.
   assertEquals(["thinking", "running"].map((w) => isTurn(w as never)), [true, true]);
   assertEquals(["waiting", "parked", "idle", "closed"].map((w) => isTurn(w as never)), [
     false,

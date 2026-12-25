@@ -1,15 +1,14 @@
 // A SESSION'S ROW IS STORED, NOT DERIVED (card t20261109-144538-1c13).
 //
-// A list row used to be a PARSE of the conversation: `listSessions` read every line of every session to
-// get a name, a turn count and the latest request, on every listing. `row.json` beside
-// `conversation.jsonl` holds those facts, written by the code that writes the conversation, and read
-// instead of redone — because a CLOSED session does not change.
+// `row.json` beside `conversation.jsonl` holds a list row's facts — a name, a turn count and the latest
+// request — written by the code that writes the conversation, and read instead of re-parsed on every
+// listing, because a CLOSED session does not change.
 //
-// So this file is three things, and each one is a rule the change is only as good as:
+// So this file is three things, and each one is a rule the row is only as good as:
 //
-//   - THE MIGRATION PATH IS THE OLD PATH. A session with no row (an older loom, another tool, a hand edit)
+//   - THE MIGRATION PATH IS THE PARSE. A session with no row (an older loom, another tool, a hand edit)
 //     is still listed by parsing, and the parse writes the row down; the next listing reads no conversation.
-//     That fallback is the reason this can ship without a migration command.
+//     That fallback is why no migration command is needed.
 //   - THE ROW IS A CACHE, AND IS ONLY BELIEVED WHILE IT IS ABOUT THE FILE ON DISK. Size and mtime are the
 //     stamp; a conversation somebody else appended to is re-parsed and the row repaired.
 //   - PARITY IS ASSERTED, NOT HOPED FOR: the list drawn from rows and the list drawn by parsing the same
@@ -145,9 +144,8 @@ Deno.test("row.json: an appended turn keeps the row true WITHOUT reading the con
 
 Deno.test("row.json: NO ROW is the migration path — listed by parsing, then written down", () => {
   // THE OLDER SESSION, and the whole reason this ships without a migration command: a conversation written
-  // before `row.json` existed, or by a tool that maintains its own, is listed by parsing it — exactly as
-  // every session was listed yesterday. What that parse derives is then written, so the next listing does
-  // no work at all.
+  // before `row.json` existed, or by a tool that maintains its own, is listed by parsing it. What that parse
+  // derives is then written, so the next listing does no work at all.
   const ws = scratchDirSync("loom-row-migrate-");
   const file = sessPath(ws, "20260101T000002-cafe");
   // NOT through `writeSession`: no row, on purpose.
@@ -258,9 +256,8 @@ Deno.test("row.json: a row about a DIFFERENT file is not believed, and is repair
 });
 
 Deno.test("row.json: a RENAME moves the name in the row and touches nothing else", () => {
-  // A rename writes `session.json`, and a list used to re-derive the name from the conversation on every
-  // tick, so nothing else had to know. With the row preferred, a rename that stopped at `session.json`
-  // would leave the panel showing the old name — so the row is part of the name now.
+  // A rename writes `session.json`, and the list reads the row, so a rename that stopped at `session.json`
+  // would leave the panel showing the old name — so the row is part of the name.
   const ws = scratchDirSync("loom-row-rename-");
   const file = sessPath(ws, "20260104T000000-aaaa");
   writeSession(file, [human("derived from this"), agent("x")]);

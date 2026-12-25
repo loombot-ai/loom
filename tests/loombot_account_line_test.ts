@@ -284,8 +284,7 @@ Deno.test("account row: a phone is offered no press on the machine, and gets its
     // a phone reads before an address arrives is still `account`, one text node after it.
     assertStringIncludes(phone, 'id="acctmail" class="rowtext acctmail"><svg class="rowicon"');
     assertStringIncludes(phone, ">account</span>");
-    // AND NO HOLE SHIPS AT ALL any more: the edge could never fill one - it holds no session - which is how the cell
-    // came to be a dot and nothing else.
+    // AND NO HOLE SHIPS AT ALL: the edge cannot fill one - it holds no session.
     assertEquals(phone.includes("{{"), false, "the phone's row still carries a slot");
   }
 });
@@ -424,8 +423,8 @@ Deno.test("account row: the label, the words a press says in flight, and the lin
 });
 
 Deno.test("account row: the row is reachable by the id the page and the rig look for", () => {
-  // `#acctline` NAMED THE OLD `<p>`; it names the form now, so a reader (the rig,
-  // `tests/loombot_page_assets_test.ts`) that asks for the row still finds one thing.
+  // `#acctline` NAMES THE FORM, so a reader (the rig, `tests/loombot_page_assets_test.ts`) that asks for the
+  // row finds one thing.
   const html = accountLine(ENABLE_SIGNED_OUT);
   assertStringIncludes(html, 'id="acctline"');
   assertStringIncludes(html, 'id="acctbtn"');

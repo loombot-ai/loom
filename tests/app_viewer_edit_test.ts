@@ -4757,9 +4757,8 @@ Deno.test("viewer page: a reload keeps the walk, and a fresh open is still grey"
   );
 });
 /**
- * **THE HISTORY TABLE** (card t20261118, the owner's follow-up: "back 灰色那个问题我是担心 history 有没有被正确
- * 更新。你审过 history 的更新逻辑吗？" — is `history` itself written correctly: the right call, at the right
- * moment, with the right state?).
+ * **THE HISTORY TABLE** (card t20261118): is `history` itself written correctly — the right call, at the
+ * right moment, with the right state?
  *
  * ONE ROW PER EVENT, and each row is the browser's OWN entry list — not the page's model of it:
  *
@@ -4774,8 +4773,8 @@ Deno.test("viewer page: a reload keeps the walk, and a fresh open is still grey"
  *
  * THE COLUMN THAT DECIDES IS `entries`: `replaceState` rewrites the entry it is standing on and `pushState`
  * appends one, so a landing that pushed would show `[null, "/w/a.md"]` where a landing that replaced shows
- * `["/w/a.md"]`. Rows 7 and 8 are the ones the previous audit never printed: what happens to an entry the
- * document that is standing on it cannot name.
+ * `["/w/a.md"]`. Rows 7 and 8 are what happens to an entry the document that is standing on it cannot
+ * name.
  *
  * WHAT IT COSTS: nothing outside this file — the fake browser in `runPage` already is a history (`pushState`
  * appends, `replaceState` rewrites, `back()` fires the real popstate for the entry it moved to), so the whole
@@ -4955,7 +4954,7 @@ Deno.test("viewer page: THE HISTORY TABLE — every write, the state it leaves, 
   );
 
   // ── 8. A FRAME NAVIGATION: an eviction and re-open, a session switch (a NEW JOINT ENTRY) ──────────
-  // **WHAT A FRAME NAVIGATION DOES TO THE JOINT HISTORY, MEASURED IN CHROME THE SAME DAY** (`test/browser-test/
+  // **WHAT A FRAME NAVIGATION DOES TO THE JOINT HISTORY, MEASURED IN CHROME** (`test/browser-test/
   // viewer_back_reload.ts`, step 5): it takes the NEXT entry, discarding whatever was ahead — the browser's own
   // count was 3 at index 1 before a re-point and 3 at index 2 after it, because the entry the old document had
   // pushed and then backed away from was thrown away. From a terminal position that is exactly an append, and

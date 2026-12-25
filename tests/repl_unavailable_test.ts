@@ -53,7 +53,7 @@ Deno.test("repl: a child that never connected is neverCameUp, and its exec error
     // The child's OWN stderr is quoted, because it is the only thing that says why - here, that the
     // channel it was told to dial refused it.
     assertStringIncludes(why, "child stderr:");
-    // And the exec carries it rather than the old `repl died`, which said nothing about the cause.
+    // And the exec carries it rather than a bare `repl died`, which says nothing about the cause.
     assertEquals(out.error, why);
     assertEquals(out.error === "repl died", false, "`repl died` is the answer for a repl that RAN");
   } finally {

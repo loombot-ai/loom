@@ -339,9 +339,9 @@ function pause(ms: number): Promise<void> {
  * name comes back inside the bound. And the other half, which is the claim the whole card turns on: a LIVE
  * server's registration is NEVER dropped, however long the bound is left to run.
  *
- * The corpse is made the way the deployed one was: the server's socket goes and nothing re-registers. What
- * the harness does about it is the point — here it does NOTHING, which is the state loombot was found in: the
- * registration is loombot's own memory and the process that would have corrected it is gone.
+ * The corpse is made by closing the server's socket with nothing re-registering. What the harness does about
+ * it is the point — here it does NOTHING: the registration is loombot's own memory and the process that
+ * would have corrected it is gone.
  */
 Deno.test("the reap: a dead server's registration goes inside the bound, a live one is never touched", async () => {
   const BOUND = APP_REAP_MS;

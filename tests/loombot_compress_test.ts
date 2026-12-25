@@ -186,15 +186,9 @@ Deno.test("compress: a real loombot encodes its documents, its files and its own
       .filter((u) => u.endsWith(".js"))
       .pop();
     assert(url !== undefined, "the document names its script");
-    // **THE URL NO LONGER CONTAINS THE HASH** (2026-12-12, card d2a8): this found the file by asking which
-    // variant's hash appeared inside the URL. The name is stable now - `/assets/session.js` - so what identifies
-    // the file is the NAME, and the hash moved into the ETag the answer carries. What the test needs from the
-    // artifact is the BYTES of the file the document names, which is what this lookup now returns.
-    // **THE VARIANT IS THE ONE THIS SERVER SERVES** (2026-12-12): the previous line was
-    // `variants.find(() => url === "/assets/session.js")`, whose predicate ignored its argument - so it answered
-    // the DEV variant every time while the page this server renders names the RELEASE one, and the byte
-    // comparison below failed on exactly the difference between them (dev carries the close control). A lookup
-    // whose predicate cannot see what it is choosing is not a lookup.
+    // **THE URL IS THE NAME, NOT THE HASH** (card d2a8): the name is stable - `/assets/session.js` - and the hash
+    // is in the ETag the answer carries. What the test needs from the artifact is the BYTES of the file the
+    // document names, from the variant this server serves (the RELEASE one; dev carries the close control).
     assertEquals(url, "/assets/session.js", "the document names a file this build does not serve");
     const named = ASSETS.scripts.session.release;
 

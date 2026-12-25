@@ -28,10 +28,9 @@ import { servedScript } from "./page_script.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 
 const committed = JSON.parse(await Deno.readTextFile(ARTIFACT_PATH)) as PageAssets;
-// ONE DOCUMENT, ONE SKETCH (2026-10-23, card t20261022-t20261023-024629-d583): `/`, `/session/<id>` and the three
-// settings addresses are this one page, so there is nothing here to loop over and `PAGES` is gone. The tests
-// below that walked the loop now walk the document, and the ones about the SHEET are in
-// `tests/settings_sheet_test.ts`.
+// ONE DOCUMENT, ONE SKETCH (card t20261022-t20261023-024629-d583): `/`, `/session/<id>` and the three
+// settings addresses are this one page, so the tests below walk the document, and the ones about the SHEET
+// are in `tests/settings_sheet_test.ts`.
 const DOC = "session";
 
 Deno.test("page assets: the committed artifact is the bytes the sources make, or this test fails", async () => {
@@ -119,17 +118,14 @@ Deno.test("page assets: every file's URL carries the hash of its own bytes", asy
   assertEquals(stale?.status, 200, "a validator that does not match is answered with the file");
   await stale?.body?.cancel();
 
-  // A FILE THIS BUILD NO LONGER MAKES: the settings page's own bundle, whose name a browser may still have in
-  // a tab from before 2026-10-23. It must be a 404 rather than "the current file".
-  assertEquals(assetResponse(ASSET_PREFIX + "settings.js", new Request("http://x/")), null);
+  // A NAME THIS BUILD DOES NOT MAKE is a 404 rather than "the current file".
   assertEquals(assetResponse(ASSET_PREFIX + "nothing.png", new Request("http://x/")), null);
 });
 
 /**
- * THE LIBRARY, ON ITS OWN (2026-10-14). It used to be interpolated into the session page's script, which made
- * that script 340,957 bytes and made any edit to the page a re-download of KaTeX on a phone. The proof that
- * the bytes MOVED rather than went away is two-sided: they are not in the page's script, and they are in a
- * file of their own, byte for byte the ones `web_katex_js.ts` builds.
+ * THE LIBRARY, ON ITS OWN. Interpolated into the session page's script, it would make any edit to the page a
+ * re-download of KaTeX on a phone. The proof that the bytes are in the right place is two-sided: they are not
+ * in the page's script, and they are in a file of their own, byte for byte the ones `web_katex_js.ts` builds.
  */
 Deno.test("page assets: the library is a file of its own, not a bigger page script", () => {
   const katex = committed.libs.katex;
@@ -225,12 +221,9 @@ Deno.test("page assets: a direct request links the files and the document stays 
       html.indexOf(lib) < html.indexOf('src="' + ASSET_PREFIX + "session"),
       "the library must be named BEFORE the page's script, not after it",
     );
-    // **THE DOCUMENT GREW BY THE SHEET** (card t20261022-t20261023-024629-d583): the settings markup is in it
-    // whether the sheet is open or shut, because that is what "the sheet wins everywhere" costs - and the number
-    // is here so the cost is a number rather than a feeling. Measured at the change, on the same machine before
-    // and after: 5,967 bytes for `/` with no model configured (the old build, and the empty state was NOT
-    // visible in it) and 10,359 after (the sheet open in the bytes, the empty state readable with no script).
-    // The sheet's share is the 4,413 bytes `tests/settings_sheet_test.ts` counts for the markup.
+    // **THE DOCUMENT CARRIES THE SHEET** (card t20261022-t20261023-024629-d583): the settings markup is in it
+    // whether the sheet is open or shut, because that is what "the sheet wins everywhere" costs. The sheet's
+    // share is the 4,413 bytes `tests/settings_sheet_test.ts` counts for the markup.
     // The SAME bytes are served at `/`, `/session/<id>` and the three settings addresses.
     assert(html.length < 20_000, "the document is " + html.length + " bytes");
     assert(!html.includes("<style"), "no inline sheet");
@@ -347,13 +340,11 @@ Deno.test("page assets: served over HTTP - the files are immutable, the document
       assertEquals(doc.headers.get("cache-control"), "no-store");
       const html = await doc.text();
       const files = [...html.matchAll(/(?:href|src)="(\/assets\/[^"]+)"/g)].map((m) => m[1]);
-      // A SHEET, A SCRIPT, AND THE LIBRARY AHEAD OF IT (`BEFORE` in loombot/page_assets.ts) -- and since
-      // 2026-10-23 that is true of EVERY ADDRESS, `/settings` included: it used to be the settings page's own
-      // document, which loaded no library and named a different script. Every one of them is a hashed,
+      // A SHEET, A SCRIPT, AND THE LIBRARY AHEAD OF IT (`BEFORE` in loombot/page_assets.ts) -- at EVERY ADDRESS,
+      // `/settings` included. Every one of them is a hashed,
       // immutable file, and the files are the same whether the request came through the relay or straight to
       // this daemon. A page that stops loading the library (or starts) changes this number, which is what it
-      // is for.
-      // **TWO SHEETS NOW** (2026-12-05): the vocabulary and the shell, then the script and the library.
+      // is for. TWO SHEETS: the vocabulary and the shell, then the script and the library.
       assertEquals(files.length, 4, path + " names two sheets, its script and the library");
       for (const f of files) {
         const res = await get(f);

@@ -291,7 +291,7 @@ Deno.test("mcp: unmounting another agent's server is refused, and the message do
       "the message must not imply nothing anywhere has the name: " + saw,
     );
     assertStringIncludes(saw, '"tally":"undefined"', "B never had the namespace either");
-    // ...and A still has its server, which is the damage the old code did silently.
+    // ...and A still has its server.
     assert(
       r.session.mountedServers.includes("tally"),
       "the owner's server must still be mounted",
@@ -341,11 +341,10 @@ Deno.test("mcp: a server SURVIVES repl_stop — the owner is the agent, not the 
 });
 
 /**
- * CHANGE 3 — an MCP server is a process, and nothing counted it.
+ * AN MCP SERVER IS A PROCESS, and it is counted.
  *
- * Global name-uniqueness was the only thing bounding duplication: one `slack` per run, by accident. Per
- * agent that bound is gone, so three children with `procBudget: 2` could have held twelve servers
- * between them with nothing refusing.
+ * Names are unique per agent, not per run, so without the count three children with `procBudget: 2` could
+ * hold twelve servers between them with nothing refusing.
  *
  * `procBudget: 2` is the INSTRUMENT here, not the default: one repl plus one server IS two processes, so
  * the second mount is the first thing over the line. Both halves are asserted — the refusal, and

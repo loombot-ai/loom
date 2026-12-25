@@ -125,8 +125,8 @@ Deno.test("every match, in PATH order then LINE order — no file ranking, no re
 Deno.test("a word array is an OR of literals, and its files come back in PATH order too", async () => {
   const d = await fixture();
   const r = await inDir(d, (search) => search(["retry", "overloaded", "529"], { files: "src/**" }));
-  // Every line holding ANY of the words, path order then line order — other.ts FIRST, where the old
-  // ranking put retry.ts first for holding the rarer words.
+  // Every line holding ANY of the words, path order then line order — other.ts FIRST, though retry.ts
+  // holds the rarer words.
   assertEquals(r.files.map((f) => f.path), ["src/other.ts", "src/retry.ts"]);
   assertEquals(r.files[0].hits!.map((h) => h.line), [1, 2, 3, 4]);
   assertEquals(r.files[1].hits!.map((h) => h.line), [1, 2, 3]);
@@ -174,8 +174,7 @@ Deno.test("a cap is the CALLER's, and the result still says when one cut", async
   assertEquals(all.files[0].hits!.length, 1);
   // `context: n`: the lines either side of a hit come back as FURTHER HITS in line order — one entry per
   // LINE, not one joined string, so a hit with its context is exactly the block read() prints for those
-  // lines. The old shape put "2: if (status === 529) retry();\n3: …" in `text` (trimmed, numbered), which
-  // is how the two verbs came to disagree about the same line.
+  // lines.
   const ctx = await inDir(d, (search) => search(/retryAfter/, { context: 1 }));
   assertEquals(ctx.files[0].hits, [
     { line: 2, text: "if (status === 529) retry();" },
@@ -576,7 +575,7 @@ Deno.test("listing: an options object ALONE lists — entries by front matter in
   const ts = await inDir(d, (search) => search({ files: "**/*.ts" }));
   assertEquals(ts.files.map((f) => f.path), ["a/tool.ts"]);
   assertEquals(ts.files[0].lib, null, "a plain file says which kind it is too");
-  // The old shape still lists: no query, options second.
+  // The query-less shape lists too: no query, options second.
   assertEquals(
     (await inDir(d, (search) => search(undefined, { files: "**/*.ts" }))).files.length,
     1,

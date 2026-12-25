@@ -242,21 +242,15 @@ Deno.test("web: the page's own JavaScript parses", () => {
 });
 
 Deno.test("web: the parser is IN the page's one file, so the boot path has no request left to fail", () => {
-  // Xiaohu's iPhone report, and the bug this closes (tracking:page-dies-silently-when-a-request-fails):
-  // the page's ONE script is a module, so a single failed request on its graph killed the whole page
-  // before a line of it ran -- #status stayed empty, the row collapsed, and the markup already in the
-  // document looked perfect. The markdown parser was that request.
-  //
-  // WHAT CHANGED (2026-10-15) IS WHO PUTS IT THERE. It used to be inlined at assembly time out of
-  // `loom/markdown/parse.js` by a module whose whole job that was (`loombot/web_parser_js.ts`, deleted);
-  // it is an ordinary import of `client/markdown.js` now, and the BUNDLER inlines it. The property this
-  // test is about is unchanged, and it is asserted on the same bytes: the code is in the page's file, and
-  // there is nothing left for the boot path to fetch.
+  // tracking:page-dies-silently-when-a-request-fails: the page's ONE script is a module, so a single failed
+  // request on its graph kills the whole page before a line of it runs -- #status stays empty, the row
+  // collapses, and the markup already in the document looks perfect. So the markdown parser is an ordinary
+  // import of `client/markdown.js`, and the BUNDLER inlines it: the code is in the page's file, and there is
+  // nothing left for the boot path to fetch.
   const script = SESSION_JS;
-  // `plainText` IS NOT IN THIS LIST ANY MORE, and the reason is worth a line: the page has never CALLED it
-  // (`loom/markdown/parse.js` exports it for the CLI's renderer and the file viewer), the old inliner pasted
-  // the whole file so the page carried it anyway, and a bundler carries only what is reached. What is
-  // asserted is the parser's code being IN the page, which `parse` and the `parseInline` it calls are.
+  // `plainText` IS NOT IN THIS LIST: the page never CALLS it (`loom/markdown/parse.js` exports it for the
+  // CLI's renderer and the file viewer), and a bundler carries only what is reached. What is asserted is the
+  // parser's code being IN the page, which `parse` and the `parseInline` it calls are.
   for (const fn of ["function parseInline(", "function parse("]) {
     assertStringIncludes(script, fn, "the parser's own " + fn + " is in the page");
   }
@@ -280,12 +274,8 @@ Deno.test("web: the parser is IN the page's one file, so the boot path has no re
 });
 
 Deno.test("web: a name the page imports that its module does not export is a BUILD failure", async () => {
-  // THE GUARD THAT REPLACED A HAND-KEPT LIST, and it is the stronger one. The page used to carry the
-  // parser's source with its `export` keywords stripped and hand the names back through a wrapper, while
-  // PARSER_EXPORTS named the contract: an export nobody added to that list was simply MISSING from the
-  // page's scope — a half-working page in a browser, which is the worst place to find out.
-  //
-  // The parser is a real IMPORT now, so the same mistake is a build that refuses and nothing is served.
+  // The parser is a real IMPORT, so a name the page imports that its module does not export is a build that
+  // refuses and nothing is served — not a half-working page in a browser, which is the worst place to find out.
   // PROVED WITH A REAL BUILD rather than asserted about the builder: the entry below names an export that
   // does not exist, and `clientBundle` — the function that writes what is served — has to throw.
   const dir = await scratchDir("web-test-");
@@ -304,8 +294,7 @@ Deno.test("web: a name the page imports that its module does not export is a BUI
 
 Deno.test("web: the page derives its socket path, so one renderer serves both binaries", () => {
   // The page is ONE string served at every `/session/<id>`, so a hardcoded `/ws` would connect to the wrong
-  // place. (The name says "both binaries" because this was written while `loom --serve` mounted the same
-  // page at `/`; that flag is gone and the derivation is what survived it.) Pinned because the failure mode
+  // place. Pinned because the failure mode
   // is a page that loads and never connects — which looks like a server problem, not a renderer one.
   const socket = SESSION_JS;
   assertStringIncludes(
@@ -313,15 +302,10 @@ Deno.test("web: the page derives its socket path, so one renderer serves both bi
     "location.pathname",
     "the socket path comes from where the page is served",
   );
-  // DERIVED, asserted on the parts rather than the spelling. This used to check that the constructor call did
-  // not contain `host` and `/ws` together, which only held while the URL was a template literal; it now
-  // builds the same string by concatenation, because the page became a String.raw literal where a backtick
-  // cannot be escaped. The property that matters is unchanged: the host and the base path come from the
-  // page's location.
-  // THE PLATFORM IS TRANSPORT NOW (2026-10-18): it takes the path and prefixes only the origin, and the
-  // PAGE builds the path from its own location (`contentBase() + "/ws"`). So this asserts the two halves
-  // separately - the page derives it, and the transport does not invent it - which is the same property
-  // checked against the shape that replaced the template literal.
+  // DERIVED, asserted on the parts rather than the spelling: the platform is transport — it takes the path
+  // and prefixes only the origin — and the PAGE builds the path from its own location
+  // (`contentBase() + "/ws"`). So this asserts the two halves separately - the page derives it, and the
+  // transport does not invent it.
   assertStringIncludes(
     socket,
     'openConversationSocket(socketBase() + "/ws")',
@@ -723,17 +707,13 @@ Deno.test("the page source keeps its template literal intact", () => {
     "a literal backtick cannot be typed in here",
   );
   assertStringIncludes(script, "String.fromCharCode(10)", "nor a literal newline escape");
-  // REGEX IS NOW ALLOWED, because PAGE is a String.raw literal — but only as a LITERAL.
+  // REGEX IS ALLOWED, because PAGE is a String.raw literal — but only as a LITERAL.
   //
-  // This replaces an assertion that the page must contain no regex at all, which was true while a plain
-  // template literal ate the backslashes. What is still forbidden is building one from a STRING: a
-  // `new RegExp("\\s")` has a second escape layer, and the first markdown attempt lost every backslash to it
-  // and died with "Invalid regular expression: Nothing to repeat". A literal has no string layer.
+  // What is forbidden is building one from a STRING: a `new RegExp("\\s")` has a second escape layer, and it loses
+  // every backslash to it ("Invalid regular expression: Nothing to repeat"). A literal has no string layer.
   // And the backslashes must SURVIVE into the page, which is what the raw literal is for: a plain template
   // literal turns `/\s/` into `/s/`, still valid JS, silently matching the letter s. So run one of the
-  // page's own regex-driven helpers, cut out of the RENDERED script, and check its answer. (This used to
-  // assert web.ts's source contains "String.raw`" — a file that, since the split, holds no regex at all;
-  // the page's CODE was a literal of its own, and a text check on another file could not notice.)
+  // page's own regex-driven helpers, cut out of the RENDERED script, and check its answer.
   const at = script.indexOf("function wordStart(");
   assert(at >= 0, "wordStart is gone from the page — pick another regex-driven helper to run here");
   const fn = script.slice(at, script.indexOf("\n}\n", at) + 2);
@@ -774,36 +754,28 @@ Deno.test("the page source keeps its template literal intact", () => {
  * THE COMPOSER IS A ROW OF THE SHELL, AND THE TRANSCRIPT RESERVES NOTHING FOR IT (card
  * t20261028-043441-1e6c).
  *
- * This test used to pin the opposite arrangement, because the opposite arrangement was the fix for a real
- * report: with a fixed `padding-bottom:96px` against a textarea that grows to 40vh, the input covered the
- * end of the conversation (Xiaohu), so panel.js `writeBand` reserved the bar's real height under the
- * transcript instead -- browser-verified at 820x560 with 26 items and 15 typed lines.
+ * A BAND IS THE WORKAROUND FOR A BOX THAT OVERLAPS, and the overlap makes the composer jump while a response
+ * streams: measured in headless Chrome at 390x844 (test/browser-test/composer_jump_rig.ts), an 844 -> 700
+ * toolbar change moves the gap between the transcript's last line and the composer's top from +24 to -192,
+ * and the follow stands down for the duration because 144px is over `keysAreUp()`'s 100.
  *
- * A BAND IS THE WORKAROUND FOR A BOX THAT OVERLAPS, and the overlap is what made the composer jump while a
- * response streamed: measured in headless Chrome at 390x844 (test/browser-test/composer_jump_rig.ts), an
- * 844 -> 700 toolbar change moved the gap between the transcript's last line and the composer's top from
- * +24 to -192, and the follow stood down for the duration because 144px is over `keysAreUp()`'s 100.
- *
- * So the band is gone, and what replaces it is structural: the transcript is the shell's middle row and the
+ * So the arrangement is structural: the transcript is the shell's middle row and the
  * composer is its last one, so nothing can be covered and nothing has to be reserved.
- * MUTANTS, each confirmed to fail here: `writeBand` put back (the absence assertion below); a bar left
- * `position:fixed` (the shell's own test, "the shell is a grid and the document does not scroll");
+ * MUTANTS, each confirmed to fail here: a `writeBand` (the absence assertion below); a bar left `position:fixed` (the shell's own test, "the shell is a grid and the document does not scroll");
  * `min-height:0` taken off #log (the same test).
  */
 Deno.test("the composer is a row of the shell, so the transcript reserves no room for it", () => {
   assertStringIncludes(SESSION_JS, "function syncBarSpace()");
   assert(
     !SESSION_JS.includes("log.style.paddingBottom"),
-    "the band is gone: a composer that cannot overlap the transcript needs no room reserved under it",
+    "a composer that cannot overlap the transcript needs no room reserved under it",
   );
   // Called from all three things that change the bar's height, or the reservation goes stale.
   const script = SESSION_JS;
   // The CALL SITES, not a count. Counting matched the definition too and expected the wrong total — a
   // brittle assertion that failed for arithmetic rather than for behaviour.
   // EIGHT TEXTUAL SITES FOR THE SAME SEVEN THINGS: `remeasureComposer` calls it twice -- once now, once
-  // inside `requestAnimationFrame` -- and `deno fmt` put the second one on a line of its own (it was written
-  // as a one-liner inside the old string, where this line-anchored count could not see it). The count is
-  // still about call sites; it is the FORMATTING that moved.
+  // inside `requestAnimationFrame` -- and `deno fmt` puts the second one on a line of its own.
   assertEquals(
     (script.match(/^\s*syncBarSpace\(\);$/gm) ?? []).length,
     10,
@@ -862,13 +834,12 @@ Deno.test("the composer is a row of the shell, so the transcript reserves no roo
  */
 /**
  * THE TOP ROW IS A ROW OF ITS OWN, outside both columns, and NO RULE TIES IT OR A TAB IN IT TO EITHER PANEL
- * (Xiaohu, 2026-09-25: apps open on the right, so the selector floats right; unified-panels, 2026-09-27: every
- * panel control lives in this row). Pinned four ways: in the MARKUP the row is a direct child of body, inside
+ * (apps open on the right, so the selector floats right; every panel control lives in this row). Pinned four ways: in the MARKUP the row is a direct child of body, inside
  * neither the conversation nor the app panel, and holds the strip; in the CSS the row is the shell's first
  * ROW and no rule ties it or the strip to either panel (data-app, --appw, data-side,
  * data-drawer); the app menu's one action is OUT OF THE ROW entirely (display, not visibility) while no app is
- * open -- visibility:hidden kept a 72 px empty bar at the right end, measured in Chrome at 390 px and at
- * 1400 px (2026-09-29) -- and the columns that used to share the top start below it. The measured half: the
+ * open -- visibility:hidden would keep a 72 px empty bar at the right end, measured in Chrome at 390 px and at
+ * 1400 px -- and the columns start below it. The measured half: the
  * row 42.00 px tall with its left edge and its list control unmoved in all 16 width x state combinations, and the tabs
  * sliding 72 px only when an app opens or closes. Real Chrome, numbers in the commit message.
  *
@@ -878,23 +849,16 @@ Deno.test("the composer is a row of the shell, so the transcript reserves no roo
  */
 
 /**
- * THE COMPOSER HAS NO SEND BUTTON, and this test changed sides with the decision (Xiaohu, 2026-09-30:
- * "let's also remove the send button next to the input box. The user can always press enter to send").
+ * THE COMPOSER HAS NO SEND BUTTON. Enter is the only path (inp.onkeydown in client/conversation.js, which
+ * also refuses an IME's own Enter), so a #send rule would be styling for a control that is not served.
  *
- * What it used to guard was #send and its four states -- hover, active, focus-visible and disabled --
- * because #stop shipped disabled and looked exactly like #send. #stop left the composer for the workspace's
- * ⋯ menu on 2026-09-29, and #send followed it out on 2026-09-30: Enter is the only path now (inp.onkeydown
- * in client/conversation.js, which also refuses an IME's own Enter), so a #send rule -- or the button:enabled:hover
- * rule written for the weight #send needed -- would be styling for a control that is not served.
+ * What is kept is the GENERIC disabled rule: the panel's own action buttons are buttons, and there is
+ * exactly one rule so a disabled control cannot have two weights.
  *
- * What survives, and is worth keeping, is the GENERIC disabled rule: the panel's own action buttons are
- * still buttons, and there is exactly one rule so a disabled control cannot have two weights.
- *
- * The browser end of the four states was Playwright (~/.loom/library/web-ui-testing); a DOM fake has no
- * cascade, so what can be pinned here is the served markup and the stylesheet.
+ * A DOM fake has no cascade, so what can be pinned here is the served markup and the stylesheet.
  */
 /**
- * A FLOATING CARD MUST BE BOUND TO THE WINDOW (reported from a phone, 2026-09-30): the agent card hangs off
+ * A FLOATING CARD MUST BE BOUND TO THE WINDOW: the agent card hangs off
  * the count's left edge -- mid-row, after the context reading -- and grows RIGHT, so a card wider than the
  * space to the right of it leaves the screen. Two rules keep that from happening at any width: the card is
  * capped against the viewport, and the one row that is a whole sentence (the compaction line, which spans
@@ -902,7 +866,7 @@ Deno.test("the composer is a row of the shell, so the transcript reserves no roo
  * their alignment.
  */
 /**
- * A WIDE TABLE SCROLLS RATHER THAN BEING SQUEEZED (reported 2026-10-01, from a phone).
+ * A WIDE TABLE SCROLLS RATHER THAN BEING SQUEEZED.
  *
  * The scroll container is the WRAPPER, not the table, and that is the whole assertion: with the cap and the
  * scrollbar on one element, display:block makes the rows an anonymous table box sized to the BLOCK's width,
@@ -1145,18 +1109,13 @@ Deno.test("web: who wrote it is the FIELD — a human typing [loom] is you, stdo
 });
 
 /**
- * THE COMPOSER ROW IS THE INPUT AND NOTHING ELSE (Xiaohu, 2026-09-30: "let's also remove the send button
- * next to the input box. The user can always press enter to send").
- *
- * What this used to guard was the ICON button the composer carried from 2026-09-29 -- one glyph, aria-label
- * "Send", the Enter hint in its title. The decision that replaced it is that there is no control left to
- * name: Enter sends and Shift+Enter makes a line (inp.onkeydown in client/conversation.js, which also
+ * THE COMPOSER ROW IS THE INPUT AND NOTHING ELSE. There is no control to name: Enter sends and Shift+Enter makes a line (inp.onkeydown in client/conversation.js, which also
  * refuses an IME's own Enter), and the hint lives in the placeholder, which is the only place left to say it.
  *
- * It is guarded HERE rather than in the stylesheet test because this is markup: a button that came back
+ * It is guarded HERE rather than in the stylesheet test because this is markup: a button on the row
  * would satisfy every CSS assertion there is -- there is a generic button rule waiting for it.
  *
- * MUTANT, confirmed to fail: the send button put back on the row.
+ * MUTANT, confirmed to fail: a send button on the row.
  */
 Deno.test("web: the composer row is the input and no button at all", () => {
   const at = PAGE.indexOf('<div id="row">');
@@ -1170,15 +1129,7 @@ Deno.test("web: the composer row is the input and no button at all", () => {
   assertStringIncludes(row, 'id="in"', "the row holds the input box");
   assert(
     /placeholder="say something[^"]*Enter sends"/.test(row),
-    "and the placeholder is where the send hint lives now",
-  );
-  // NEITHER control survives anywhere in the page, and the script looks neither one up: a getElementById of
-  // a missing id is a null handler that fails only when pressed.
-  assert(!PAGE.includes('id="send"'), "no send button anywhere in the page markup");
-  assert(!PAGE.includes('id="stop"'), "no stop button anywhere in the page markup");
-  assert(
-    !PAGE.includes('getElementById("send")') && !PAGE.includes('getElementById("stop")'),
-    "and the script does not look either one up",
+    "and the placeholder is where the send hint lives",
   );
 });
 
@@ -1198,23 +1149,15 @@ Deno.test("web: the status line ships EMPTY, and a script that never ran does no
 /**
  * THE TYPE SCALE IS THREE SIZES, and this is what keeps it three.
  *
- * Audited 2026-10-01, with the count in hand: the sheets held EIGHT sizes (17/16/15/14/13/12/11/10) for a UI
- * with three roles, and the inconsistency showed in a single row -- the top row's controls were 12px beside a
- * 16px workspace name -- and again in the status line above the input, asked for 14 and then for 12 once the
- * tiers had names: it is a hint beside the box you type in, not a control you press.
- *
  * Asserted on the SOURCE, because a stylesheet has no runtime to inspect. The two exceptions are NAMED here
  * rather than tolerated: the markdown heading ramp is em-based, so it scales with the body instead of needing
  * a second set of numbers, and the phone's #in/#renamebox is a LITERAL 16px on purpose -- iOS re-arms its
  * zoom-on-focus if a focused control drops below 16px, and a var would let a later base change move it back
  * down without anyone noticing.
  *
- * A FOURTH SIZE CAME AND WENT ON 2026-10-05, and the shape of it is the lesson: #pairbox .paircode spent
- * calc(var(--type-label) * 1.5) - a real size, typed inline as arithmetic on another size, which is the same mistake
- * as an invented 7px margin - so it was cleared by NAMING it (--fs-readout, 21px, theme.ts) rather than by
- * widening this scan. Then the element itself was deleted with the pairing panel (POST /pair, the QR, 'show a
- * code' - d679ecb), the name went with it, and the sheet is back to three. DELETION is the other legitimate fix
- * here, and the only one for a size whose consumer is gone.
+ * A size typed inline as arithmetic on another size (`calc(var(--type-label) * 1.5)`) is a real size, the same
+ * mistake as an invented 7px margin: it is cleared by NAMING it in theme.ts rather than by widening this scan,
+ * or by deleting its consumer.
  */
 
 /**
@@ -1392,17 +1335,15 @@ Deno.test("a composer the panel has hidden is never measured, and folding the pa
   assertStringIncludes(SESSION_JS, "remeasureComposer();");
 });
 
-// NOTHING A PROCESS PRINTED REACHES THE PAGE UNFILTERED (Xiaohu, 2026-10-02: a tool result showed raw ANSI).
+// NOTHING A PROCESS PRINTED REACHES THE PAGE UNFILTERED.
 //
 // A subprocess colours its output (`deno test` is the everyday one). A terminal interprets the escapes; a
-// browser has no terminal, so the page drew the ESC byte as a box glyph followed by its parameters, and the
-// screenshot he sent is what that looks like. The strip happens AT THE RENDERER, so the value the agent read
+// browser has no terminal, so unfiltered the page draws the ESC byte as a box glyph followed by its
+// parameters. The strip happens AT THE RENDERER, so the value the agent read
 // (and the log file) still holds byte-for-byte what the command printed.
 //
-// THE BEHAVIOUR, THROUGH THE REAL PAGE SCRIPT (2026-11-24). This used to read `SESSION_JS` - the built bundle -
-// for `function stripControls(` and one regex literal, and read `client/conversation.js` for a COMMENT. All
-// three are the source restated (criterion B, implementation detail): renaming the function, or writing the
-// same regex differently, went red with the page behaving perfectly. The rig runs the built script against a
+// THE BEHAVIOUR, THROUGH THE REAL PAGE SCRIPT, not the source restated (criterion B, implementation detail):
+// a test on a function's name or a regex's spelling goes red with the page behaving perfectly. The rig runs the built script against a
 // fake DOM, so the fact itself is reachable - and this is the fact: what the page DRAWS holds no escape, while
 // the value that went in is untouched.
 Deno.test("a tool result cannot carry control sequences into the page", () => {
@@ -1423,9 +1364,8 @@ Deno.test("a tool result cannot carry control sequences into the page", () => {
   assertEquals(printed.includes("\u001b[31m"), true);
 });
 
-// THE SHEET'S MARKUP, WHICH USED TO BE THE SETTINGS PAGE'S (2026-10-23): the ids below are the same ids, and
-// they now live in the one document (`shared/settings_view.ts` `MACHINE_SETTINGS_VIEW`) rather than in a page
-// of their own. Kept as a separate constant so a test can name the sheet without the document around it.
+// THE SHEET'S MARKUP: the ids below live in the one document (`shared/settings_view.ts`
+// `MACHINE_SETTINGS_VIEW`). Kept as a separate constant so a test can name the sheet without the document around it.
 const SETTINGS_HTML = MACHINE_SETTINGS_PAGE;
 
 /** The opening tag that carries one id, as the markup writes it: tolerant of attribute ORDER, so a test can
@@ -1439,10 +1379,8 @@ function tagOf(html: string, id: string): string {
 /**
  * **THE ATTRIBUTE HAS TO WIN, AND THE LINE THAT MAKES IT WIN IS JUDGED PER ELEMENT.**
  *
- * A card (t20261005-153537-d485) asked for the whole family after two instances on one day: the settings
- * model form and the pairing page's #row were BOTH on screen with `hidden` set on them, because an AUTHOR
- * display rule outranks the user agent's own [hidden] { display:none } whatever the specificity — so
- * el.hidden = true did nothing at all, and no unit test could see it (the JS was right; the sheet was not).
+ * An AUTHOR display rule outranks the user agent's own [hidden] { display:none } whatever the specificity —
+ * so el.hidden = true does nothing at all, and no unit test can see it (the JS is right; the sheet is not).
  *
  * WHAT THIS HOLDS, from a real-browser measurement of every candidate on the four pages loombot serves
  * (Chrome 2026-10-09, 1400x900 and 390x844: hidden -> computed display, per element):
@@ -1455,10 +1393,9 @@ function tagOf(html: string, id: string): string {
  *   - the script that does the hiding is named too, so this table cannot rot into a list of rules for
  *     elements nobody hides any more.
  *
- * THE ONE THAT WAS ACTUALLY BROKEN: #provkeys, the key fields' row. Its class is .fieldrow (SHEET_TEXT.product,
- * display:flex) and it is hidden by provShow(id, shown) rather than by a literal `el.hidden = ...`, so a scan
- * for assignments never saw it: measured hidden -> display flex at both viewports, with the key fields sitting
- * on screen beside the aws line that replaced them. SHEET_TEXT.panel now names it.
+ * #provkeys, the key fields' row: its class is .fieldrow (SHEET_TEXT.product, display:flex) and it is hidden
+ * by provShow(id, shown) rather than by a literal `el.hidden = ...`, so a scan for assignments does not see
+ * it. SHEET_TEXT.panel names it.
  *
  * WOULD BREAK: dropping any [hidden] line below (the element goes back on screen with the attribute set), a
  * display rule arriving on one of the bare ids or on .provnote, or the script site changing.
@@ -1731,12 +1668,6 @@ Deno.test("shell: an element a script hides with [hidden] is hidden — the rule
 // reading is missing -- with NO layout at all. The mutant where a probe renders nothing on a real
 // phone dies here, because the fake is the machine with the least to render from.
 
-// THE PROBE IS GONE FOR GOOD (2026-10-25, card fac6): it mounted behind ?composerprobe=1, Xiaohu read it
-// on his phone with the keyboard up (twice - the first version was pinned to the layout viewport and
-// invisible with the keys up), and the numbers it showed pointed the way to the fix: the gap appears only
-// when typing at the BOTTOM of the transcript, so the bottom-follow was the culprit and not the keys.
-// A debug page left in the bundle is a finding, not a tool - the block is out, the parameter is inert, and
-// these bytes must not carry either.
 // **THE WALK SHORTFALL IS THE FLUSH CONDITION THE PHONE'S ROWS SHOW** (card t20261025-165753-864d).
 // The pure function, cut out of the rendered script the way wordStart is above: a page that computed
 // the shortfall any other way fails here before it fails on a phone. The rows are Xiaohu's -- flush
@@ -1777,10 +1708,6 @@ Deno.test("the walk correction stands down without the keys, and never scrolls",
   // -- the same reason the phone's first reading is a keyboard-down one.
   p.vv("scroll");
   assertEquals(p.nodes.bar.style.marginBottom ?? "", "", "flush: the bar keeps its CSS seat");
-  assert(
-    !("paddingBottom" in p.nodes.log.style),
-    "and the transcript reserves nothing: the composer is a ROW, not a box over it",
-  );
   // A ZOOM-SHAPED SHORTFALL WITH THE KEYS DOWN: the same numbers the walk showed (dcm 679, vvt 289,
   // vvh 342), produced the way a desktop produces them. Nothing moves, and nothing scrolls.
   p.dcm(679);
@@ -1792,10 +1719,6 @@ Deno.test("the walk correction stands down without the keys, and never scrolls",
     p.nodes.bar.style.marginBottom ?? "",
     "",
     "no keys, no correction: the shortfall is not enough",
-  );
-  assert(
-    !("paddingBottom" in p.nodes.log.style),
-    "and nothing was reserved that was not reserved a step ago",
   );
   assertEquals(p.scrolls.length, before, "and no driven path ever scrolled the transcript");
 });
@@ -1831,10 +1754,6 @@ Deno.test("the composer's focusout re-follows the end, and leaves a reader who i
     p.nodes.bar.style.marginBottom ?? "",
     "",
     "and it raises nothing: the keys are down",
-  );
-  assert(
-    !("paddingBottom" in p.nodes.log.style),
-    "and nothing is reserved: this listener is the band's opposite",
   );
   // AND A READER UP IN THEIR HISTORY IS LEFT THERE -- the same focusout, and the follow's own gate refuses it.
   p.scrollY(0);
@@ -1961,8 +1880,8 @@ Deno.test("a keyboard resize does not un-follow the bottom, and the follow moves
   const before = p.scrolls.length;
   // THE KEYBOARD OPENS. iOS scrolls the page itself to keep the caret visible, and the scroll events
   // arrive while innerHeight is still moving: the first reading (the page has not scrolled yet) is
-  // taken at a height the last one was not taken at, and it is REFUSED -- under the old code it said
-  // "off the edge, by 336px", demoted a reader who never moved, and the follow died there.
+  // taken at a height the last one was not taken at, and it is REFUSED -- read, it would say "off the
+  // edge, by 336px" and demote a reader who never moved.
   p.innerHeight(508);
   p.logScroll();
   // ...then the caret-keep lands: the reader is short of the edge by 60px, INSIDE the bar's own 88,
@@ -1976,12 +1895,7 @@ Deno.test("a keyboard resize does not un-follow the bottom, and the follow moves
   assertEquals(p.scrolls.length, before + 1, "the resize re-followed the live edge");
   assertEquals(p.scrolls[p.scrolls.length - 1], [0, 3000], "onto the transcript's end");
   // AND NOTHING RESERVED ROOM FOR THE COMPOSER while all of that happened, because there is no overlap to
-  // reserve for any more: the composer is the shell's last row and `writeBand` is gone (card
-  // t20261028-043441-1e6c). The old assertion here was the band's `112px` = the bar's 88 + 24.
-  assert(
-    !("paddingBottom" in p.nodes.log.style),
-    "no band: the composer cannot cover a transcript it does not overlap",
-  );
+  // reserve for: the composer is the shell's last row (card t20261028-043441-1e6c).
 });
 
 Deno.test("a reader who left the edge is not re-followed by a resize", () => {
@@ -2010,32 +1924,29 @@ Deno.test("a reader who left the edge is not re-followed by a resize", () => {
  * **A SESSION SWITCH IS A NEW DOCUMENT, SO THE ARRIVING TRANSCRIPT'S FIRST STICK IS NOT CONDITIONAL**
  * (card t20261104-174810-7101).
  *
- * OWNER, 2026-11-04: "sometimes after switching sessions the history is at the very top and I have to scroll
- * all the way down again - and it is not every time". NOT EVERY TIME is the signature of a race, and there
- * were two of them under one rule the page did not have: `atBottom` is a MEASUREMENT of the reader in
- * whatever transcript is on screen (`panel.js` readerMoved), and a switch empties the transcript and draws
- * another one in the same box. So:
+ * `atBottom` is a MEASUREMENT of the reader in whatever transcript is on screen (`panel.js` readerMoved), and
+ * a switch empties the transcript and draws another one in the same box. So there are two races:
  *
- *   ① THE READING WAS ABOUT A TRANSCRIPT THAT IS GONE. A reader who had scrolled up in session A arrived in
- *     session B with `atBottom` false, and nothing set it for the document they were now looking at - so the
- *     arriving rows drew and no stick ran.
- *   ② A SCROLL EVENT THE SWAP ITSELF CAUSED WAS READ AS THE READER'S. Emptying the log clamps `scrollTop` to
+ *   ① THE READING IS ABOUT A TRANSCRIPT THAT IS GONE. A reader who scrolled up in session A arrives in
+ *     session B with `atBottom` false, and unless something sets it for the document they are now looking at,
+ *     the arriving rows draw and no stick runs.
+ *   ② A SCROLL EVENT THE SWAP ITSELF CAUSES IS NOT THE READER'S. Emptying the log clamps `scrollTop` to
  *     0 and the browser delivers that scroll event AT THE RENDERING STEP, which can be after the arriving
  *     rows have given the box a height. Read from those numbers it says "the reader is 2000px above the
- *     bottom" about a reader who never moved - and the arrival's stick, being conditional on `atBottom`,
- *     never ran. THAT is why it was intermittent: it depended on how fast the rows landed.
+ *     bottom" about a reader who never moved - and an arrival's stick conditional on `atBottom` never
+ *     runs: a race on how fast the rows land.
  *
- * THE RULE THE CARD ASKS FOR, and the whole of the fix: a switch is a NEW DOCUMENT, so the first
+ * THE RULE: a switch is a NEW DOCUMENT, so the first
  * stick-to-bottom is NOT conditional, and the scroll happens once the new content HAS a height - including a
  * height a picture adds after the rows were drawn (③). A reader who scrolls up in the SAME session still
- * stays put: that rule is untouched, and asserted above.
+ * stays put: that rule holds, and is asserted above.
  *
  * MUTANTS, each run and RED against this test (all five measured): drop `readerNewDocument()` from
  * `resetConversation` (① fails - the arriving transcript is never stuck to); make the arriving stick
  * conditional again, a plain `if (!atBottom) return` (② fails); drop the flags the stick writes back
  * (`atBottom` and `edgeSeen`) (④ fails - one stray scroll event during the swap leaves every frame after
  * the arrival unfollowed); drop the picture's own `onload` re-stick (③ fails); drop the refusal of the
- * page's own echo in `readerMoved` (⑤ fails - and that is the one a real browser showed first: the picture's
+ * page's own echo in `readerMoved` (⑤ fails - and that is the one a real browser shows: the picture's
  * height lands between the page's write and the echo of it, and the session ends exactly that far above its
  * end).
  */

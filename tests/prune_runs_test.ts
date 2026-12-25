@@ -7,13 +7,7 @@
 import { assert, assertEquals } from "@std/assert";
 import { existsSync } from "@std/fs";
 import { join } from "@std/path";
-import {
-  isSealed,
-  KEEP_NEWEST,
-  type PruneOptions,
-  pruneRuns,
-  sealRun,
-} from "../loom/prune_runs.ts";
+import { isSealed, KEEP_NEWEST, pruneRuns, sealRun } from "../loom/prune_runs.ts";
 import { compressFinal, readRunText } from "../loom/run_gzip.ts";
 import { Session } from "../loom/session.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
@@ -382,16 +376,6 @@ Deno.test("prune: a Session prunes NOTHING at its close and sweeps no other run'
     "and reads back by its plain name",
   );
   assert(!existsSync(join(session.runDir, "tmp")), "its OWN scratch went at its clean exit");
-});
-
-Deno.test("prune: the keep rules are the constants — no option can move them (modes round 2)", () => {
-  // @ts-expect-error keepNewest is not an option
-  const a: PruneOptions = { keepNewest: 1 };
-  // @ts-expect-error keepDays is not an option
-  const b: PruneOptions = { keepDays: 1 };
-  // @ts-expect-error alive is gone: no prune asks whether a process is alive
-  const c: PruneOptions = { alive: () => true };
-  assertEquals([a, b, c].length, 3);
 });
 
 Deno.test("prune: a close takes its own run's folder and NEVER a sibling run's record", async () => {

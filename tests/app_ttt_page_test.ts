@@ -352,8 +352,7 @@ Deno.test("the page: an app that has not answered says so, and an empty board ca
   release();
   await settle();
   // ONE SENTENCE, AND IT IS THE WHOLE OF WHAT THIS PAGE SAYS WHEN IT CANNOT REACH ITS APP: not answering,
-  // and trying again. The paragraph it used to carry — which position the board is showing, and why the
-  // grid is empty — went with the rest of the app's narration (owner, 2026-11-07: `ttt那个app也很啰嗦`).
+  // and trying again.
   assertEquals(
     p.channel(),
     "the app is not answering (the app did not answer) \u2014 retrying in 1s.",
@@ -468,7 +467,7 @@ Deno.test("the page: the opponent's move appears, and it arrives as a re-read", 
   assertEquals(p.cells()[4], "X", "and the human's is still there");
   assertEquals(p.verdict(), "your move");
   // NO COUNT OF QUESTIONS ON THE PAGE (owner, 2026-11-07: nothing about waking): the rules' own `asked`
-  // is still in the state and still what the fold reads — it is simply no longer printed.
+  // is still in the state and still what the fold reads — it is simply not printed.
   assertEquals(p.askedFor().at(-1), "hello", "the change was a RE-READ, not a frame");
   assertEquals(app.decisions, 1, "the agent's own move wakes nobody: it was already asked");
 });
@@ -609,8 +608,8 @@ Deno.test("the page: the app's own Quit ends the page, and a page that is over d
 
 // ── the last read, kept (the page contract, rule 8; card t20261025-051703-9964) ───────────────────────
 //
-// An empty grid is exactly what a game nobody has started looks like, so a reload used to be a page that
-// could not say whether it had lost the position or never had one. Pinned here: the last position is
+// An empty grid is exactly what a game nobody has started looks like, so a reload without the kept read is a
+// page that cannot say whether it has lost the position or never had one. Pinned here: the last position is
 // painted before any answer, the paint asks for NO MOVE (a painted position is a picture, not a turn), a
 // failed read leaves it standing, and another session's page paints nothing.
 

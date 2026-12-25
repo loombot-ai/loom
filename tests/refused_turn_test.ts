@@ -149,11 +149,11 @@ const archive = (logDir: string, n: number) =>
   JSON.parse(Deno.readTextFileSync(join(logDir, "trace", `quarantined-${n}.jsonl`)).trim());
 
 // ---------------------------------------------------------------------------------------------------
-// THE WEBARENA LOOPS, replayed. The model called `workers.playwright.submit_final_answer` as a direct
-// tool; loom answered "unknown tool"; Converse checks every `toolUse.name` in the HISTORY against
-// `[a-zA-Z0-9_-]+`. Its refusal names the field with a 1-BASED path (`messages.18.member.content.2` =
-// wire 17, block 1, measured 2026-12-19). The old repair read it 0-based, "repaired" the tool RESULT
-// with a placeholder of a placeholder, and looped: 5,347 and 5,309 refusals in two benchmark runs.
+// A BAD TOOL NAME IN THE HISTORY, replayed. Converse checks every `toolUse.name` in the HISTORY against
+// `[a-zA-Z0-9_-]+`, and a model can call `workers.playwright.submit_final_answer` as a direct tool. Its
+// refusal names the field with a 1-BASED path (`messages.18.member.content.2` = wire 17, block 1, measured
+// 2026-12-19); a repair that read it 0-based would "repair" the tool RESULT with a placeholder of a
+// placeholder, and loop.
 
 const DOTTED = "workers.playwright.submit_final_answer";
 /** Converse's measured refusal for an illegal `toolUse.name`, 1-based as the service writes it. */

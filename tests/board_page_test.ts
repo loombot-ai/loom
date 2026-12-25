@@ -16,26 +16,15 @@
 //     the one thing this page may NOT do about an address: assign to `location`, which navigates and takes
 //     the board with it.
 //   * AND IT SAYS WHAT HAPPENED TO ITS OWN CHANNEL. A request may fail; a page may not be SILENT about it —
-//     measured on a phone (2026-10-21), the chrome drew and NOTHING under it did, which is exactly what a
-//     board with nothing on it looks like. `#channel` and the list's placeholder carry the states between
+//     a page whose chrome draws and NOTHING under it looks exactly like a board with nothing on it.
+//     `#channel` and the list's placeholder carry the states between
 //     them (connecting, open, not answering, over), a failed read is retried by itself on a ladder, and an
 //     EMPTY BOARD and a page that never reached the app never sound alike.
 //
-// **THE PAGE HAS NO SOCKET ANY MORE** (card t20261024-022904-fb60): its data is one `fetch` to `__event`,
-// and the fixture below ANSWERS that request instead of pushing a frame down a socket. Two consequences for
-// this file, both said rather than hidden:
-//
-//   * A TEST THAT DROVE THE PAGE BY PUSHING A FRAME now drives it the way something arriving really does:
-//     the app's answer carries the new state (`p.connect({showing})`), or the page is told to re-read
-//     (`p.changed({…})`), which is the one `postMessage` the panel sends for a push. THE ASSERTIONS ARE
-//     UNCHANGED — what the card, the filter, the detail and the note say.
-//   * ONE TEST'S SUBJECT CEASED TO EXIST: "a page served WITHOUT a token says so, and dials nothing at all".
-//     There is no token in this contract. What it guarded — a page that cannot reach its app says so where a
-//     person is looking, and does not look like an empty board — is kept by "connecting, open, then NOT
-//     ANSWERING" (both places, the words, the ladder) and by "an EMPTY board and a page that never
-//     connected", and the half of it that was about a refused CREDENTIAL is now the "a verb pressed while
-//     the app is not answering is SAID" test below. Nothing else in it was replaced, and nothing is claimed
-//     to be.
+// **THE PAGE HAS NO SOCKET** (card t20261024-022904-fb60): its data is one `fetch` to `__event`, and the
+// fixture below ANSWERS that request. Something arriving drives the page the way it really does: the app's
+// answer carries the new state (`p.connect({showing})`), or the page is told to re-read (`p.changed({…})`),
+// which is the one `postMessage` the panel sends for a push.
 //
 // READ THE BOARD, not the page, is the design (the record's own words): one parser, no second
 // implementation. `rules.ts` imports `tasks.ts`, and the page has no path, no fetch and no parser at all.
@@ -353,12 +342,9 @@ Deno.test("board rules: a SELECTION is state — `ready` hands it back, and that
     assertEquals(remember(first.id, pointed, dir).showing, first.id);
     assertEquals(remember(null, pointed, dir).showing, null, "back to the list is a choice too");
     // ...AND THE RULE THAT FOLDS IT SENDS NOTHING, which is a DECISION and not an omission
-    // (t20261009-193432-d5f1). THIS COMMENT USED TO GIVE THE WRONG REASON — "`app_mcp.ts` delivers a
-    // rule's actions to EVERY browser, so an action here would move a second tab", with the flip offered
-    // as the alternative. Since the reply/push split a rule's frame is an ANSWER: written inside
-    // `onFrame`, it carries the asking request's `reply` id and reaches ONLY the page that asked. So
-    // `actions` here would reach this page, which has already moved, and nobody else — the flip is not
-    // available, rather than merely unwanted. What keeps a click local is that the rule writes NO FRAME
+    // (t20261009-193432-d5f1). A rule's frame is an ANSWER: written inside `onFrame`, it carries the asking
+    // request's `reply` id and reaches ONLY the page that asked. So `actions` here would reach this page,
+    // which has already moved, and nobody else. What keeps a click local is that the rule writes NO FRAME
     // AT ALL, which is what this assertion pins; the two kinds of frame are stated once, in rules.ts
     // above `event()`.
     // (IT NAMES THE TWO PARTS THAT MOVED, which is the other half of the same answer: `shown` and the card
@@ -1292,8 +1278,8 @@ Deno.test("board page: the agent can point it at ONE task, and it arrives as a R
   assertEquals(p.els("detail").hidden, false, "the detail opens, as a click on the row would");
   assertEquals(p.els("list").hidden, true);
   assertStringIncludes(p.els("detail").text(), String(want.title));
-  // **TWO REQUESTS, AND BOTH ARE READS**: the list (whose frame no longer carries a body) and then the card
-  // the frame says to show. The old number here was one, because the frame carried the brief itself.
+  // **TWO REQUESTS, AND BOTH ARE READS**: the list (whose frame does not carry a body) and then the card
+  // the frame says to show.
   assertEquals(p.attempts(), before + 2, "the list, then the card the frame said to show");
   assertEquals(p.asked()[p.attempts() - 1], { event: "card", data: { id: want.id } });
 
@@ -1846,7 +1832,7 @@ Deno.test("board page: a card's markdown is DRAWN, and the record's own text is 
 /**
  * **THE TWO FAILURES THIS CHANGE COULD HIDE, PINNED BY A TEST EACH.**
  *
- * The first is a detail that stops following its card: the list's frame no longer carries a body, so a
+ * The first is a detail that stops following its card: the list's frame does not carry a body, so a
  * re-read of the LIST says nothing about what the open CARD now says — and a page that only re-read the
  * list would show a brief that is frozen at the moment somebody clicked it. The second is a search the app
  * could not answer, drawn as a search that found nothing: an empty list is exactly what a failed read looks

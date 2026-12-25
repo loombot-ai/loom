@@ -120,7 +120,7 @@ Deno.test("home: loombot with HOME removed refuses to start — exit 2, one line
         join(root, "loombot", "main.ts"),
         "--port",
         port,
-        // NO `--provider` and no separator any more (2026-10-05), and nothing to name here anyway: this
+        // NO `--provider` and no separator, and nothing to name here anyway: this
         // child has no HOME, so there is no config file it could read a model out of.
       ],
       dir,

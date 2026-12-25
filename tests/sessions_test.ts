@@ -286,8 +286,8 @@ Deno.test("runDir: per run, and beside the conversation when there is one", asyn
 });
 
 Deno.test("runDir: the run folder is CREATED exclusively - a name another run holds gets a suffix, never shared", async () => {
-  // Two processes on one session, or a /restart inside one second, used to get the same `run-<stamp>` and
-  // share it: one's release compressed the other's live trace, and one's seal marked the other prunable.
+  // Two processes on one session, or a /restart inside one second, ask for the same `run-<stamp>`; shared,
+  // one's release would compress the other's live trace, and one's seal would mark the other prunable.
   const ws = await scratchDir("loom-rundir-excl-");
   const convo = sessionPath(join(ws, ".loom", "sessions", "work", CONVO), ws);
   const folder = join(ws, ".loom", "sessions", "work");
@@ -362,7 +362,7 @@ Deno.test("name: the first request is the name, stored WITH its source, and a re
     { role: "assistant" as const, from: "agent" as const, content: "on it" },
   ];
   appendSession(file, msgs);
-  // FROM THE FIRST REQUEST, not the last: the row used to relabel itself as work moved on, which made two
+  // FROM THE FIRST REQUEST, not the last: a row that relabelled itself as work moved on would make two
   // sessions in one directory drift toward the same words.
   assertEquals(sessionName(file, msgs)?.name, "fix the flaky test");
   // MATERIALIZED, once, with WHERE IT CAME FROM — the field a summarizer added later must respect, and the
@@ -453,9 +453,6 @@ const NAME_CASES: { parts: (string | typeof IMAGE)[]; name: string; why: string 
 Deno.test("name: a throwaway line is not a name — the search goes on to the first request with substance", async () => {
   // THE RULE IS `provenance.ts` `hasSubstance`, and these are its cases: punctuation, a single acknowledgement
   // (English and Chinese), a continuation, a picture with no words — each of them skipped rather than stored.
-  // Measured before it (2026-11-09, `a4ae36b`+): `deriveName("好的")` and `deriveName("ok")` returned
-  // themselves, so a 45-turn session was called `好的` for its whole life; and a session begun with `..` read
-  // `(unnamed)` — the row's name being the FIRST REQUEST whatever that request happened to be.
   //
   // THE ASSERTION IS TWO-SIDED ON PURPOSE: `sessionName` is the rule, `listSessions` is the row `row.json`
   // records beside the conversation, and the card's trap is exactly a rule that changes and leaves the row
@@ -577,8 +574,8 @@ Deno.test("sessions: listSessions describes each conversation well enough to pic
   await new Promise((r) => setTimeout(r, 20));
   await Deno.writeTextFile(
     `${dir}/newer/conversation.jsonl`,
-    // A PERSON typing "[loom] …" is still a person, and can label a session (it used to be skipped as
-    // the harness by its first six characters — who-wrote-this-message-is-a-field §1).
+    // A PERSON typing "[loom] …" is still a person, and can label a session: who wrote a
+    // message is a field, not its first six characters (who-wrote-this-message-is-a-field §1).
     JSON.stringify({ role: "user", from: "human", content: "[loom] fix the 429" }) + "\n",
   );
 
@@ -614,9 +611,8 @@ Deno.test("sessionPath: there is no bad usage left to turn into one line", () =>
 });
 
 Deno.test("cli: an unknown flag FAILS, exit 2", async () => {
-  // A capability flag that fails open is the one typo that must never be silent. Measured the moment
-  // `--no-allow-run` became `--no-repl-sh`: the old spelling was accepted, ignored, and the run
-  // proceeded WITH subprocesses enabled — the opposite of what whoever typed it wanted. Same shape for
+  // A capability flag that fails open is the one typo that must never be silent: `--no-allow-run`
+  // accepted and ignored would run WITH subprocesses enabled — the opposite of what whoever typed it wanted. Same shape for
   // every other flag (`--max-stepz` would mean no step budget at all).
   const workdir = await scratchDir("loom-flag-");
   const script = join(workdir, "script.json");
@@ -802,10 +798,9 @@ Deno.test("session: a run killed mid-turn keeps its transcript", async () => {
 });
 
 Deno.test("runDir: ONE answer for every spelling of the session flag", async () => {
-  // The finding's second half. This used to key on the FILENAME matching `conversation.jsonl`, so a
-  // `--session ./notes.jsonl` run put its traces and logs in `.loom/runs` while a normal session kept
-  // them beside the conversation — two answers to "where are the logs", which is what having a session
-  // at all was supposed to remove.
+  // Keyed on the FILENAME matching `conversation.jsonl`, a `--session ./notes.jsonl` run would put its
+  // traces and logs in `.loom/runs` while a normal session keeps them beside the conversation — two
+  // answers to "where are the logs", which is what having a session at all is supposed to remove.
   const ws = await scratchDir("loom-rundir2-");
   const elsewhere = join(ws, "outside", "notes.jsonl");
   assertEquals(

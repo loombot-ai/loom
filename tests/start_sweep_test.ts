@@ -419,13 +419,9 @@ Deno.test("start sweep: a start that runs out of budget leaves the sweep running
   // THE BOUNDED WAIT — C4's whole point: the start pays its budget and not the sweep's LENGTH, and what
   // it leaves behind still finishes the removal.
   //
-  // THE BUDGET IS SET, NOT RACED. This used to run on the shipped 300 ms and then assert "the whole
-  // sweep took longer than the budget, or this measured nothing" — a premise about THIS FILESYSTEM, and
-  // the comment above it promised "~0.5-0.7 s to remove". Measured 2026-10-06 warm: the same
-  // ~8,000-file removal took 42 ms, so the test failed with "held the start 304 ms; the whole sweep
-  // took 346 ms" — on a machine that was too fast for its own fixture. A 0 ms budget cannot have
-  // finished any removal that is not instantaneous, which is a fact about the budget and not about
-  // the disk.
+  // THE BUDGET IS SET, NOT RACED: "the whole sweep took longer than the shipped 300 ms" is a premise about
+  // THIS FILESYSTEM (warm, an ~8,000-file removal can take 42 ms). A 0 ms budget cannot have finished any
+  // removal that is not instantaneous, which is a fact about the budget and not about the disk.
   const root = await scratchDir("loom-startsweep-big-");
   const plant = async (name: string) => {
     const dead = await deadRunDir(root, name, 999_999);

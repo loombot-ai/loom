@@ -1,26 +1,17 @@
 // THE RUN FOLDER SHAPES A DOOR MAKES, AND WHETHER ANY OF THEM CAN BE UPLOADED (`t20261019-051424-28aa`).
 //
-// THE FINDING, AS FILED: a run kept under `.loom/runs/<run>` cannot be uploaded at all, and nothing would
-// notice. MEASURED 2026-10-19 (a scratch workdir with consent, a real `Rollout` that really compacted, a
-// stand-in service on loopback), and the measurement is more specific than the filing in two ways:
+//   * A run kept genuinely outside `.loom` — `--session /tmp/notes.jsonl` keeps its runs beside that file —
+//     UPLOADS: `keyOf` names it by its own folder name and the route's `-` session slot takes it.
+//     `<workdir>/.loom/runs/<run>` is INSIDE `.loom` and has no SESSION, so its key has no session level and
+//     the run's slot is the run folder's name.
+//   * `run.json` is what makes a folder a run AT ALL: `segments.ts` `runFolderOf` is asked before anything
+//     else, so a run with no conversation of its own needs one too, or it has no segments to send.
 //
-//   * THE SHAPE IS NOT "A RUN OUTSIDE `.loom`". A run kept genuinely outside it — `--session /tmp/notes.jsonl`
-//     keeps its runs beside that file — UPLOADS: `keyOf` names it by its own folder name and the route's `-`
-//     session slot takes it. The shape that could not be uploaded was `<workdir>/.loom/runs/<run>`, which is
-//     INSIDE `.loom` and has no SESSION: its key kept a `runs` level, so `routeKeyOf` answered null, `put`
-//     threw before a socket was opened, and the capture reported `failed` — a word that reads as a transport
-//     fault rather than as the shape of the run.
-//   * TWO THINGS WERE WRONG, NOT ONE. Besides that fold, `session.ts` wrote `run.json` only when the run had
-//     a conversation file, and `run.json` is what makes a folder a run AT ALL: `segments.ts` `runFolderOf` is
-//     asked before anything else, so a run with no conversation of its own had no segments to send.
-//
-// AND NOTHING WAS VISIBLE FROM EITHER SIDE. Read off that same run's own folder, the account said the
-// segment would be stored ("1 message(s), 4011 characters"); the run's log said `failed`; the page a person
-// looks at simply held fewer runs than there were. `tests/trace_sink_test.ts` pins the whole chain, but only
-// for the session shape both real doors make — so a door that produced any other shape uploaded nothing and
-// no test went red. That is what this file is for: the property, asserted on the run folders the DOOR's own
-// functions choose (never on a hand-built folder, which is exactly what would keep it green), plus the one
-// end-to-end drive of the shape that used to be silent.
+// A shape that cannot upload is visible from neither side: the run's log says `failed`, a word that reads as
+// a transport fault, and the page a person looks at simply holds fewer runs. `tests/trace_sink_test.ts` pins
+// the whole chain, but only for the session shape both real doors make. That is what this file is for: the
+// property, asserted on the run folders the DOOR's own functions choose (never on a hand-built folder, which
+// is exactly what would keep it green), plus one end-to-end drive of the `.loom/runs` shape.
 import { gzipForStore } from "../loom/trace_gzip.ts";
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { basename, dirname, join, relative } from "@std/path";
@@ -172,9 +163,9 @@ Deno.test({
       }
       const rel = relative(run, archive);
 
-      // (1) THE KEY. This is the fold that used to be unnameable: `runs/run-x/root/trace/history-1.jsonl`
-      // was refused by `routeKeyOf`, and the run uploaded nothing. The rule is the route's own: a run with no
-      // session has no session level, so the run's slot is the run folder's name and nothing else.
+      // (1) THE KEY: `runs/run-x/root/trace/history-1.jsonl` has to be a key `routeKeyOf` reads. The rule is
+      // the route's own: a run with no session has no session level, so the run's slot is the run folder's
+      // name and nothing else.
       assertEquals(await runFolderOf(archive), run, `${archive} is not inside a run folder`);
       const key = keyOf(workdir, run, rel);
       assertEquals(
@@ -244,16 +235,14 @@ Deno.test({
 
 // ── THE PROPERTY: EVERY RUN FOLDER THE DOOR CAN CHOOSE IS ONE THAT CAN BE UPLOADED ─────────────────────
 //
-// This is the test that goes red if a door starts producing a run shape nothing can upload, which is what
-// the card asked for and what nothing in this suite did before: the folders below are the DOOR's own
-// answers (`sessionPath` then `runDir`), reached through the same two functions `session.ts` calls, and
-// every one of them is asked for a key the route can read back. A hand-built `.loom/runs/run-x` would have
-// kept the old fold green; these cannot.
+// This is the test that goes red if a door starts producing a run shape nothing can upload: the folders
+// below are the DOOR's own answers (`sessionPath` then `runDir`), reached through the same two functions
+// `session.ts` calls, and every one of them is asked for a key the route can read back. A hand-built
+// `.loom/runs/run-x` would stay green whatever the door does; these cannot.
 //
-// The relative spellings are here on purpose: they were the second half of the same bug, and they were
-// MEASURED — `--session .loom/sessions/notes.jsonl` from the workdir put its run in
-// `<workdir>/.loom/sessions/run-<stamp>` (among the session folders, which is the thing `runDir`'s
-// exception exists to prevent) because it compared a relative folder with an absolute one. The workdir is
+// The relative spellings are here on purpose: a `runDir` that compared a relative folder with an absolute
+// one would put the run of `--session .loom/sessions/notes.jsonl` in `<workdir>/.loom/sessions/run-<stamp>`,
+// among the session folders, which is the thing `runDir`'s exception exists to prevent. The workdir is
 // `Deno.cwd()` so a relative path names the directory the person meant — no `chdir`, which in a parallel
 // suite is everyone's state.
 Deno.test("every spelling of the session flag reaches a run folder whose key the route can read back", async () => {

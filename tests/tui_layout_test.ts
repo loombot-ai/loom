@@ -198,8 +198,7 @@ Deno.test("cli: the prompt marker is constant; busy is a word in the status row"
 });
 
 Deno.test("status: the row is built, never truncated", async () => {
-  // formatStatus used to take a width and cut the line to `width - 1`. Same bug, same fix: it is one
-  // of the rows ink wraps, so ink counts it.
+  // formatStatus takes no width: it is one of the rows ink wraps, so ink counts it.
   const { formatStatus } = await import("../loom/cli/status.ts");
   const wide = {
     repls: 4,
@@ -225,8 +224,7 @@ Deno.test("status: the row is built, never truncated", async () => {
 Deno.test("retry: the backoff notice is grey", async () => {
   // Ten retries at full contrast read as ten errors. It is machinery, so it is dim — and it must stay
   // on stderr, where gym runs can still see it. Observed on the notice backoffMs actually
-  // PRINTS, and on the module graph retry.ts loads — it used to slice retry.ts's text from its first
-  // `console.error(` and search for the escape codes and an import line.
+  // PRINTS, and on the module graph retry.ts loads.
   const { backoffMs } = await import("../loom/providers/retry.ts");
   const said: string[] = [];
   const real = console.error;
@@ -291,9 +289,9 @@ Deno.test("tui: <Static> is never unmounted — the pager is a SIBLING, not a re
 });
 
 Deno.test("store: two sends in one held turn both draw as queued, and each draws once after the drain", async () => {
-  // The bug the old single echo had: `session.send` pushes onto the root's input queue, drained at the
-  // next turn boundary, and the echo held ONE string — so a second send overwrote the first, which was
-  // then on screen nowhere until the drain. Now the store draws the root's own `queuedInputs`.
+  // `session.send` pushes onto the root's input queue, drained at the next turn boundary, so the store draws
+  // the root's own `queuedInputs`: an echo holding ONE string would let a second send overwrite the first,
+  // which would then be on screen nowhere until the drain.
   //
   // A REAL root, its first provider call held on a gate so the turn stays in flight; wired through the
   // same `observe` main.ts uses, and `refresh()` after each send exactly as `submit` does.

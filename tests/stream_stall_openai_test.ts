@@ -47,7 +47,7 @@ Deno.test({
       const root = begin(rollout, "probe");
       const by = Date.now() + 15_000;
       while (Date.now() < by && !answered(root)) await new Promise((r) => setTimeout(r, 20));
-      // A HANG IS A HANG. Falling out of that loop used to be read by the next line as a wrong answer —
+      // A HANG IS A HANG. Falling out of that loop is not a wrong answer —
       // "the handoff does not say late start" — about a turn that never handed anything off, which is a
       // claim the test cannot make and a reviewer cannot check. 15 s is a hang detector with ~15x the
       // room this turn needs, not a bound the product is being held to.
@@ -101,7 +101,7 @@ Deno.test({
       const root = begin(rollout, "probe");
       const by = Date.now() + 15_000;
       while (Date.now() < by && !answered(root)) await new Promise((r) => setTimeout(r, 20));
-      // A HANG IS A HANG. Falling out of that loop used to be read by the next line as a wrong answer —
+      // A HANG IS A HANG. Falling out of that loop is not a wrong answer —
       // "the handoff does not say late start" — about a turn that never handed anything off, which is a
       // claim the test cannot make and a reviewer cannot check. 15 s is a hang detector with ~15x the
       // room this turn needs, not a bound the product is being held to.
@@ -123,7 +123,7 @@ Deno.test({
 
 /**
  * THE onRefused WIRING, through the real agent loop: `agent.ts` hands the watchdog's refusal counter to
- * `generate`. Without it the provider has nowhere to report a 503 and the turn fails with the old
+ * `generate`. Without it the provider has nowhere to report a 503 and the turn fails with
  * "no answer came back (a slow model or a lost connection)" — the apex symptom.
  */
 Deno.test({
@@ -152,7 +152,7 @@ Deno.test({
       const root = begin(rollout, "probe");
       const by = Date.now() + 15_000;
       while (Date.now() < by && !answered(root)) await new Promise((r) => setTimeout(r, 20));
-      // A HANG IS A HANG. Falling out of that loop used to be read by the next line as a wrong answer —
+      // A HANG IS A HANG. Falling out of that loop is not a wrong answer —
       // "the handoff does not say late start" — about a turn that never handed anything off, which is a
       // claim the test cannot make and a reviewer cannot check. 15 s is a hang detector with ~15x the
       // room this turn needs, not a bound the product is being held to.

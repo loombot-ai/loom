@@ -201,19 +201,16 @@ Deno.test("forceTxt: insisting on text is refused for anything `classify` does n
   await Deno.remove(workdir, { recursive: true });
 });
 
-// **THE REAL FILE, NOT A HAND-BUILT ONE** (2026-11-28). The first version of this test built an MPO out of hex and
-// failed - and the fixture, not the function, was wrong: its segment lengths were guessed, so the walk landed on
-// `FF 01` (TEM) and then on bytes that are no marker at all, and `singleFrameJpeg` correctly refused to cut a file
-// it could not read. A fixture whose lengths you had to guess is not evidence. `fixtures/real-mpo.jpg` is an
-// iPhone 13 Pro Max photo - 4,519,311 bytes - that produced the real 400:
+// **THE REAL FILE, NOT A HAND-BUILT ONE**. A fixture whose segment lengths are guessed is not evidence: its walk
+// lands on bytes that are no marker at all, and `singleFrameJpeg` correctly refuses to cut a file it cannot
+// read. `fixtures/real-mpo.jpg` is an iPhone photo that produced the real 400:
 //
 //   "The declared image MIME type (image/jpeg) does not match the actual image format (mpo);
 //    the image_url data URL must declare the real image format."
 //
 // Its segment walk, measured 2026-11-28: E0 len 20 "JFIF", E1 len 34457 "Exif", **E2 len 88 "MPF\0"**, E2 len 552
 // "ICC_", EA len 766 "AROT", DB len 132, DD len 4, C0 len 17, C4 len 418, SOS at 36474 (len 12, scan at 36488).
-// The first frame ends at 4,148,630 and the file runs on to 4,484,830 - the second picture. (Before the Exif
-// segment was removed the same two numbers were 4,183,111 and 4,519,311.)
+// The first frame ends at 4,148,630 and the file runs on to 4,484,830 - the second picture.
 const REAL_MPO = new URL("./fixtures/real-mpo.jpg", import.meta.url);
 
 Deno.test("an MPO is recognised, and only its first picture is sent", async () => {

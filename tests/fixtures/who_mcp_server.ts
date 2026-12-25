@@ -3,7 +3,7 @@
  *
  * A DENO PEER, and not a wrapper over `@modelcontextprotocol/sdk`: loom's client IS that SDK
  * (loom/mcp.ts), so a fixture built on it would test the SDK against itself. The wire below is written
- * out by hand instead. Ported from `who_mcp_server.py`, which it replaces.
+ * out by hand instead.
  *
  * argv[1] is what `who` answers, which is the whole point: `mini_mcp_server.ts` proves the plumbing,
  * and this one proves WHOSE plumbing — two agents may each mount a server called `tally`, and a test
@@ -13,8 +13,7 @@
  * server DIED with its owner: the connection going out of a registry is a harness-side claim, a pid
  * that is gone is the process actually being reaped.
  *
- * The envelope is compact (JSON.stringify) where the Python file used json.dumps's spaced form: every
- * line is parsed, and no test reads these bytes back.
+ * The envelope is compact (JSON.stringify): every line is parsed, and no test reads these bytes back.
  *
  *   deno run -A who_mcp_server.ts <who> [pidfile]
  */

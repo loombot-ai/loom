@@ -293,9 +293,8 @@ Deno.test("package: the pinned Deno version is declared once, and the refusal na
 });
 
 /**
- * NOBODY RESTATES THE PIN. The workflow used to carry `deno-version: v2.9.7` - a second declaration, in
- * the one file that decides what the released binaries EMBED - and install.sh cannot read deno.json at
- * all, so it reads the version out of the verified tarball instead. What is checked here is the shape of
+ * NOBODY RESTATES THE PIN. The workflow decides what the released binaries EMBED, and install.sh cannot read
+ * deno.json at all, so it reads the version out of the verified tarball instead. What is checked here is the shape of
  * that: they READ it, and neither carries the number.
  */
 Deno.test("package: the workflow and install.sh read the pin instead of naming a version", async () => {

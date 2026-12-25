@@ -273,7 +273,7 @@ Deno.test("board tools: README.md teaches the declared door, not the send door",
   // THE DECLARED DOOR, TAUGHT:
   assertStringIncludes(skill, "workers.board.select({ id", "the select call is taught");
   assertStringIncludes(skill, "workers.board.refresh()", "the refresh call is taught");
-  // THE SEND DOOR, GONE — both spellings the old lines were written in:
+  // THE SEND DOOR, NOT TAUGHT — in either spelling:
   for (
     const door of [
       'send({ action: "select"',

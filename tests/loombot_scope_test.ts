@@ -36,7 +36,7 @@ async function fixture(
 ): Promise<{ root: string; home: string; scope: string; script: string }> {
   const root = await scratchDir(prefix);
   // HOME is NOT the scope here, which is the whole point: every path assertion below would pass by accident
-  // if it were, since that is exactly what loombot used to do.
+  // if it were.
   const home = join(root, "home");
   const scope = join(root, "serve");
   // A SIBLING WHOSE NAME STARTS WITH THE SCOPE NAME, for the oldest bug a prefix check has: without the
@@ -58,7 +58,7 @@ function spawnLoombot(opts: {
   port: number;
   extra?: string[];
 }): Deno.ChildProcess {
-  // THE MODEL COMES FROM THIS HOME'S CONFIG FILE (2026-10-05): loombot has no --provider any more, so a
+  // THE MODEL COMES FROM THIS HOME'S CONFIG FILE: loombot has no --provider, so a
   // hermetic run is an ENTRY, written where the child will read it, and the entry's name is the file's
   // `default` - nothing is passed on the command line for it.
   scriptedProvider(opts.home, opts.script);
@@ -162,10 +162,9 @@ Deno.test("scope: loombot serves the folder it was STARTED IN, and every session
     assert(await upWithin(port, deviceId), "loombot came up and answered an authenticated request");
     const cookie = await signIn("http://127.0.0.1:" + port, deviceId);
 
-    // THE WORKDIR, ASKED THE WAY A PAGE ASKS IT NOW. The grant used to be stated on `/` in one sentence
-    // (`#grant`) and stopped on 2026-10-22, when `/` became the session document — the same document the relay
-    // client serves, which has no directory of this machine to name. `GET /apis/server` still answers
-    // `scope` to a loopback caller, which is what a page reads it from.
+    // THE WORKDIR, ASKED THE WAY A PAGE ASKS IT. `/` is the session document — the same document the relay
+    // client serves, which has no directory of this machine to name. `GET /apis/server` answers `scope` to a
+    // loopback caller, which is what a page reads it from.
     const page = await get(port, "/", cookie);
     assertEquals(page.status, 200);
     assert(
@@ -179,7 +178,7 @@ Deno.test("scope: loombot serves the folder it was STARTED IN, and every session
       "and the scope it serves is the directory it was started in",
     );
 
-    // A PATH IN THE BODY IS NOT READ. This is what replaced the confinement check: there is no path to
+    // A PATH IN THE BODY IS NOT READ. There is no path to
     // confine, so a body naming HOME starts a session in the WORKDIR, and the row says so.
     const made = await post(
       port,
@@ -612,10 +611,9 @@ Deno.test("scope: the INSTALLED loombot scopes itself to the CALLER cwd, not the
       "the installed loombot came up: " + said.trim().slice(0, 600),
     );
     const cookie = await signIn("http://127.0.0.1:" + port, deviceId);
-    // WHAT THE WORKDIR IS, asked the way a page can still ask it: `GET /apis/server` answers `scope` to a
-    // loopback caller. The page at `/` used to SAY it (`#grant`, "this session may read and write X") and
-    // stopped on 2026-10-22, when `/` became the session document — the same document the relay client
-    // serves, which has no directory of this machine to name.
+    // WHAT THE WORKDIR IS, asked the way a page asks it: `GET /apis/server` answers `scope` to a loopback
+    // caller. `/` is the session document — the same document the relay client serves, which has no
+    // directory of this machine to name.
     const info = await get(port, "/apis/server", cookie);
     assertEquals(
       info.json.scope,

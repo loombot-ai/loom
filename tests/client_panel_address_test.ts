@@ -137,7 +137,7 @@ Deno.test("client: the device comes from the PATH, and a store that says otherwi
     "and again, from the address, with no store consulted between",
   );
   // ① THE MUTANT: a store that still holds a device, and a page that would rather believe it. Every spelling
-  // the old design used is written, and none of them may win over the address.
+  // a stored device can have is written, and none of them may win over the address.
   globalThis.localStorage.setItem(LEGACY_DEVICE_KEY, B);
   globalThis.sessionStorage.setItem(LEGACY_DEVICE_KEY, B);
   assertEquals(client.deviceHeld(), A, "a store answered for the address");
@@ -256,9 +256,7 @@ Deno.test("client: a page holding nothing but its ADDRESS mints from the cookie,
     client.startRemote();
     // ONE WAIT FOR BOTH FACTS: the two asks have gone out AND the lease the second one mints is in the
     // store. `until` is the suite's poll - it returns the moment both hold, and its ceiling (the 60 s
-    // default) is a hang detector rather than a delay. What stood here was a promise AND a poll: the asks
-    // resolved a promise raced against a 10 s timer, and then a second wait watched the store, which
-    // raised this test's wait from the ~1 s the old 200 x 5 ms poll cost to 10 s when either fact was late.
+    // default) is a hang detector rather than a delay.
     await until(
       "the page's two asks and the lease the second one mints",
       () =>

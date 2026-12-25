@@ -231,8 +231,8 @@ const specLink = (html: string) =>
 
 Deno.test("file viewer: CommonMark 6.2 emphasis examples", () => {
   // The fixture names what is skipped and why. This renderer joins a paragraph's lines with a space, so the
-  // spec's line break inside a paragraph is a space on the expected side; nothing else is changed. 353 is no
-  // longer skipped: the old list marker took the no-break space after a star as a bullet; the parser does not.
+  // spec's line break inside a paragraph is a space on the expected side; nothing else is changed. 353 is not
+  // skipped: the no-break space after a star is not a list marker.
   const failed: string[] = [];
   for (const [n, md, html] of EMPHASIS_EXAMPLES) {
     const got = specLink(markdownHtml(md));
@@ -309,7 +309,7 @@ Deno.test("file viewer: an image is an <img>, and a WORKSPACE one waits for the 
 /**
  * A URL THE BROWSER READS AS javascript: LOSES ITS href, however it is spelled. The WHATWG parser strips a
  * leading C0 control, so `\x01javascript:alert(1)` IS a javascript: URL (`new URL(...)` says so below), and
- * the old denylist-after-trim() emitted it verbatim into an href on loombot's origin.
+ * a denylist checked after trim() would emit it verbatim into an href on loombot's origin.
  */
 Deno.test("file viewer: a scheme hidden behind a C0 control or a tab is still refused", () => {
   for (

@@ -1,6 +1,6 @@
 // THE FRONT-MATTER GUARD, AND WHAT IT IS FOR: every entry file in a library root must carry EVERY field its
 // own front matter declares after `deno fmt` has been over it. A `description` holding a bare `: ` is the
-// shape that breaks that, and it breaks it QUIETLY — measured 2026-10-19 in three readings of one file
+// shape that breaks that, and it breaks it QUIETLY — in three readings of one file
 // (card `t20261019-121452-8e5a`, and the mechanism is written out in `loom/library/AGENT.md`):
 //
 //   1. as written, `deno fmt --check` is RED — `Found 1 not formatted file` — which is the one reading a
@@ -183,10 +183,9 @@ Deno.test("library front matter: red as written, still red after deno fmt indent
 });
 
 Deno.test("library front matter: kind and a long description are not required, and every entry's as_of is", () => {
-  // `kind` IS NOT REQUIRED, and that is a decision — a plainer one since the rename (card
-  // t20261108-193153-57a1): nothing declares one (0 of 481 entry files, measured 2026-10-19) and no reader
-  // reads one - `kind` in `tools/library_inventory.ts` included. The KIND used to live in the file name;
-  // now it lives nowhere, and `description` is what a reader selects on.
+  // `kind` IS NOT REQUIRED, and that is a decision (card t20261108-193153-57a1): nothing declares one and no
+  // reader reads one - `kind` in `tools/library_inventory.ts` included - and `description` is what a reader
+  // selects on.
   assertEquals(
     frontMatterProblems(entry(["name: e", "description: d", "as_of: 2026-11-08"])),
     [],
@@ -216,10 +215,8 @@ Deno.test("library front matter: kind and a long description are not required, a
     ).some((m) => m.includes("more than one line")),
     "a block-scalar description is one finding",
   );
-  // `as_of` IS REQUIRED OF EVERY ENTRY (owner, 2026-11-08; card t20261108-193153-57a1): it is the date the
-  // person maintaining the entry last checked it and still agreed with it. The rule used to be
-  // "optional on one file name and required on the other", and the file names are gone - so the case that
-  // used to assert NO findings for an undated entry is now the case that asserts exactly one.
+  // `as_of` IS REQUIRED OF EVERY ENTRY (card t20261108-193153-57a1): it is the date the person maintaining
+  // the entry last checked it and still agreed with it, so an undated entry is exactly one finding.
   assert(
     frontMatterProblems(entry(["name: e", "description: d"])).some((m) => m.includes("`as_of`")),
     "an entry with no date is a finding, whichever of the two names its file has",

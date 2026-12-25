@@ -81,7 +81,7 @@ const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve,
 const utf8 = (text: string) => new TextEncoder().encode(text);
 
 /**
- * `script(1)` IN THIS PLATFORM'S DIALECT — the one portability fact this harness used to be macOS-only for.
+ * `script(1)` IN THIS PLATFORM'S DIALECT — the one portability fact this harness has.
  *
  *   BSD (macOS)  script -q <file> <command argv...>
  *   util-linux   script -q -c <command, one shell word> <file>
@@ -255,16 +255,14 @@ type Watch = {
  * START THE PROCESS THAT REAPS THIS PTY IF THE TEST PROCESS DIES WITHOUT SAYING GOODBYE.
  *
  * `Pty.close()` is called from every caller's `finally` and covers the three ordinary ends. It covers
- * NONE of the ends that matter most, because a `finally` is code in the process that no longer exists:
- * `deno test` timing out, a lane killed mid-run, a Ctrl-C, a `kill -9` on the runner. MEASURED
- * 2026-11-08 on this machine with this very fixture: SIGKILL the process that opened a pty on the real
- * TUI and `/usr/bin/script -q <dir>/typescript` is still there with `ppid 1` three seconds later,
- * holding the pty and the loom session behind it — five such entries, twelve processes, the oldest
- * fourteen days old, is what `loom --doctor` was reporting.
+ * NONE of the ends that matter most, because a `finally` is code in the process that has died:
+ * `deno test` timing out, a lane killed mid-run, a Ctrl-C, a `kill -9` on the runner. SIGKILL the process
+ * that opened a pty on the real TUI and `/usr/bin/script -q <dir>/typescript` is still there with `ppid 1`
+ * three seconds later, holding the pty and the loom session behind it.
  *
- * TWO MECHANISMS WERE CONSIDERED, and this is the one that cannot miss the crash:
+ * TWO MECHANISMS, and this is the one that cannot miss the crash:
  *
- *   - A PROCESS GROUP, `kill(-pgid)`, is the neat fix and this repo's own notes wanted it
+ *   - A PROCESS GROUP, `kill(-pgid)`
  *     (`loom/proctree.ts`). It IS available — `detached: true` gives the child a group of its own — but a
  *     group still needs somebody ALIVE to send the signal, so it answers the SIGKILL case only together
  *     with a process that outlives the runner.
@@ -329,9 +327,8 @@ export class Pty {
   static async open(opts: PtyOptions): Promise<Pty> {
     const ttyFile = join(opts.cwd, TTY_FILE);
     // AN EARLIER PTY'S FILE NAMES ITS DEVICE, NOT THIS ONE'S: a caller that opens two ptys in one folder
-    // (`atTerminal` four times in one workdir) would read the old file before this shell overwrote it, and
-    // wait for raw mode on — and close the session of — a device that is not this pty's. Measured 2026-12-23:
-    // `tests/sessions_test.ts` timed out "loom never entered raw mode" in 2 of 8 full-suite runs.
+    // (`atTerminal` four times in one workdir) would read the previous file before this shell overwrote it,
+    // and wait for raw mode on — and close the session of — a device that is not this pty's.
     await Deno.remove(ttyFile).catch((e) => {
       if (!(e instanceof Deno.errors.NotFound)) throw e;
     });

@@ -1,6 +1,6 @@
 // loom's EXIT CODE for a throw, through the real `main.ts` as a child process: 2 = the command was wrong,
-// 1 = the run failed (`loom-hq/docs/runner.md` §Exit code). The outer catch used to answer 2 for EVERY throw, so a
-// harness fault in `Session.open` or `session.close()` read as bad usage.
+// 1 = the run failed (`loom-hq/docs/runner.md` §Exit code). Only a usage error answers 2, so a harness fault in
+// `Session.open` or `session.close()` does not read as bad usage.
 //
 // `loom` is a conversation and needs a terminal on stdin, so every case past the parser runs under the pty
 // fixture (tests/fixtures/tui_pty.ts `atTerminal`), which hands back the exit code and stderr. Skipped, said out loud, where no pty can be had.
@@ -21,7 +21,7 @@ const missing = await ptySupport();
 if (missing) console.log("exit-code pty tests SKIPPED: " + missing);
 
 const PRELOADS: Record<string, string> = {
-  // Session.open throws a FAULT whose text is exactly what the old regex matched on — `No such file`,
+  // Session.open throws a FAULT whose text reads like bad usage — `No such file`,
   // `not found`. Only its class says what it is, and it is not a UsageError.
   open: [
     "import { Session } from " + JSON.stringify(sessionUrl) + ";",

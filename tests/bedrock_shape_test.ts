@@ -210,7 +210,7 @@ Deno.test("cache: the point count never exceeds what Bedrock allows", () => {
 Deno.test("cache: every request reads the WHOLE previous request — a point on this tail and on the last one's", () => {
   // The point that matters is the one on the previous request's LAST message: that request wrote its
   // tail there, so this request's read lands on it and only the new messages are billed as a write. A
-  // placement that trails the tail (the old stride of 8) bills everything after its point as full-price
+  // placement that trails the tail (a stride of 8) bills everything after its point as full-price
   // input on EVERY turn — 12% of 19,349 replayed real requests. Walked as a real tool loop, with parallel
   // tool results and a person interjecting, because those change how many wire messages a turn adds.
   const t: ChatMessage[] = [{ role: "system", content: "sys" }, { role: "user", content: "task" }];
@@ -769,7 +769,7 @@ Deno.test({
   },
 });
 
-// ISSUE #5, PART (c) OF #1: once a kind's per-request count is FULL, the prefix changes at the OLDEST
+// Once a kind's per-request count is FULL, the prefix changes at the OLDEST
 // still-sent attachment on every turn, and the tail/previous/stride points all sit after it - so they
 // never read. Measured on Terminal-Bench 2 `financial-document-processor` (6 PDFs, Bedrock's 5-document
 // cap): cache-read share 0.17 with those points, 0.87 with the fourth point pinned to `stableEnd`.

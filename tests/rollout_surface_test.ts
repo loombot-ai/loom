@@ -89,8 +89,8 @@ Deno.test("value: read() returns an Attachment for an image; a template literal 
     workdir,
     provider: new ScriptedProvider([
       { tool: "repl_run", args: { code: "return ['chart:', await read('dot.png'), 'done']" } },
-      // An Attachment is a VALUE, never text: interpolating one is the mistake the old marker string
-      // invited, and it now fails where it was written, naming the list form.
+      // An Attachment is a VALUE, never text: interpolating one fails where it was written, naming
+      // the list form.
       { tool: "repl_run", args: { code: "return `x ${await read('dot.png')}`" } },
       // The option surface is REFUSED by name, and that refusal is what replaced attach()'s "one path"
       // guard: `read` is an ordinary function taking (path, opts), so a second argument IS the bag and an
@@ -281,8 +281,8 @@ Deno.test("value: a PROMOTED value keeps its images, with the labels carrying th
   // the `[attachment N]` labels in the text are what preserve the association.
   //
   // Pinned as a test rather than left as a comment because it is the one place the two delivery paths
-  // differ in SHAPE, and a live model reads the labels correctly (verified against Bedrock, under the old `[img n]`
-  // spelling: "[img 1] was the green triangle, [img 2] the orange square"), so the labels are load-bearing.
+  // differ in SHAPE, and a live model reads such labels correctly (verified against Bedrock), so the labels are
+  // load-bearing.
   const workdir = await scratchDir("loom-promoimg-");
   const png =
     "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8AAAwAB/AF+8wUGAAAAAElFTkSuQmCC";
@@ -765,20 +765,16 @@ Deno.test("prompt: each verb's help is the prompt's text, byte for byte", async 
 });
 
 Deno.test("prompt: every verb that loads or starts is shown as awaitable", async () => {
-  // The drift this closes, and where it came from. All five verbs have ALWAYS been
-  // `async … Promise<string>`, but the prompt awaited only three of them: `module` and `mcp` came from
-  // the old `tools.mount.*` bullets and kept their `await`, while `agent` and `shell` arrived from the
-  // separate `workers.*` section in the rename (2affed9) and kept their wording, which had none. The
-  // 2026-09-23 regrouping preserved each bullet verbatim — motivation intact, prefixes inconsistent.
+  // All five verbs are `async … Promise<string>`, so the prompt shows every one of them awaited.
   //
   // Why it is worth a test rather than a proofread. This is the failure `verbspecs.ts` declares `async`
-  // to prevent, in the one section that had no guard: un-awaited, the mount still HAPPENS, so nothing
+  // to prevent, in a section with no other guard: un-awaited, the mount still HAPPENS, so nothing
   // looks broken — but `workers.<name>` is `undefined` on the very next line (measured: `TypeError: Cannot
   // read properties of undefined`), and the resolved value that IS the surface report the same paragraph
   // promises is dropped on the floor. A rejection becomes an unhandled one somewhere else entirely.
   //
-  // Note the direction of the hazard: the two that were missing an `await` are the two that SPAWN A
-  // PROCESS, where a silently-dropped failure costs the most.
+  // Note the direction of the hazard: `agent` and `shell` SPAWN A PROCESS, where a silently-dropped
+  // failure costs the most.
   const { buildSystem } = await import("../loom/worker/agent.ts");
   const p = buildSystem({ allowSh: true });
   for (
@@ -1325,9 +1321,9 @@ Deno.test("edit: a non-string anchor or replacement is REFUSED with the join, be
       ["an array replacement", "two", ["2", "TWO"]],
       ["a number replacement", "two", 2],
       // The silent one, and the reason this guard is not merely a nicer error. `["two"]` coerces to "two",
-      // so the anchor MATCHED — and `old.length` is the ARRAY's length, 1, so the old code spliced one
-      // character out and wrote the file, reporting the lines it changed. Measured on the guard's own
-      // function before it existed: `edit(p, ["OLD"], X)` turned "OLD" into "XLD".
+      // so the anchor MATCHES — and `old.length` is the ARRAY's length, 1, so without the guard one
+      // character is spliced out and the file is written, reporting the lines it changed:
+      // `edit(p, ["OLD"], X)` turns "OLD" into "XLD".
       ["an array anchor that MATCHES", ["two"], "TWO"],
     ];
     for (const [what, old, nw] of cases) {
@@ -1382,7 +1378,7 @@ Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", 
     // checks. Without this exec that assertion matches the error text instead and proves nothing.
     js("return help(workers)"),
     // Bare `startWorker(...)` mounts nothing — and the refusal has to TEACH, because an agent that
-    // learned the old one-verb form will try it and the error is all it gets. A bare TypeError would
+    // learned a one-verb form will try it and the error is all it gets. A bare TypeError would
     // say the name is wrong without saying what is right.
     js(`try { await startWorker("pdf", "tool.ts"); return 'CALLABLE' }
         catch (e) { return 'REFUSED BARE: ' + e.message }`),
@@ -1433,8 +1429,8 @@ Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", 
     "and how it is undone",
   );
   // A bare call mounts nothing, and the message names BOTH sub-verbs — the only teacher an agent on
-  // the old form gets. Asserted as text, not as an exception type: "TypeError" would pass for a message
-  // that says nothing useful, which is the failure this replaces.
+  // a one-verb form gets. Asserted as text, not as an exception type: "TypeError" would pass for a message
+  // that says nothing useful.
   assert(!seen.includes("CALLABLE'"), "bare startWorker must not mount anything");
   assertStringIncludes(seen, "REFUSED BARE:");
   assertStringIncludes(seen, "startWorker is a NAMESPACE, not a function");
@@ -1605,7 +1601,7 @@ Deno.test("help: a LOADED verb prints only arguments a caller can pass, and the 
     !metaText(result.transcript).includes("error"),
     "the probe must RUN: " + seen.slice(0, 400),
   );
-  // The card's own line, pinned: the bare token is gone, and the id is the only thing before the object.
+  // The card's own line, pinned: no bare token, and the id is the only thing before the object.
   assertStringIncludes(
     seen,
     '"show":"await board.show(id, { dir? })"',
@@ -1968,16 +1964,15 @@ Deno.test("repl: a documented signature matches the function's REAL parameters",
   // generating the specs is possible. But the two docs have different AUDIENCES — JSDoc serves whoever
   // reads the code, a spec description serves the agent ("copy the bytes out of `read`" is advice, not
   // a type doc) — so generating moves that prose rather than removing it, and adds a checked-in artifact
-  // plus a task to refresh it: the staleness shape `installGlobal()` was deleted for. A check buys the
-  // invariant without any of it.
+  // plus a task to refresh it. A check buys the invariant without any of it.
   //
   // Runtime, not `deno doc`, because these verbs and a worker's own members are properties of object
   // literals and have no per-method doc nodes. `Function.prototype.toString()` works for every form.
   //
   // NO REGEXES in the body: it travels through a template literal, where `\?` collapses to `?` and
-  // turns /\?$/ into the invalid /?$/. First version of this test did exactly that and PASSED anyway —
-  // the parse-error report echoes the submitted source, which contained the success sentinel, so the
-  // assertion matched an error dump. Hence the metadata assertion below, which an echo cannot satisfy.
+  // turns /\?$/ into the invalid /?$/. The parse-error report echoes the submitted source, which contains
+  // the success sentinel, so an assertion on the text can match an error dump. Hence the metadata
+  // assertion below, which an echo cannot satisfy.
   const { result } = await run([
     js(`const cut = (t, end) => t.endsWith(end) ? t.slice(0, -end.length) : t;
         const params = (fn) => {
@@ -2178,18 +2173,15 @@ Deno.test("repl: a documented OPTION is one the body actually reads", async () =
 });
 
 Deno.test("skills: THE USER LIBRARY reaches the OS GRANT, not just the prompt", async () => {
-  // The 2x2 this repo has been bitten by: a capability stated in the prompt but not granted (or
-  // granted but not stated) costs the agent a turn discovering the truth, and the guard test for `sh`
-  // once checked only one of the two flags and passed while the prompt promised `fetch` to a repl with
-  // no network. So this asserts the GRANT — an actual write from inside the repl — and the wording test
-  // in library_test.ts asserts the prompt. Both halves or neither.
+  // The 2x2: a capability stated in the prompt but not granted (or granted but not stated) costs the
+  // agent a turn discovering the truth. So this asserts the GRANT — an actual write from inside the repl —
+  // and the wording test in library_test.ts asserts the prompt. Both halves or neither.
   //
   // The run is HANDED a temp home (`home`), so nothing here can touch the real `~/.loom/library` — and
   // the process-wide HOME, which every sibling file in a --parallel lane shares, is never moved.
   //
-  // WHAT MOVED (2026-10-05): the switch is gone. `--library` (RolloutOptions.libraryDir) IS the user
-  // library now, so "granted" and "denied" are expressed by pointing it at the home's own tree and at
-  // somewhere else - which is the same 2x2, one flag fewer.
+  // `--library` (RolloutOptions.libraryDir) IS the user library, so "granted" and "denied" are expressed
+  // by pointing it at the home's own tree and at somewhere else.
   const home = await scratchDir("loom-home-");
   try {
     const target = `${home}/.loom/library/probe/README.md`;
@@ -3036,7 +3028,7 @@ Deno.test("a live exec's AGE is visible to the agent and to a human, and stopRep
     );
     assert(/repl:default idle \d+s/.test(jobs), `and staleness for the quiet one:\n${jobs}`);
 
-    // 3. THE LEVER, which after 2026-09-24 is only the agent's: `repl_stop` comes through this same
+    // 3. THE LEVER, which is only the agent's: `repl_stop` comes through this same
     // `stopRepl`. It reaches a PROMOTED, hung exec, it reports the age it killed — the caller cannot
     // read that afterwards, because the repl it belonged to is gone — and the cost is the namespace,
     // because a repl is a subprocess and nothing finer than ending the process can exist.
@@ -3619,7 +3611,7 @@ Deno.test("bridge: an unknown route says so, with a 404 — not 'no such worker'
     assertStringIncludes(String(bare.body.error), "no such route");
     // It names the PATH, which is the thing that was wrong.
     assertStringIncludes(String(bare.body.error), "/does/not/exist");
-    // And it must NOT blame the worker id, which is the old wrong answer.
+    // And it must NOT blame the worker id.
     assert(
       !String(bare.body.error).includes("no such worker"),
       `an unknown route must not be reported as a missing worker: ${bare.body.error}`,
@@ -3654,10 +3646,8 @@ Deno.test("bridge: a REAL route with a bad id still blames the id, and still ans
     assertEquals(good.body.ok, true);
     assert(typeof good.body.status === "string", "it returns the worker's status");
 
-    // An OBJECT where an id belongs still blames the id rather than the route — the mistake a previous
-    // run actually made (passing the `{id}` that `subagent` returned). It was probed through
-    // `/worker/describe` until that route was deleted for having no caller; any real target route
-    // proves the same thing, because the path check passes and the lookup is what fails.
+    // An OBJECT where an id belongs still blames the id rather than the route (passing the `{id}` that
+    // `subagent` returns). Any real target route proves it, because the path check passes and the lookup is what fails.
     const obj = await bridgePost(rollout, "/worker/status", {
       id: { id: "w-1" } as unknown as string,
     });
@@ -3724,19 +3714,17 @@ Deno.test("value: a PDF becomes a DOCUMENT block, not an image", async () => {
 });
 
 Deno.test("value: read() gives LINES to text, THROWS on unsendable bytes, and a marker-shaped string is TEXT", async () => {
-  // Xiaohu's question: "if a file cannot be loaded, [the verb] should throw, right?" — yes, and the type check
+  // A file that cannot be loaded makes the verb throw, and the type check
   // belongs in the same place for the same reason. read() already reads the bytes to decide text from bytes, so
   // it can answer both questions at the call site, where the error names the call that caused it.
   //
   // Checked only in the harness, it would return a text block three layers later: the MECHANISM gives the good error, the backstop
-  // stays silent. Reporting a real mistake through the silent path needed a special case to say anything.
+  // stays silent. Reporting a real mistake through the silent path would need a special case to say anything.
   //
   // So this test pins BOTH halves of the house rule at once.
   //
-  // **RESTATED 2026-10-18, when `attach` was merged into `read`.** The old "bad TYPE" was `plot.eps`,
-  // which is ASCII and therefore TEXT: the merged verb answers it with numbered LINES, and that is
-  // pinned first, because "refuse anything that is not a picture" is exactly the reflex the merge
-  // removed. What is still a refusal is a file that is NOT text and whose format no model may be sent,
+  // `plot.eps` is ASCII and therefore TEXT: `read` answers it with numbered LINES, and that is pinned
+  // first, because "refuse anything that is not a picture" is the wrong reflex. What is a refusal is a file that is NOT text and whose format no model may be sent,
   // so the throw half uses one of those.
   const workdir = Deno.realPathSync(await scratchDir("loom-sendable-"));
   await Deno.writeTextFile(workdir + "/plot.eps", "%!PS-Adobe-3.0\nfake\n");

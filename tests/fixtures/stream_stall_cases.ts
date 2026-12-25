@@ -120,12 +120,10 @@ export const bedrock: Kind = {
   // race a sibling file, cannot be restored early, and SURVIVES `discardClient()`: the fired deadline
   // throws the client away, and the rebuild takes the provider's own target, not the environment. That
   // is the difference between "usually the local server" and "cannot be the service".
-  // **THE STUB SPEAKS HTTP/2, WHICH IS NOW WHAT A NAMED ENDPOINT GETS BY DEFAULT** (2026-11-28). This file's
-  // stub is a `node:http2` server, because the SDK's H2 handler closes its session the moment the headers arrive
-  // and only a real HTTP/2 server finishes the stream in flight — so the tests here must speak H2, and since a
-  // custom endpoint is HTTP/2 unless its spec says `#http=1.1`, naming it needs no trick at all. (It briefly
-  // did: while loom sent HTTP/1.1 to a named endpoint, this file had to point the SDK at the stub through
-  // `AWS_ENDPOINT_URL_BEDROCK_RUNTIME` instead. That workaround is gone with the rule it worked around.)
+  // **THE STUB SPEAKS HTTP/2, WHICH IS WHAT A NAMED ENDPOINT GETS BY DEFAULT**. This file's stub is a
+  // `node:http2` server, because the SDK's H2 handler closes its session the moment the headers arrive and only
+  // a real HTTP/2 server finishes the stream in flight — so the tests here must speak H2, and since a custom
+  // endpoint is HTTP/2 unless its spec says `#http=1.1`, naming it needs no trick at all.
   provider: (url) =>
     new BedrockProvider(
       "us.anthropic.claude-opus-5",
@@ -520,7 +518,7 @@ export function streamCases(k: Kind, test: Register): void {
     // and `within` gives the interrupt 15 s. That is what makes "the interrupt landed" a fact rather
     // than a timing: an abort that is never delivered cannot end the turn by ANSWERING (the answer is
     // not due for 25 more seconds), so the only way out is `within`, whose own error says so — and is
-    // refused below as the interrupt. With the 4 s stream this used to be, a loaded box could let an
+    // refused below as the interrupt. A stream shorter than the ceiling would let a loaded box make an
     // ignored abort look like a delivered one simply by running the answer past the ceiling.
     fn: () =>
       withKind(k, () => k.answer(steady(400), 100, "done"), async (srv, p) => {
@@ -537,9 +535,9 @@ export function streamCases(k: Kind, test: Register): void {
         const err = await within(15_000, "an interrupted stream", pending);
         assert(err, "an interrupted stream must reject");
         assert(!(err instanceof TurnDeadlineError), `an interrupt is not a stall: ${err}`);
-        // NOT THE CEILING, because a ceiling is a hang and this claim is about the interrupt. What said
-        // "at once" used to be `took < 200` — 200 ms of wall clock, which measures the machine and,
-        // worse, cannot tell a delivered interrupt from an ignored one on a busy one. This can.
+        // NOT THE CEILING, because a ceiling is a hang and this claim is about the interrupt. A wall-clock
+        // `took < 200` would measure the machine and, worse, could not tell a delivered interrupt from an
+        // ignored one on a busy one. This can.
         assert(
           !/still running after/.test(String(err && err.message)),
           `the interrupt was never delivered: ${err}`,

@@ -526,9 +526,9 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // AND WHAT IT IS TOLD IS THAT THERE IS NOTHING THERE. The app left the registry with its server, so
       // the answer is the route's own 404 rather than the channel's 503 — the page draws the same sentence
       // for either, which is why the assertion is about the page being told AT ALL.
-      // AND THAT WAS A SENTENCE TO THE PAGE, which is the claim the old "the socket stays open" made: a page
-      // that is merely disconnected is the panel-polling-a-401 defect, while a page that is TOLD can grey
-      // itself out and say so. `player_left` reached this page as the answer to its own request; the
+      // AND THAT IS A SENTENCE TO THE PAGE: a page that is merely disconnected cannot say why, while a page
+      // that is TOLD can grey itself out and say so. `player_left` reached this page as the answer to its
+      // own request; the
       // assertion above is that answer arriving — nothing was cut off, because there is nothing to cut.
       assertEquals(r.session.mountedServers, []);
       // AND THE APP LEAVES THE STRIP: the app exists exactly as long as its MCP (ruling 2), so stopping the

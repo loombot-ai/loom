@@ -80,12 +80,11 @@ Deno.test("web markdown: headings, lists, blockquote and rule all get their own 
 });
 
 /**
- * A NUMBER THE MODEL CHOSE IS A REFERENCE, NOT A STYLE (Xiaohu, 2026-10-12). A list written 1. 4. 2. is a
+ * A NUMBER THE MODEL CHOSE IS A REFERENCE, NOT A STYLE. A list written 1. 4. 2. is a
  * deliberate order, and the prose around it points at those numbers, so drawing it 1. 2. 3. makes the page
  * point at the wrong item. A list written ALL 1s is the lazy convention instead, and numbering it is what
  * its writer wanted -- so all 1s goes to the browser (which numbers 1..n) and any other numbering is kept
- * verbatim. It replaces the start= attribute this used to set: "3. 4. 5." drew as 1. 2. 3. without it
- * (Xiaohu, 2026-10-06), and value on the first item still says where the list begins.
+ * verbatim, and `value` on the first item says where the list begins.
  */
 Deno.test("web markdown: a list keeps the numbers it was written with, and all-1s is the browser\u2019s", () => {
   const ones = renderMd("1. a\n1. b\n1. c");
@@ -179,7 +178,7 @@ Deno.test("web markdown: bold, italic, strike and links", () => {
 /**
  * MARKDOWN STILL RENDERS, through the page's OWN parser -- the one BUNDLED into the page's script
  * (`client/markdown.js` imports it, and the build carries the module's source in with everything else), not
- * the module the test rig used to pass in.
+ * a module the test rig passes in.
  *
  * The bundle puts the parser's source in the page's own scope, so this is the assertion that the result is
  * a WORKING parser and not merely a text that parses: a fence and an
@@ -236,28 +235,21 @@ Deno.test("web markdown: emphasis never reaches inside code or a url, and spaced
 });
 
 /**
- * THE PRECEDENCE RULE, TABLE-DRIVEN: a code span binds tighter than emphasis, which is CommonMark and was not
- * what this renderer did.
+ * THE PRECEDENCE RULE, TABLE-DRIVEN: a code span binds tighter than emphasis, which is CommonMark.
  *
- * Reported by Xiaohu 2026-09-24, as a list item whose bold wrapped a code span containing a star:
+ * The case it is about, a list item whose bold wraps a code span containing a star:
  *
  *     - **`grep notifyWhenIdle loombot/*.ts`** finds one *comment* and no code.
  *
- * It rendered with no bold, a stray leading star, and `loombot/.ts` -- the star INSIDE the code span deleted.
- * The old single scan's bold branch could not cross that star ([^*]), so `**` never matched at the item's
- * first star; one character later the ITALIC branch did, opening to the LEFT of the code span and closing on
- * the star inside it, and leftmost matching handed emphasis a code span it had swallowed. `inlineInto` now
- * parks code spans and links behind a private-use sentinel before any delimiter is looked for.
+ * A scan whose bold branch cannot cross that star ([^*]) never matches `**` at the item's first star; one
+ * character later an ITALIC branch does, opening to the LEFT of the code span and closing on the star inside
+ * it, and the star INSIDE the code span is deleted. The parser parks code spans and links behind a
+ * private-use sentinel before any delimiter is looked for (`loom/markdown/parse.js`).
  *
  * A TABLE, because the risk in this fix is repairing one input and breaking three.
  *
- * `***both***` USED to be pinned as `*<strong>both</strong>*`, the regex renderer's limitation. Since the
- * delimiter-run algorithm (2026-09-25, nested emphasis) it is CommonMark's `<em><strong>both</strong></em>`
- * (spec example 467); the full 6.2 table is its own test below.
- *
- * MUTANTS of the REGEX renderer this table was written against (2026-09-24), all four confirmed to fail it: the old single-scan regex restored; the italic branch's
- * non-space lookahead removed; the bold branch's [^*] made a lazy .+?; and `parked` dropped from one
- * `emphInto` recursion, which leaks the sentinel into the text.
+ * `***both***` is CommonMark's `<em><strong>both</strong></em>` (spec example 467); the full 6.2 table is its
+ * own test below.
  */
 Deno.test("web markdown: a code span binds tighter than emphasis, across a table of inline cases", () => {
   /** tag(text, children) -- a paragraph and a table have the same text, so the SHAPE is the claim. */
@@ -489,7 +481,7 @@ Deno.test("web markdown: a code span beside a delimiter flanks as the punctuatio
 Deno.test("web markdown: CommonMark 6.2 emphasis examples", () => {
   // The fixture names what is skipped and why. This renderer follows only http(s) links, so the spec's
   // relative /url is rewritten to an absolute one on both sides; nothing else is changed. 353 (NBSP-a-NBSP
-  // between stars) is no longer skipped: the old list marker took the NBSP as a bullet; the parser does not.
+  // between stars) is not skipped: the parser does not take the NBSP as a bullet.
   const abs = (s: string) =>
     s.replaceAll("(/url)", "(https://e.com/url)").replaceAll('"/url"', '"https://e.com/url"');
   const failed: string[] = [];

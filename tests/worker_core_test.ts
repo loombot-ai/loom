@@ -17,12 +17,10 @@ const input = (text: string): Unstamped => ({
 
 Deno.test("LogSink: the advertised path exists before anything is written", async () => {
   // `help(workers.<name>)` and `repl_list()` advertise `logDir` as "read this to see what is happening".
-  // The fd used to be opened on the first `writeLine`, so a worker that had not written a line yet
-  // named a path that did not exist. Measured: a subagent 40 turns into real work reported
-  // `logBytes: 0` and `readTextFile` threw `No such file or directory` — the one call meant to
-  // replace guessing with facts was the one that failed.
+  // A worker that has not written a line yet must still name a path that exists, or the one call meant
+  // to replace guessing with facts is the one that fails.
   //
-  // Still true per FILE after the move to one folder per worker: the folder is created eagerly and so
+  // True per FILE, with one folder per worker: the folder is created eagerly and so
   // is each sink inside it, so `ls` on a freshly spawned worker shows its files rather than an empty
   // directory. This test drives `LogSink` directly, which is why it names a bare path.
   const dir = await scratchDir("worker-core-test-");
@@ -250,13 +248,11 @@ Deno.test("Message: a handoff is upward, an input is downward", () => {
 });
 
 Deno.test("InputQueue: ANY queued message is a reason to stop waiting", async () => {
-  // The predicate behind "promote a slow exec only when there is work to handle" — and it is now
+  // The predicate behind "promote a slow exec only when there is work to handle" — and it is
   // simply `length > 0`.
   //
-  // It used to exclude an `output` (my own repl's `notify`), on the grounds that it would be drained
-  // with the tool result of the exec that produced it either way. That stopped being true when
-  // `notify` went: an `output` message can only be a PROMOTED exec's value, whose tool result is
-  // already spent, so excluding it hid the one thing worth waking for. It also makes a batch
+  // An `output` message can only be a PROMOTED exec's value, whose tool result is already spent, so
+  // excluding it would hide the one thing worth waking for. It also makes a batch
   // coherent — a turn's execs share one window, and the first arrival releases the rest.
   const { InputQueue } = await import("../loom/worker/input_queue.ts");
   const q = new InputQueue();
@@ -422,7 +418,7 @@ Deno.test("LogSink: a write into a REMOVED directory drops the line instead of k
   const sink = new LogSink(join(dir, "deep", "nested", "handoff.log"));
 
   // The directory did not exist when the sink was constructed, which is the fork case: `create: true`
-  // creates a FILE, never a DIRECTORY, so this used to throw on the first line.
+  // creates a FILE, never a DIRECTORY.
   sink.writeLine("first");
   assertEquals(sink.droppedLines, 0, "a missing directory is created, not a reason to drop");
   assertStringIncludes(Deno.readTextFileSync(join(dir, "deep", "nested", "handoff.log")), "first");

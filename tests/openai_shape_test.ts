@@ -128,10 +128,9 @@ function partTypes(body: { content?: unknown }[]): string[] {
 }
 
 Deno.test("openai: an attached .md goes as TEXT — no part of any other type is sent", async () => {
-  // THE BUG (2026-10-05): a `.md` became a `document` block, which is Bedrock/Anthropic-native, and an
-  // OpenAI-compatible endpoint answers `Only text and image_url are supported.` — for that turn AND for
-  // every later one, since the block rides in the history. Whole conversations died that way, and the
-  // message asking for the fix was refused too.
+  // A `document` block is Bedrock/Anthropic-native, and an OpenAI-compatible endpoint answers
+  // `Only text and image_url are supported.` — for that turn AND for every later one, since the block
+  // rides in the history.
   const dir = await Deno.realPath(await scratchDir("loom-openai-md-"));
   try {
     const prose =

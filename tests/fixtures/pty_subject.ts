@@ -5,7 +5,7 @@
  *
  *     deno run -A --config <repo>/deno.json tests/fixtures/pty_subject.ts <dir> <mode>
  *
- * It opens a pty on the REAL TUI — the same path `driveOverlay` drives, which is the one that leaked —
+ * It opens a pty on the REAL TUI — the same path `driveOverlay` drives —
  * waits for the welcome banner, prints `<script pid> <dir>` on ONE line, and then behaves as `mode` says:
  *
  *   hang   sleep, so the harness can SIGKILL it: no `finally`, no shutdown path, the crash case.

@@ -3,13 +3,13 @@
  *
  * ONE CODE, IN EVERY FORM A RESPONSE COULD CARRY AND A READER COULD USE: the six digits as typed; the same
  * bytes as a base64url payload (what a QR would have carried, and what an inline `data:` URL or a JSON field
- * holds); their hex; and the `code=<digits>` shape the old QR flow scanned (`routes.ts:829`). URL-encoding is
+ * holds); their hex; and the `code=<digits>` query shape. URL-encoding is
  * deliberately NOT a fifth: the digits are unreserved, so `encodeURIComponent(code)` IS `code`. A
  * six-character code also encodes to exactly eight base64 characters, so the url-safe and the padded
  * spellings are one string — and the last form can never fire alone, because a URL that carries the code
  * carries the DIGITS; it is listed so the requirement is readable, not relied on.
  *
- * A MODULE OF ITS OWN (2026-10-09) because THREE test files assert it (`loombot_pair_code_test.ts`,
+ * A MODULE OF ITS OWN because THREE test files assert it (`loombot_pair_code_test.ts`,
  * `loombot_pairing_test.ts`, `pairing_enroll_test.ts`): importing one `_test.ts` from another would REGISTER
  * that file's tests in the importing run — the same tests executed twice, from a file that says nothing
  * about them — and a copy per file is the drift this repo spends its comments preventing.
@@ -23,7 +23,7 @@
  *
  * THE BYTES, NOT WHAT A BROWSER DRAWS. There is no comment-stripping here, and none is wanted: a credential
  * is read by whatever holds the BYTES — curl, a proxy, a log — not by a renderer, so a code inside a comment
- * is a code in a response. Stripping existed only to excuse the two markup shapes above.
+ * is a code in a response.
  */
 import { b64urlEncode } from "../loombot/b64.ts";
 

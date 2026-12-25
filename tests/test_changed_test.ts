@@ -357,21 +357,16 @@ Deno.test("the tasks: `test` is the selection, `test:all` is the whole suite, `c
     "`check` does not type-check the tree, so the files no test imports are unchecked: " +
       tasks.check,
   );
-  // The whole-suite property moved BEHIND the wrapper (2026-10-24): the task line delegates, and
+  // The whole-suite property is BEHIND the wrapper: the task line delegates, and
   // `tools/run_tests.ts` carries the flags and the args - `tests/run_tests_test.ts` pins that those
-  // args are the whole suite with NO file list, which is the property this used to pin on the line itself.
+  // args are the whole suite with NO file list.
   assert(
     tasks["test:all"].endsWith("deno run -A tools/run_tests.ts"),
     "`test:all` no longer runs the suite through the runner's door: " + tasks["test:all"],
   );
-  // **THE LOCAL GATE RUNS THE SELECTION, AND CI RUNS THE SUITE** (2026-12-16). This asserted the opposite -
-  // `check` ends with `test:all` - for a reason that was sound until it was measured: a gate is a full run,
-  // and a push judged by a selection is a push nothing checked. What changed is the MEASUREMENT, not the
-  // principle: the full suite run in parallel dies of SIGSEGV about half the time on this machine (4 of the 8
-  // pre-push logs kept on 2026-12-16; the same suite run SEQUENTIALLY passed 3131 tests in 16m24s, and a
-  // two-file parallel run passed 116), so the local gate was refusing pushes for a reason that had nothing to
-  // do with the code. The selection is now what the push gate runs, and the whole suite is the CI job's - which
-  // is the arrangement the two properties below spell out.
+  // **THE LOCAL GATE RUNS THE SELECTION, AND CI RUNS THE SUITE**: the full suite run in parallel can die of
+  // SIGSEGV on a developer machine for reasons that have nothing to do with the code, so the push gate runs
+  // the selection and the whole suite is the CI job's - the arrangement the two properties below spell out.
   assert(
     /deno task test:changed(\s|$)/.test(tasks.check),
     "`check` no longer runs the selection, so the local gate is neither fast nor the thing that was measured " +

@@ -80,8 +80,7 @@ async function pageWith(credential: Credential, exp: number) {
   store.setItem(LEASE_KEY + ":" + credential.deviceId, credential.lease);
   // AND THE MACHINE IS IN THE ADDRESS, which is the only place it is (card t20261031-194335-9947): a page at
   // `/server/<device>/` finds its device in `location.pathname`, and a test that stubbed a store instead would
-  // be
-  // testing a page that no longer exists.
+  // be testing a page that does not exist.
   Object.defineProperty(globalThis, "location", {
     value: {
       pathname: "/server/" + credential.deviceId + "/",
@@ -151,9 +150,9 @@ Deno.test("client: a CONNECTED page asks for a new lease before its credential d
   );
   const guard = page.renewalGuard(() => CREDENTIAL.lease);
 
-  // THE STATUS OF A PAGE THAT IS WORKING - `ready`, the phase the old clause excluded - AND ONE ASK IS DUE.
-  // With `seen.phase !== "ready"` put back, this assertion is what goes red, and it is the whole bug: the page
-  // that most needs a renewal was the only one that never asked.
+  // THE STATUS OF A PAGE THAT IS WORKING - `ready` - AND ONE ASK IS DUE. With `seen.phase !== "ready"` added to
+  // `due`, this assertion is what goes red: the page that most needs a renewal would be the only one that never
+  // asked.
   assertEquals(
     guard.due({ phase: "ready", lease: held.lease, held, now: NOW }),
     true,

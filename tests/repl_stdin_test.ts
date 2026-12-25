@@ -7,12 +7,9 @@ import { NEVER } from "./fixtures/never.ts";
 
 // tracking:repl-sh-inherits-request-pipe, and tracking:repl-protocol-shares-stdio after it.
 //
-// The repl host used to read its requests as newline-delimited JSON on fd 0 and write its events on fd 1,
-// both of which every child inherits. Measured 2026-09-25 before the fixes: `sh("head -n 1")` returned the
-// NEXT exec's request JSON as its stdout; a `.spawn()`ed child printing one result-shaped line ENDED the
-// exec with its own value at 98 ms, and its plain line vanished. Now the frames travel on a WebSocket to
-// the bridge (`loom/repl/channel.ts`), stdin carries one line of credentials and then EOF, and stdout is
-// plain output the harness logs.
+// The frames travel on a WebSocket to the bridge (`loom/repl/channel.ts`), stdin carries one line of
+// credentials and then EOF, and stdout is plain output the harness logs. Requests on fd 0 and events on fd 1
+// would be inherited by every child: `sh("head -n 1")` would return the NEXT exec's request JSON as its stdout.
 
 function makeRepl(dir: string, seen: string[]): Repl {
   return new Repl({
@@ -65,9 +62,8 @@ Deno.test("a child of sh() that reads stdin sees EOF and cannot take the next re
 });
 
 // The other door: agent code calling `new Deno.Command(...)` itself, which the system prompt invites.
-// `.spawn()`'s default stdin is "inherit". There is no guard rewriting it any more (js/stdin_guard.ts went
-// with the stdio protocol): the repl's own fd 0 is at EOF, so the inherited stdin reads nothing — which
-// the bare `cat` below checks — and a piped one still works.
+// `.spawn()`'s default stdin is "inherit". Nothing rewrites it: the repl's own fd 0 is at EOF, so the
+// inherited stdin reads nothing — which the bare `cat` below checks — and a piped one still works.
 Deno.test("agent code calling Deno.Command directly cannot take the next request either", async () => {
   const dir = await scratchDir("loom-replstdin-");
   const seen: string[] = [];
@@ -98,10 +94,10 @@ Deno.test("agent code calling Deno.Command directly cannot take the next request
   }
 });
 
-// Importing `js_repl.ts` used to RUN it: its request loop took `Deno.stdin` at module scope, so a test
-// that imported it under `sh("deno task test")` read and EXECUTED the repl's requests (measured
-// 2026-09-25), and with a never-closing stdin it hung. The loop is under `import.meta.main` now. Imported
-// in a CHILD, with stdin left open for ever, because that is the case that used to hang.
+// Importing `js_repl.ts` must not RUN it: a request loop that took `Deno.stdin` at module scope would read
+// and EXECUTE the repl's requests in a test that imported it under `sh("deno task test")`, and with a
+// never-closing stdin it would hang. The loop is under `import.meta.main`. Imported in a CHILD, with stdin
+// left open for ever, because that is the case that would hang.
 Deno.test("importing js_repl.ts starts nothing", async () => {
   const src = fromFileUrl(new URL("../loom/repl/js_repl.ts", import.meta.url));
   const child = new Deno.Command(Deno.execPath(), {
@@ -122,9 +118,8 @@ Deno.test("importing js_repl.ts starts nothing", async () => {
   assertEquals(said.trim(), "IMPORTED function", "and console.log must still be the real one");
 });
 
-// A value or a log line past the channel's 64 MiB frame limit used to close the socket and KILL the repl —
-// its globals and every sibling exec with it — and the agent was told only "repl died". Measured 2026-09-25:
-// delivered at 64 MiB - 200, dead at 64 MiB - 60. Now the value is refused by size and the line is split.
+// A value or a log line past the channel's 64 MiB frame limit would close the socket and KILL the repl —
+// its globals and every sibling exec with it — so the value is refused by size and the line is split.
 Deno.test("a value or a log line past the channel frame limit is refused or split, and the repl lives", async () => {
   const dir = await scratchDir("loom-replframe-");
   const seen: string[] = [];

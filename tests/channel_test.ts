@@ -12,21 +12,15 @@ import { scratchDir } from "./fixtures/scratch.ts";
 /**
  * `channel.ts`: THE APP CHANNEL PROTOCOL, asserted ONCE.
  *
- * Every claim in this file used to be asserted per APP — the clean-close reconnect and the departure call
- * in `app_mcp_test.ts`, the same two again through the file viewer — which is the duplication of the two
- * protocol has one test, and an app's own tests are free to be about what the app IS: rules, tools, state.
- *
- * **THIS TEST COULD NOT EXIST BEFORE, and that is the point of the extraction.** `app_mcp.ts` is a PROGRAM
- * — it parses argv, imports a rules module and reads stdin at top level — so the only way to reach its
- * channel was to spawn it with a rules file, an app directory and a state path, and then infer the
- * protocol from what came out of its stdout. Here the channel is a VALUE: the socket is real, loombot is a
- * fake route on loopback, and the MCP stream is a collector rather than a process's stdout.
+ * The protocol has one test, here, so an app's own tests are free to be about what the app IS: rules,
+ * tools, state. The channel is a VALUE: the socket is real, loombot is a fake route on loopback, and the
+ * MCP stream is a collector rather than a process's stdout.
  *
  * What the three tests pin, in the module's own vocabulary:
  *
  *   a CLEAN close      1000 is loombot saying the last browser left. Dial straight back in, CALL the caller
  *                      at that moment, and write loombot's `reason` into the log VERBATIM. Nothing goes to
- *                      the agent: the notice that used to is deleted, and no shipped app had asked for it.
+ *                      the agent.
  *   the OPT-IN          a channel that passes no hook comes back anyway, which is the half that is not
  *                      optional, and is not woken either way.
  *   an ABNORMAL close  anything else is loombot going away: the bounded ladder, and then `app/closed`.
@@ -48,7 +42,7 @@ interface Fake {
   /**
    * The credential the CURRENT registration handed back — what the player route accepts. A new
    * registration mints a new one, which is how a re-registration proves it dials with what the bridge
-   * gave it: the old credential's dial is a plain 401 now.
+   * gave it: an earlier credential's dial is a plain 401.
    */
   player: string;
   registrations: {
@@ -291,19 +285,17 @@ async function rig(
 /**
  * A CLEAN 1000 IS A CLOSE NOTHING HERE ASKED FOR: ONE LINE IN THE LOG, and the channel dials straight back in.
  *
- * Two claims, and they are separate. **The reconnect** is the bug that shipped and had to be fixed twice: a
- * channel that took 1000 as "do not dial back in" sat there dead, so the next page load got a
- * working-LOOKING app whose clicks reached nobody.
+ * Two claims, and they are separate. **The reconnect**: a channel that takes 1000 as "do not dial back in"
+ * sits there dead, so the next page load gets a working-LOOKING app whose clicks reach nobody.
  *
- * **IT IS NOT A DEPARTURE ANY MORE** (card t20261024-022904-fb60). loombot closed the player with this code
- * when the last browser's socket went; pages are requests now, loombot keeps no count of them and closes no
- * app socket at all — so this is the code for a close the channel did not cause, and `watching` is left
- * exactly as it was, because a close is no evidence about who is on a page.
+ * **IT IS NOT A DEPARTURE** (card t20261024-022904-fb60): pages are requests, loombot keeps no count of them
+ * and closes no app socket at all — so this is the code for a close the channel did not cause, and
+ * `watching` is left exactly as it was, because a close is no evidence about who is on a page.
  *
- * AND NOTHING ELSE HAPPENS AT THAT MOMENT: no notification goes to the agent (NO shipped app ever asked for
- * one), and nothing is called back into the app — a page's state gates nothing (README.md, the page contract,
- * rule 6). So what is left of a close is the log line, which carries loombot's `reason` VERBATIM: it is the
- * record of an event nothing else reports.
+ * AND NOTHING ELSE HAPPENS AT THAT MOMENT: no notification goes to the agent, and nothing is called back
+ * into the app — a page's state gates nothing (README.md, the page contract, rule 6). So what is left of a
+ * close is the log line, which carries loombot's `reason` VERBATIM: it is the record of an event nothing
+ * else reports.
  */
 Deno.test("channel: a CLEAN close is one line in the log, and it dials back in", async () => {
   const r = await rig();
@@ -882,8 +874,8 @@ Deno.test("channel: every frame carries the revision and the named parts, and ne
  *
  * This is the half that needs no reaper: a graceful stop that finishes its own paperwork cannot leave a
  * registration behind. Every ending — `close`, `app_mcp`'s SIGTERM, its stdin closing, `viewer_mcp`'s
- * both — goes through `unmount`, which posts and waits; an ending that exited without posting left loombot
- * holding the app, and its name refused to every later server, until loombot restarted.
+ * both — goes through `unmount`, which posts and waits; an ending that exits without posting leaves loombot
+ * holding the app, and its name refused to every later server, until loombot restarts.
  *
  * MUTANT: `void fetch(...)` in `unmount` and this fails twice over — the record
  * is not written when the delay expires, and the elapsed time says the caller did not wait.

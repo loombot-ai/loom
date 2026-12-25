@@ -237,11 +237,9 @@ Deno.test("reapTree: a tree it cannot READ is killed at the ROOT ALONE, and the 
 });
 
 /**
- * THE CALLER THAT USED TO DEPEND ON THE WALK: `withSpawned` is what a test uses to hold a process. Its
- * teardown used to be a `ps` walk, and a walk that could not read the machine killed the root alone — so
- * this test pinned the sentence that half kill failed with. Its child now leads a PROCESS GROUP and is
- * killed by group, so the same broken `ps` costs NOTHING: the body's value comes back and the grandchild
- * the old walk left standing is gone. Asserted with the fake `ps` still on PATH, which is the point.
+ * `withSpawned` is what a test uses to hold a process. Its child leads a PROCESS GROUP and is killed by
+ * group, so a broken `ps` costs NOTHING: the body's value comes back and the grandchild is gone. Asserted
+ * with the fake `ps` still on PATH, which is the point.
  */
 Deno.test("withSpawned: needs no ps — under a ps that exits 1 the whole tree still dies", async () => {
   const secs = await unusedSleepSeconds(37_000, 9_000);
@@ -283,9 +281,8 @@ Deno.test("withSpawned: the body's own error survives the teardown, and the tree
 });
 
 /**
- * THE SWEEPER'S REFUSAL. `orphans --kill` used to print `orphans: none` over a machine it could not read;
- * now it names which read failed, claims no kill, and exits non-zero so a script cannot mistake it for a
- * clean sweep.
+ * THE SWEEPER'S REFUSAL. Over a machine it cannot read, `orphans --kill` names which read failed, claims
+ * no kill, and exits non-zero so a script cannot mistake it for a clean sweep.
  */
 Deno.test("orphans --kill: an unreadable machine is a NAMED refusal, not a clean sweep", async () => {
   const r = await inFakePs("exit 1", "orphansMain", { argv: ["--kill"] });
