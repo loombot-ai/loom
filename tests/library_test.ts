@@ -379,7 +379,7 @@ Deno.test("library: a human run's section is pinned — the personal default, an
         "",
         "### The entries that ship with loom",
         "",
-        "Read one with \u0060await read('<folder>')\u0060 — the entry's own text, then the entries directly under it. \u0060await search({ in: '<folder>', depth: 1 })\u0060 lists the same rows, scanned when you ask. For entries under the other two roots, search that root.",
+        "Read one with \u0060await read('<folder>')\u0060 — the entry's own text, then the entries directly under it. \u0060await search({ in: '<folder>', depth: 1 })\u0060 lists the same files, scanned when you ask. For entries under the other two roots, search that root.",
         "",
         "- **a** — when a",
         "  \u0060<SYSTEM>/a\u0060",
