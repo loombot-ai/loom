@@ -781,7 +781,7 @@ below come from here. Read-only.`,
   const listing = entries.length
     ? `\n\n### The entries that ship with loom\n\nRead one with \`await read('<folder>')\` — the entry's \
 own text, then the entries directly under it. \`await search({ in: '<folder>', depth: 1 })\` lists the same \
-rows, scanned when you ask. For entries under the other two roots, search that root.\n\n${
+files, scanned when you ask. For entries under the other two roots, search that root.\n\n${
       entries.map((s) =>
         `- **${s.name}** — ${s.description || "(no description)"}\n  \`${s.path}\``
       )

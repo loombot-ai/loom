@@ -268,7 +268,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
     "search",
     z.object({
       pattern: z.any().optional().describe(
-        "a string = a LITERAL (smart-case: case-insensitive unless it has a capital); an array of strings = ANY of these words — the only kind TOKENIZED for the entry ranking, so a literal string ranks entries as the literal it is; a RegExp literal = a pattern (no escaping to get wrong). OMIT it to LIST — `search({ in, depth, files })`, the options object alone: every file as a row in path order, a library entry carrying its front matter in `lib`, and nothing ranked.",
+        "a string = a LITERAL (smart-case: case-insensitive unless it has a capital); an array of strings = ANY of these words — the only kind TOKENIZED for the entry ranking, so a literal string ranks entries as the literal it is; a RegExp literal = a pattern (no escaping to get wrong). OMIT it to LIST — `search({ in, depth, files })`, the options object alone: every file in path order, a library entry carrying its front matter in `lib`, and nothing ranked.",
       ),
       in: z.any().optional().describe(
         "a PATH or an array of paths — a tree, a folder, or ONE FILE; default the workdir. Every string is a path (no keywords). `loom.libraries` holds YOUR library roots, the ones your prompt lists — `search(words, { in: loom.libraries })`; only what read() may read. A path that does not exist is reported in `missing` while another does; all missing throws.",
@@ -280,7 +280,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "folder levels below each `in` root to descend: 0 = the root's own files, 1 = its immediate subfolders too; default all. `search({ in: <entry folder>, depth: 1 })` lists an entry and the entries directly under it",
       ),
       limit: z.number().optional().describe(
-        "the most ROWS returned, default 100 — for a SEARCH and a LISTING alike, so there is one rule to think with. A search stops at the first 100 rows in the order it would have returned them (scored rows first, then path order), so a cut cannot hide the best of them; THE ROWS ARE `result.files`, AND YOU CUT THEM YOURSELF, `result.files.slice(0, 50)`. A listing has the same 100. The time budget (`budgetMs`) can stop either sooner, which is what `stopped` reports. Either way `truncated` says when something was cut.",
+        "the most FILES returned, default 100 — for a SEARCH and a LISTING alike, so there is one rule to think with. A search stops at the first 100 files in the order it would have returned them (the files the entry ranking scored first, then path order), so a cut cannot hide the best of them; THE FILES ARE `result.files`, AND YOU CUT THEM YOURSELF, `result.files.slice(0, 50)`. A listing has the same 100. The time budget (`budgetMs`) can stop either sooner, which is what `stopped` reports. Either way `truncated` says when something was cut.",
       ),
       context: z.number().optional().describe(
         "lines either side of each hit (default 0). The neighbours come back as FURTHER hits in line order, so a hit with its context is the block `read` prints for those lines",
@@ -289,17 +289,17 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "wall-clock budget in ms (default 10000). Listing and matching run together, so a search that runs out returns what it found, with `stopped` saying so",
       ),
     }).describe(
-      "Search code or library entries — no shell, so no quoting. EVERY matching file comes back, as ONE array of " +
-        "rows, `files: [{ path, score?, hits: [{ line, text }], more?, lib }]`: a row is a FILE — `hits` is its " +
-        "first 20 matching lines, in line order, one row per line however many matches that line holds, and " +
+      "Search code or library entries — no shell, so no quoting. EVERY matching file comes back, as ONE array, " +
+        "`files: [{ path, score?, hits: [{ line, text }], more?, lib }]` — one item per file. `hits` is its " +
+        "first 20 matching lines, in line order, one hit per line however many matches that line holds, and " +
         "`more` counts the matching lines past those 20 (`read` the file for them) — and " +
         "each `text` is the line AS read renders it, indentation kept, with only a line past 160 chars cut " +
-        "and marked `…`. A row the ENTRY ranking scored carries `score` and comes FIRST, by score then " +
-        "path; every other row follows in path order. `lib` is the front matter of a library ENTRY — a " +
-        "README.md, README.md or AGENT.md WITH front matter wherever it lives, ranked on its `name` > its " +
+        "and marked `…`. A file the ENTRY ranking scored carries `score` and comes FIRST, by score then " +
+        "path; every other file follows in path order. `lib` is the front matter of a library ENTRY — a " +
+        "README.md or AGENT.md WITH front matter wherever it lives, ranked on its `name` > its " +
         "`keywords` (the reader's own word for its subject, where the name does not say it) > its " +
         "`description` and headings > its body — as { name, description, asOf }, and `null` for a file that is " +
-        "not one: that is how a row says which kind it is, and an entry's own matching lines come back " +
+        "not one: that is how a file says which kind it is, and an entry's own matching lines come back " +
         "like any file's. A PIPE, git history, a repl log and another checkout are the SHELL's, not this " +
         "verb's. Skips .git, .loom/sessions, `_removed/` (the library's retirement folder - a retired " +
         "entry is read by NO reader), .gitignored, binary and >1 MB files, and follows no symlink. A " +

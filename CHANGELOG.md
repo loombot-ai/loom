@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **`search`'s result items are called FILES, not "rows".** The tool description and the `limit` error
+  said "the most ROWS returned" for an array that is `files` — one item per file — and now say files; the
+  tool description and the comments with it. `DEFAULTS.rows` is `DEFAULTS.files`. The words only: the
+  defaults, the shape and the order are as they were.
 - **A `relay` key in `~/.loom/config.json` now refuses the config like any unknown field.** Delete the key;
   the relay a workdir dials is its own `.loom/relay.json`.
 - **loombot's removed flags (`--scope`, `--max-context`) and loom's `--model` and `--resume` get the same
