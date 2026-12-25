@@ -1,6 +1,6 @@
 /**
- * A DEVICE SERVES THREE CLIENT SOCKETS, AND THE TWO THINGS THE PAGE IS TOLD ABOUT IT (2026-10-31, card
- * t20261031-233723-823b; the count is three since 2026-11-08, card t20261108-223136-1d7c).
+ * A DEVICE SERVES THREE CLIENT SOCKETS, AND THE TWO THINGS THE PAGE IS TOLD ABOUT IT (the count is three
+ * since 2026-11-08).
  *
  * THE OWNER'S MODEL, in his words: "我们不应该限制lease的数量，而是DO和每个DO可以连的socket的数量... 每个DO两个
  * active sockets。把revoke lease没有意义。改成disconnect。也就是我们可以disconnect一个tab。如果socket数量满了，

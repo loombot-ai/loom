@@ -1,6 +1,5 @@
 /**
- * THE CSS A PAGE ITSELF BRINGS, RESOLVED FROM THE PAGE — one helper, because that CSS is a source FILE
- * (card t20261109-233649-9f35).
+ * THE CSS A PAGE ITSELF BRINGS, RESOLVED FROM THE PAGE — one helper, because that CSS is a source FILE.
  *
  * `task-board/src/index.html` carries `<link href="board.css">` and the rules are in `src/board.css`; the
  * viewer's are in `src/viewer.css`, the examples' in `src/ttt.css` / `src/tally.css`. So "the page's own

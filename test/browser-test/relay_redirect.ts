@@ -1,7 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE RELAY CLIENT'S ANSWERS ON A LOCAL EDGE, AND THE WINDOW AN ABSENT MACHINE IS GIVEN (cards
- * t20261022-032215-74eb and t20261025-022128-934f).
+ * THE RELAY CLIENT'S ANSWERS ON A LOCAL EDGE, AND THE WINDOW AN ABSENT MACHINE IS GIVEN.
  *
  *   deno run -A test/browser-test/relay_redirect.ts [--port auto] [--keep]
  *
@@ -58,7 +57,7 @@ import { relayUrlFor } from "../../relay/device_url.ts";
 const DEVICE_PORT = 7788;
 
 /**
- * THE WORDS THE PAGE OWES AFTER ITS ONE RETRY, AND THEY ARE THE PAGE'S (card t20261123-212727-7052): the relay's
+ * THE WORDS THE PAGE OWES AFTER ITS ONE RETRY, AND THEY ARE THE PAGE'S: the relay's
  * `NO_DEVICE_CLOSE` sentence is a claim about the MACHINE, taken from one moment of its socket list, and it reads
  * as "your machine is not running" - which was false every time a 300ms blip cost a page its socket. Spelled here
  * rather than imported because this rig measures the DEPLOYED page's words, and importing them would make a page

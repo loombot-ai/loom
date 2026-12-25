@@ -1,4 +1,4 @@
-// THE COMPOSER-JUMP RIG (card t20261028-043441-1e6c).
+// THE COMPOSER-JUMP RIG.
 //
 // The real page bytes (shared/web_page_html.ts PAGE + the real session bundle) in headless Chrome over
 // CDP, with a synthetic stream growing the transcript. It measures the composer's rect and every scroll

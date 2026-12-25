@@ -83,7 +83,7 @@ Deno.test("document_shell: no file outside document_shell.ts writes a head of it
 });
 
 Deno.test("document_shell: the tail is written ONCE, and a body that writes its own is refused", async () => {
-  // THE 14 BYTES (2026-10-19, card t20261019-091518-e8a3). `PAGE` and `settingsPage()` each ended their
+  // THE 14 BYTES. `PAGE` and `settingsPage()` each ended their
   // own body with a `</body></html>` on top of the one this function appends, so TWO of the four pages
   // ended `</script></body></html></body></html>`: the bytes reached `loombot/page_assets.json` and,
   // through `PAGE`, the relay client's committed document. A browser repairs a doubled tail, so nothing

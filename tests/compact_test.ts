@@ -578,7 +578,7 @@ Deno.test("summaryMessage: says where the full text is, and is [loom]-prefixed",
   assert(typeof m.at === "number" && m.at > 0, "the compaction carries the moment it happened");
 });
 /**
- * THE ORDER OF THE FIRST MESSAGE, pinned (Xiaohu, 2026-11-08, card t20261108-011917-9397).
+ * THE ORDER OF THE FIRST MESSAGE, pinned (Xiaohu, 2026-11-08).
  *
  * The reader reads the summary first and only then wants the path, and nothing in the message reassures
  * about a loss the reader never feared. Both halves are asserted here, because either one alone is a

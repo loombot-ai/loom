@@ -1,4 +1,4 @@
-// ONE RETRY, AND ONLY THEN THE TRUTH (card t20261123-212727-7052).
+// ONE RETRY, AND ONLY THEN THE TRUTH.
 //
 // THE FACT THE CARD IS BUILT ON, measured 2026-11-24: the daemon's device socket disappears underneath it at 10-30
 // minute intervals with no close frame (225 of ~276 of its redials are `after 0 failures`), and a control socket

@@ -222,8 +222,8 @@ Deno.test("file viewer: a nested list sits inside the parent li, and each level 
 
 /**
  * THE EMPHASIS FIXTURE IS THE SPEC'S OWN HTML, and it draws a link the way the spec does (`<a href="/url">`)
- * while this renderer deliberately does not — no href at all, the url in `data-href` (t20261009-184950-2ba3,
- * and the test below is where that markup is pinned). Folding the one attribute back keeps these examples
+ * while this renderer deliberately does not — no href at all, the url in `data-href` (the
+ * test below is where that markup is pinned). Folding the one attribute back keeps these examples
  * about emphasis, exactly as tests/markdown_test.ts folds the same one for the same reason.
  */
 const specLink = (html: string) =>
@@ -261,8 +261,8 @@ Deno.test("file viewer: the HTML output escapes every string the tree holds, and
   );
   assertEquals(
     markdownHtml("| <a> |\n|---|\n| & |"),
-    // THE SCROLL CONTAINER IS THE RENDERER'S, AND THE NAMES ARE THE PANEL SHEET'S (card
-    // t20261108-043648-5961): a bare table ran past the panel's edge with nothing to scroll, so the
+    // THE SCROLL CONTAINER IS THE RENDERER'S, AND THE NAMES ARE THE PANEL SHEET'S:
+    // a bare table ran past the panel's edge with nothing to scroll, so the
     // wrapper is emitted here -- one seam for the file viewer and the board alike -- and .tablewrap is
     // the class shared/theme.ts spends, which every panel document links at /theme.css.
     '<div class="tablewrap"><table class="md"><thead><tr><th>&lt;a&gt;</th></tr></thead><tbody><tr><td>&amp;</td></tr></tbody></table></div>',
@@ -270,7 +270,7 @@ Deno.test("file viewer: the HTML output escapes every string the tree holds, and
 });
 
 Deno.test("file viewer: an image is an <img>, and a WORKSPACE one waits for the server to fill it in", () => {
-  // A RELATIVE PICTURE CARRIES `data-src` AND NO `src` (t20261009-201706-c56d). A `src` here is a request
+  // A RELATIVE PICTURE CARRIES `data-src` AND NO `src`. A `src` here is a request
   // to LOOMBOT — /session/<ws>/app/<name>/shot.png — which has never heard of a file in the workspace, so it was a
   // 404 in the middle of the rendered page. `data-src` is a url no browser follows; the SERVER replaces it
   // with the bytes, as a data: URL, before the page is handed this html (files.ts `inlineImages`).
@@ -332,7 +332,7 @@ Deno.test("file viewer: a scheme hidden behind a C0 control or a tab is still re
   for (const path of ["docs/a.md", "a/b:c"]) {
     assertEquals(markdownHtml("[a](" + path + ")"), P(A(path, "a")), path);
   }
-  // A FRAGMENT IS OFFERED, AND IT SAYS SOMETHING ELSE ON HOVER (t20261009-201706-c56d): it opens no file
+  // A FRAGMENT IS OFFERED, AND IT SAYS SOMETHING ELSE ON HOVER: it opens no file
   // and copies nothing, so the URL title would be a lie about the one url that stays in the page.
   assertEquals(markdownHtml("[a](#top)"), P(FRAG("#top", "a")));
 });
@@ -341,7 +341,7 @@ Deno.test("file viewer: a scheme hidden behind a C0 control or a tab is still re
 
 Deno.test("file viewer: every heading carries an id, sluggified once, repeats numbered", () => {
   // THE IDS ARE THE ANCHORS. They were missing, so a `[toc](#why)` clicked and reported "no anchors to
-  // jump to" — a small step BACKWARDS from a browser (t20261009-201706-c56d). GitHub's rule, near enough
+  // jump to" — a small step BACKWARDS from a browser. GitHub's rule, near enough
   // to be unsurprising: lowercase, punctuation dropped, spaces to `-`, and a repeat given `-1`, `-2`…
   assertEquals(
     markdownHtml("# Hello, world!\n\n## Hello, world!\n\n### Why?\n\n#### !!!"),
@@ -361,7 +361,7 @@ Deno.test("file viewer: every heading carries an id, sluggified once, repeats nu
 
 /**
  * THE KIND OF A LINK IS THE RENDERER'S TO DECIDE, and it already knows the one thing the decision needs:
- * `workspacePath` — a path in this workspace, or a url (t20261009-184950-2ba3, revised 2026-11-02).
+ * `workspacePath` — a path in this workspace, or a url (revised 2026-11-02).
  *
  *   A PATH    `data-href` and no href, unchanged: a press on an href inside the panel's frame navigates the
  *             FRAME itself — measured in headless Chrome 2026-10-09, relative and absolute alike — and the

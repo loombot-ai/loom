@@ -1,7 +1,7 @@
 // THE FRONT-MATTER GUARD, AND WHAT IT IS FOR: every entry file in a library root must carry EVERY field its
 // own front matter declares after `deno fmt` has been over it. A `description` holding a bare `: ` is the
 // shape that breaks that, and it breaks it QUIETLY — in three readings of one file
-// (card `t20261019-121452-8e5a`, and the mechanism is written out in `loom/library/AGENT.md`):
+// (and the mechanism is written out in `loom/library/AGENT.md`):
 //
 //   1. as written, `deno fmt --check` is RED — `Found 1 not formatted file` — which is the one reading a
 //      writer could have seen;
@@ -183,7 +183,7 @@ Deno.test("library front matter: red as written, still red after deno fmt indent
 });
 
 Deno.test("library front matter: kind and a long description are not required, and every entry's as_of is", () => {
-  // `kind` IS NOT REQUIRED, and that is a decision (card t20261108-193153-57a1): nothing declares one and no
+  // `kind` IS NOT REQUIRED, and that is a decision: nothing declares one and no
   // reader reads one, and `description` is what a reader selects on.
   assertEquals(
     frontMatterProblems(entry(["name: e", "description: d", "as_of: 2026-11-08"])),
@@ -214,7 +214,7 @@ Deno.test("library front matter: kind and a long description are not required, a
     ).some((m) => m.includes("more than one line")),
     "a block-scalar description is one finding",
   );
-  // `as_of` IS REQUIRED OF EVERY ENTRY (card t20261108-193153-57a1): it is the date the person maintaining
+  // `as_of` IS REQUIRED OF EVERY ENTRY: it is the date the person maintaining
   // the entry last checked it and still agreed with it, so an undated entry is exactly one finding.
   assert(
     frontMatterProblems(entry(["name: e", "description: d"])).some((m) => m.includes("`as_of`")),

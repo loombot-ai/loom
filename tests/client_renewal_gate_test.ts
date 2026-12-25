@@ -1,6 +1,6 @@
 // THE PHONE'S RENEWAL GUARD, DRIVEN BY HAND: one ask per credential, and a SUCCESS does not open the gate.
 //
-// Finding 2 of the review card t20261020-0844, whose mechanism was invisible in the file that had it: the guard
+// A review finding whose mechanism was invisible in the file that had it: the guard
 // was `renewedFor !== lease` with `renewedFor` set to the lease the renewal was REPLACING - while a successful
 // renewal re-enters `startRemote`, which reads a DIFFERENT lease string out of the same store. So the success
 // cleared the guard it was answering, and with a clock ahead of the account's the page asked the account for a
@@ -111,7 +111,7 @@ Deno.test("client: the four states this gate stays silent in, and the one it act
     ...seen(DEAD_CREDENTIAL),
     ...over,
   });
-  // AND THE FIRST OF THESE IS NOT SILENT (card t20261029-044226-1af0): a link that is UP says nothing about the
+  // AND THE FIRST OF THESE IS NOT SILENT: a link that is UP says nothing about the
   // credential's expiry, and a page that stays connected must still ask, or it holds an expired lease until a
   // reload.
   assertEquals(

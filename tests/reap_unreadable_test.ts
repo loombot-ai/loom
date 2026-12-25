@@ -1,7 +1,7 @@
 /**
  * A `ps` THAT CANNOT ANSWER IS NOT A MACHINE WITH NO CHILDREN — proved by fault injection, not by reading.
  *
- * THE DEFECT (card t20261109-232317-f26b). `descendants()` got its answer from ONE `ps` and answered `[]`
+ * THE DEFECT. `descendants()` got its answer from ONE `ps` and answered `[]`
  * when that `ps` failed, so a teardown that walks BEFORE it kills — `reapTree`, `tools/orphans.ts`'s
  * `killTree` — killed its ROOT ALONE and reported success. A test then passed on a half kill because the
  * walk it rested on had failed instead of found nothing. The same shape was a real product bug the same

@@ -1,7 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE TAB PAST THE RELAY'S CEILING ON ONE MACHINE - the fourth since 2026-11-08, the third when this was written
- * (card t20261103-162746-54c1; the count moved to three in card t20261108-223136-1d7c).
+ * THE TAB PAST THE RELAY'S CEILING ON ONE MACHINE - the fourth since 2026-11-08, the third when this was written.
  *
  * WHAT THE OWNER SAID: "the full-map question is not loombot's to answer - the relay already knows the real
  * socket count." The relay counts sockets and refuses the one past the ceiling with 4006, whose words are

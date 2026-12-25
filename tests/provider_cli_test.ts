@@ -534,7 +534,7 @@ cliTest("an entry spelled `url`: the RUN is refused, BY NAME, and nothing is wri
 });
 
 /**
- * A KEY THE ENTRY NAMES, MISSING FROM THE PII LIST (card t20261108-160706-4711): nothing is refused locally - the
+ * A KEY THE ENTRY NAMES, MISSING FROM THE PII LIST: nothing is refused locally - the
  * request is sent with no key - and the endpoint's rejection is said back as what loom sent and the fix
  * (`providers/factory.ts` `explainAuth`).
  *

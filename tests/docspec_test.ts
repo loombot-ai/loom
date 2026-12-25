@@ -249,7 +249,7 @@ Deno.test("native: the wire schemas are the Zod declarations, with nothing resta
     "killAfterSec",
   ]);
   // `literal` is second because it belongs with `code`: it is the payload the body reads, and the
-  // argument the whole feature exists for (card t20261019-151158-4da5).
+  // argument the whole feature exists for.
   assertEquals(Object.keys(byName.repl_run.parameters.properties), [
     "code",
     "literal",

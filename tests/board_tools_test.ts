@@ -215,7 +215,7 @@ Deno.test("board tools: refresh hands every page a fresh read, answers the row c
   });
 });
 
-// ONE BAD FILE IS NOT AN UNREADABLE BOARD (card t20260710-000000-0720): a refresh over a board holding a
+// ONE BAD FILE IS NOT AN UNREADABLE BOARD: a refresh over a board holding a
 // file the parser cannot read PUSHES the frame — the rows that read, and the file named in `broken` —
 // because refusing would keep every page on a stale read over one stray file, and the page has to be
 // told what is wrong. `error` stays for a board nothing can read at all, which is the second test.

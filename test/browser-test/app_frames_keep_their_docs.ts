@@ -1,9 +1,8 @@
 #!/usr/bin/env -S deno run -A
 /**
- * **ONE FRAME PER OPEN APP, AND A SWITCH THAT IS NEITHER A RELOAD NOR A REFETCH** — card
- * t20261025-165029-f0bb.
+ * **ONE FRAME PER OPEN APP, AND A SWITCH THAT IS NEITHER A RELOAD NOR A REFETCH**.
  *
- * The report: hide and re-open a panel no longer flashes (that was card t20261025-051703-9964), but
+ * The report: hide and re-open a panel no longer flashes, but
  * SWITCHING between open apps still does, because the panel had ONE iframe and a switch REPOINTED it —
  * destroying the previous app's document and loading the target from scratch. So a switch was a reload
  * AND a refetch. The fix keeps one iframe per open app and swaps which one is displayed.
@@ -36,7 +35,7 @@
  *      NEW document that fetches again;
  *   8. A GENUINE RE-REGISTRATION -- count, bytes and tag moving together -- reloads ONE frame, marked by
  *      the tag it moved to, and every other frame keeps the document it was reading;
- *   9. THE FAST RESTART (card t20261025-201529-5968): loombot back with the count reset BELOW the frame
+ *   9. THE FAST RESTART: loombot back with the count reset BELOW the frame
  *      and the bytes changed -- the frame still re-points, which the old upward-only check could not do;
  *   10. THE RESTART THAT TOUCHED NOTHING: the count falls, the tag does not, and no frame reloads;
  *   11. A VERSION MOVE WITHOUT A TAG CHANGE (a rename's shape) reloads nothing: the bytes decide.
@@ -660,7 +659,7 @@ try {
   check("8. and the pool still holds six", s8.frames.length, 6);
   await screenshot(chrome, evidence + "/version-move-one-frame.png");
 
-  // ── 9. THE FAST RESTART (card t20261025-201529-5968): THE COUNT STARTS OVER BELOW THE FRAME ─────
+  // ── 9. THE FAST RESTART: THE COUNT STARTS OVER BELOW THE FRAME ─────
   // loombot keeps no memory (ruling 2), so the next life re-registers and counts from 1: a version-1 strip
   // arrives under a frame whose record stands at 2, WITH the bytes changed (generation 2, tag moved).
   // The old upward-only check read 1 > 2 as false and stranded the frame on the old bytes; the tag cannot.

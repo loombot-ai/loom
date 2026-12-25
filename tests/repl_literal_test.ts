@@ -3,7 +3,7 @@ import { join } from "@std/path";
 import { compileBody } from "../loom/repl/js/compile.ts";
 import { agentSaw, run } from "./rollout_fixtures.ts";
 
-// `repl_run`'s `literal` (card t20261019-151158-4da5, named by Xiaohu 2026-10-19).
+// `repl_run`'s `literal` (named by Xiaohu 2026-10-19).
 //
 // ONE STRING PARAMETER, whose payload is a TOOL ARGUMENT: it never passes through a JavaScript string
 // literal, and it is never spliced into the source the child compiles — it is one more FORMAL PARAMETER
@@ -190,7 +190,7 @@ Deno.test("repl_run's surface: `literal` is an optional string — what it is FO
   assertEquals(lit.type, "string");
   assertEquals(t.parameters.required, ["code"], "a payload is optional, always");
   // WHAT THE ARGUMENT IS FOR: the bytes that are awkward INSIDE the code — so that they never pass through a
-  // JavaScript string literal, which is where the measured payload failures are (card t20261020-041001-f536).
+  // JavaScript string literal, which is where the measured payload failures are.
   for (
     const what of ["a quote", "a backtick", "${...}", "a newline", "JavaScript string literal"]
   ) {
@@ -214,7 +214,7 @@ Deno.test("repl_run's surface: `literal` is an optional string — what it is FO
   // THE POINTER MOVED, and this assertion follows it to where the fact now prints. Yes: 9b46293
   // shortened `literal`'s description to say this ONCE, in the argument, and the sentence "…goes in
   // `literal`" left the tool's description there — so this line demanded a phrase no description carried,
-  // and it was RED on `main` when this branch was cut (found 2026-10-21, card t20261021-002200-79a8). What
+  // and it was RED on `main` when this branch was cut (found 2026-10-21). What
   // makes the route discoverable is that `literal` is a PROPERTY of this tool, so it travels with every
   // request — which is what the two assertions at the top of this test pin. What must not come back is a
   // SECOND copy in the tool description, which is the drift the shortening removed.

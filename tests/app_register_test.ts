@@ -59,7 +59,7 @@ const js = (code: string): Step => ({ tool: "repl_run", args: { code } });
 
 /**
  * A PAGE, with no browser and no socket: `ask` is the `fetch` its own `app.js` makes, and what comes back is
- * the frame it draws (card t20261024-022904-fb60).
+ * the frame it draws.
  */
 interface Browser {
   ask(event: string, data?: Record<string, unknown>): Promise<Frame>;
@@ -165,7 +165,7 @@ async function withRig(
         SCOPE,
       ),
     browser: (appId) => {
-      // A PAGE IS ONE `fetch` NOW (card t20261024-022904-fb60): `POST __event` under the app's own address,
+      // A PAGE IS ONE `fetch` NOW: `POST __event` under the app's own address,
       // carried by the session cookie every request from a browser carries. NO TOKEN, NO `?cred`, NO SOCKET
       // — nothing is spliced into an app's bytes to admit a page, and what the answer is, is the frame the
       // page draws.
@@ -314,7 +314,7 @@ Deno.test("a registered app has no directory, is served from memory, refines in 
       await writeSource(r.dir, "v2");
       r.session.send("the page is open: publish what I just edited");
       await r.said("STEP2:");
-      // **THE PAGE IS NOT TOLD BY A FRAME** (card t20261024-022904-fb60): a page has no socket. What the
+      // **THE PAGE IS NOT TOLD BY A FRAME**: a page has no socket. What the
       // PANEL acts on is the VERSION — it reloads the frame when the version moves (`web.ts`) — and the bytes,
       // asserted below. A page that never hears a word about a republish is correct.
       await until(
@@ -595,7 +595,7 @@ Deno.test("an app title is a label: shown in the strip, checked, and a same-byte
     assertStringIncludes(two.url, "/app/" + APP + "/", "and so is the URL");
     const [tab] = await strip();
     assertEquals([tab.name, tab.id, tab.title, tab.version], [APP, APP, "Budget planner", 1]);
-    // AND THE STRIP CARRIES THE BYTES' IDENTITY (card t20261025-201529-5968), beside the version: quoted
+    // AND THE STRIP CARRIES THE BYTES' IDENTITY, beside the version: quoted
     // like the per-file ETags, and the thing a page reloads a frame on -- the version's direction lies
     // across a restart, this does not.
     const lifeOne = tab.etag!;
@@ -616,7 +616,7 @@ Deno.test("an app title is a label: shown in the strip, checked, and a same-byte
       2,
     );
     const [newBytes] = await strip();
-    assert(newBytes.etag !== lifeOne, "new bytes move the tag (card t20261025-201529-5968)");
+    assert(newBytes.etag !== lifeOne, "new bytes move the tag");
     assertEquals(
       c.apps.register(
         c.id,
@@ -635,8 +635,8 @@ Deno.test("an app title is a label: shown in the strip, checked, and a same-byte
     assertEquals(replaced, [2], "and no page is told the bytes are new, because they are not");
     // AND THE BYTES COMING BACK BRING THE TAG BACK, whatever the count has become: a refine loop reverting
     // a file, or the same app republished from an older tree. MUTANT: a tag derived from the version --
-    // this equality fails, the count now standing at 3 where life one stood at 1 (card
-    // t20261025-201529-5968). It is the same equality the restart below asserts, met inside one life.
+    // this equality fails, the count now standing at 3 where life one stood at 1.
+    // It is the same equality the restart below asserts, met inside one life.
     const reverted = c.apps.register(c.id, { name: APP, files }, ROOT_AGENT);
     assertEquals(reverted.version, 3);
     const [revertedTab] = await strip();

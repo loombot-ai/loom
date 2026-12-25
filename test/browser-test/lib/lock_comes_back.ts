@@ -85,8 +85,8 @@ export interface LockDeps {
     /** One forced dial after the measurement: the network taken away and given back, with the tab never locked. */
     forcedDial: boolean;
     /**
-     * THE NETWORK GOES AWAY WHILE THE TAB IS FROZEN, AND COMES BACK JUST BEFORE IT THAWS (card
-     * t20261031-225429-0414). This is the half a target switch cannot produce: a lid closing on a sleeping
+     * THE NETWORK GOES AWAY WHILE THE TAB IS FROZEN, AND COMES BACK JUST BEFORE IT THAWS.
+     * This is the half a target switch cannot produce: a lid closing on a sleeping
      * radio kills the socket underneath a renderer that is not running, so nothing sees a close, nothing
      * re-dials, and the page comes back to sockets that are dead rather than to sockets it watched die.
      *
@@ -210,7 +210,7 @@ const READ = String.raw`(() => {
     renew: globalThis.__renewProbe || null,
     // THE CREDENTIAL'S OWN CLOCK, read from the store the page renews into. A page that stays connected is
     // never asked to renew, so this number going negative while the link still says ready IS the finding.
-    // **BOTH STORES, AND THE STATEMENT'S OWN exp** (card t20261031-194335-9947): the lease moved out of
+    // **BOTH STORES, AND THE STATEMENT'S OWN exp**: the lease moved out of
     // sessionStorage, which a sleeping browser DISCARDS, into localStorage under loom.client.lease:<device>,
     // and what is stored is the WIRE STRING itself - not JSON with an exp in it. A reader that only looked in
     // sessionStorage reported "no credential in the store" about a page holding a perfectly good one, which is
@@ -345,7 +345,7 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
     const last = net[net.length - 1];
     if (last) last.cookie = cookie.replace(/(loom_acct=)[^;]*/, "$1…").slice(0, 90);
   });
-  // ── THE WIRE ITSELF: EVERY FRAME THE PAGE SENT AND GOT (card t20261104-065342-1355). A page's requests to a
+  // ── THE WIRE ITSELF: EVERY FRAME THE PAGE SENT AND GOT. A page's requests to a
   // relayed machine ride the ONE transport socket (platform.relay.js send -> client.call), so they appear here
   // and NOT in `net` above - which is exactly why the card's cost was invisible to every reader of `net`. Each
   // one is a frame the Durable Object has to forward, i.e. a wake, so this list IS the frame counter.
@@ -545,7 +545,7 @@ export async function lockComesBack(deps: LockDeps): Promise<LockResult> {
       let otherTab = "";
       if (locked) {
         // THE SECOND TAB IS A REAL ONE ON THE SAME CONVERSATION, not `about:blank` (2026-11-08). The owner's
-        // report is "it happens WITH SEVERAL TABS OPEN" (card t20261031-225429-0414), and a blank tab measures
+        // report is "it happens WITH SEVERAL TABS OPEN", and a blank tab measures
         // only that the first tab went hidden: a second PAIR OF SOCKETS is one of the three a relay gives a
         // device (`relay/protocol.ts` MAX_CLIENT_SOCKETS_PER_DEVICE), and what the FOURTH one is closed for.
         const made = await chrome.cdp.send("Target.createTarget", {

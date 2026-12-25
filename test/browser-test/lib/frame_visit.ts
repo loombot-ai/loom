@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * **A VISIT BEGINS ON THE CONVERSATION** — card t20261025-022128-31f0, measured on BOTH HOMES in a real
+ * **A VISIT BEGINS ON THE CONVERSATION** — measured on BOTH HOMES in a real
  * browser: loombot's own `/session/<id>`, and the relay's `/server/<id>/session/<id>` (it was `/s/<id>` until
  * 2026-11-16), which is the page a phone actually runs.
  *

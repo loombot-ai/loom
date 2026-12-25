@@ -1,6 +1,6 @@
 // THE TALLY EXAMPLE'S PAGE — `loom/library/building-a-loom-app/example/app.js` — against a fake DOM and
 // the app's own rules, with the decision answered the way the agent answers it: through the `verdict`
-// tool the rules declare (card t20261024-055349-6a18).
+// tool the rules declare.
 //
 // The example is the SIMPLEST app an agent copies, and its one decision is the thing it teaches. What is
 // pinned here is the rule the card is about, stated once in the page and once in the SKILL: A DECISION'S
@@ -283,7 +283,7 @@ async function runPage(storage: FakeStorage = fakeStorage(), hold = false) {
   };
 }
 
-// ── the last read, kept (the page contract, rule 8; card t20261025-051703-9964) ───────────────────────
+// ── the last read, kept (the page contract, rule 8) ───────────────────────
 //
 // This page is reloaded by something that is not a person finishing with it, and must not come back EMPTY
 // and ask a server before it can say anything at all. What is pinned here: the last state is painted
@@ -450,7 +450,7 @@ Deno.test("the page: an illegal answer is the tool's error, and the page is not 
 // ── THE TWO WAYS A REQUEST FAILS, and the status code is the whole of the difference ─────────────────
 //
 // A 404 is an app loombot has no registration for, and a 503 is an app that is there with nobody answering.
-// Two facts, two sentences, and only one of them is worth asking again (card t20261024-125917-c0de, README.md rule 5).
+// Two facts, two sentences, and only one of them is worth asking again (README.md rule 5).
 Deno.test("the page: a 404 is the app being OVER — said once, and nothing is asked of it again", async () => {
   const p = await runPage();
   assertEquals(
@@ -564,7 +564,7 @@ Deno.test("the example and its SKILL state the rule once: a decision is a tool w
 });
 
 Deno.test("the SKILL's page contract is claimed STRONG, and this page is what makes the claim true", async () => {
-  // TWO CLAIMS WERE SOFTENED because this page could not back them (card t20261024-125917-c0de): "both
+  // TWO CLAIMS WERE SOFTENED because this page could not back them: "both
   // examples beside this file obey all of them" became "the board obeys them, the tally does not branch on
   // the status", and "each of the three shipped pages has a test per status" became "three of the four, the
   // tally is the one without". They are pinned HERE, beside the behaviour that makes them true, so the SKILL

@@ -1,6 +1,6 @@
 // THE HOUSE BROWSER RIG FOR THE FILE VIEWER AND THE BOARD — real Chrome, the REAL page bytes, a REAL
 // touch on a phone viewport, and the page-contract snippet spliced into the page exactly as loombot serves
-// it. Card t20261027-025619-fb7e: one phone screenshot stacked a folder's listing under a file's facts,
+// it. One phone screenshot stacked a folder's listing under a file's facts,
 // another showed a dead Close, a third showed a 10px crumb sliver, and the old rig was green through all
 // of them because it only ever clicked a FRESH page at desktop width.
 //
@@ -8,15 +8,14 @@
 //
 //   1-4  show(folder) lists; rows keep name + size·mtime (dirs marked /); the TITLE names the folder and
 //        ROOT-relative ("loom" for the root); a file view's crumb is the chain of FOLDER names, never the
-//        file; the CRUMB is the way up (no ".." row, card t20261108-084109). A LISTING HAS A CRUMB TOO, with its own
-//        folder inert (card t20261028-002834-882a — the two views, one rule).
+//        file; the CRUMB is the way up (no ".." row). A LISTING HAS A CRUMB TOO, with its own
+//        folder inert (the two views, one rule).
 //
 //   AND THE TYPE/SIZE/LINES ROW IS GONE (6c2b334, 2026-10-28): `#facts` — "Markdown · 8.5 KiB · 126 lines"
 //   on a file, "8 entries" on a listing — was removed and the CRUMB took its slot in the header's second
 //   row. So "exactly one kind's chrome" is judged on the crumb and the no-edit sentence now: the two parts
 //   of the header both views SHARE, which is where a paint that outlived its frame used to stand. A rig
-//   that still read `#facts` reported four claims red about a row that does not exist (card
-//   t20261109-172208-f444).
+//   that still read `#facts` reported four claims red about a row that does not exist.
 //   4b-f BACK, in a real browser: the stack pops to the previous VIEW (a file from a listing, a listing
 //        from a file), the landing does not push its own return, and an empty stack is a disabled row.
 //   5    THE PHONE (390x844, Input.dispatchTouchEvent — a real touch, not element.click()): taps go
@@ -25,11 +24,12 @@
 //        that deterministic) -> EXACTLY ONE kind's chrome. And the reverse direction (kept listing, file
 //        show) too.
 //   7    The other kinds' chrome is gone after a transition: the PDF's hint/pdf, the code file's editor
-//        (and A MARKDOWN'S IS NOT THERE AT ALL until Edit — card t20261028-022447-aa96),//        and an EMPTY show clearing facts/noEdit/crumb/listing. AND THE DOWNLOAD: a file this viewer cannot
+//        (and A MARKDOWN'S IS NOT THERE AT ALL until Edit),
+//        and an EMPTY show clearing facts/noEdit/crumb/listing. AND THE DOWNLOAD: a file this viewer cannot
 //        render draws the server's sentence and nothing else, the menu OFFERS Download for that frame, and
 //        a real press ASKS ITS OWN `__event` FOR THE CHUNKS and saves the bytes —
 //        a real Chrome download in the panel's own sandbox (which grants allow-downloads: measured, see
-//        client/conversation.js), and the saved file read back off disk (card t20261028-010039-c7a2).
+//        client/conversation.js), and the saved file read back off disk.
 //   8    CLOSE WORKS WITH THE CHANNEL DOWN, for BOTH apps, through the one shared verb: the page posts
 //        {type:"loom/app-close"}, the panel deregisters the frame and folds, and the sentence says what the
 //        page CANNOT do. The app may refuse the ask, or never hear it.
@@ -62,7 +62,7 @@ const SERVER_SRC = await Deno.readTextFile(
 );
 const DOWNLOAD_SENTENCE = SERVER_SRC.match(/DOWNLOAD_SENTENCE = "([^"]+)"/)?.[1] ?? "";
 /**
- * THE REFUSAL A BACK CAN BE ANSWERED WITH (card t20261109-233720-26f0): `viewer_mcp.ts` refuses an
+ * THE REFUSAL A BACK CAN BE ANSWERED WITH: `viewer_mcp.ts` refuses an
  * `open_path` for a path this life never drew and tags it `from: "open_path"`. The words are the rig's
  * (the server's own are `files.ts`'s `human` sentence and this stand-in does not have them), and what is
  * claimed about them is that they SURVIVE, not that they are these words.
@@ -172,7 +172,7 @@ const rootListing = {
     entry("c.md", ROOT + "/c.md", false, 10),
   ],
   note: "",
-  // A LISTING CARRIES THE CHAIN TOO (card t20261028-002834-882a), ending at ITSELF: the page makes the
+  // A LISTING CARRIES THE CHAIN TOO, ending at ITSELF: the page makes the
   // segment that names what is on show inert, which here is the only one there is.
   crumbs: crumbs(),
 };
@@ -195,7 +195,7 @@ const fileFrame = {
   hash: "h-md",
   // **THE SERVER PUTS THIS ON EVERY FILE FRAME** (viewer_mcp `showFrame`), so the rig's frames carry
   // it too: without it a page that dispatched on this flag instead of on `kind` would look correct
-  // here (mutant M5, card t20261028-022447-aa96).
+  // here (mutant M5).
   downloadable: true,
   bytes: 8700,
   lines: 126,
@@ -207,7 +207,7 @@ const fileFrame = {
   crumbs: crumbs(),
 };
 /**
- * AN EDITABLE MARKDOWN FILE, and it exists for ONE rule (card t20261028-022447-aa96): a markdown file's
+ * AN EDITABLE MARKDOWN FILE, and it exists for ONE rule: a markdown file's
  * view mode is the server's RENDERING, so the read-only paint must create NO editor at all — the editor
  * comes into being on the press that makes its box visible. `fileFrame` above is `editable: false`, so it
  * has no Edit row to press.
@@ -285,7 +285,7 @@ const b64Of = (bytes: Uint8Array): string => {
   return btoa(s);
 };
 
-// **A FILE THIS VIEWER CANNOT RENDER** (card t20261028-002834-882a): the frame that replaced both the
+// **A FILE THIS VIEWER CANNOT RENDER**: the frame that replaced both the
 // old refusal and the truncation banner — a sentence where the file would be, the reason in the no-edit
 // line, and the URL the bytes come from. `downloadable: true` is the flag the page dispatches on; there is
 // NO text, html, or asset on it, because there is nothing to draw.
@@ -437,7 +437,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       }
       return json(200, { action: "board", data: boardFrame });
     }
-    // **THE BYTES, ONE CHUNK PER REQUEST** (card t20261028-010039-c7a2): the app hands a page a token and a
+    // **THE BYTES, ONE CHUNK PER REQUEST**: the app hands a page a token and a
     // chunk size, and the page asks its own `__event` for each piece — the ONE address a relayed page can
     // reach, and the shape the real viewer answers with. The bytes are GENERATED per chunk so the rig never
     // holds nine megabytes, and they are a table a byte-at-a-time comparison can name.
@@ -458,7 +458,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
       });
     }
     if (body.event === "open_path") {
-      // A BACK WHOSE ANSWER NEVER COMES (card t20261109-233720-26f0): the request is read and never
+      // A BACK WHOSE ANSWER NEVER COMES: the request is read and never
       // answered — a viewer whose server has stopped talking, which is the owner's road (b).
       if (hangOpen && body.data && body.data.back === true) {
         return await new Promise<Response>((answer) => {
@@ -490,7 +490,7 @@ const server = Deno.serve({ port: 0, hostname: "127.0.0.1" }, async (req) => {
     return new Response(THEME_CSS, { headers: { "content-type": "text/css" } });
   }
   const appDir = url.pathname.includes("/app/board/") ? BOARD : VIEWER;
-  // THE APP'S OWN SHEET IS A FILE NOW (card t20261109-233649-9f35): the page links `<name>.css` out of the
+  // THE APP'S OWN SHEET IS A FILE NOW: the page links `<name>.css` out of the
   // folder it was built into, so a rig that serves only the scripts hands the browser a page with NO layout
   // of its own — every row and every menu row in the wrong place, and a real mouse press lands nowhere.
   for (const name of ["app.js", "code.js", "codemirror.js", "viewer.css", "board.css"]) {
@@ -553,7 +553,7 @@ const stateOf = (D: string) =>
   const r = crumb.getBoundingClientRect();
   return {
     rows: rows.length,
-    // THE BROWSER'S OWN COUNT, not the page's model of it (card t20261109-233720-26f0): Chrome stops taking
+    // THE BROWSER'S OWN COUNT, not the page's model of it: Chrome stops taking
     // pushState at 50 entries in one document and says nothing, so this number is what a claim about
     // walkable has to be checked against. (NO BACKTICKS IN HERE: this whole function is a template literal.)
     histLen: ${D}.defaultView.history.length,
@@ -564,10 +564,10 @@ const stateOf = (D: string) =>
       const f = Array.from(rows).find((x) => !x.hasAttribute("data-dir"));
       return f && f.querySelector(".at") ? f.querySelector(".at").textContent : "";
     })(),
-    // THE LISTING HAS NO HEAD LINE ANY MORE (card t20261108-084109): the TITLE names the folder and the
+    // THE LISTING HAS NO HEAD LINE ANY MORE: the TITLE names the folder and the
     // crumb says where it sits, so "which folder" is read from the title — and noHead is the claim that the
     // second copy of the path is gone.
-    // THE FRAME'S OWN DOCUMENT (card t20261109-233720-26f0): this used to read the top document, which in a
+    // THE FRAME'S OWN DOCUMENT: this used to read the top document, which in a
     // panel frame is the HARNESS's — so this field was null for every panel claim and no cell could say what
     // the frame was showing. NO BACKTICKS IN HERE: the whole function is a template literal.
     head: $("title") ? $("title").textContent : null,
@@ -584,7 +584,7 @@ const stateOf = (D: string) =>
     crumbText: crumb.textContent,
     crumbSegs: crumb.querySelectorAll("button[data-path]").length,
     // WHERE YOU ARE: the inert segment (#crumb .here), which is a span and not a button — the crumb's
-    // one rule, in both views (card t20261028-002834-882a). NO BACKTICKS: this function IS a template
+    // one rule, in both views. NO BACKTICKS: this function IS a template
     // literal, which is how one careless quote turns the whole rig into a syntax error.
     crumbHere: (crumb.querySelector(".here") || {}).textContent || "",
     backOff: ($("back") || {}).disabled,
@@ -604,7 +604,7 @@ const stateOf = (D: string) =>
     hintGone: !${D}.querySelector("${gone("#hint")}"),
     bodyClass: ${D}.body.className,
     status: ($("status") || {}).textContent || "",
-    // **WHAT THE LAST DOWNLOAD HANDED THE BROWSER** (card t20261028-010039-c7a2): a save leaves nothing on
+    // **WHAT THE LAST DOWNLOAD HANDED THE BROWSER**: a save leaves nothing on
     // the page to look at, so the page's own probe surface is where a rig asks. The window is the frame's
     // (contentDocument.defaultView), read the same way for the top document and for the panel's iframe.
     saveName: (() => {
@@ -674,7 +674,7 @@ try {
     dirs: 3,
     first: "client/Oct 26, 2024",
     head: "loom",
-    // **A LISTING HAS A CRUMB NOW** (card t20261028-002834-882a): it used to be hidden here, and the one
+    // **A LISTING HAS A CRUMB NOW**: it used to be hidden here, and the one
     // segment it draws is the folder on show — so it is `here`, and it is NOT a control.
     crumbOn: true,
     crumbSegs: 0,
@@ -707,7 +707,7 @@ try {
     names: s2.names,
     noHead: s2.noHead,
   }, { head: "client", rows: 1, names: ["panel.js"], noHead: true });
-  // THE WAY UP IS THE CRUMB (card t20261108-084109): there is no ".." row, so the press that goes up is the
+  // THE WAY UP IS THE CRUMB: there is no ".." row, so the press that goes up is the
   // chain's first segment — the workspace.
   const cUp = await evaluate<{ x: number; y: number }>(desk, centreOf("#crumb button"));
   await press(desk, cUp.x, cUp.y);
@@ -844,7 +844,7 @@ try {
 }
 
 // ═══ 4g-4k. THE BACK THAT DOES NOT MOVE: the owner's screen, both roads, and a sentence that ENDS ═════
-// CARD t20261109-233720-26f0, the owner's SECOND report: a photograph of the viewer in a panel frame, the
+// The owner's SECOND report: a photograph of the viewer in a panel frame, the
 // crumb reading `Workspace / tasks / open`, and `going back…` in the status line while nothing happened.
 // The paragraph in `src/app.js` that says `walkable` guards that silence was already there, so what these
 // claims are about is the SENTENCE, not the move: a press that says it is going must end in a line that is
@@ -976,7 +976,7 @@ try {
     { said: true, backOff: false },
   );
 
-  // 4k. THE COUNT IS NOT THE BROWSER'S (card t20261109-233720-26f0; measured 2026-11-09 through CDP):
+  // 4k. THE COUNT IS NOT THE BROWSER'S (measured 2026-11-09 through CDP):
   // Chrome stops taking `pushState` at FIFTY entries in one document and says NOTHING — pushes 51..60 threw
   // no error and left the count at 50 — so `walkable` can count entries that are not there, and the
   // `history.back()` after them answers with silence. AND A BACK THAT CAN WALK STILL WALKS: the press at the
@@ -1040,7 +1040,7 @@ try {
     { timeoutMs: 5000 },
   );
   const ph2 = await evaluate<Record<string, unknown>>(phone, stateOf("document"));
-  // **ONE ROW, NOT TWO** (card t20261108-084109, commit da97e2c): the ".." row is gone — the CRUMB is the
+  // **ONE ROW, NOT TWO** (commit da97e2c): the ".." row is gone — the CRUMB is the
   // way up — so `client` holds the one file it has. The desktop twin of this claim was rewritten in that
   // commit and this one was left asserting the row that no longer exists, which is what made it red.
   check("5a. a TOUCH on a folder row opens its listing", { head: ph2.head, rows: ph2.rows }, {
@@ -1143,7 +1143,7 @@ try {
     listOn: true,
     noedit: "a folder is not a file",
     crumbSegs: 0,
-    // A LISTING DRAWS ITS OWN CRUMB NOW (card t20261028-002834-882a): the band is on, and the one segment
+    // A LISTING DRAWS ITS OWN CRUMB NOW: the band is on, and the one segment
     // is the folder on show — so the OLD file's crumb cannot be what is standing there.
     crumbOn: true,
     crumbHere: "loom",
@@ -1303,7 +1303,7 @@ try {
     cm: (k4.bodyClass as string).includes("cm"),
   }, { editorShown: false, cm: false });
 
-  // ── **A FILE IT CANNOT DISPLAY** (card t20261028-002834-882a): the sentence, and the Download row ──
+  // ── **A FILE IT CANNOT DISPLAY**: the sentence, and the Download row ──
   await pressRow(ROOT + "/b.txt", D);
   await until(kinds, `${D}.getElementById("notice").classList.contains("on")`, { timeoutMs: 5000 });
   const k5 = await evaluate<Record<string, unknown>>(kinds, stateOf(D));
@@ -1324,13 +1324,13 @@ try {
     (k5.noedit as string).includes("too big to render") && k5.downloadOff === false,
     { noedit: k5.noedit, downloadOff: k5.downloadOff },
   );
-  // **AND THE BYTES REALLY COME** (card t20261028-010039-c7a2): a real press on the row, the page asking its
+  // **AND THE BYTES REALLY COME**: a real press on the row, the page asking its
   // own `__event` for the chunks, Chrome's own download event for the file the frame named, and the file on
   // disk read back. This is the part a frame cannot state: the save has to be the BYTES rather than a
   // plausible filename. THE PANEL NO LONGER SANDBOXES THE FRAME (2026-11-06, `client/conversation.js`
   // `makeFrame` — the attribute went because with allow-scripts beside allow-same-origin it was escapable),
   // so `allow-downloads` is moot and this harness carries no sandbox either: what is left is the page's own
-  // default action, which is what 7h found being cancelled by the page's link handler (t20261109-172208-f444).
+  // default action, which is what 7h found being cancelled by the page's link handler.
   downloads.length = 0;
   await pressMenuRow(kinds, "download", D);
   // THE CHUNKS ARE 18 REQUESTS ON A REAL SOCKET, so this waits for the page's own record of the save rather
@@ -1397,7 +1397,7 @@ try {
     (k6.noedit as string).includes("not UTF-8 text"),
     k6.noedit,
   );
-  // ── **THE EDITOR IS CREATED WHERE ITS BOX IS VISIBLE** (card t20261028-022447-aa96). A markdown file's
+  // ── **THE EDITOR IS CREATED WHERE ITS BOX IS VISIBLE**. A markdown file's
   // view mode is the server's rendering, so its read-only paint creates NO editor at all — the page's own
   // probe says `text: null` — and the press that makes the box visible is where one comes into being, with
   // the file's text in it. That is the state a phone never reached: CodeMirror measured in the hidden box

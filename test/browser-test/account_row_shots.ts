@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE PANEL'S ACCOUNT ROW, AS A PERSON SEES IT (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`).
+ * THE PANEL'S ACCOUNT ROW, AS A PERSON SEES IT (owner's ruling, 2026-11-09).
  *
  * WHAT THIS CLOSES. The row lost its first word - it printed the machine's name, which on the owner's machine is a
  * container's twelve hex characters (`c0c7db018bed`), an id nobody can act on - and what took that place is the

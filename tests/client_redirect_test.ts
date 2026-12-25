@@ -1,7 +1,7 @@
 /**
- * THE RELAY CLIENT'S THREE ANSWERS, DRIVEN BY HAND (card t20261022-032215-74eb).
+ * THE RELAY CLIENT'S THREE ANSWERS, DRIVEN BY HAND.
  *
- * WHAT IS BEING PINNED: NO ANSWER NAVIGATES (card t20261025-022128-934f). Every row below is a SENTENCE on the
+ * WHAT IS BEING PINNED: NO ANSWER NAVIGATES. Every row below is a SENTENCE on the
  * page the person is already looking at and at most ONE PRESS: a status that arrives on a socket is a moment, a
  * page that navigates on it turns a machine's two-second reconnection into a machine that is gone, and a page
  * that navigates cannot say why.
@@ -16,13 +16,13 @@
  *                                                  produces NOTHING AT ALL: no sentence, no control, no
  *                                                  navigation. Only a machine that STAYS absent earns the
  *                                                  relay's own sentence, its reason word, and ONE PRESS.
- *   the account CUT THIS PHONE OFF (403)         -> NOT the account (card t20261024-050844-59c9). The page STAYS
+ *   the account CUT THIS PHONE OFF (403)         -> NOT the account. The page STAYS
  *                                                  and says WHICH of the account's four it was, in the
  *                                                  account's own words, with the account page as ONE PRESS
  *                                                  under the sentence.
  *   THE RENEWAL'S SESSION WAS NOT ON THE REQUEST -> NOT the account: the page stays, says the account's own
- *   (401)                                          sentence, and offers the sign-in. This row is card
- *                                                  t20261024-002409-03ed, and it is why `unrenewable` and
+ *   (401)                                          sentence, and offers the sign-in. This row is
+ *                                                  why `unrenewable` and
  *                                                  `refusedByCredential` are two questions: one is the four the
  *                                                  account page fixes, the other is a sign-in that is missing.
  *   THE HANDSHAKE OF A WORKING PAIR IN FLIGHT    -> nothing at all, and the page waits (it is a second, not a
@@ -124,7 +124,7 @@ interface Platform {
   /** May this sentence say the page has stopped asking? Only the one that carries its way out (`saidStop`). */
   saidStop(what: RefusalPlan["say"] | null): boolean;
   absentSentence(status: Status | null): string;
-  /** The words a person reads after the window's one retry was answered the same way (card t20261123-212727-7052). */
+  /** The words a person reads after the window's one retry was answered the same way. */
   UNREACHABLE_SENTENCE: string;
   noCredentialAct(): RefusalPlan;
   pressDoor(): Door;
@@ -211,7 +211,7 @@ Deno.test("client: a refused credential leaves, a network that did not answer do
 
 Deno.test("client: 403 leaves for the account and 401 keeps the page where it is", async () => {
   const page = await platform();
-  // THE SPLIT IS THE BUG (card t20261024-002409-03ed). The account answers a renewal in two ways: 403 is the
+  // THE SPLIT IS THE BUG. The account answers a renewal in two ways: 403 is the
   // account refusing THIS PHONE - kicked, the machine gone, no subscription, no free slot - and every one of
   // those is fixed on the account page and by nothing here. 401 is "the account's session was not on this
   // request", which a press of Connect repairs; leaving on it would take a person off their machine and ask
@@ -285,7 +285,7 @@ Deno.test("client: the address it sends a person to names the machine, and canno
 
 // ============ THE FOUR REFUSALS ARE FOUR SENTENCES, AND NONE OF THEM NAVIGATES ============
 //
-// Card t20261024-050844-59c9. Measured on production: `POST /apis/client/lease` answered 403 five times in four
+// Measured on production: `POST /apis/client/lease` answered 403 five times in four
 // hours against eighteen successes, the page went back to the account, and nothing on it - before, during or
 // after - said WHICH of the account's four refusals it was. The reason was in the body the whole time.
 
@@ -470,8 +470,8 @@ Deno.test("client: a failure that is not the account saying no carries no press"
 });
 
 Deno.test("client: a refusal HOURS into a working page still reaches the page's own line", async () => {
-  // THE BUG THIS FIXES IS NOT IN THE SENTENCE, IT IS IN WHO IS STILL LISTENING (2026-10-24, card
-  // t20261024-050844-59c9). `panel.js` subscribed the refusal's line with `whenCarried`, which is a ONE-SHOT
+  // THE BUG THIS FIXES IS NOT IN THE SENTENCE, IT IS IN WHO IS STILL LISTENING.
+  // `panel.js` subscribed the refusal's line with `whenCarried`, which is a ONE-SHOT
   // spent on the link's first `ready` - so on Xiaohu's page, up and working for four hours, a 403 on a renewal
   // reached no callback at all and drew nothing. The sentence was written and nobody was left to hear it.
   const page = await platform();
@@ -498,7 +498,7 @@ Deno.test("client: a refusal HOURS into a working page still reaches the page's 
   );
   assertEquals(always[1], FOUR[0][1], "and the answer it heard was not the account's sentence");
 });
-// ============ AN ABSENT MACHINE IS A MOMENT, NOT A FACT (card t20261025-022128-934f) ============
+// ============ AN ABSENT MACHINE IS A MOMENT, NOT A FACT ============
 //
 // Xiaohu restarted loombot at about 2:25. The relay knows a machine by the socket it holds, so for the seconds the
 // machine spent reconnecting its object answered "there is no machine here", the page's status callback called
@@ -571,7 +571,7 @@ Deno.test("client: an absent machine is read again before it is believed, and on
     windowMs >= 2000 && windowMs <= 5000,
     "the window is " + windowMs + "ms of wall clock, not 'about five seconds'",
   );
-  // SAID ONCE - AND THE ASKING DOES NOT STOP THERE (card t20261029-022715-5649). A row that read `nothing` here
+  // SAID ONCE - AND THE ASKING DOES NOT STOP THERE. A row that read `nothing` here
   // would be the terminal state a person meets as "it does not connect until I refresh": the window spends its
   // one read before the machine is back, and every later answer says nothing at all. What a status says after
   // the sentence is `wait` - the sentence is on the screen and the next ask is already armed (`sayAbsent` arms
@@ -591,7 +591,7 @@ Deno.test("client: an absent machine is read again before it is believed, and on
  *
  * "不过机器不在我还是希望设一个上限，加错误显示（connecting -> failed to connect），用户不会觉得客户端应该无限
  * 重试" - the asking gets a count, and the count is a fact about the PAGE's own questions. It is not a deadline
- * over a dial, and that difference is the whole of card t20261029-022715-5649: the page concludes nothing from
+ * over a dial, and that difference is the whole point: the page concludes nothing from
  * silence, and the only thing it may stop on is an answer it has already been given ten times. So this test
  * drives the count the way `readAgain` moves it, requires a status of the page's own making never to stop the
  * page, and reads the wall clock off the constants rather than off patience.
@@ -637,7 +637,7 @@ Deno.test("client: ten asks, then the page stops asking and says it failed", asy
   // ============ AND NO STATUS OF THE PAGE'S OWN MAKING MAY STOP IT ============
   //
   // `dialing` is this page's dial in flight, and a page that stopped on it would be a page concluding that a dial
-  // failed - the deadline card t20261029-022715-5649 deleted, arriving through the back door. At the budget it is
+  // failed - a deadline, arriving through the back door. At the budget it is
   // the tenth ask's own phase, so this is the row that decides whether the stop waits for the answer or guesses
   // at it: it WAITS, and the answer is what stops the page.
   assertEquals(
@@ -818,7 +818,7 @@ Deno.test("client: a window that never gets another answer still ends - the grac
     "the window closed at " + saidAt + "ms, not on the " + page.ABSENT_DEADLINE_MS + "ms deadline",
   );
   // AND IT SAYS IT ONCE: every answer after the sentence is `wait` - never a second sentence, and never the
-  // terminal `nothing` that made a machine's return invisible (card t20261029-022715-5649). The asking that goes
+  // terminal `nothing` that made a machine's return invisible. The asking that goes
   // with it is `sayAbsent`'s: it arms `readAgain(ABSENT_RETRY_MS)` on the way out, which is pinned by
   // `tests/client_resume_redial_test.ts` ("the relay says there is no machine ... the page keeps asking").
   for (let t = saidAt; t <= saidAt + 20_000; t += 1000) {
@@ -839,7 +839,7 @@ Deno.test("client: an absent machine earns ONE sentence, its reason word and a p
   assertEquals(plan.say.ok, false);
   // THIS PAGE'S OWN WORDS, AND NO CODE IN THEM (owner, 2026-11-24). NOT the relay's: "no machine is connected to
   // the relay for this credential" is a claim about the machine taken from one moment of its socket list, and a
-  // machine whose socket vanished for 300ms is running (card t20261123-212727-7052). AND NOT `(why=no-machine)`
+  // machine whose socket vanished for 300ms is running. AND NOT `(why=no-machine)`
   // EITHER: a reason token is plumbing, the same rule that keeps a route or a status number off a customer's page.
   assertEquals(
     plan.say.why.indexOf(page.UNREACHABLE_SENTENCE),
@@ -956,7 +956,7 @@ Deno.test("client: every failure sentence is sent to the DOOR", async () => {
 
 Deno.test("client: the absent sentence is this page's own, and it says so even with no status to read", async () => {
   const page = await platform();
-  // THE SENTENCE IS ABOUT THE ATTEMPT AND NOT ABOUT THE MACHINE (card t20261123-212727-7052). The relay's words are
+  // THE SENTENCE IS ABOUT THE ATTEMPT AND NOT ABOUT THE MACHINE. The relay's words are
   // what the window acted on, and they are a claim about ONE MOMENT of its socket list; quoting them at a person
   // told the owner of a running machine to go and start it. MUTANT: `absentSentence` returning
   // `relaySentence(status)` for this word again, which says "no machine is connected to the relay for this

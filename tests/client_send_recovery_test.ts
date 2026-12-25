@@ -1,4 +1,4 @@
-// ONE RECOVERY RULE FOR ONE LOST ACK (card t20261028-195314-f5bf; findings R2 and R3 of
+// ONE RECOVERY RULE FOR ONE LOST ACK (findings R2 and R3 of
 // `docs/relay-review-2026-10-28.md`).
 //
 // XIAOHU'S REPORT: "no answer from the machine -- your message is still in the box, and Enter sends it

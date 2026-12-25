@@ -2,7 +2,7 @@
  * WHERE THE RELAY ADDRESS LIVES, and why it lives there.
  *
  * The relay address is a FILE and not a flag: the trigger is that an account knows this machine, so the fact
- * belongs beside the WORKDIR it describes (2026-10-18, card t20261018-201256-0912) - `<scope>/.loom/relay.json`
+ * belongs beside the WORKDIR it describes - `<scope>/.loom/relay.json`
  * - not in the machine-wide config and not on a command line somebody has to remember. These tests pin what
  * that makes true: a complete section round-trips through the workdir's file, a half-written one is refused by
  * the field it is missing rather than honoured, and a workdir with no section dials nothing - UNCONDITIONALLY,

@@ -1,4 +1,4 @@
-// A REFUSED START IS SAID (card t20261024-181820-e632). The pressed path asked the machine
+// A REFUSED START IS SAID. The pressed path asked the machine
 // (POST /session/<id>/open), and everything the machine can answer OTHER than the row must be said: a row that
 // reverts to "closed" in silence is exactly "pressed and nothing happened". These tests
 // pin the three answers that are not a row — the machine's own refusal, an OLDER machine that 404s the

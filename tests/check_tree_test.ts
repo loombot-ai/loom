@@ -1,7 +1,7 @@
 // THE GATE'S TYPE CHECK IS THE WHOLE TREE NOW (`tools/check_tree.ts`), so the only way a file escapes it is
 // a NAMED EXCLUSION — and these are the assertions that keep those names honest.
 //
-// Why they exist (card t20261019-101809-592b, measured 2026-10-19): the gate type-checked ONE entry point
+// Why they exist (measured 2026-10-19): the gate type-checked ONE entry point
 // (`deno check relay/peer/dev_check.ts`) and `deno test` loads what its 189 test files import, so **54 of
 // the tree's 440 `.ts`/`.tsx` files were reached by NEITHER** — `loombot/main.ts`, the daemon's own binary,
 // among them. Nothing was broken that night (`deno check loombot/main.ts` was green); the hole was that
@@ -126,8 +126,8 @@ Deno.test({
     assertEquals(
       missed,
       [],
-      "the gate walks past these tracked files — a silent exclusion, which is what produced " +
-        "card t20261019-101809-592b. Add each one to EXCLUDED in tools/check_tree.ts WITH ITS REASON, or " +
+      "the gate walks past these tracked files — a silent exclusion. " +
+        "Add each one to EXCLUDED in tools/check_tree.ts WITH ITS REASON, or " +
         "stop the walk from skipping it: " + missed.join(", "),
     );
   },

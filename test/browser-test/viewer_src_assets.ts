@@ -1,5 +1,5 @@
 /**
- * **THE VIEWER'S PAGE IS BUILT NOW, AND THIS IS WHAT SAYS SO IN A BROWSER** — card t20261109-165034-4f8a.
+ * **THE VIEWER'S PAGE IS BUILT NOW, AND THIS IS WHAT SAYS SO IN A BROWSER**.
  *
  * The owner's proposal, 2026-11-09: `app下面加上src和assets两个文件夹？一个是源代码一个是bundle后的运行时的代码？这样app的
  * 代码也可以最小化。` — one folder for the source a person writes, one for what `deno task build` produced, and the

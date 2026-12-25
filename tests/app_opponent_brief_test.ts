@@ -1,5 +1,5 @@
 // THE OPPONENT'S BRIEF — `loom/library/building-a-loom-app/example-ttt/OPPONENT.md` — against what the
-// mechanism actually does (card t20261024-055432-1aeb).
+// mechanism actually does.
 //
 // The brief is the artifact that was lying: it told the player that an illegal square "comes back as an
 // `illegal` action with the reason and the UNCHANGED position: read it and answer again". The agent's move

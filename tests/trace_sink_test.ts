@@ -1,4 +1,4 @@
-// THE TRANSPORT HALF OF `t20261018-222415-fb7e`: a `Sink` that speaks the account service's four trace
+// THE TRANSPORT HALF OF TRACE UPLOAD: a `Sink` that speaks the account service's four trace
 // routes, and the two promises that make it safe to construct one at all.
 //
 //   * CONSENT GATES UPLOADS, AND WITH IT OFF NOTHING IS EVEN CONSTRUCTED. `traceSinkFor` answers
@@ -252,7 +252,7 @@ function traceService(o: { put?: { status: number; body: unknown } } = {}) {
         return json({ error: "no_device_session", message: "traces belong to a machine" }, 401);
       }
       const parts = url.pathname.split("/").filter((p) => p !== "").map(decodeURIComponent);
-      // THE MACHINE'S PREFIX IS PART OF THE ADDRESS (2026-11-08, card t20261108-195036-075d): this stand-in serves
+      // THE MACHINE'S PREFIX IS PART OF THE ADDRESS: this stand-in serves
       // what `apps/loom-account/src/traces.ts` serves, and those four routes answer under `/apis/traces` now - so
       // the two leading components are the prefix and everything below them is the store's own key.
       if (parts[0] !== "apis" || parts[1] !== "traces") {
@@ -264,8 +264,8 @@ function traceService(o: { put?: { status: number; body: unknown } } = {}) {
         const keys = [...objects.keys()].filter((k) => k.startsWith(prefix)).sort();
         return json({ prefix, keys, truncated: false, cursor: null });
       }
-      // FIVE WHOLE COMPONENTS FOR A SEGMENT, AND THE SESSION'S NAME OBJECT IS THE OTHER SHAPE (2026-11-09,
-      // card t20261109-012204-e702): three whole components, `<owner>/<session>/session.json` — what
+      // FIVE WHOLE COMPONENTS FOR A SEGMENT, AND THE SESSION'S NAME OBJECT IS THE OTHER SHAPE: three whole
+      // components, `<owner>/<session>/session.json` — what
       // `page.ts` `sessionNameIn` reads back, and what `apps/loom-account/src/traces.ts` serves on the one
       // route of its own. Anything else is a key no route can name, and the answer says so.
       const nameKey = store.length === 3 && store[2] === "session.json";
@@ -541,7 +541,7 @@ Deno.test("the wiring: a run's root is built with the sink its OWN workdir's con
 
 // ── THE CHAIN, AND IT IS THE ONLY THING THAT ACTUALLY SENDS ──────────────────────────────────────────
 //
-// THE HALF `t20261018-222415-fb7e` NAMES AS MISSING. The trigger (`agent.ts #compact` -> `captureSegment`)
+// THE HALF THAT WAS MISSING. The trigger (`agent.ts #compact` -> `captureSegment`)
 // and the wiring (`Rollout.#traceSink`) are each pinned on their own: the seven tests above pin the sink's
 // transport, `rollout_e2e_agent_test.ts` reaches a real compaction with no store, and "the wiring" above
 // reads the sink off the root the harness built. TWO GREEN HALVES IS EXACTLY THE STATE IN WHICH A CHAIN CAN
@@ -719,7 +719,7 @@ Deno.test({
   },
 });
 
-// ── THE FOUR LOOM-SIDE GAPS OF `t20261018-222415-fb7e` ───────────────────────────────────────────────
+// ── THE FOUR LOOM-SIDE GAPS OF TRACE UPLOAD ──────────────────────────────────────────────────────────
 //
 // The chain test above proves ONE thing end to end: a compaction's archive, in a run folder, arrives as
 // the byte range the account recorded. Everything below it is the half that test does not reach, and each
@@ -840,7 +840,7 @@ function failingSummariser(script: unknown[]): Provider {
 
 /** The session-level object a run's end writes: `<owner>/<session>/session.json` (`sessionNameKeyOf`'s fold).
  * It is NOT a segment and is deliberately absent from the account's segment ledger, so a test comparing the
- * store's PUTs against that ledger has to add it rather than expect it to be missing (card t20261109-233339-9935). */
+ * store's PUTs against that ledger has to add it rather than expect it to be missing. */
 const SESSION_NAME_KEY = ACCOUNT + "/" + CHAIN_SESSION + "/session.json";
 
 /** What a run's end should have sent: every segment the account names, plus the session's own name object. */
@@ -1346,7 +1346,7 @@ Deno.test({
   },
 });
 
-// ── THE SECOND UPLOAD POINT (`t20261108-071049-b39a`, 2026-11-08) ────────────────────────────────────
+// ── THE SECOND UPLOAD POINT (2026-11-08) ────────────────────────────────────
 //
 // Every test above this line reaches ONE upload point: a compaction's archive. That is why a sub-agent
 // that finishes a task without compacting — the usual case for a small one — was invisible in the
@@ -1617,7 +1617,7 @@ await Promise.resolve(stopped);`,
   },
 });
 
-// ── THE FOLDER AN AGENT WORKS IN IS NOT THE FOLDER THAT CONSENTED (`t20261109-004755-88af`) ──────────
+// ── THE FOLDER AN AGENT WORKS IN IS NOT THE FOLDER THAT CONSENTED ──────────
 //
 // Measured on 2026-11-08: a run with twenty sub-agents answered ONE key in the store — a compaction
 // archive — and not one of the twenty logs held a `trace upload` line. Every one of them had been spawned
@@ -1917,7 +1917,7 @@ Deno.test({
   },
 });
 
-// ── THE SESSION'S NAME OBJECT (card t20261109-012204-e702) ─────────────────────────────────────────────
+// ── THE SESSION'S NAME OBJECT ─────────────────────────────────────────────
 //
 // The transcripts page reads a session's name from the session-level object
 // `<owner>/[<machine>/]<session>/session.json` — the file `loom/sessions.ts` `NAME_FILE` writes, and the
@@ -2118,7 +2118,7 @@ Deno.test({
     try {
       // WORDS, AND NO `session.json` AT ALL: a session written and never LISTED, which is what a run's own
       // session is until somebody opens the panel — `sessionName`'s materializing half has not run for it, so
-      // the uploader has to know what the session is called by itself (card t20261109-233339-9935).
+      // the uploader has to know what the session is called by itself.
       const m = await machine({ origin: service.url });
       const conversation = join(
         m.workdir,

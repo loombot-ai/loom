@@ -2,7 +2,7 @@
 // and code spans, the CommonMark example tables, and what is NOT parsed (a non-http link, markup in
 // model output, machine and notice lanes).
 //
-// SPLIT 2026-10-10 (board t20261009-223009-ad45): the markdown quarter of the web half of
+// SPLIT 2026-10-10: the markdown quarter of the web half of
 // `loombot_disk_history_and_push_test.ts`. The parser is BUNDLED into the page's script (`client/markdown.js`
 // imports it; `tools/page_build.ts` bundles it), so these drive it through the fake DOM in
 // `fixtures/loombot_page.ts` rather than importing the parser directly.

@@ -1,4 +1,4 @@
-// WHAT A SESSION'S STATE IS, AND WHEN A FRAME IS OWED FOR IT (card t20261104-060017-0253).
+// WHAT A SESSION'S STATE IS, AND WHEN A FRAME IS OWED FOR IT.
 //
 // The announcement is a fact about the present: one control frame per transition, which the panel draws and the
 // relay reads, so nothing here debounces it. What is here is that function, and the four words it refuses to

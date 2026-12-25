@@ -107,7 +107,7 @@
     document.getElementById("rig-at").textContent = new Date().toISOString();
     // THE APP'S OWN DURABLE STATE -- what the APP knows, and the panel's business to leave alone. The person
     // presses the button; the value lives in THIS document's own storage, keyed by nothing the panel owns;
-    // and every new document this app is given opens on it. `--frame-visit` (card t20261025-022128-31f0) is
+    // and every new document this app is given opens on it. `--frame-visit` is
     // what reads it: a visit that restored the frame would never load this document at all, and a panel that
     // cleared an app's storage on a fold, or reloaded a frame it did not have to, would read differently.
     // `#rig-at` above is the second half of that: a fold and an unfold must NOT touch it, because folding keeps

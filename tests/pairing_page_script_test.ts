@@ -572,7 +572,7 @@ Deno.test("page: a sign-in that WORKED asks for no code at all", async () => {
 });
 
 Deno.test("page: a browser with NO key asks the door for one code, and puts the box up with it", async () => {
-  // THE CLEARED-SITE-DATA CALLER (card t20261021-003315-7b45): no cookie, no key, sent here by the guard. It is
+  // THE CLEARED-SITE-DATA CALLER: no cookie, no key, sent here by the guard. It is
   // the one arrival that must end with six digits on the terminal, and this is the request that makes them
   // appear - exactly one, because a second would print the same code again for no reason.
   // MUTANT: answer `codeShown: true` in `routes.ts` for a request with a `next`. `showed` is then true, the ask

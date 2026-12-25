@@ -15,7 +15,7 @@ import { assert } from "@std/assert";
 /**
  * THE GUARD'S OWN 401, WORD FOR WORD (`loombot/auth.ts` `unauthorized`). Every request a browser makes with a
  * cookie that is not live gets this and never reaches a route — which is the whole reason a 401 is not an
- * answer about a session, and the reason a test has to be able to produce one (card t20261106-181205-staletab).
+ * answer about a session, and the reason a test has to be able to produce one.
  */
 const GUARD_401 =
   "401 unauthorized\n\nOpen /pairing in a browser and type the six-digit code loombot printed in its\nterminal.\n";
@@ -234,7 +234,7 @@ export class El {
    * The picture's load failure, assigned by the page on a transcript image and CALLED by the tests.
    *
    * A browser fires this for a 404, and a 404 is now a real state: a picture is fetched by reference, so the
-   * bytes can be gone under a page (card t20261023-035736-5d77). Without this property the page's
+   * bytes can be gone under a page. Without this property the page's
    * `img.onerror = ...` is not observable here and the sentence it draws could not be tested at all.
    */
   onerror?: () => void;
@@ -418,8 +418,7 @@ export interface PageReads {
   /**
    * THE IN-PAGE SWITCH ITSELF (`switchTo`, conversation.js), for the one case a press cannot reach: an id
    * that names no address at all. A row with no `href` is not a link, so no click can hand the page an id
-   * like `undefined`; the function is what such a switch IS, and a test of its refusal has to call it
-   * (card t20261024-034422-d92f).
+   * like `undefined`; the function is what such a switch IS, and a test of its refusal has to call it.
    */
   switchTo: (id: unknown, push?: boolean) => void;
 }
@@ -489,12 +488,12 @@ export function runPage(
      * answer can be about a session the page has already LEFT — a switch moves `HERE` while it is in the air
      * — and `client/conversation.js` `refreshTabs` drops such an answer rather than draw it: a list for the
      * session just left clears every reveal mark and then the arriving session's own strip reads as a
-     * reveal, which mounts an app into a conversation nobody opened it in (card t20261025-022128-31f0). A
+     * reveal, which mounts an app into a conversation nobody opened it in. A
      * test that wants that window has to be able to slow ONE answer down and leave the other alone.
      */
     appsDelay?: (id: string) => number;
     /**
-     * WHAT THE MACHINE REFUSES THE TAB STRIP WITH (card t20261106-181205-staletab): a status and a body,
+     * WHAT THE MACHINE REFUSES THE TAB STRIP WITH: a status and a body,
      * exactly as `GET /session/<id>/apps` answers one — 404 `{ok:false, reason:"no such session: <id>"}` for a
      * session loombot no longer has, 401 for a browser whose cookie has run out (the guard, before the route),
      * 403 for a name the door refuses. The body is both TEXT and JSON, because loombot's own 404 is JSON and
@@ -521,7 +520,7 @@ export function runPage(
     /** What POST /session/<id>/upload answers for a PICTURE ON ITS WAY OUT -- at the send, since 2026-10-22 -- and
      * refused with any other cause: the composer says the machine's own sentence. The default is a chip. */
     upload?: (name: string, n: number) => Record<string, unknown>;
-    /** THE UPLOAD ANSWERED NOTHING (card t20261025-064420-a7dd): the fetch itself rejects with this
+    /** THE UPLOAD ANSWERED NOTHING: the fetch itself rejects with this
      * message, which is the link failing and not the machine refusing. */
     uploadThrows?: (name: string, n: number) => string | undefined;
     /** THE UPLOAD'S ANSWER IS NOT JSON (a bare 500 the route did not word, an edge's error page, an older
@@ -530,7 +529,7 @@ export function runPage(
     /** The status the non-JSON answer carries, when 500 is not the story (an edge's 502, say). */
     uploadStatus?: number;
     /**
-     * THE UPLOAD MEETS THE GUARD (card t20261027-042210-28cd): the FIRST `n` uploads answer `401 text/plain`
+     * THE UPLOAD MEETS THE GUARD: the FIRST `n` uploads answer `401 text/plain`
      * -- the machine's own sentence for a request with a session that has run out, which is the state every
      * page is in fifteen minutes after its last sign-in (`sessions.ts` SESSION_TTL_MS) and after every
      * loombot restart. What the page does with it is the subject: renew (`device` below), ask once more, and
@@ -556,7 +555,7 @@ export function runPage(
      * What a plain GET of the page's own /ws path answers once its socket has closed — the question the
      * page asks before retrying. A status, or `"unreachable"` for a server that is not there (a restart).
      *
-     * A FUNCTION IS A SEQUENCE (card t20261106-181205-staletab): it is handed which probe this is (1 for the
+     * A FUNCTION IS A SEQUENCE: it is handed which probe this is (1 for the
      * first) and answers what the machine says to THAT one. That is the only way to model the owner's
      * sequence — the guard's 401 first, the renewal `authedFetch` makes, and then the 404 that says the
      * session is gone — which is one machine answering twice and not two machines.
@@ -587,7 +586,7 @@ export function runPage(
      */
     open?: (id: string) => Record<string, unknown> | undefined;
     /**
-     * WHAT THE MACHINE REFUSES THE START WITH (card t20261024-181820-e632): a status and the TEXT body,
+     * WHAT THE MACHINE REFUSES THE START WITH: a status and the TEXT body,
      * exactly what loombot answers — 404 `no such session: <id>` for a stale row, 500 `cannot open ...`
      * for one it cannot start, and — a machine without the route — the generic fallthrough 404, body `not found`.
      * The page must say this body, not swallow it.
@@ -612,13 +611,13 @@ export function runPage(
      * test that wants the probe has to be able to put the parameter on the address. */
     search?: string;
     /** A HEIGHT FOR #bar, as its offsetHeight, with #composerform built inside it (the row's seat,
-     * 032b595): the band's seat is the question of card t20261024-183405-a7de, and a test that asserts
+     * 032b595): the band's seat is a question of its own, and a test that asserts
      * what the band was computed FROM needs a bar that is not the form and a form that is not the bar.
      * Absent -- the default -- #bar is missing from the rig exactly as before, which is what keeps
      * barHidden() inert and every fake-driven path unchanged. */
     barHeight?: number;
     /** THE SHELL'S WINDOW, when this load is served as a same-origin FRAME. IT CHANGES NOTHING THE PAGE
-     * READS (card t20261028-043441-1e6c): the transcript scrolls itself inside whatever frame it is in, so
+     * READS: the transcript scrolls itself inside whatever frame it is in, so
      * the parent can never be the reader's window -- these are the numbers a test sets to prove the page
      * ignored them. Absent -- the default -- the page is a top document, which is what loombot serves. */
     frame?: { scrollY?: number; innerHeight?: number; scrollHeight?: number };
@@ -656,7 +655,7 @@ export function runPage(
   urls: Map<string, unknown>;
   /**
    * THE SERVER SAYING A LIST MOVED: loombot nags the socket and the page re-reads. This is the ONLY way a
-   * SECOND answer reaches drawTabs or the panel (card t20261019-213042-a6d0: the conversation page has no
+   * SECOND answer reaches drawTabs or the panel (the conversation page has no
    * clock at all, see client/conversation.js).
    *
    * apps by default, because that is what a strip test is asking about; sessions for the panel's own list.
@@ -690,7 +689,7 @@ export function runPage(
   sockets: () => number;
   /**
    * EVERY SOCKET THIS LOAD BUILT, in order — so a test can look at the one the page LEFT BEHIND, not only the
-   * one it holds (card t20261101-013054-4075: a rebuilt exchange must be closed, not abandoned).
+   * one it holds (a rebuilt exchange must be closed, not abandoned).
    *
    * `readyState` IS ON IT because a page's own answer to "can this exchange still carry a frame" is that
    * number (`client/conversation.js`, the `onLinkUp` subscription), and a test that drives a socket which never
@@ -701,13 +700,12 @@ export function runPage(
   probes: string[];
   /**
    * EVERY `GET /session/<id>/apps` THIS LOAD MADE, by id, in order — one per redraw of the tab strip. A session the
-   * machine has already refused must not be asked about again, and this count is the only place that shows it
-   * (card t20261106-181205-staletab).
+   * machine has already refused must not be asked about again, and this count is the only place that shows it.
    */
   appReads: string[];
   /**
    * Every scroll the page asked for, oldest first, as [0, y] -- the bottom-follow, and foldApp's phone-only
-   * jump to it. IT IS #log's scrollTop NOW (card t20261028-043441-1e6c) and not a window's scrollTo: the
+   * jump to it. IT IS #log's scrollTop NOW and not a window's scrollTo: the
    * transcript is the only thing in the page that moves, so every one of these is a write to it.
    */
   scrolls: [number, number][];
@@ -999,7 +997,7 @@ export function runPage(
       return true;
     },
   };
-  // **THE LOG'S SCROLL BOX, AND IT IS THE PAGE'S ONLY SCROLL CONTAINER** (card t20261028-043441-1e6c). The
+  // **THE LOG'S SCROLL BOX, AND IT IS THE PAGE'S ONLY SCROLL CONTAINER**. The
   // document does not scroll at all -- the shell is a grid and the transcript fills its own row -- so the
   // three numbers the page reads are #log's own: where the reader is (scrollTop), the room they see the
   // transcript through (clientHeight), and how tall it is (scrollHeight). They are wired to the SAME controls
@@ -1019,8 +1017,8 @@ export function runPage(
     scrollHeight: { get: () => doc.body.scrollHeight },
   });
   // THE SHELL'S WINDOW, when this page is a FRAME in one (opts.frame): where it is scrolled to, how tall it is,
-  // how far down its document goes, and the scrolls it was asked for. THE PAGE READS NONE OF IT (card
-  // t20261028-043441-1e6c): the transcript scrolls itself inside whatever frame it is in, so the shell's window
+  // how far down its document goes, and the scrolls it was asked for. THE PAGE READS NONE OF IT:
+  // the transcript scrolls itself inside whatever frame it is in, so the shell's window
   // can never be the reader's, and the one thing a test can say about it is that the page neither read it nor
   // asked it to scroll. It stays here so that a load served as a frame is still served as a frame.
   const parentScrolls: [number, number][] = [];
@@ -1054,8 +1052,7 @@ export function runPage(
     origin: "http://127.0.0.1:1",
   };
   /**
-   * THE BROWSER'S HISTORY, WHICH A PAGE HAS AND THIS RIG DID NOT (2026-10-24, card
-   * t20261024-035214-0959).
+   * THE BROWSER'S HISTORY, WHICH A PAGE HAS AND THIS RIG DID NOT.
    *
    * `client/conversation.js` `switchTo` moves the address with `history.pushState`, wrapped in a try/catch
    * whose fallback is `location.href = ...` and RETURN: with no `history` in scope the push threw, the
@@ -1124,7 +1121,7 @@ export function runPage(
       sent.push(frame);
     }
     /**
-     * THE PAGE'S OWN CLOSE, RECORDED (card t20261101-013054-4075). A page that rebuilds its exchange must let go
+     * THE PAGE'S OWN CLOSE, RECORDED. A page that rebuilds its exchange must let go
      * of the one it is leaving: the relay gives a device THREE client sockets (since 2026-11-08) and closes the
      * fourth tab (`relay/protocol.ts` `MAX_CLIENT_SOCKETS_PER_DEVICE`), so a superseded exchange left open is this
      * tab spending another tab's socket - which is invisible unless the rig counts the closes.
@@ -1178,11 +1175,11 @@ export function runPage(
       // phase too, and holding the bytes is the only way to see it spend that part of the number.
       if (opts.uploadGate) await opts.uploadGate;
       const n = uploads.length;
-      // THE LINK FAILING (card t20261025-064420-a7dd): no answer at all, which the page must say with its
+      // THE LINK FAILING: no answer at all, which the page must say with its
       // own reason word rather than leave to the browser's "Failed to fetch".
       const thrown = opts.uploadThrows?.(name, n);
       if (thrown) return Promise.reject(new TypeError(thrown));
-      // THE ANSWER IS TEXT OFF THE WIRE, AND THE PAGE READS IT AS TEXT FIRST (card t20261027-042210-28cd):
+      // THE ANSWER IS TEXT OFF THE WIRE, AND THE PAGE READS IT AS TEXT FIRST:
       // `json()` alone threw the words of a non-JSON answer away, which is how the guard's own 401 came out
       // as "did not get a readable answer from the machine". Every answer below therefore carries both.
       // THE GUARD'S OWN REFUSAL: a session that has run out answers a POST in text, and never reaches a route.
@@ -1213,7 +1210,7 @@ export function runPage(
         json: () => Promise.resolve(chip),
       });
     }
-    // THE DOOR'S OWN TWO EXCHANGES, so a renewal can SUCCEED in this rig (card t20261027-042210-28cd):
+    // THE DOOR'S OWN TWO EXCHANGES, so a renewal can SUCCEED in this rig:
     // `client/device.js` `signIn` and nothing else is what the real page does with a 401 that has a device
     // key behind it, and both halves of it are plain JSON. What is NOT faked is the signature: the module
     // really signs, because a rig that stubbed that would be testing its own stub.
@@ -1241,7 +1238,7 @@ export function runPage(
       (starts as unknown[]).push(JSON.parse((init as { body?: string }).body ?? "{}"));
       return Promise.resolve({ status: 200, ok: true, json: () => Promise.resolve(opts.started) });
     }
-    // START A SESSION FROM A SWITCH: the route a press on a CLOSED row asks (card t20261024-035214-0959),
+    // START A SESSION FROM A SWITCH: the route a press on a CLOSED row asks,
     // which is the one request this page makes that no other test in this rig has ever made.
     const openOf = /^\/session\/([^/]+)\/open$/.exec(url);
     if (openOf && init?.method === "POST") {
@@ -1279,13 +1276,13 @@ export function runPage(
     if (url === "/apis/sessions") reads.push(url);
     const appsOf = /^\/session\/([^/]+)\/apps$/.exec(url);
     // EVERY READ OF A SESSION'S TAB STRIP, by id: what a page must not do twice for a session the machine has
-    // already refused (card t20261106-181205-staletab).
+    // already refused.
     if (appsOf) appReads.push(decodeURIComponent(appsOf[1]));
     if (appsOf && opts.appsDelay) {
       const ms = opts.appsDelay(decodeURIComponent(appsOf[1]));
       if (ms > 0) await new Promise((r) => setTimeout(r, ms));
     }
-    // A REFUSAL OF THE TAB STRIP (card t20261106-181205-staletab): the machine's status and body, with both
+    // A REFUSAL OF THE TAB STRIP: the machine's status and body, with both
     // readers, because loombot's own 404 is JSON (`{ok:false, reason:"no such session: <id>"}`) and the
     // guard's 401 is text/plain. The page must treat the STATUS as the answer either way.
     const refusedApps = appsOf ? opts.appsRefused?.(decodeURIComponent(appsOf[1])) : undefined;
@@ -1306,7 +1303,7 @@ export function runPage(
           url.endsWith("/apps")
             ? { ok: true, apps: none ? [] : (opts.apps ?? []) }
             : url === "/apis/sessions" && opts.workspaces
-            // **EVERY ROW THIS RIG SERVES CARRIES THE STATE WORD** (card t20261104-060017-0253): a machine's row
+            // **EVERY ROW THIS RIG SERVES CARRIES THE STATE WORD**: a machine's row
             // says `state`, not `status`, and a test that hands this rig `status` fields gets them translated
             // here - once, for every test - rather than 40 assertions being rewritten to speak a fixture's
             // vocabulary. `stalled` is `parked`, a turn in flight is `busy`, and no worker is `closed`.
@@ -1326,7 +1323,7 @@ export function runPage(
     setItem: (k: string, v: string) => void store.set(k, v),
     removeItem: (k: string) => void store.delete(k),
   };
-  // ── THE DRAFT'S BYTES (card t20261022-030939-c6a3). A pasted picture lives in IndexedDB until the message it
+  // ── THE DRAFT'S BYTES. A pasted picture lives in IndexedDB until the message it
   // belongs to is SENT, and a rig without one cannot tell "the draft holds the bytes" from "the draft holds
   // nothing at all" -- which is the whole subject. As much of the API as client/draft.js uses and no more.
   //
@@ -1483,7 +1480,7 @@ export function runPage(
       for (const [t, fn] of winListeners) if (t === type) fn(e);
     },
     deliver: (payload: unknown) => {
-      // **A CONVERSATION FRAME DOES NOT CARRY THE SESSION'S STATE** (card t20261104-060017-0253), and this rig
+      // **A CONVERSATION FRAME DOES NOT CARRY THE SESSION'S STATE**, and this rig
       // is where a test's fake machine is brought up to the wire: a page's status comes from the CONTROL frame, sent
       // once per transition, so a frame that says `status`, `busy` or `stalled` gets the state frame it
       // implies delivered first. The page under it is the real page, and what these tests assert is what it DRAWS.
@@ -1670,7 +1667,7 @@ export function byTag(root: El, tag: string): El[] {
  * THE STATE WORD A ROW IS ABOUT, from the fields a rig (or an older machine) fills in: `stalled` is `parked`, a
  * turn in flight is `busy` (`running` or `thinking` in the root's own vocabulary), no worker is `closed`, and
  * everything else is `idle`. One function, because the rig answers rows in two places - the snapshot and a
- * delivered frame - and they must say the same thing (card t20261104-060017-0253).
+ * delivered frame - and they must say the same thing.
  */
 function stateWord(row: Record<string, unknown>): string {
   // `stalled` IS AN OBJECT ON THE WIRE (`{at, text}`: when it failed and in what words) and `true` in the simpler
@@ -1788,7 +1785,7 @@ export async function settled(): Promise<void> {
 /**
  * A paste event carrying files, as a browser fires it. `prevented` says whether the page took it.
  *
- * THE FILES CARRY REAL BYTES (2026-10-22, card t20261022-030939-c6a3): a chip is now a `Blob` in the draft
+ * THE FILES CARRY REAL BYTES: a chip is now a `Blob` in the draft
  * rather than an id from a server, so a paste of `{ name }` would be a paste of nothing -- the page could not
  * read a kind from its first bytes, there would be no size to store, and a test could not tell a draft holding
  * a picture from one holding a word. An IMAGE NAME gets the eight bytes of a PNG header, anything else a few

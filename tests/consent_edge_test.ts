@@ -1,5 +1,5 @@
 /**
- * **THE CONSENT DOOR, FROM THE EDGE** (card t20261022-t20261023-042640-be0c, requirement 7).
+ * **THE CONSENT DOOR, FROM THE EDGE**.
  *
  * WHAT THIS FILE ASKS, and why it is a ROUTE test rather than a unit one: the settings sheet is served at the
  * RELAY's name, but the record it writes is the MACHINE's - so the question is not "does the route work"

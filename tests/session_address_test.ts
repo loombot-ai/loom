@@ -1,4 +1,4 @@
-// A SESSION ADDRESS IS NEVER SPELLED FOR AN ID THAT IS NOT ONE (card t20261024-034422-d92f).
+// A SESSION ADDRESS IS NEVER SPELLED FOR AN ID THAT IS NOT ONE.
 //
 // `encodeURIComponent(undefined)` is the STRING "undefined", so a prefix plus an encoded id that is not one is
 // a browser NAVIGATING to an address that names nothing. And the address is real: the relay client's DOCUMENT
@@ -49,7 +49,7 @@ Deno.test("relay: sessionAddress refuses an id that is not one, and spells a rea
   assertEquals(sessionAddress(null), "", "and neither is null");
   assertEquals(sessionAddress(""), "", "nor an empty id");
   assertEquals(sessionAddress(7), "", "nor a number a JSON answer happened to carry");
-  // THE VALID CASE KEEPS ITS SHAPE AND GAINS THE MACHINE (card t20261031-194335-9947): the page is served at
+  // THE VALID CASE KEEPS ITS SHAPE AND GAINS THE MACHINE: the page is served at
   // `/server/<device>/...`, so the address one of its sessions has ON THIS HOME is under the same device - the
   // device is what the page learns from its address and from nowhere else, so an address that dropped it
   // would be an address to a page with no machine to dial. The id is still ENCODED.

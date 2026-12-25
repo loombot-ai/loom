@@ -1,4 +1,4 @@
-// WHAT LEAVES THE MACHINE MASKED, unit for unit (`loom/pii.ts`, card t20261124-051901-6a51): the forms one
+// WHAT LEAVES THE MACHINE MASKED, unit for unit (`loom/pii.ts`): the forms one
 // literal becomes, the boundary that keeps a value INSIDE a longer number, idempotence, the two refusals
 // `loom pii add` makes, and the attachment nothing touches. The DISPATCH POINT is its own file
 // (`pii_dispatch_test.ts`): a real agent, and the message array its provider was actually handed.

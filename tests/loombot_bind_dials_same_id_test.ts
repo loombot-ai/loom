@@ -1,5 +1,5 @@
 /**
- * **THE ID THIS MACHINE CLAIMS AT BIND IS THE ID IT DIALS WITH** (2026-11-11, card t20261110-214539-c416).
+ * **THE ID THIS MACHINE CLAIMS AT BIND IS THE ID IT DIALS WITH**.
  *
  * THE DEFECT THIS FILE EXISTS FOR, measured on the owner's machine: the panel's Bind press answered 303
  * whenever a credential FILE existed, never asking whether that credential was THIS server's. A machine bound

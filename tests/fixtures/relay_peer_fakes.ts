@@ -67,8 +67,8 @@ export class Pipe implements PeerTransport {
   private events: PeerSocketEvents | null = null;
   /**
    * THE NEXT MESSAGE NUMBER THE PIPE WILL HAND THE PEER, which is the RELAY'S job and not the device's: the
-   * relay stamps a number on every binary message it forwards (`relay/protocol.ts` `numberMessage`, card
-   * t20261101-172149-c04c), and the page cuts it off to acknowledge THAT message. A rig that handed the peer an
+   * relay stamps a number on every binary message it forwards (`relay/protocol.ts` `numberMessage`),
+   * and the page cuts it off to acknowledge THAT message. A rig that handed the peer an
    * unnumbered frame would not be a relay this end can talk to, so the count lives here, per link, from 1.
    */
   private seq = 0;

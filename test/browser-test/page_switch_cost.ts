@@ -1,7 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * WHAT A PAGE SWITCH COSTS, IN MS, SPLIT INTO THE DOCUMENT, THE HANDSHAKE AND THE FIRST STATE FRAME
- * (card t20261021-041736-11b3).
+ * WHAT A PAGE SWITCH COSTS, IN MS, SPLIT INTO THE DOCUMENT, THE HANDSHAKE AND THE FIRST STATE FRAME.
  *
  * THE DECISION THIS ANSWERS: every address the edge serves is now THE SAME DOCUMENT AND THE SAME SCRIPT
  * (a0eb5e7, f6e66f2), so a switch between any two of them is a page load it did not have to make. Turning

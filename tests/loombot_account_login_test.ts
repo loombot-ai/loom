@@ -1,7 +1,7 @@
 /**
  * `deno run -A loombot/account.ts login` — THE WHOLE COMMAND, on a real terminal, against a fake account
  * service. It is the one thing no other file in this suite does, and the reason a documented command stayed
- * broken (card `t20261019-075043-285a`).
+ * broken.
  *
  * WHAT WAS BROKEN, AND WHY NOTHING SAW IT. The device flow ran to the end — a code was minted, somebody
  * approved it, the service issued the session — and then the command died with

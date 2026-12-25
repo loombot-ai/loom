@@ -1,7 +1,7 @@
 // THE BOARD EXAMPLE'S PAGE — `loom/library/building-a-loom-app/example-ttt/app.js` — against a fake DOM and
 // an app that ANSWERS A REQUEST.
 //
-// **WHY THIS FILE EXISTS** (card t20261024-044557-4620). The example is what the next app is copied from, and
+// **WHY THIS FILE EXISTS**. The example is what the next app is copied from, and
 // its page opened a WebSocket whose `onopen` sent `hello`: the board was drawn by that one frame and by
 // nothing else, so on the edge — where an app's socket is not carried — the chrome loaded and the board never
 // appeared. An example that teaches a contract the daemon has already left is worse than no example, and only
@@ -477,8 +477,8 @@ Deno.test("the page: an agent's ILLEGAL move is the TOOL'S error, and this page 
 
   // THE AGENT PLAYS A SQUARE IT CANNOT HAVE. The refusal is the `move` TOOL'S error, returned to the agent
   // inside the call it made; nothing is pushed, no state changes, and this page — which asked once and is
-  // waiting — hears nothing at all. The brief that promised a refusal frame was the lie card
-  // t20261024-055432-1aeb exists to fix; a page that re-asked on it would spend a turn boundary per bad
+  // waiting — hears nothing at all. A brief that promises a refusal frame is a lie; a page that re-asked on it
+  // would spend a turn boundary per bad
   // move, and the agent is already correcting itself in its own turn. MUTANT: a tool error that also
   // pushed a frame shows up here as a re-read carrying a note.
   p.agentMove("B2");
@@ -602,7 +602,7 @@ Deno.test("the page: the app's own Quit ends the page, and a page that is over d
   assertEquals(p.clock.nextIn(), null, "and nothing is left waiting to retry");
 });
 
-// ── the last read, kept (the page contract, rule 8; card t20261025-051703-9964) ───────────────────────
+// ── the last read, kept (the page contract, rule 8) ───────────────────────
 //
 // An empty grid is exactly what a game nobody has started looks like, so a reload without the kept read is a
 // page that cannot say whether it has lost the position or never had one. Pinned here: the last position is

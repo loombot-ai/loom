@@ -144,7 +144,7 @@ Deno.test("dates: missing, malformed, future and implausibly old as_of are repor
     "x",
     "README.md",
   );
-  // AN ENTRY WITH NO `as_of` IS EVERY ENTRY'S PROBLEM, not one file name's (card t20261108-193153-57a1): the
+  // AN ENTRY WITH NO `as_of` IS EVERY ENTRY'S PROBLEM, not one file name's: the
   // date is a MAINTENANCE claim and is required of all of them, so a SECOND undated entry is reported too.
   entry(lib, "also-no-date", { name: "also-no-date", description: "d" }, "x", "AGENT.md");
   const g = checkDates(loadEntries([{ kind: "user", dir: lib }]), NOW);

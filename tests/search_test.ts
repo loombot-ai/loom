@@ -4,7 +4,7 @@
 // and matches nothing comes back with a hint. Entries are recognised by FILE (README.md/README.md with front
 // matter), wherever they live; `in` takes paths.
 //
-// THE CONTRACT (2026-10-19, card t20261019-055831-dbf5): EVERY matching file, in PATH order then LINE order (the
+// THE CONTRACT: EVERY matching file, in PATH order then LINE order (the
 // file-level BM25 and the per-file `defines` marker went with the reordering), a hit's `text` the line AS
 // `read` renders it, and `context` bringing the neighbouring lines back as further hits; one item holds one file's
 // first HITS_PER_FILE matching lines and `more` counts the rest. The ENTRY ranking
@@ -264,7 +264,7 @@ Deno.test("entries: a README.md or AGENT.md WITH front matter is a FILE like any
   assertEquals(code.files.every((f) => f.score === undefined), true);
 });
 
-// ── the query KIND decides the question, in BOTH halves (card t20261019-074316-e80c) ─────────────────────
+// ── the query KIND decides the question, in BOTH halves ─────────────────────
 // A literal string is matched AS WRITTEN by the hit lines AND by the entry ranking; only an array of words is
 // tokenized. This is the case the card was opened by: a literal that finds nothing must not come back with
 // entries ranked on words the caller never typed.
@@ -538,7 +538,7 @@ async function libTree(): Promise<string> {
   };
   await w("README.md", e("root", "the root of this library"));
   // A FOLDER HOLDING BOTH ENTRY NAMES: `README.md` is the entry's own file and `AGENT.md` is the second
-  // name, beside code - since the rename (card t20261108-193153-57a1) that pair is the ONLY way one folder
+  // name, beside code - since the rename that pair is the ONLY way one folder
   // holds two entry files, and before it this fixture wrote the same path twice and silently kept one.
   await w("a/README.md", e("a", "how to do a"));
   await w("a/AGENT.md", e("a", "what a run learned about a"));
@@ -622,7 +622,7 @@ Deno.test("a missing `in` path is reported, not fatal, while another exists — 
 });
 
 // ── `_removed/` IS RETIRED, AND EVERY READER AGREES ───────────────────────────
-// Card t20261020-033011-31c4, closed by the cleanup pass t20261020-035954-7bd3. Measured 2026-10-19:
+// Measured 2026-10-19:
 // `search(["quoting inside repl code"], { in: loom.libraries })` returned `_removed/quoting-inside-repl-code/
 // README.md` as a ranked ENTRY. The LISTING missed that folder only BY DEPTH (`subEntries` lists the depth-1
 // FOLDERS, and a folder of retired entries holds no entry file at its top), while `entryOf` recognises an entry file at ANY depth - two readers disagreeing
@@ -661,7 +661,7 @@ Deno.test("search: a retired entry under `_removed/` is neither an entry nor a h
     await Deno.remove(d, { recursive: true });
   }
 });
-// ── THE LISTING'S CAP, AND THE ONE SHAPE (card t20261020-041001-f536) ──────────────────────────────────────
+// ── THE LISTING'S CAP, AND THE ONE SHAPE ──────────────────────────────────────
 // The hit-line cap went with the counts, because the caller here is a program and can cut its own result. The
 // LISTING keeps one — a listing of a huge tree cannot be unbounded — and this is the guard that the cap can
 // never be silent: `truncated` says when it cut. MUTANT: drop `res.truncated` from the listing branch and

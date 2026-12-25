@@ -248,8 +248,8 @@ Deno.test("parse: a blank line between list items does not end the list", () => 
  * THE INDENT IS DEPTH, AND IT IS READ IN EXACTLY ONE PLACE (`nestItems`). A three-level outline written the
  * way a person and a model both write one -- every sub-item `1.` -- arrived as SEVENTEEN SIBLINGS: the item
  * loop recorded each item's indent and compared it to nothing, so the file viewer drew 1..17 and the
- * terminal, reading the same flat list, numbered them the same way (2026-10-22, board
- * t20261022-194318-a30f). Every output walks this tree, so the nesting belongs here and no renderer is
+ * terminal, reading the same flat list, numbered them the same way. Every output walks this tree, so the nesting
+ * belongs here and no renderer is
  * allowed to compare an indent of its own.
  */
 Deno.test("parse: a list nests by indent, three levels deep, and an item's own text is not a list", () => {

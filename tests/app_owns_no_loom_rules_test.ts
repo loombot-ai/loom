@@ -1,5 +1,5 @@
 /**
- * AN APP MAY WEAR LOOM'S CLASS NAMES, AND MAY NOT CARRY LOOM'S RULES (card t20261210-012759-a6c1).
+ * AN APP MAY WEAR LOOM'S CLASS NAMES, AND MAY NOT CARRY LOOM'S RULES.
  *
  * THE DRIFT THIS GATE EXISTS FOR, measured 2026-12-09: `file-viewer` and `task-board` both wrote
  * `class="loom-menu"`, `loom-icon`, `loom-icons`, `loom-menu-panel`, and their own sheets declared ZERO rules for

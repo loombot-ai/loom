@@ -28,7 +28,7 @@ import { servedScript } from "./page_script.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 
 const committed = JSON.parse(await Deno.readTextFile(ARTIFACT_PATH)) as PageAssets;
-// ONE DOCUMENT, ONE SKETCH (card t20261022-t20261023-024629-d583): `/`, `/session/<id>` and the three
+// ONE DOCUMENT, ONE SKETCH: `/`, `/session/<id>` and the three
 // settings addresses are this one page, so the tests below walk the document, and the ones about the SHEET
 // are in `tests/settings_sheet_test.ts`.
 const DOC = "session";
@@ -170,7 +170,7 @@ Deno.test("page assets: the build keeps what the page calls by name, drops the b
 });
 
 Deno.test("page assets: a BUNDLE's document links the release file, and a checkout's the dev one", () => {
-  // **THE CHOICE, WHICH IS WHAT WAS WRONG** (card t20261029-013212-1c76). The artifact was fine: it carries
+  // **THE CHOICE, WHICH IS WHAT WAS WRONG**. The artifact was fine: it carries
   // both halves, and the release one has no control in it — the test above says so, and it passed all along.
   // What an installed 0.3.2 did was LINK THE OTHER ONE, because a release that exported nothing was read as
   // "no decision". So this asks the question the daemon asks — `resolveProd` -> `closeable`
@@ -221,7 +221,7 @@ Deno.test("page assets: a direct request links the files and the document stays 
       html.indexOf(lib) < html.indexOf('src="' + ASSET_PREFIX + "session"),
       "the library must be named BEFORE the page's script, not after it",
     );
-    // **THE DOCUMENT CARRIES THE SHEET** (card t20261022-t20261023-024629-d583): the settings markup is in it
+    // **THE DOCUMENT CARRIES THE SHEET**: the settings markup is in it
     // whether the sheet is open or shut, because that is what "the sheet wins everywhere" costs. The sheet's
     // share is the 4,413 bytes `tests/settings_sheet_test.ts` counts for the markup.
     // The SAME bytes are served at `/`, `/session/<id>` and the three settings addresses.
@@ -237,7 +237,7 @@ Deno.test("page assets: a direct request links the files and the document stays 
 });
 
 Deno.test("page assets: every document ends with exactly ONE </body></html>, and the artifact says the same", () => {
-  // 14 BYTES, IN BOTH BUILDS (2026-10-19, card t20261019-091518-e8a3): `PAGE` and `settingsPage()` each
+  // 14 BYTES, IN BOTH BUILDS: `PAGE` and `settingsPage()` each
   // ended their body with a tail of its own on top of the one `documentShell` appends, so `session` and
   // `settings` ended `</script></body></html></body></html>` -- which is what the committed
   // `loombot/page_assets.json` carried, and what the relay client's committed document carried through

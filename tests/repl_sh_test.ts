@@ -119,7 +119,7 @@ Deno.test("sh rejects an env option rather than ignoring it", async () => {
 });
 
 // The two tools differ only in the payload argument, PLUS one argument each way: `killAfterSec`
-// (`repl_sh`-only) and `literal` (`repl_run`-only, added 2026-10-19 with card t20261019-151158-4da5).
+// (`repl_sh`-only) and `literal` (`repl_run`-only).
 // That parity is what makes `repl_sh` free to learn — an agent that knows `repl_run` knows this one —
 // Locked down because any OTHER new argument
 // on either side would quietly break it.

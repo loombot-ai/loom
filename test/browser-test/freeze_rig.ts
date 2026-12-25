@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * A LOCK/UNLOCK REPRODUCTION WITH NO ACCOUNT, NO DEPLOY AND NO LAPTOP LID (card t20261031-225429-0414).
+ * A LOCK/UNLOCK REPRODUCTION WITH NO ACCOUNT, NO DEPLOY AND NO LAPTOP LID.
  *
  * THE QUESTION THIS ANSWERS: "how does anyone test a lock/unlock without closing the laptop?" By simulating the
  * three things a lock actually does, none of which needs the owner's machine:

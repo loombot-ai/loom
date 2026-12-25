@@ -1,6 +1,6 @@
 // THE THREE-EDIT PATH IS ONE EDIT NOW, AND THIS IS WHAT MAKES THAT TRUE RATHER THAN INTENDED.
 //
-// MEASURED 2026-11-09 (card t20261109-044153-2eba): `/apis/presence`, `/apis/sockets`, `DELIVER_PATH` and
+// MEASURED 2026-11-09: `/apis/presence`, `/apis/sockets`, `DELIVER_PATH` and
 // `CLIENT_PAGE_PATH` were each written once per runtime - the relay Worker, the account Worker, the browser -
 // and each side pinned its own spelling with its own test, so moving one cost three edits and three tests.
 // `relay/seam.ts` holds them now and `loom/tools/seam_paths.ts` renders the copies. WHAT THIS TEST DOES IS

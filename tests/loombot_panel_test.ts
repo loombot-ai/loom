@@ -186,7 +186,7 @@ const ROWS = [
     at: Date.parse("2026-10-01T10:00:00Z"),
     turns: 12,
     open: true,
-    // THE ROW CARRIES THE STATE WORD, not a status (card t20261104-060017-0253): four words, and the snapshot a
+    // THE ROW CARRIES THE STATE WORD, not a status: four words, and the snapshot a
     // page reads is where a reader with no socket gets it.
     state: "parked",
   },
@@ -324,7 +324,7 @@ Deno.test("panel: one row per workspace, the current one marked, the status legi
     row.children[0].children[0].children[0].children[0].className;
   // THE PARKED DOT IS `stalled`, which is the amber this stylesheet already had for a turn that failed
   // (`web_panel_css.ts`): the state word says WHICH (`parked · waiting for 4m`), the class says how it is
-  // coloured, and one word for both is how they come to disagree (card t20261104-060017-0253).
+  // coloured, and one word for both is how they come to disagree.
   assertEquals(dotClass(api), "dot stalled");
   assertEquals(dotClass(notes), "dot closed");
 
@@ -1503,7 +1503,7 @@ function control(getRow: () => ActEl, label: string) {
 /**
  * THE ROW OF ONE SESSION, FOUND BY THE IDENTITY THE PAGE PUT ON IT — never by an index into a list.
  *
- * NEVER BY AN INDEX (card t20261009-220526-0065; measured: ONE full-file run in 64 read the wrong row). The DOM
+ * NEVER BY AN INDEX (measured: ONE full-file run in 64 read the wrong row). The DOM
  * is a drawing of an EARLIER list, and `list()` is ordered running-first (`registry.ts`, `key`), so the moment
  * a stop lands two rows trade places IN THE LIST while the panel has not redrawn, and an index taken from the
  * registry names the OTHER session's row.
@@ -2398,8 +2398,8 @@ Deno.test("panel: Escape closes only the TOP layer — the drawer stays open und
   // written down, which is exactly what four listeners in three files could not be.
   assertEquals(
     escLayers.map((l: { name: string; rank: number }) => [l.name, l.rank]),
-    // 70 IS THE AGENT MENU on a workspace row, which joins the table with the other two menus (card
-    // t20261021-063446-f637): it hangs from a row INSIDE the drawer, so it paints over the drawer and Escape
+    // 70 IS THE AGENT MENU on a workspace row, which joins the table with the other two menus:
+    // it hangs from a row INSIDE the drawer, so it paints over the drawer and Escape
     // spends itself on it before the drawer goes -- and under the app menu and the two dialogs above it.
     // **AND NOTHING FOR THE SETTINGS PAGE** (2026-11-24): it is not a layer. It is the drawer's SECOND PAGE, inside
     // `#panel`, so the drawer's own layer (60) is the one that hears Escape there and a press closes the drawer the
@@ -2893,7 +2893,7 @@ function countWords(s: string): number {
   return s.split(/\s+/).filter((w) => w !== "" && w !== "·").length;
 }
 /**
- * THE DIALOG'S OWN WORDS, COUNTED (card t20261109-101443-b052). Concise is part of that card's acceptance --
+ * THE DIALOG'S OWN WORDS, COUNTED. Concise is part of that card's acceptance --
  * the owner asked for FEWER words -- so the count is asserted, and it is counted rather than eyeballed.
  *
  * WHAT IS COUNTED: everything a person reads in the card except the session's own name (the `who` line, which
@@ -2924,7 +2924,7 @@ function modelFileOf(c: { sess: { id: string; path: string } }): string {
  *
  * Opening the picker is a GET for the candidates and saving it is a POST, and `onclick` drops its promise, so
  * there is nothing to await. A fixed sleep is a bet on THIS MACHINE: a machine under a `--parallel` suite can
- * take longer than 150ms over the two round trips (card t20261109-094547-6ea7: the refusal test below was red
+ * take longer than 150ms over the two round trips (the refusal test below was red
  * inside a full suite and green alone in 550ms). So each press is followed by `until` on the fact the next
  * assertion needs: the candidate list drawn, the refusal's line filled in, or the panel's own 'when it next
  * starts' line, which the page writes on the success path AFTER it closes the dialog.
@@ -3072,7 +3072,7 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
 });
 
 Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNING as two facts, one word each", async () => {
-  // `in force` IS THE RUNNING MODEL, NOT THE CHOSEN SPEC (card t20261109-101443-b052): once a change has landed,
+  // `in force` IS THE RUNNING MODEL, NOT THE CHOSEN SPEC: once a change has landed,
   // a mark drawn from the pick would say the NEW model is in force while the agent still runs the old one -- the
   // confusion the picker exists to prevent, manufactured by the picker.
   // WOULD BREAK: a running mark drawn from `chosenModel` (it would sit on the pick and say nothing), a running
@@ -3444,7 +3444,7 @@ Deno.test("panel: a frame's ORDER places the rows — a turn moves its row up, a
 });
 
 Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds them all", () => {
-  // THE DOM HALF OF THE COST (2026-10-22, card t20261022-t20261023-031657-add6). Carrying the row in the frame
+  // THE DOM HALF OF THE COST. Carrying the row in the frame
   // saves the read; if applying it also rebuilt twenty rows, the bytes would be spent again in DOM work. So the
   // property asserted here is node IDENTITY: the rows a frame did not mention are the same nodes afterwards,
   // and a full read replaces all of them. Measured in a browser at 390x844 with 20 rows, `test/browser-test/
@@ -3525,7 +3525,7 @@ Deno.test("panel: a frame's one row rebuilds ONE row, and a full read rebuilds t
 });
 
 /**
- * THE READER A STATUS CHANGE IS FOR, WITHOUT A CONTENT FRAME IN SIGHT (card t20261104-060017-0253).
+ * THE READER A STATUS CHANGE IS FOR, WITHOUT A CONTENT FRAME IN SIGHT.
  *
  * This is the test the card asks for by name: the machine puts no status word in a row, so a change of
  * state reaches the list through ONE frame — `{"peer":"state",session,state,since}` — and a page that forgot to
@@ -3600,7 +3600,7 @@ Deno.test("panel: one state frame moves the dot and the word, with no row in it"
 });
 
 Deno.test("panel: a panel OPENED AFTER the transition reads the state off the row", () => {
-  // THE HOLE THE SPLIT CLOSES (2026-11-04, the owner's decision on card t20261104-060017-0253). The control frame is
+  // THE HOLE THE SPLIT CLOSES (2026-11-04, the owner's decision). The control frame is
   // INCREMENTAL: it says a transition once, to the panels that are open. A page opened afterwards has missed every one
   // of them, and the version before this test drew `idle` for a session whose last turn had failed - the state was on a
   // wire that had already gone by. What fixes it is the FULL binary frame: the snapshot a socket takes as it opens
@@ -3644,7 +3644,7 @@ Deno.test("panel: a panel OPENED AFTER the transition reads the state off the ro
 });
 /**
  * HOW LONG A PARKED STATE HAS HELD, in the unit a person reads - and NOTHING AT ALL when the record cannot
- * say when it began (card t20261106-151226-dd52).
+ * say when it began.
  *
  * THE THREE RECORDS, which are the three ways an instant reaches this chrome:
  *   PRESENT  a frame's `since` - the machine said when the state began, and the age is real;
@@ -3887,7 +3887,7 @@ Deno.test("panel: a press on the strip does not put the page's own mark on the h
 });
 
 /**
- * **THE PICKER OFFERS THE SESSIONS THAT ARE OPEN, OR THE RECENT ONES** (card t20261123-213253-de24).
+ * **THE PICKER OFFERS THE SESSIONS THAT ARE OPEN, OR THE RECENT ONES**.
  *
  * The owner's design, and it is TWO cases rather than three: something is up → one heading and those rows;
  * nothing up → one heading and the four most recently used. There is no 'continue' row singled out, because
@@ -3919,7 +3919,7 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
   const box = byId.get("welcomelist")!;
   // THE TWO SENTENCES ABOVE THE LIST (the owner's copy, 2026-11-24): where settings are, which does not move
   // with the rows, and what to do, which is the one line that does. BOTH ARE THE SCRIPT'S since 2026-12-06
-  // (card t20261207-002211-b709) - the document ships the two paragraphs empty - so `where` is written here
+  // - the document ships the two paragraphs empty - so `where` is written here
   // too, and what the test below holds is that the two do not say the same thing.
   byId.set("welcomewhat", make("p"));
   byId.set("welcomewhere", make("p"));
@@ -3973,7 +3973,7 @@ Deno.test("panel: the picker offers the sessions that are open, or the four most
     !box.text().includes("turns"),
     "and nothing about how much conversation there is: " + box.text(),
   );
-  // **THE SCRIPT WRITES BOTH SLOTS, AND THE STATE DECIDES ONLY THE SECOND** (card t20261207-002211-b709):
+  // **THE SCRIPT WRITES BOTH SLOTS, AND THE STATE DECIDES ONLY THE SECOND**:
   // the document is ONE file served to every page and may carry only what never changes.
   //
   // WHAT EACH SENTENCE SAYS IS NOT PINNED (the owner, 2026-11-24): the copy changed three times in one day,
@@ -4203,7 +4203,7 @@ Deno.test("panel: the grey door does not stack, and a low row's menu hangs upwar
 });
 
 /**
- * **THE GREETING'S MARK IS THE DRAWING, NOT ITS SOURCE** (card t20261207-023345-73a7, 2026-12-06).
+ * **THE GREETING'S MARK IS THE DRAWING, NOT ITS SOURCE** (2026-12-06).
  *
  * WHAT b709 SHIPPED: `<span class="mark"></span>` in the document and `mark.textContent = navMark()` in the
  * script, so the span held the SVG's TEXT - `<svg xmlns=...>` and all - and the browser drew nothing. The
@@ -4277,7 +4277,7 @@ Deno.test("panel: the greeting draws the shared mark, and does not spell it out 
   assertStringIncludes(h1.text(), "welcome to loom", "the heading still says what it says");
 });
 /**
- * **THE SLOT HAS TWO STATES AND THE DOCUMENT SHIPS NEITHER** (card t20261207-002211-b709).
+ * **THE SLOT HAS TWO STATES AND THE DOCUMENT SHIPS NEITHER**.
  *
  * A document that shipped "loading…" in `#welcomewhat` would say something rather than nothing when its script
  * never ran - and hide the failure: "loading…" is also the word a WORKING page shows for a moment. A page whose

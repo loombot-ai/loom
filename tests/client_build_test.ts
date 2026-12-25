@@ -8,13 +8,13 @@
  * still well-formed, its bundle still contains `mathInto` and `renderToString`, and every formula arrives on
  * screen as its own LaTeX source.
  *
- * AND IT GUARDS THE SETTINGS VIEW TOO (card t20261019-055724-c662): this build makes ONE document, that
+ * AND IT GUARDS THE SETTINGS VIEW TOO: this build makes ONE document, that
  * document carries the view the model control opens in place of a settings page this edge cannot serve, the
  * view's markup is the SAME bytes the machine's own settings page serves, and the device controls are not
  * in either the document or the bundle - which is how "the relay client cannot kick loombot's paired devices"
  * is a fact rather than a promise.
  *
- * AND IT GUARDS THE SPLIT ITSELF (card t20261019-050119-d344): THE PAGE'S OWN SCRIPT AND SHEET ARE FILES OF
+ * AND IT GUARDS THE SPLIT ITSELF: THE PAGE'S OWN SCRIPT AND SHEET ARE FILES OF
  * THEIR OWN, named by the hash of their bytes, and the document is markup that names them. The document is
  * served `no-cache` and re-fetched on EVERY navigation, so a bundle inside it is paid on every session switch; the
  * two files are served `immutable` for a year (`loom-hq` `apps/loom-relay/assets/_headers`) and are paid
@@ -52,7 +52,7 @@ const countOf = (s: string, needle: string) => s.split(needle).length - 1;
 Deno.test("the relay client: the document names its script, its sheet and KaTeX, and holds the account slot", async () => {
   const built = await remoteClient();
   const doc = built.documents.session;
-  // THE DOCUMENT ENDS ONCE IN THIS BUILD TOO (2026-10-19, card t20261019-091518-e8a3): `PAGE` is the one
+  // THE DOCUMENT ENDS ONCE IN THIS BUILD TOO: `PAGE` is the one
   // source both builds read, so the doubled tail that reached `loombot/page_assets.json` reached
   // `apps/loom-relay/assets/client/index.html` with it, and `loom-hq` COMMITS that file. There is no copy
   // of it in this repo and `loom-hq` is a second repository, so the document THIS build produces is the
@@ -105,7 +105,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     at > doc.indexOf("</head>"),
     "the library is named inside the document's own markup",
   );
-  // THE PAGE'S OWN SCRIPT, WHICH IS A FILE TOO NOW (2026-10-19, card t20261019-050119-d344): the document
+  // THE PAGE'S OWN SCRIPT, WHICH IS A FILE TOO NOW: the document
   // carries the build's own `<script type="module">` tag with a `src` on it, so it is still a MODULE -
   // which is what makes the page's code run AFTER the document is parsed, and what every element the page
   // reaches for depends on. A classic script with a `src` would run at parse time, where half the page
@@ -123,7 +123,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     "the library is named AFTER the page's own script, which is a module: it would declare nothing",
   );
 
-  // THE STYLESHEET (card t20261019-050119-d344). It is a LINK and not a `<style>` element: the sheet is a
+  // THE STYLESHEET. It is a LINK and not a `<style>` element: the sheet is a
   // hashed file.
   const style = built.files.style.product;
   assertStringIncludes(
@@ -181,7 +181,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     );
   }
 
-  // *** THE ACCOUNT ORIGIN IS OUT OF THE HASHED FILES AND IN THE DOCUMENT (card t20261019-050119-d344). ***
+  // *** THE ACCOUNT ORIGIN IS OUT OF THE HASHED FILES AND IN THE DOCUMENT. ***
   //
   // THIS IS THE ASSERTION THE WHOLE SPLIT RESTS ON. The address of the account service is a fact of a
   // DEPLOYMENT, and a hashed file is the one place it may not live: the bundle is served `immutable` for a
@@ -211,7 +211,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     "the document carries the account-origin line more than once, so there is no one slot to fill",
   );
 
-  // AND THERE IS EXACTLY ONE DOCUMENT, WHICH IS THE PAGE THIS BUILD MAKES (card t20261019-055724-c662): the edge
+  // AND THERE IS EXACTLY ONE DOCUMENT, WHICH IS THE PAGE THIS BUILD MAKES: the edge
   // serves ONE - `loom-hq` `apps/loom-relay/build.ts` writes `documents.session` to the only document in its asset
   // directory, and its own test refuses a second `.html` beside it.
   assertEquals(
@@ -324,7 +324,7 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
   // **AND THE STRING CHECK IS PROVED LIVE BEFORE IT IS BELIEVED** (2026-11-08, and the word fixed 2026-11-11):
   // the bundle DOES name one account route - the Connect press's `POST /apis/servers/<id>/use`, which mints a
   // phone for THIS server and is not a device control - so "no `/apis/servers`" is not the right question and
-  // never was: every machine verb moved under `/apis/` on 2026-11-08 (card t20261108-195036-075d), and the
+  // never was: every machine verb moved under `/apis/` on 2026-11-08, and the
   // owner ruled the product's noun is SERVER on 2026-11-11, so the route it names moved with it. What must not
   // be reachable is the LIST and the KICK, and the two identifiers the section would need.
   assert(

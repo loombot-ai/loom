@@ -77,7 +77,7 @@ Deno.test("peer: a hello from a device this phone did not pin is refused, and th
     port: RIG_PORT,
     random: countingBytes(),
   })();
-  // NUMBERED, BECAUSE THE RELAY NUMBERS EVERYTHING IT HANDS A PAGE (card t20261101-172149-c04c): a bare frame would
+  // NUMBERED, BECAUSE THE RELAY NUMBERS EVERYTHING IT HANDS A PAGE: a bare frame would
   // be refused as a message with no number, and this test is about the HELLO being from the wrong device.
   r.pipe.deliver(numberMessage(1, stranger.hello));
   assertEquals(r.client.phase, "waiting", "a stranger's hello is not a link");
@@ -138,7 +138,7 @@ Deno.test("peer: 'the device went away' is redialled at once and is NOT counted 
 });
 
 Deno.test("peer: NO DEVICE is a settled answer - the link STOPS instead of redialling for a machine nobody is running", () => {
-  // CARD t20261022-032215-74eb, and the difference from the test above is the whole point of the second code.
+  // The difference from the test above is the whole point of the second code.
   // `DEVICE_GONE_CLOSE` is a machine that WAS there and will be back, so it is redialled at once and counted as
   // nothing. `NO_DEVICE_CLOSE` is a machine that is NOT there when the browser arrives: the relay's object can
   // see that before it accepts anything, and what the page has to do is stop and tell a person - not dial again

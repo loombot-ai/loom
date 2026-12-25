@@ -1,5 +1,5 @@
 /**
- * **THE TYPE/SIZE/LINES ROW WENT, AND THE CRUMB TOOK ITS SLOT** — card t20261029-005319-a681, measured at
+ * **THE TYPE/SIZE/LINES ROW WENT, AND THE CRUMB TOOK ITS SLOT** — measured at
  * 390x844 in a real Chrome, in BOTH colour schemes, against the page as it was.
  *
  * The row that said "Markdown · 7.6 KiB · 120 lines" carried nothing a reader asked for; the crumb carries

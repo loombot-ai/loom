@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE RENEWAL'S OWN ANSWER, FORCED RATHER THAN WAITED FOR (card t20261024-002409-03ed).
+ * THE RENEWAL'S OWN ANSWER, FORCED RATHER THAN WAITED FOR.
  *
  *   deno run -A test/browser-test/lease_renewal_probe.ts [--keep]
  *
@@ -9,7 +9,7 @@
  * `/apis/client/lease` actually says at that moment - and that answer cannot be waited for, because a lease is
  * minutes long and a rig that waits for a clock is a rig that cannot be repeated.
  *
- * AND SINCE 2026-10-24 (card t20261024-050844-59c9) THE PAGE DOES NOT LEAVE ON THAT ANSWER AT ALL: it stays,
+ * AND SINCE 2026-10-24 THE PAGE DOES NOT LEAVE ON THAT ANSWER AT ALL: it stays,
  * says WHICH of the account's four refusals it was in the account's own words, and offers the account page as
  * one press. Run r3's verdict is that change measured, and r1 and r2 are the controls that must not move -
  * a 200 moves nothing, and a 401 says its sentence and stays.

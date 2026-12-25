@@ -70,8 +70,8 @@ async function withBoard<T>(
  * config by walking up from the record's own tree — the same walk the writer makes (configArg in
  * tasks.ts), over the same tree. A board from withBoard carries its own deno.json and both find it; a
  * `bare` one has none and both fall to deno's defaults. Handing this a config instead is the second
- * path that let the writer's bytes and the gate's judgement drift apart in the first place
- * (t20261009-201733-f0aa), which is why it is now the exception rather than the rule.
+ * path that let the writer's bytes and the gate's judgement drift apart in the first place,
+ * which is why it is now the exception rather than the rule.
  */
 async function assertFmtClean(path: string, text: string, configPath?: string): Promise<void> {
   const args = configPath === undefined
@@ -337,7 +337,7 @@ Deno.test("task board: the module exports SIX verbs and no seventh", async () =>
 });
 
 Deno.test("task board: readBoard({ dir }) is REFUSED or the SAME board, never a silent empty one", async () => {
-  // Measured 2026-10-09 on this repo's board (t20261009-203105-2327): `readBoard(dir)` returned 142
+  // Measured 2026-10-09 on this repo's board: `readBoard(dir)` returned 142
   // records and `readBoard({ dir })` — the shape every VERB takes — returned 0. An empty board is a
   // LEGITIMATE answer to this function ("a board nobody wrote to is empty, not an error"), so nothing
   // downstream could tell the bag-for-a-directory mistake from a board nobody wrote to: the wrong call
@@ -418,7 +418,7 @@ Deno.test("task board: refusals carry a machine-readable code, never prose", asy
 // leave the board reading correctly while the file lies to every reader that opens it. THE CALL THAT
 // NAMES IT still refuses it (show is CORRUPT: the caller asked for a record and this one lies), and the
 // BOARD is not failed by it: list reports the file in `broken` and lists the rest
-// (t20260710-000000-0720 — the blast radius of one wrong file is that file).
+// (the blast radius of one wrong file is that file).
 Deno.test("task board: a state field is CORRUPT to the call that names it, and `broken` to the board", async () => {
   await withBoard(async (dir) => {
     const id = "t20260101-000000-beef";
@@ -450,7 +450,7 @@ Deno.test("task board: a state field is CORRUPT to the call that names it, and `
   });
 });
 
-// A BOARD WITH ONE FILE THAT IS NOT A RECORD IS STILL A BOARD (card t20260710-000000-0720). Measured
+// A BOARD WITH ONE FILE THAT IS NOT A RECORD IS STILL A BOARD. Measured
 // 2026-11-07 on this repo's board: two files for one card, the second hand-written with no front matter
 // block at all, and `list` threw CORRUPT for the WHOLE board — one stray file made every other card
 // unlistable, unclaimable and unreadable, and nothing said which file was the reason. The reader now
@@ -1090,7 +1090,7 @@ Deno.test("task board: a note keeps its line breaks and its paragraph boundary",
     await assertFmtClean(noted.path, text);
   });
 });
-// THE CARD'S OWN COMBINATION (t20261009-201733-f0aa), in ONE record and end to end: a continuation line
+// THE CARD'S OWN COMBINATION, in ONE record and end to end: a continuation line
 // that follows a BLANK line — which fmt does not treat as a lazy continuation, so the writer's own two
 // spaces are what keeps the line in the field — AND a trailing space inside `inline code`, which fmt
 // drops as a content-level rewrite. Both of them, in the why, in a criterion and in a note. The card's
@@ -1156,9 +1156,8 @@ Deno.test("task board: a record carrying both a blank-line continuation and a tr
   });
 });
 
-// A REWRITE MUST NOT EAT A PARAGRAPH (t20261005-074713-d235). A migrated record's `## Notes` is
-// sometimes a PLAIN PARAGRAPH rather than the tool's bullet — the real one is
-// board/done/t20261005-041822-f41e-state-claim.md, and the line below is its line — and parseNotes
+// A REWRITE MUST NOT EAT A PARAGRAPH. A migrated record's `## Notes` is
+// sometimes a PLAIN PARAGRAPH rather than the tool's bullet — the line below is a real one — and parseNotes
 // read only "- " and "  ", so the next update, which re-renders the whole record from what it read,
 // wrote the paragraph out of the record and raised NOTHING. This board is long-term storage: a
 // paragraph does not get to leave it in silence.
@@ -1518,7 +1517,7 @@ Deno.test("task board: a record written before the field existed reads as EMPTY,
 
 // ── what help PRINTS, and the field names it prints ─────────────────────────────────────────────────
 //
-// t20261009-074324-d1bb and t20261009-181636-8608 are the two cards these test: the signature help
+// Two rules are tested here: the signature help
 // prints has to be one you can CALL, and the names it prints are the names a verb takes. Both are read
 // off help's own renderer — "signature", which "renderSpec" (loom/repl/js/help.ts) puts on the first
 // line of every help text — so neither can be satisfied by a string that merely looks right here.
@@ -1787,7 +1786,7 @@ Deno.test("task board: a field INSIDE a note (or a source) it does not store is 
   });
 });
 Deno.test("task board: list(dir) is REFUSED or the SAME board — a bare string never reads another one", async () => {
-  // The mirror of the readBoard test above, and the WORSE half of that mistake (t20261009-212755-a15a):
+  // The mirror of the readBoard test above, and the WORSE half of that mistake:
   // `list(dir)` — how anyone would spell `list({ dir })` — had its argument IGNORED and read
   // DEFAULT_DIR, so the caller was answered about a board they never named, with no error at all. The
   // card allows exactly two outcomes and forbids the third — a refusal that names the bag, or this very
@@ -1838,8 +1837,7 @@ Deno.test("task board: create(dir) names the BAG it wants, not the string's indi
 Deno.test("task board: a bag where the id goes is refused by SHAPE, never blamed on a task nobody typed", async () => {
   // show({ dir }), update({ id, title }) and claim({ dir }, { owner }) all came back as
   // `NOT_FOUND: no task [object Object] in ./tasks`: `String({ ... })` is a perfectly good SEARCH TERM,
-  // so the caller was told a task they never typed is missing, in a directory they never named
-  // (t20261009-212755-a15a).
+  // so the caller was told a task they never typed is missing, in a directory they never named.
   await withBoard(async (dir) => {
     const rec = await create({ dir, title: "Id first", why: WHY, acceptance: ["x"] });
     const before = recordsIn(dir);

@@ -303,7 +303,7 @@ Deno.test("loombot: a machine that STARTS with an expired lease renews one and d
 
 Deno.test("loombot: a machine that STARTS with an expired lease and an UNREACHABLE account keeps the retry", async () => {
   using time = new FakeTime(5_000);
-  // **FINDING 1 OF THE REVIEW CARD (t20261020-0844), WHICH IS THE BRANCH THE TEST ABOVE DOES NOT REACH.** That
+  // **THE BRANCH THE TEST ABOVE DOES NOT REACH.** That
   // one hands the link a renewal that SUCCEEDS on the first ask: here the account is away instead, and the
   // machine must still have a link and the timer that drives every ask. What this test moves is time and the
   // account's availability, and nothing else: no restart, no panel sign-in, no clock waited on.
@@ -583,7 +583,7 @@ Deno.test("loombot: a renewal whose follow-up THROWS still arms the next one - t
 
 Deno.test("loombot: a renewal this machine cannot use does NOT name the account's success word as the failure", async () => {
   using time = new FakeTime(5_000);
-  // FINDING 11 OF CARD t20261020-191350-4a16, AND THE WHOLE OF IT IS THE ONE LINE A PERSON READS. `ask`
+  // THE WHOLE OF IT IS THE ONE LINE A PERSON READS. `ask`
   // printed `answer.said` whenever the wire it got back was unusable - and on the machine this finding is
   // about the renewal SUCCEEDED and `renewLeaseOnFile` answered "renewed", so the log said "renewed" as the
   // reason this machine had no lease, once a minute, forever.
@@ -853,7 +853,7 @@ Deno.test("loombot: a real process with a wrong id in its config says so in the 
     // shapes; one that prints at t=2000ms is seen by a direct read and LOST by the race. That is what
     // load does to this boot — 1.9s to bind here, 3.8–4.0s with six of them at once — so `seen` stayed
     // empty FOREVER: the bytes were not late, they were discarded. It is
-    // why raising 30s to 120s changed nothing (card t20261009-220526-0065), and why the criterion below
+    // why raising 30s to 120s changed nothing, and why the criterion below
     // is the process's DOOR rather than its first line.
     const reader = child.stderr.pipeThrough(new TextDecoderStream()).getReader();
     let eof = false;
@@ -988,7 +988,7 @@ Deno.test("loombot: a lease on file is offered beside the token, and one that ra
       // device's, and junk are one answer, and the log carries the sentence that explains it. The clock is
       // the REAL one here: on a clock frozen at 0 an expired lease reads as live.
       //
-      // **THE LINK ITSELF IS EXPECTED** (card t20261020-0844): a `handle === null` would also throw away the
+      // **THE LINK ITSELF IS EXPECTED**: a `handle === null` would also throw away the
       // timer, and a machine in this state could never ask for a lease again. What "no dial" means is the two
       // assertions below: nothing was dialled, and the
       // link has never left `idle` (which is what `serve.ts` reads to say "remote access is off").

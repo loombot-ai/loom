@@ -1,4 +1,4 @@
-// THE SIDEBAR ROW'S NAME, SEEN ON THE REAL PAGE (card t20261109-232902-c4fa).
+// THE SIDEBAR ROW'S NAME, SEEN ON THE REAL PAGE.
 //
 // WHAT THIS CLOSES. The owner reported a row reading `.. parked · waits for input` on a forty-five-turn
 // session, and the naming rule was then measured in code only: `deriveName("好的")` returned `好的`,

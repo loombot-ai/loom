@@ -317,8 +317,8 @@ Deno.test("app: the player connects with the app's own token and no cookie at al
     // agent holds works for this app and nothing else.
     const player = new WebSocket(`ws://${base}/app/t3/ws?player=${token}`);
     await opened(player);
-    // **AND IT IS A PEER LIKE ANY OTHER, SHOWN BY A REQUEST RATHER THAN BY A GREETING** (card
-    // t20261024-022904-fb60): loombot sends nothing on open, so a socket that opened but was never added to
+    // **AND IT IS A PEER LIKE ANY OTHER, SHOWN BY A REQUEST RATHER THAN BY A GREETING**:
+    // loombot sends nothing on open, so a socket that opened but was never added to
     // the peer set would look identical without this — a page's POST is what finds it, and the answer
     // coming back is the proof that it is the one being asked.
     const heard = nextFrame(player);
@@ -561,7 +561,7 @@ Deno.test("app: a republish changes the ETag of a CHANGED file only (the page ex
     );
     // MUTANT: an ETag derived from the registration's version fails both of these.
     //
-    // **THE PAGE IS THE ONE EXCEPTION, AND IT IS THE POINT** (card t20261027-145404-6a9e): loombot composes
+    // **THE PAGE IS THE ONE EXCEPTION, AND IT IS THE POINT**: loombot composes
     // `index.html` — the page contract, which now carries THE APP'S OWN TAG (`window.loomApp.built`) so a
     // frame can prove which bytes it was built from. So the page's served bytes DO move when the app
     // republishes, and its tag with them: one small document re-downloaded per republish, which is what

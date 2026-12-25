@@ -99,7 +99,7 @@ WHAT IS STILL HERE, because it is the CODE and not the account:
 ### 3. Bind — the machine becomes a relay device of that account
 
 The panel's own control is `<form method="post" action="/apis/account/bind"><button>Use from another device</button>`,
-with the phone glyph `shared/phone_icon.ts` draws (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`;
+with the phone glyph `shared/phone_icon.ts` draws (owner's ruling, 2026-11-09;
 from `shared/account_line.ts`. **It is behind the guard**, so it needs a session on _that_ loombot — which is
 what step 1's pairing is for. Pressing it:
 
@@ -158,7 +158,7 @@ answers `303 Location: https://relay.loombot.ai/?ticket=…`.
 `run.sh` grew one opt-in step and there is one standalone rig beside it. Between them they measure the page
 that exists only at the edge, and the page the machine serves in its place:
 
-- **`run.sh --third-tab`** (`third_tab.ts`) — THREE REAL TABS ON ONE MACHINE (card `t20261103-162746-54c1`):
+- **`run.sh --third-tab`** (`third_tab.ts`) — THREE REAL TABS ON ONE MACHINE:
   the relay counts sockets and refuses the third with `4006` and its account-page advice, and the machine must
   never be the one refusing. Each tab gets its own ticket off the account's Connect door (a lease lives in
   sessionStorage, which is that tab's), the recorder wraps each tab's own `WebSocket` so the close CODE the relay
@@ -210,11 +210,11 @@ that exists only at the edge, and the page the machine serves in its place:
   reads afterwards. The socket is wrapped before the document loads (`Page.addScriptToEvaluateOnNewDocument`);
   an own `onmessage` on the INSTANCE would not work, because the handler attribute is an accessor backed by
   an internal slot the browser dispatches through and ignores a shadow.
-- **`lease_renewal_probe.ts`** (standalone) — **THE RENEWAL'S OWN ANSWER, FORCED** (card
-  t20261024-002409-03ed). Xiaohu, on a phone: "after a while the page sent him back to the loom account page and
+- **`lease_renewal_probe.ts`** (standalone) — **THE RENEWAL'S OWN ANSWER, FORCED**.
+  Xiaohu, on a phone: "after a while the page sent him back to the loom account page and
   he had to press connect again". The page ACTED on the answer to `POST /client/lease`, so this asks it three
   times, each run differing in exactly one thing: the account takes the renewal (200), the request carries no
-  session (401), and the phone was kicked (403). **AND SINCE 2026-10-24 (card t20261024-050844-59c9) IT DOES
+  session (401), and the phone was kicked (403). **AND SINCE 2026-10-24 IT DOES
   NOT LEAVE ON THE 403 AT ALL** - the page stays, says which of the account's four refusals it was in the
   account's own words, and offers the account page as one press - so r3's verdict is that sentence on screen
   and that press, and r1 and r2 are the controls that must not move. It ends `--serve-tree`'s client with `serveClientFromTree`, or
@@ -279,7 +279,7 @@ never a second daemon on the same port.
    reads. **Step 8 of the report is that measurement**: the account's live ids before the run, loombot's answer,
    and the same ids after. A run whose machine is still on that list **FAILS**, and the row is then revoked at
    the account as a safety net, so production is never left with it.
-   - **THE BUG STEP 8 EXISTS FOR** (card `t20261021-185514-a6a4`, fixed 2026-10-21): this rig used to unbind
+   - **THE BUG STEP 8 EXISTS FOR** (fixed 2026-10-21): this rig used to unbind
      and _then always_ revoke by hand at the account, because loombot's Unbind answered **`409 the account has
      no machine of this id any more: 405`** for a machine that was plainly on the list. The 405 was never the
      account's. `revokeSelf` posted to `<account>/apis/servers/<id>/revoke` — loombot's own `/apis` prefix,
@@ -396,7 +396,7 @@ seven of its 41 claims were red at HEAD and the same seven were red a week back 
 `#facts`, a row commit `6c2b334` had deliberately removed, one asserting the ".." row `da97e2c` had
 removed, one holding a band height the crumb lost in `6c2b334`, and two (7h, 7h2) that were a REAL defect:
 the page's own link handler cancelled the save anchor's default action, so Download in the panel saved
-nothing (card t20261109-172208-f444). A rig that is red every time reads as noise, so when a claim is stale
+nothing. A rig that is red every time reads as noise, so when a claim is stale
 the claim is rewritten to say what the page does NOW, with the commit that did it in the comment — never
 deleted to raise the count.
 
@@ -619,7 +619,7 @@ answers); `deno task orphans --kill` is not for those, they are the OS's temp an
 
 ## The bind/dial rig: `deno run -A test/browser-test/bind_dials_same_id.ts`
 
-`bind_dials_same_id.ts` (2026-11-11, card t20261110-214539-c416) answers one question a unit test cannot:
+`bind_dials_same_id.ts` answers one question a unit test cannot:
 **after the presses a person makes, does the panel's own row come back to `online`, and for WHICH id?** It
 stands up a REAL `loombot` process (`loombot/main.ts`, spawned on its own port with its own scope), a stand-in
 account service on loopback that ECHOES the claim the way `loom-hq`'s does, and a stand-in relay that accepts

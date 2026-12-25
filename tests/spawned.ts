@@ -77,7 +77,7 @@ export type Teardown = TreeWalk | { read: "group"; pgid: number; alive: boolean 
  * WITHOUT IT — a child spawned any other way — the walk, before the kill, for the reason it always was: a
  * dead parent's children are already reparented and no walk finds them afterwards. The walk's own failure
  * is a VALUE rather than an empty list — `walkDescendants` answers `unreadable` instead of `[]` when the
- * machine could not be asked (card t20261109-232317-f26b).
+ * machine could not be asked.
  */
 export async function killTree(
   child: Deno.ChildProcess,
@@ -163,7 +163,7 @@ export function pidAlive(pid: number): boolean {
  * Deepest first, so a parent cannot notice a child dying and react before it is killed itself
  * (`loom/proctree.ts`).
  *
- * **AND THE WALK CAN FAIL, WHICH IS NOT THE SAME AS FINDING NOTHING** (card t20261109-232317-f26b). This
+ * **AND THE WALK CAN FAIL, WHICH IS NOT THE SAME AS FINDING NOTHING**. This
  * reads `walkDescendants`, not an answer of `[]` for a `ps` that exited 1 or printed nothing, and RETURNS the
  * reading, so the answer is a value a caller must look at: `ReapOutcome`.
  * The root is still killed when the tree could not be read, deliberately — a live process is worse than an

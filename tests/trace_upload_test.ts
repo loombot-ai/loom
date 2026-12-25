@@ -1,4 +1,4 @@
-// CONSENT, THE TRIGGER, AND THE PROMISE — the half of `t20261018-222415-fb7e` that does not depend on the
+// CONSENT, THE TRIGGER, AND THE PROMISE — the half of trace upload that does not depend on the
 // transport. Three things are pinned here, and each one is pinned so that the change it guards against turns
 // it RED:
 //

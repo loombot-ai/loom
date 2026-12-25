@@ -1,6 +1,6 @@
 #!/usr/bin/env -S deno run -A
 /**
- * THE SETTINGS CLOSE, MEASURED ON THE RELAY'S OWN SESSION PAGE (card t20261024-110104-aa28).
+ * THE SETTINGS CLOSE, MEASURED ON THE RELAY'S OWN SESSION PAGE.
  *
  * THE OTHER HALF OF THE MACHINE'S MEASUREMENT. Xiaohu's report is about the page a person actually runs,
  * which on a phone is the DEPLOYED edge client at `relay.loombot.ai/server/<id>/session/<id>` - and the edge serves the bundle
