@@ -62,6 +62,9 @@ const ROUNDS = TURN_RETRIES + 1;
 
 const loose = { sanitizeOps: false, sanitizeResources: false };
 
+/** The real `setTimeout`, taken before any `FakeTime` replaces it: a pause the fake clock does not own. */
+const WALL_TIMEOUT = globalThis.setTimeout;
+
 /** One turn as the agent runs it: the default rounds, the client dropped whenever a round ends. */
 function turn(
   p: Provider,
@@ -617,7 +620,9 @@ const THROTTLE = {
 };
 
 /** A Bedrock over plain `node:http` (`#http=1.1`) with the same script shape as `fakeBedrockStream`. */
-async function h1Bedrock(script: (body: string) => Step[] | typeof THROTTLE) {
+async function h1Bedrock(
+  script: (body: string) => Step[] | typeof THROTTLE | Promise<typeof THROTTLE>,
+) {
   const bodies: string[] = [];
   const server = http.createServer((req, res) => {
     const chunks: Uint8Array[] = [];
@@ -625,7 +630,7 @@ async function h1Bedrock(script: (body: string) => Step[] | typeof THROTTLE) {
     req.on("end", async () => {
       const body = new TextDecoder().decode(await new Blob(chunks as BlobPart[]).bytes());
       bodies.push(body);
-      const answer = script(body);
+      const answer = await script(body);
       try {
         if (!Array.isArray(answer)) {
           res.writeHead(answer.status, {
@@ -745,14 +750,24 @@ Deno.test({
     // round that follows has a new client, so a new bucket. The call still answers.
     //
     // OVER `#http=1.1`: the bucket is the SDK's retry strategy, not the transport's, and these 160
-    // ConverseStream requests (144 of them throttled) over HTTP/2 killed deno itself — measured on Linux, deno 2.9.7, this test alone:
-    // 14 of 60 runs died (nghttp2's `find_stream_on_goaway_func` assertion, or SIGSEGV); over 1.1, 0 of 60.
+    // ConverseStream requests (144 of them throttled) over HTTP/2 killed deno itself — measured on Linux,
+    // deno 2.9.7, this test alone: 14 of 60 runs died (nghttp2's `find_stream_on_goaway_func` assertion, or
+    // SIGSEGV); over 1.1, 0 of 60.
+    //
+    // NO WALL-CLOCK TIME REACHES THE DEADLINE: the clock is frozen and moves only by the waits the retries
+    // announce (`onFakeClock` at `"announced"`), so the turn's own bound is all the room the ladders need. One throttle
+    // is answered after a one-second WALL-CLOCK pause — nearly three times the deadline on a clock running
+    // at 1000x, and the shape a loaded machine produced there: a second discard, no second round.
     const PER_CALL = ATTEMPTS - 1;
-    let since = 0;
+    const STALLED = 5; // the fifth request: call 1, mid-ladder
+    let since = 0, seen = 0;
     const srv = await h1Bedrock(() => {
+      seen++;
       if (since < PER_CALL) {
         since++;
-        return THROTTLE;
+        return seen === STALLED
+          ? new Promise((r) => WALL_TIMEOUT(() => r(THROTTLE), 1_000))
+          : THROTTLE;
       }
       since = 0;
       return converse("ok");
@@ -765,10 +780,7 @@ Deno.test({
     let roundsSeen = 0;
     try {
       for (let call = 1; call <= 16; call++) {
-        const { value, lines } = await onFakeClock(
-          () => turn(p, counts, undefined, FIRST * 10, FIRST * 10),
-          10 * RATE,
-        );
+        const { value, lines } = await onFakeClock(() => turn(p, counts), "announced");
         assertEquals(value.text, "ok", `call ${call}`);
         roundsSeen += rounds(lines).length;
       }

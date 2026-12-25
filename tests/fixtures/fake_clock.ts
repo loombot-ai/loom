@@ -5,9 +5,13 @@
  * what lets a test run the shipped retry ladder (`ATTEMPTS`, about a minute of backoff) in well under a second
  * instead of handing the provider a shorter budget or a fake sleep: the code under test takes no option.
  *
- * `rate` is fake ms per wall-clock ms (0 FREEZES the clock: no wait ends by itself). `took` is the fake time
- * `fn` took, which is what a test asserts to show the announced waits were actually SLEPT, not just printed. stderr is captured because that is where every retry is announced, with its delay
- * (`announcedWaits`).
+ * `rate` is fake ms per wall-clock ms (0 FREEZES the clock: no wait ends by itself). `"announced"` freezes it
+ * too and moves it only by the waits the code ANNOUNCES (`retrying in Xs`, `announcedWaits`), each by that
+ * wait, so no wall-clock stall (a loaded machine, a slow request) can reach a watchdog the test did not mean
+ * to fire; the price is that a wait nobody announces never ends, so a hang there hangs the test. `took` is
+ * the fake time `fn` took, which is what a test asserts to show the announced waits were actually SLEPT, not
+ * just printed (not under `"announced"`, where it is the announcements themselves). stderr is captured
+ * because that is where every retry is announced, with its delay (`announcedWaits`).
  */
 import { assert } from "@std/assert";
 import { FakeTime } from "@std/testing/time";
@@ -31,12 +35,23 @@ export const FAST_RATE = 1_000;
 
 export async function onFakeClock<T>(
   fn: () => Promise<T>,
-  rate = RATE,
+  rate: number | "announced" = RATE,
 ): Promise<{ value: T; lines: string[]; took: number }> {
   const lines: string[] = [];
   const orig = console.error;
-  console.error = (...a: unknown[]) => void lines.push(a.map(String).join(" "));
-  const time = rate > 0 ? new FakeTime(undefined, { advanceRate: rate }) : new FakeTime();
+  const time = typeof rate === "number" && rate > 0
+    ? new FakeTime(undefined, { advanceRate: rate })
+    : new FakeTime();
+  // The wait's timer must be set within the macrotask that printed it: `tickAsync` lets one real
+  // `setTimeout(0)` pass before it moves the clock, and a timer set later is never reached. The notice
+  // rounds the delay to 0.1 s, so the clock moves 50 ms past it.
+  let moved = Promise.resolve();
+  console.error = (...a: unknown[]) => {
+    const line = a.map(String).join(" ");
+    lines.push(line);
+    if (rate !== "announced") return;
+    for (const ms of announcedWaits([line])) moved = moved.then(() => time.tickAsync(ms + 50));
+  };
   const t0 = Date.now();
   try {
     const value = await fn();
