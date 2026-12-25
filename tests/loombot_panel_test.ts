@@ -962,7 +962,6 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
       byId.set(id, make("div"));
     }
     let href = "";
-    let cleared = 0;
     const location = {
       pathname: "/session/api",
       search: "",
@@ -983,7 +982,6 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
       "fetch",
       "location",
       "setInterval",
-      "clearInterval",
       "setTimeout",
       "WebSocket",
       "addEventListener",
@@ -1002,7 +1000,6 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
         timers.push(7);
         return 7;
       },
-      (_id: number) => cleared++,
       () => 0,
       class {},
       () => {},
@@ -1017,18 +1014,11 @@ Deno.test("panel: with NO device to sign with, a 401 sends you to the DOOR -- an
       "/pairing?next=%2Fsession%2Fapi",
       "sent to the form, carrying where we were",
     );
-    // **BOTH HALVES, because a zero on its own cannot tell "no timer" from "a timer nobody cleared"**: the
-    // served page must start NO interval, and the door must therefore clear nothing (leaveForDoor's guard
-    // finds a null handle). Re-add the 3 s poll to client/pages/home.js and this goes red twice.
+    // The served page must start NO interval: a poll on the page would re-navigate it.
     assertEquals(
       timers.length,
       0,
       "the page starts no interval at all, so nothing re-navigates it",
-    );
-    assertEquals(
-      cleared,
-      0,
-      "and the door has nothing to clear: there is no nav loop left to prevent",
     );
   } finally {
     await srv.shutdown();
@@ -2639,9 +2629,7 @@ function deviceStore(held: Map<string, unknown>) {
  * fetch that answers what the server answers.
  *
  * `document`, `fetch` and `location` are parameters because the panel's script calls them as free variables
- * and Deno is neither a browser nor a window. `clearInterval` is a parameter because the ONLY way this page
- * stops its own timer is through it, so recording it is how "the timer is still running" becomes observable - and
- * `setTimer`/`getTimer` reach the script's own `panelTimer`, which the page (not PANEL_JS) sets.
+ * and Deno is neither a browser nor a window.
  */
 function expiredCookie(opts: {
   answers: (path: string) => { status: number; value?: unknown };
@@ -2661,7 +2649,6 @@ function expiredCookie(opts: {
     });
   };
   const location = { href: "", pathname: opts.pathname ?? "/settings", search: "" };
-  const stopped: number[] = [];
   const held = new Map<string, unknown>(opts.stored ? [["self", opts.stored]] : []);
   const run = new Function(
     "document",
@@ -2671,10 +2658,7 @@ function expiredCookie(opts: {
     "confirm",
     "indexedDB",
     "crypto",
-    "clearInterval",
-    PANEL_JS +
-      "; return { refreshPanel: refreshPanel, setTimer: function (t) { panelTimer = t; }," +
-      " getTimer: function () { return panelTimer; } };",
+    PANEL_JS + "; return { refreshPanel: refreshPanel };",
   );
   const api = run(
     document,
@@ -2684,13 +2668,10 @@ function expiredCookie(opts: {
     () => false,
     deviceStore(held),
     crypto,
-    (id: number) => void stopped.push(id),
   ) as {
     refreshPanel: (currentId: string | null) => Promise<void>;
-    setTimer: (t: number) => void;
-    getTimer: () => number | null;
   };
-  return { byId, calls, location, stopped, held, ...api };
+  return { byId, calls, location, held, ...api };
 }
 
 Deno.test("panel: a 401 signs the device back in, and NEVER moves the page", async () => {
@@ -2756,10 +2737,7 @@ Deno.test("panel: a renewal that worked leaves the read running, and the next re
       throw new Error("unexpected call: " + path);
     },
   });
-  rig.setTimer(7);
   await rig.refreshPanel(null);
-  assertEquals(rig.stopped, [], "the timer was NOT stopped: the session is good again");
-  assertEquals(rig.getTimer(), 7, "and the handle the page set is untouched");
 
   const before = rig.calls.length;
   await rig.refreshPanel(null);
@@ -2788,7 +2766,6 @@ Deno.test("panel: the page leaves for the door only when nothing here can sign b
       throw new Error("unexpected call: " + path);
     },
   });
-  refused.setTimer(7);
   await refused.refreshPanel(null);
   assertEquals(
     refused.calls,
@@ -2800,7 +2777,6 @@ Deno.test("panel: the page leaves for the door only when nothing here can sign b
     "/pairing?next=%2Fsettings",
     "and ONLY then does the page move, carrying where it was",
   );
-  assertEquals(refused.stopped, [7], "with the timer stopped on the way out");
 
   // (b) THERE IS NO DEVICE AT ALL - a browser this key was never in. Nothing can be signed, so the door is
   // the only answer; that is the same rule as (a) and not a second one.

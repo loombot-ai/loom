@@ -1333,7 +1333,7 @@ Deno.test("web: the welcome is the picker's, and the session list never decides 
  * MUTANTS THIS TEST EXISTS TO FAIL:
  *   - a read on every frame (`onFrame` answering a `sessions` frame with `refreshPanel(HERE)` instead of
  *     applying the rows it carries) -> sixty reads, and the assertion below names them;
- *   - a read on a clock (`setPanelTimer(setInterval(...))`) -> `clock()` is no longer null, red before a
+ *   - a read on a clock (a page script's own `setInterval(...)`) -> `clock()` is no longer null, red before a
  *     frame is delivered.
  */
 Deno.test("web: an idle panel asks for the session list on no frame, and holds no clock to ask on one", async () => {

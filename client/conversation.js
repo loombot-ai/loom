@@ -48,7 +48,6 @@ import {
   SESSION_SAID,
   setDrawer,
   setHere,
-  setPanelTimer,
   setPanelTurn,
   setSessionGo,
   shutMenu,
@@ -1126,10 +1125,6 @@ refreshTabs();
 // those dialogs calls it again (`client/panel.js`). A nudge that arrives during one is dropped exactly as a
 // tick was, and the catch-up is the dialog's own close. A read that fails still leaves the last good list on
 // screen, as it did.
-//
-// KEPT AS A CALL AND NOT DELETED: the panel module stops a page's own timer on the way to the door
-// (`leaveForDoor`), and a page with no timer says so here rather than leaving a handle behind.
-setPanelTimer(null);
 // **AND THE ONE THING A CLOCK BUYS THAT NO EVENT CAN: THE PAGE THAT WAS ASLEEP.** A tab the browser froze (a
 // phone in a pocket, a laptop with the lid shut) can have missed a nudge nobody was able to deliver, and
 // coming back to it is exactly the moment somebody is about to read the list. This is Xiaohu's own suggestion

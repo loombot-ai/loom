@@ -111,7 +111,7 @@ loader both tolerate, is refused as `.js`.
 Every file carries `// deno-lint-ignore-file no-var no-inner-declarations` (and `no-control-regex` in
 `conversation.js`, for regexes that match control characters). **They are a record of debt, not a decision
 about style.** The code was lifted out of the strings mechanically and changed by hand only where module
-semantics forced it (imports and exports; `panelTimer`/`panelTurn` became setters, because an imported
+semantics forced it (imports and exports; `panelTurn` became a setter, because an imported
 binding cannot be assigned to). `var` is function-scoped and hoisted where it stands, and some of this code
 depends on that; retyping 190 declarations as `let`/`const` is a change with real risk and no part in moving
 the code. Count them as a to-do list, not as a rule this directory follows.

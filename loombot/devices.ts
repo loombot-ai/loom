@@ -191,10 +191,6 @@ export function findDevice(file: DevicesFile, id: string): Device | undefined {
   return file.devices.find((d) => d.id === id);
 }
 
-export function byPub(file: DevicesFile, pub: string): Device | undefined {
-  return file.devices.find((d) => d.pub === pub);
-}
-
 type AddResult = { ok: true; file: DevicesFile; device: Device } | {
   ok: false;
   why: string;

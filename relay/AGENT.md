@@ -21,9 +21,7 @@ the phone's page is the edge's client document there (`assets/client/index.html`
 `device.ts`, `device_url.ts`, `dial_out.ts`, `log_file.ts`, `stream.ts`, `http.ts`, `door.ts`, and the phone's end —
 `peer.ts`, `peer_http.ts`, `peer_ws.ts`, `peer_crypto.ts`.
 `relay/peer/` — `client.ts` (the relay client's session), `credential.ts` (the phone's ticket exchange),
-`build.ts` (a bundler seam only), `account_origin.ts`, `dev_check.ts`, `noble_entry.ts`, and two ORPHANS:
-`mutations.json` / `mutations-log.json` name `relay/peer/main.ts` and `tests/relay_peer_page_test.ts`, both
-deleted, and no task or tool runs them (`tools/` has no mutation runner).
+`build.ts` (a bundler seam only), `account_origin.ts`, `dev_check.ts` and `noble_entry.ts`.
 
 ## The other repo's door into this one is ONE 6-line generated file
 
