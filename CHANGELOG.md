@@ -9,6 +9,9 @@
 - **Removed one-off tools from `tools/`** with their tasks: `library:plan`, `library:tree`, `library:inventory`,
   `census:repl-payloads`, `census:state-lines`, `paths:prose`, `traces:upload`, `latency`, plus
   `tools/sessreview/`, `codex_auth_shape.ts` and `stream_live_check.ts`.
+- **`deno task check` runs the app-shape gate** (`tools/app_shape.ts`). The `traces:audit` task (the same command
+  as `traces:segments`) and `tools/viewer_page_probe.ts` (the release tarball's library-tree and shipped-program
+  checks in `tools/package.ts` cover the viewer page) are removed.
 - **`loombot --provider` gets the same refusal as any other name loombot does not take**, which lists what it
   does take and says the model and provider are configured in the panel.
 - **The file viewer writes through to the file: no Save.** What the human types is written to the file on show

@@ -14,7 +14,7 @@
 //     evidence rather than a coincidence: with consent OFF the sink is never reached under `net: false`, and
 //     with consent ON the very same sink and the very same permission FAILS on the socket.
 //
-// The store is a DIRECTORY (`tools/fake_store.ts`), so "the object is gone" is assertable as an ABSENCE:
+// The store is a DIRECTORY (`tests/fixtures/fake_store.ts`), so "the object is gone" is assertable as an ABSENCE:
 // through the sink (`get` rejects, `list` forgets the key) and through the filesystem a person would look at.
 // A fake that remembered what it had been asked to delete could not be probed at all.
 import {
@@ -34,7 +34,7 @@ import {
   setConsent,
 } from "../loom/providers/config.ts";
 import { accountOf, decideSegment, parseSegmentPath, segmentRefsOf } from "../loom/segments.ts";
-import { FakeStore } from "../tools/fake_store.ts";
+import { FakeStore } from "./fixtures/fake_store.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 import { compressFinal } from "../loom/run_gzip.ts";
 
