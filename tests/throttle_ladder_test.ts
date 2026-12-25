@@ -1,6 +1,6 @@
 /**
  * A THROTTLE IS RIDDEN OUT IN TWO LAYERS, BOTH CONFIGURATION — against the real SDKs (the AWS SDK over the
- * `node:http2` fake Bedrock, the OpenAI SDK) and loom's own Anthropic client, through local servers that refuse
+ * `node:http2` fake Bedrock or `h1Bedrock` over `#http=1.1`, the OpenAI SDK) and loom's own Anthropic client, through local servers that refuse
  * with a throttle N times before answering. What is pinned, per provider:
  *
  *   (a) throttles inside ONE ladder (`ATTEMPTS`) are retried by the SDK, inside one first-event window, and the
@@ -743,21 +743,24 @@ Deno.test({
     // The SDK's bucket (500 tokens, 5 a throttle retry, the last retry's cost refunded on success) nets 40 a
     // call, so it runs dry around the thirteenth: that call's throttle is thrown without its ladder, and the
     // round that follows has a new client, so a new bucket. The call still answers.
+    //
+    // OVER `#http=1.1`: the bucket is the SDK's retry strategy, not the transport's, and these 160
+    // ConverseStream requests (144 of them throttled) over HTTP/2 killed deno itself — measured on Linux, deno 2.9.7, this test alone:
+    // 14 of 60 runs died (nghttp2's `find_stream_on_goaway_func` assertion, or SIGSEGV); over 1.1, 0 of 60.
     const PER_CALL = ATTEMPTS - 1;
     let since = 0;
-    const srv = await fakeBedrockStream(() => {
+    const srv = await h1Bedrock(() => {
       if (since < PER_CALL) {
         since++;
-        return {
-          status: 429,
-          type: "ThrottlingException",
-          message: "Too many tokens, please wait before trying again.",
-        };
+        return THROTTLE;
       }
       since = 0;
       return converse("ok");
     });
-    const p = bedrockProvider(srv.url);
+    const p = new BedrockProvider("us.anthropic.claude-opus-5", 64, true, {
+      ...awsTarget(srv.url),
+      http1: true,
+    });
     const counts = { discards: 0 };
     let roundsSeen = 0;
     try {
