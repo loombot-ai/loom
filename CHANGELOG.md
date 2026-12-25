@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- **The file viewer's editor only flushes text into the file it holds.** `flush()` now checks
+  `ed.path() === cur.path`: a markdown file's view mode never reloads the editor, so after switching
+  files the editor still held the PREVIOUS file's text while `cur` was the new one, and pressing Edit
+  flushed that old buffer under the new path — overwriting the new file (2026-12-25: Iris's Story.md
+  got Untitled.md's 35 lines).
 - **The shell is placed at the visual viewport's BAND, not just sized to it.** `sizeShell()` also
   writes `visualViewport.offsetTop` to `--vvt` (clamped to the layout viewport's bottom) and `body`
   carries `margin-top: var(--vvt, 0px); height: var(--vvh, 100%)` — `html` goes back to `height: 100%`:

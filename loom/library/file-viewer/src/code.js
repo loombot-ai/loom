@@ -328,6 +328,8 @@ export function createEditor(parent, hooks) {
   let shown = "";
   return {
     view,
+    /** THE PATH WHOSE TEXT THIS DOCUMENT HOLDS — `flush()` (app.js) checks it against the file on show. */
+    path: () => shown,
     /** A NEW STATE, not a replace: undo history belongs to one file, and must not undo into the last one. */
     load(path, text) {
       editable = false;
