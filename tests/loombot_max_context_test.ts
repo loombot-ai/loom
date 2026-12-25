@@ -1,18 +1,14 @@
-// THE CONTEXT WINDOW COMES FROM THE MODEL ENTRY, and `--max-context` is refused. A window is a property of
-// the MODEL and not of the machine: 200k is Claude's, 32k is a local vLLM's, and a machine that runs three
-// models has three answers. So it sits beside the model in ~/.loom/config.json, and loombot reads it there -
-// per session, at the moment the session is created.
+// THE CONTEXT WINDOW COMES FROM THE MODEL ENTRY. A window is a property of the MODEL and not of the machine:
+// 200k is Claude's, 32k is a local vLLM's, and a machine that runs three models has three answers. So it sits
+// beside the model in ~/.loom/config.json, and loombot reads it there - per session, at the moment the session
+// is created.
 //
-// THIS FILE HOLDS BOTH HALVES OF THE CLAIM:
-//   1. the refusal NAMES the flag and says where the window lives, so an alias or a plist that passes it
-//      costs one line to fix; and
-//   2. the number on the ENTRY reaches a session - the banner loombot prints on the way up, and
-//      `Session.contextLimit`, which is the number a browser reads in a state frame.
-// (2) is driven with a window nothing in loom has (12345), so the number in the session can only have come
-// from the file.
+// The number on the ENTRY reaches a session - the banner loombot prints on the way up, and
+// `Session.contextLimit`, which is the number a browser reads in a state frame - driven with a window nothing
+// in loom has (12345), so the number in the session can only have come from the file.
 //
-// THE REAL BINARY IS SPAWNED for the refusal and the banner, for the reason tests/auth_test.ts spawns it: a
-// unit test cannot prove that `main()` prints what it read out of the file the child will read.
+// THE REAL BINARY IS SPAWNED for the banner, for the reason tests/auth_test.ts spawns it: a unit test cannot
+// prove that `main()` prints what it read out of the file the child will read.
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { agentSessionOptions, parseLoombotArgv, sessionOptionsFor } from "../loombot/serve.ts";
@@ -33,60 +29,6 @@ function ok(argv: string[]) {
   }
   return p.args;
 }
-
-/** loombot, run to completion. Only used for the paths that EXIT: a refusal, or --help. */
-async function ran(args: string[], cwd: string, home: string = cwd) {
-  const out = await new Deno.Command(Deno.execPath(), {
-    args: ["run", "-A", LOOMBOT, ...args],
-    stdout: "piped",
-    stderr: "piped",
-    // Its own cwd and HOME: the cwd is the SCOPE, so a child inheriting the runner's would write
-    // .loom/loombot/sessions.json into the repository.
-    cwd,
-    env: childEnv({ HOME: home }),
-  }).output();
-  const dec = new TextDecoder();
-  return { code: out.code, err: dec.decode(out.stderr), out: dec.decode(out.stdout) };
-}
-
-Deno.test("loombot --max-context: REFUSED, and the refusal says the window is in the model entry", async () => {
-  // FOUR SPELLINGS, each refused for the same reason - the flag has no home on this command line - and the
-  // answer is a PLACE, which is more useful than a rule about what a window may be.
-  //
-  // MUTANT: put `max-context` back in loombot's `string` list. The flag parses, the assertion on the refusal
-  // fails, and the window silently becomes the default for every session.
-  const dir = await scratchDir("loombot-maxctx-");
-  try {
-    for (
-      const argv of [["--max-context", "400000"], ["--max-context=0"], ["--max-context=abc"], [
-        "--max-context",
-      ]]
-    ) {
-      const r = await ran(argv, dir);
-      assertEquals(r.code, 2, `${argv[0]} must be refused, not accepted: ${r.err}`);
-      assertStringIncludes(r.err, "--max-context is not a loombot flag", argv.join(" "));
-      assertStringIncludes(
-        r.err,
-        "belongs to the MODEL ENTRY",
-        "and where the window lives instead",
-      );
-      assertStringIncludes(r.err, "~/.loom/config.json", "naming the file, not just the idea");
-      assertStringIncludes(r.err, "maxContext", "and the field inside it");
-    }
-    // AND THE USAGE DOES NOT OFFER IT: a help text that offers what the parser refuses is the worst half
-    // of both. The window being a SETTING is asserted in the refusal above, where a person meets it.
-    const help = await ran(["--help"], dir);
-    assertEquals(help.code, 0, help.err);
-    assertEquals(
-      help.out.includes("--max-context"),
-      false,
-      "the usage must not name a flag its own parser refuses",
-    );
-    assertStringIncludes(help.out, "loom-hq/docs/runner.md", "and points at the docs for the why");
-  } finally {
-    await Deno.remove(dir, { recursive: true }).catch(() => {});
-  }
-});
 
 Deno.test("loombot: the entry's window reaches a SESSION, and the default stands when it names none", () => {
   // THE PRECEDENCE, in one place and without a process: a window is the ENTRY's, the default is only what

@@ -108,39 +108,10 @@ Deno.test("loombot: the grants and capabilities it takes reach every agent", asy
   }
 });
 
-Deno.test("loombot: a flag that is not its own is refused with WHERE THAT THING WENT", () => {
-  // **THE WHOLE OF THE FOURTH DECISION.** For each name below the answer a person needs is the place to go,
-  // not the news that they typed it at the wrong door.
-  //
-  // MUTANT: drop the `ELSEWHERE` scan. Each of these becomes `notALoombotFlag`'s generic paragraph, which
-  // opens with the SAME words now ("<flag> is not a loombot flag") and carries the same four
-  // destinations — so what pins the table is the assertion on the SPECIFIC destination, and that is the
-  // reason each case carries one.
-  const cases: Array<[string[], string, string]> = [
-    [
-      ["--scope", "/tmp"],
-      "--scope is not a loombot flag",
-      "IS the directory you started loombot in",
-    ],
-    [["--scope=/tmp"], "--scope is not a loombot flag", "WorkingDirectory"],
-    [["--model", "x"], "--model is not a loombot flag", "chosen in the panel"],
-    [
-      ["--max-context", "400000"],
-      "--max-context is not a loombot flag",
-      "belongs to the MODEL ENTRY",
-    ],
-    [["--max-context=0"], "--max-context is not a loombot flag", "maxContext"],
-    [["--resume", "other"], "--resume is not a loombot flag", "conversation.jsonl"],
-  ];
-  for (const [argv, names, where] of cases) {
-    const msg = refused(argv);
-    assertStringIncludes(msg, names, `the refusal names the flag as it was typed: ${argv[0]}`);
-    assertStringIncludes(msg, where, `and says where the thing went: ${argv[0]}`);
-  }
-
-  // **AND A NAME THE TABLE DOES NOT HOLD IS NOT "unknown option" EITHER.** A flag that belongs to `loom`
-  // (`--library`), a typo (`--max-contxt`), and a word loombot never had (`--verbose`) all get the same shape: what was typed, what loombot does take, and the four places
-  // everything else lives. That is decision 4's "never say unknown option alone".
+Deno.test("loombot: a flag that is not its own is refused with what loombot takes and where the rest lives", () => {
+  // NOT "unknown option": a flag that belongs to `loom` (`--library`), a typo (`--max-contxt`), and a word
+  // loombot never had (`--verbose`) all get the same shape: what was typed, what loombot does take, and the
+  // places everything else lives.
   for (
     const argv of [["--library", "/x"], ["--max-contxt", "4"], ["--verbose"], ["--no-verbose"], [
       "-p",
@@ -154,6 +125,9 @@ Deno.test("loombot: a flag that is not its own is refused with WHERE THAT THING 
       assertStringIncludes(msg, flag, "and what it does take");
     }
     assertMatch(msg, /\bloom\b/, "and where a loom flag goes");
+    assertStringIncludes(msg, "~/.loom/config.json", "where the model and the provider live");
+    assertStringIncludes(msg, "model ENTRY", "where the context window lives");
+    assertStringIncludes(msg, "the scope IS the directory", "and what the scope is");
     assertStringIncludes(msg, "--help", "and where the list is");
   }
 });
@@ -452,7 +426,7 @@ Deno.test("loombot --help: TLS goes IN FRONT of the port, and the warning says w
     "the help must not offer a non-loopback bind: " + help.out,
   );
 });
-Deno.test("loombot: LOOM_PROD in loombot's OWN environment decides the RELEASE, and --prod is a typo", () => {
+Deno.test("loombot: LOOM_PROD in loombot's OWN environment decides the RELEASE", () => {
   // prod mode is ENVIRONMENT-ONLY, and loombot is exactly where that matters:
   // `agentOptions` runs in LOOMBOT's process, so the variable is resolved ONCE, here, and then travels as a
   // session option (`prod`) - which `serve.ts` reads as the one answer to "is this host a release?": the
@@ -461,8 +435,7 @@ Deno.test("loombot: LOOM_PROD in loombot's OWN environment decides the RELEASE, 
   // note is in `loom/worker/rollout.ts`); the prompt is pinned, build-shape and all, in
   // `tests/rollout_surface_test.ts`.
   //
-  // MUTANT: read the flag again (`resolveProd(args.prod, ...)`) - the first assertion has nothing to
-  // read, and the second pair are refused instead of being accepted.
+  // MUTANT: read a flag (`resolveProd(args.prod, ...)`) - the first assertion has nothing to read.
   const before = Deno.env.get("LOOM_PROD");
   try {
     Deno.env.set("LOOM_PROD", "1");
@@ -483,12 +456,5 @@ Deno.test("loombot: LOOM_PROD in loombot's OWN environment decides the RELEASE, 
   } finally {
     if (before === undefined) Deno.env.delete("LOOM_PROD");
     else Deno.env.set("LOOM_PROD", before);
-  }
-  // And `--prod` / `--no-prod` are refused by `ELSEWHERE`'s generic paragraph, which names the flag and says that a flag
-  // belonging to a terminal agent goes to `loom`.
-  for (const flag of ["--prod", "--no-prod"]) {
-    const msg = refused([flag]);
-    assertStringIncludes(msg, flag, "the flag is named");
-    assertMatch(msg, /\bloom\b/, "and the launcher that owns it");
   }
 });

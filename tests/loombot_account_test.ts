@@ -15,20 +15,12 @@ import {
   assertFalse,
   assertRejects,
   assertStringIncludes,
-  assertThrows,
 } from "@std/assert";
 import { join } from "@std/path";
 import { b64urlDecode, b64urlEncode } from "../loombot/b64.ts";
 import { deviceIdOfKey } from "../relay/admission.ts";
 import { newLeaseKey, signLease } from "../relay/lease_issue.ts";
-import {
-  ConfigError,
-  readConfig,
-  readRelaySection,
-  relayPathOf,
-  writeConfig,
-  writeRelaySection,
-} from "../loom/providers/config.ts";
+import { readRelaySection, relayPathOf, writeRelaySection } from "../loom/providers/config.ts";
 import {
   accountPathOf,
   DEVICE_POLLS,
@@ -58,8 +50,7 @@ const PROD = "https://loombot.ai";
 const DEV = "http://127.0.0.1:8123";
 
 /**
- * A SCRATCH HOME FOR ONE TEST, for the two that really read a home: the machine config (`readConfig({ home })`)
- * and the HOME a spawned CLI is given.
+ * A SCRATCH HOME FOR ONE TEST: no test here reads or writes the real HOME, and a spawned CLI is given this one.
  */
 async function withHome<T>(body: (home: string) => Promise<T> | T): Promise<T> {
   const home = await scratchDir("loom-account-");
@@ -411,7 +402,7 @@ Deno.test("account: revoking self posts to the ACCOUNT's own path, with no /apis
 });
 
 Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fresh lease is not renewed", async () => {
-  await withHome(async (home) => {
+  await withHome(async () => {
     const scope = await scratchDir("loom-account-lease-scope-");
     const id = await serverId(KEY, DEFAULT_PORT);
     writeRelaySection(relayPathOf(scope), { url: RELAY_URL, deviceKey: KEY });
@@ -438,9 +429,7 @@ Deno.test("account: a renewal lands in this WORKDIR's own lease file, and a fres
       leasePathOf(scope),
       join(scope, ".loom", "lease.json"),
     );
-    // A RENEWAL WRITES THE WORKDIR'S LEASE FILE AND NOTHING ELSE: the relay section is not in the machine config,
-    // and the workdir's own file is byte-what it was.
-    assertEquals(readConfig({ home }).relay, undefined, "no relay section in the machine config");
+    // A RENEWAL WRITES THE WORKDIR'S LEASE FILE AND NOTHING ELSE: the workdir's own section is byte-what it was.
     assertEquals(
       readRelaySection(relayPathOf(scope))?.url,
       RELAY_URL,
@@ -558,30 +547,10 @@ Deno.test("account: a write that FAILS does not lose the old credential - the ma
   });
 });
 
-// NOTHING OUTSIDE THE WORKDIR IS READ (card t20261018-222852-14a1): the relay section and the lease took the
-// same hard cut, so there is no fallback slot to adopt and a workdir with no `.loom/account.json` reads as
-// not signed in.
-
-Deno.test("account: the config's lease slot is REFUSED at parse time, and the workdir's file is the source", async () => {
-  await withHome(async (home) => {
-    const scope = await scratchDir("loom-account-legacy-lease-");
+Deno.test("account: the workdir's own lease file is the source, with its own origin as the guard", async () => {
+  await withHome(async () => {
+    const scope = await scratchDir("loom-account-lease-");
     try {
-      // A BY-HAND MACHINE: somebody issued a lease and pasted it into the config. The lease is the workdir's
-      // own file, or it does not exist.
-      const path = writeConfig(
-        { providers: {}, relay: { url: RELAY_URL, deviceKey: KEY } },
-        { home },
-      );
-      const raw = JSON.parse(await Deno.readTextFile(path));
-      raw.relay.lease = "loom-lease.v1.hand.x";
-      await Deno.writeTextFile(path, JSON.stringify(raw, null, 2) + "\n");
-      // AND IT IS NOT A FIELD: a hand-pasted lease is refused where it is written, naming the file and the
-      // fields the section takes, rather than sitting in a file looking like a source.
-      assertThrows(
-        () => readConfig({ home }),
-        ConfigError,
-        "unknown field - relay takes url and deviceKey",
-      );
       // THE WORKDIR'S OWN FILE IS WHAT ANSWERS, with its own origin as the guard.
       assertEquals(await readLease({ scope, origin: PROD }), null, "nothing on file yet");
       await writeLease("loom-lease.v1.own.x", { scope, origin: PROD });

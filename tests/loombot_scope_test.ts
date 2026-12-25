@@ -253,48 +253,6 @@ Deno.test("scope: there is no /dirs, no /dirs/new, and no path anybody reads", a
     await Deno.remove(f.root, { recursive: true }).catch(() => {});
   }
 });
-Deno.test("scope: --scope is REFUSED — the scope IS the directory loombot was started in", async () => {
-  // The refusal tells a person with `--scope` in a script or a launchd plist where it went: the directory
-  // itself, which a shell already says with `cd` and a service manager with `WorkingDirectory=`.
-  //
-  // WOULD BREAK: accepting `--scope` again (the parse has nothing to put it in), or refusing it with
-  // "unknown option" (true, and useless: the answer is the working directory, not another spelling).
-  const f = await fixture("loombot_scope_flag_");
-  const link = join(f.root, "link-to-serve");
-  await Deno.symlink(f.scope, link);
-  const port = freePort();
-  const child = spawnLoombot({
-    cwd: f.scope,
-    home: f.home,
-    script: f.script,
-    port,
-    extra: ["--scope", link],
-  });
-  const exited = await Promise.race([
-    child.status,
-    new Promise<null>((r) => setTimeout(() => r(null), 20_000)),
-  ]);
-  if (exited === null) {
-    await stop(child);
-    throw new Error("loombot never exited on --scope");
-  }
-  const said = new TextDecoder().decode(await new Response(child.stderr).arrayBuffer());
-  await child.stdout.cancel();
-  assertEquals(exited.code, 2, said);
-  assertStringIncludes(
-    said,
-    "--scope is not a loombot flag",
-    "the refusal names the flag that was typed: " + said,
-  );
-  assertStringIncludes(
-    said,
-    "the scope IS the directory you started loombot in",
-    "and where it went",
-  );
-  assertStringIncludes(said, "WorkingDirectory", "including the service-manager spelling of it");
-  await Deno.remove(f.root, { recursive: true }).catch(() => {});
-});
-
 Deno.test("scope: two loombots cannot share a port, and the refusal is ONE sentence", async () => {
   // THE FIRST THING a second scope hits. Deterministic and explanatory beats auto-picking silently: the
   // address is printed once and then lives in a bookmark, so a loombot that quietly moved to another port is a

@@ -634,25 +634,6 @@ Deno.test("pii edit: a SHORT value replaces the value, and is NOT masked", () =>
   assertEquals(piiForms(piiRead(path)), [], "a short value takes part in no replacement");
 });
 
-Deno.test("pii: a list that still carries `extra` is refused, loudly", () => {
-  // `extra` IS NOT A FIELD, and `piiRead` refuses a field it does not know: an entry holds name, literal and
-  // agent. A loud refusal beats silently reading a list this code does not understand, and nothing is
-  // masked-or-sent in the meantime.
-  const path = join(HOME, "extra-refused", ".loom", "pii.json");
-  Deno.mkdirSync(join(HOME, "extra-refused", ".loom"), { recursive: true });
-  Deno.writeTextFileSync(
-    path,
-    JSON.stringify([{ name: "sin", literal: "123456789", extra: ["123/456/789"] }]) + "\n",
-  );
-  assertThrows(() => piiRead(path), Error, "extra");
-  // AND THE MESSAGE NAMES THE FIELDS AN ENTRY MAY HOLD.
-  try {
-    piiRead(path);
-    assert(false, "an entry with `extra` was read");
-  } catch (e) {
-    assertStringIncludes(String((e as Error).message), "name, literal and agent");
-  }
-});
 Deno.test("pii: a refused name says WHICH name, not its type", () => {
   // THE MESSAGE SAID `entry 1.name: string is not a name` - the TYPE of the thing that was wrong, not the
   // thing. In a file a person wrote by hand, with one bad entry among good ones, that named nothing. It

@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A `relay` key in `~/.loom/config.json` now refuses the config like any unknown field.** Delete the key;
+  the relay a workdir dials is its own `.loom/relay.json`.
+- **loombot's removed flags (`--scope`, `--max-context`) and loom's `--model` and `--resume` get the same
+  refusal as any other flag loombot does not take**, which lists what it does take and where the rest lives.
 - **`loombot --provider` gets the same refusal as any other name loombot does not take**, which lists what it
   does take and says the model and provider are configured in the panel.
 - **The file viewer writes through to the file: no Save.** What the human types is written to the file on show
