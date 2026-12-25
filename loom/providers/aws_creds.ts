@@ -1,14 +1,8 @@
 // AWS credentials and region for the Bedrock client.
 //
-// Both come from the AWS SDK's own resolvers. `fromNodeProviderChain()` is every stage past static keys
-// — SSO, `credential_process`, `role_arn` + `source_profile`, ECS, IMDS — in-process, so loom
-// authenticates in a container without the AWS CLI installed.
-//
-// Refresh happens without restarting loom:
-// the provider is memoised WITH its expiry, so it re-resolves when the credentials actually expire.
-// An `ada credentials update` or `aws sso login` mid-run issues STS session credentials, which carry
-// an expiration, so that is the case this covers.
-import { fromNodeProviderChain } from "@aws-sdk/credential-providers";
+// Both come from the AWS SDK's own resolvers, in-process, so loom authenticates in a container without
+// the AWS CLI installed.
+import { fromIni, fromNodeProviderChain } from "@aws-sdk/credential-providers";
 import type { BedrockRuntimeClientConfig } from "@aws-sdk/client-bedrock-runtime";
 import { loadSharedConfigFiles } from "@smithy/shared-ini-file-loader";
 
@@ -61,13 +55,15 @@ export function profileName(): string {
 }
 
 /**
- * The standard credential chain, as a provider the client calls when it needs to sign.
+ * The credentials, as a provider the client calls when it needs to sign.
  *
- * Built ONCE per provider instance rather than per request: the SDK's own memoisation is
- * expiry-aware, so re-creating it per call would only discard a valid cache.
+ * A NAMED profile — `profile`, else `AWS_PROFILE` — resolves through THAT profile alone (everything
+ * `fromIni` reads), and a profile with nothing usable REJECTS. The SDK's full chain would go on to the container endpoint and IMDS, so on a cloud host a
+ * misconfigured profile would sign as the host's role instead. With no profile named, it is that full chain.
  */
-export function awsCredentials(): ReturnType<typeof fromNodeProviderChain> {
-  return fromNodeProviderChain();
+export function awsCredentials(profile?: string): ReturnType<typeof fromIni> {
+  const named = profile ?? Deno.env.get("AWS_PROFILE");
+  return named ? fromIni({ profile: named }) : fromNodeProviderChain();
 }
 
 /**

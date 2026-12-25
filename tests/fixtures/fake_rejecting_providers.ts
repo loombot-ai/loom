@@ -271,6 +271,12 @@ const AWS_KEYS = [
   "AWS_EC2_METADATA_DISABLED",
   "AWS_CONFIG_FILE",
   "AWS_SHARED_CREDENTIALS_FILE",
+  // A cloud host's own identity: a container endpoint or web identity reached after a profile.
+  "AWS_CONTAINER_CREDENTIALS_FULL_URI",
+  "AWS_CONTAINER_CREDENTIALS_RELATIVE_URI",
+  "AWS_CONTAINER_AUTHORIZATION_TOKEN",
+  "AWS_WEB_IDENTITY_TOKEN_FILE",
+  "AWS_ROLE_ARN",
 ];
 
 /**
