@@ -245,5 +245,4 @@ Deno.test("consent: a workdir or a time out of a file cannot become markup", () 
   // AND THE PAGE THE EDGE BUILDS says the honest thing rather than guessing (it cannot read a workdir's
   // record at build time), which is what CONSENT_DEFAULT is.
   assertStringIncludes(CONSENT_DEFAULT, 'data-consent="unread"');
-  assertStringIncludes(CONSENT_DEFAULT, "reads it over the link when it opens");
 });

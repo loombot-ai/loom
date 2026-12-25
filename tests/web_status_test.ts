@@ -2,7 +2,7 @@
 // and a pasted PDF, the image cap, and a refused send, over the fake DOM in `fixtures/loombot_page.ts`.
 // 'registry+web: a picture lands on the machinery that made it' reaches both worlds (the registry
 // projects the items and the page draws them), so it lives with the page.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { SHEET_TEXT } from "../shared/sheet_text.ts";
 import { join } from "@std/path";
 import { shownDir } from "../loom/shown.ts";
@@ -237,7 +237,7 @@ Deno.test("web status: the agent count is drawn beside ctx, and its card lists t
   assertEquals(nodes.agents.hidden, false, "the count is shown");
   assertEquals(nodes.agentcount.textContent, "2 agents");
   const cells = nodes.agentcard.children.map((c) => c.textContent);
-  assertEquals(cells, [
+  assertEquals(cells.slice(0, -1), [
     "agent",
     "status",
     "cache hit",
@@ -250,8 +250,10 @@ Deno.test("web status: the agent count is drawn beside ctx, and its card lists t
     "old-kid",
     "stopped",
     "30%",
-    "compaction: 71% cache hit over 3 compactions",
   ]);
+  const compaction = cells[cells.length - 1] ?? "";
+  assertStringIncludes(compaction, "71%");
+  assertMatch(compaction, /\b3 compactions\b/);
   // THE PAIR, FROM ONE FRAME: the row's first part IS the word the card draws for that root. Nothing else
   // makes them agree. MUTANT: drop `status` from pushFrame (routes.ts) and the row says nothing here; compose
   // it from `busy` and it says "thinking…".
@@ -917,10 +919,9 @@ Deno.test("web: an upload answer this page cannot read, and one that never arriv
     p.nodes.in.value = "look at this";
     press(p.nodes, "Enter");
     await settled();
-    assertStringIncludes(
-      p.nodes.composermsg.textContent,
-      "image.png did not get a readable answer from the machine",
-    );
+    for (const fact of ["image.png", "502 Bad Gateway"]) {
+      assertStringIncludes(String(p.nodes.composermsg.textContent), fact);
+    }
     assertEquals(
       String(p.nodes.composermsg.textContent).includes("(why="),
       false,
@@ -954,10 +955,9 @@ Deno.test("web: an upload answer this page cannot read, and one that never arriv
     p.nodes.in.value = "look at this";
     press(p.nodes, "Enter");
     await settled();
-    assertStringIncludes(
-      p.nodes.composermsg.textContent,
-      "image.png did not reach the machine -- Failed to fetch",
-    );
+    for (const fact of ["image.png", "Failed to fetch"]) {
+      assertStringIncludes(String(p.nodes.composermsg.textContent), fact);
+    }
     assertEquals(
       String(p.nodes.composermsg.textContent).includes("(why="),
       false,

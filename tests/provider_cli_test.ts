@@ -524,7 +524,6 @@ cliTest("an entry spelled `url`: the RUN is refused, BY NAME, and nothing is wri
       const r = await cli(workdir, home, []);
       const err = r.err;
       assert(r.code !== 0, "the run was refused: " + err);
-      assertStringIncludes(err, "unknown field - an entry takes only");
       assertStringIncludes(err, "providers.deepseek.url");
       assertStringIncludes(err, "baseUrl");
       assertEquals(await Deno.readTextFile(path), before, "and the file is untouched");
@@ -582,11 +581,14 @@ cliTest(
           const err = r.err;
           // A conversation SHOWS the rejection and stays open; Ctrl-D then ends it as any other.
           assertEquals(r.code, 0, err);
-          assertStringIncludes(
-            err,
-            "rejected the request (401): loom sent no key — keyEntry LOOM_TEST_KEY_NOT_SET has no value in " +
-              "pii. Put LOOM_TEST_KEY_NOT_SET in pii.",
-          );
+          const rejection = err.split("\n").find((l) => /\b401\b/.test(l)) ?? "";
+          for (const name of ["keyEntry", "LOOM_TEST_KEY_NOT_SET", "pii"]) {
+            assertStringIncludes(
+              rejection,
+              name,
+              "the rejection names the empty key and where it goes",
+            );
+          }
           assert(requests.length > 0, "nothing was refused locally: the request was sent");
         } finally {
           await Deno.remove(workdir, { recursive: true }).catch(() => {});

@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { dirname, fromFileUrl, join } from "@std/path";
 import {
   checkBrokenRefs,
@@ -98,7 +98,11 @@ Deno.test("stale entries: a cited file changed after as_of is reported with its 
   const entries = loadEntries([{ kind: "workdir", dir: lib }]);
   const g = await checkStale(entries, { workdirRepo: await indexRepo(top, lib), scratch: /^$/ });
   const by = (n: string) => g.items.find((i) => i.path.includes("/" + n + "/"));
-  assertStringIncludes(by("old-fact")!.reason, "1 cited path(s) changed since as_of 2026-02-01");
+  assertMatch(
+    by("old-fact")!.reason,
+    /\b1\b[^]*as_of 2026-02-01/,
+    "how many cited paths, and since which as_of",
+  );
   assertStringIncludes(by("old-fact")!.detail!.join("\n"), "change a");
   assertStringIncludes(by("abs-fact")!.detail!.join("\n"), "change a");
   assertStringIncludes(by("moved-fact")!.reason, "no longer exist");

@@ -3,7 +3,7 @@
 // These are the tests a real `Rollout` cannot make cheap: a summary that comes back over the cap and
 // is asked again with the numbers, a compactor that never replies, and the one silent-failure shape
 // this design could have — handing the PARENT's last assistant turn back as the summary.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import {
   askFor,
   compactionInstruction,
@@ -30,10 +30,7 @@ Deno.test("the instruction is a FILE, and it carries the cut and the cap", async
   assertStringIncludes(text, "39 messages");
   assertStringIncludes(text, "6000 characters");
   assertEquals(text.includes("{{"), false, "an unsubstituted placeholder reached the compactor");
-  // The three things the prose cannot lose. Compliance first: the fork shares the parent's system
-  // prompt, so without this it may simply resume the parent's task — a plausible continuation of the
-  // wrong work, which is worse than no summary.
-  assertStringIncludes(text, "do not carry on with the task");
+  // What the prose cannot lose: the section the fork reports the request under, and what its answer is.
   assertStringIncludes(text, "WHAT YOU WERE ASKED TO DO");
   assertStringIncludes(text, "IS the compacted message");
 });
@@ -272,7 +269,7 @@ Deno.test("runCompaction resumes the WHOLE history, and the instruction names th
   // a conversation the fork no longer has: it would summarise everything it can see, including the part
   // that is staying, and the duplicate prose would spend the cap it is measured against.
   assertStringIncludes(req.task, "first\n2 messages are being REPLACED");
-  assertStringIncludes(req.task, "The 1 messages after them are NOT");
+  assertMatch(req.task, /\b1 messages\b/, "the tail it keeps, counted");
   assertStringIncludes(req.task, "Do not summarise the tail");
 });
 

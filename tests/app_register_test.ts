@@ -878,7 +878,7 @@ Deno.test("with no app layer, registering is refused and the refusal says why", 
     assertEquals(spawn.status, 403);
     assertStringIncludes(
       (await spawn.json()).error,
-      'this is the credential of MCP server "some-server"',
+      '"some-server"',
     );
     const register = await call("/app/register");
     assertEquals(

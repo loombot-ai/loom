@@ -2,7 +2,7 @@
 // runs that are over (`loom/tmpdir.ts`), and a start WAITS for that sweep up to `START_SWEEP_BUDGET_MS`.
 // Unawaited, a short run exits before it finishes: a dead run's dir survived three short starts in a row. And a
 // sweep that FAILS says why, once, on stderr and in the run's log.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { until } from "./poll.ts";
 import { fromFileUrl, join } from "@std/path";
 import { START_SWEEP_BUDGET_MS, sweepStaleRunDirsAtStart, writeOwner } from "../loom/tmpdir.ts";
@@ -313,7 +313,11 @@ Deno.test("start sweep: a second `loom acp` in a workdir sweeps a DEAD run's lef
     });
     assert(await b.open(), "B serves");
     assertEquals((await b.close()).code, 0, b.err());
-    assertStringIncludes(b.err(), "swept a leftover of a dead run: pid " + dead);
+    assertMatch(
+      b.err(),
+      new RegExp("\\bpid " + dead + "\\b"),
+      "the sweep names the dead run's pid",
+    );
     for (let i = 0; i < 40 && alive(dead); i++) await new Promise((res) => setTimeout(res, 50));
     assertEquals(alive(dead), false, "the dead run's leftover survived B's start:\n" + b.err());
     assertEquals(alive(live), true, "B's start killed a process recorded by the LIVE session A");

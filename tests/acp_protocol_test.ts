@@ -3,7 +3,7 @@
  * and how a loom transcript becomes `session/update`s. No harness is started here — the end-to-end run
  * through a real `Session` is `acp_e2e_test.ts`.
  */
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
   AcpServer,
   type Backend,
@@ -288,10 +288,18 @@ Deno.test("fromAcp: the startWorker.mcp call an agent would write, the spec with
     },
   );
   // WHAT toLoomSpec REFUSED, refused again, with a sentence: never sent as startWorker.mcp("", "").
-  assertEquals(fromAcp({ type: "sse", name: "c", url: "http://h/sse" }), {
-    name: "c",
-    refused: "the SSE transport is not spoken by loom (Streamable HTTP is)",
-  });
+  const sse = fromAcp({ type: "sse", name: "c", url: "http://h/sse" });
+  assertEquals(
+    Object.keys(sse).sort(),
+    ["name", "refused"],
+    "a refusal, never a call: " + JSON.stringify(sse),
+  );
+  assertEquals(sse.name, "c");
+  assertStringIncludes(
+    (sse as { refused: string }).refused,
+    "SSE",
+    "and it names the transport it refused",
+  );
   assertEquals(fromAcp({ name: "  ", command: "srv" }), {
     name: "(unnamed)",
     refused: "an MCP server needs a name",

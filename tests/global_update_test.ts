@@ -186,10 +186,11 @@ Deno.test("isolation: `--library` names THE user library - one root, not a third
       const d = await viaRollout(home, own);
       const system = flat(d.system);
       assertStringIncludes(system, join(own, "README.md"), "the named library is the one named");
+      const line = system.split("\n").find((l) => l.includes(join(own, "README.md"))) ?? "";
       assertStringIncludes(
-        system,
-        "read and written for this run's work",
-        "and described as this run's, not as every workdir's",
+        line,
+        "--library",
+        "and described as the root --library named, not the personal one",
       );
       assert(
         !system.includes("read in EVERY workdir"),

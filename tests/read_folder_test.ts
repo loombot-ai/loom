@@ -45,18 +45,28 @@ Deno.test("read(folder): its own file, then one row per entry directly under it 
   await write(join(dir, "assets", "logo.png"), "not a png, and nothing here reads it as one");
 
   const out = await read(dir) as string;
-  const head = `read(${JSON.stringify(dir)}): a folder, and its entry file is README.md`;
+  const [head, ...rest] = out.split("\n");
   const body = await read(join(dir, "README.md")) as string;
   // SAYS WHICH FILE IT READ, and the body is THAT FILE, byte for byte — the same call, not a second copy of
   // its rules. The numbering is the file's own, so a `from`/`to` means here what it means there.
-  assert(out.startsWith(head + "\n" + body + "\n\nSub-entries (3):\n"), out.slice(0, 500));
+  assertStringIncludes(head, JSON.stringify(dir));
+  assertStringIncludes(head, "README.md");
+  assert(rest.join("\n").startsWith(body + "\n\nSub-entries (3):\n"), out.slice(0, 500));
   // THREE ROWS, in folder order, four fields each, and no child's body anywhere.
   const rows = out.slice(out.indexOf("Sub-entries (3):") + "Sub-entries (3):\n".length).split("\n");
-  assertEquals(rows, [
-    `  ${join(dir, "alpha")} · alpha · about alpha · as of 2026-02-01`,
-    `  ${join(dir, "beta")} · beta · about beta · as of 2026-03-01`,
-    `  ${join(dir, "gamma")} · gamma · about gamma · as of 2026-04-01`,
-  ]);
+  assertEquals(rows.length, 3, rows.join("\n"));
+  for (
+    const [i, [name, date]] of [["alpha", "2026-02-01"], ["beta", "2026-03-01"], [
+      "gamma",
+      "2026-04-01",
+    ]]
+      .entries()
+  ) {
+    assert(rows[i].startsWith("  " + join(dir, name) + " "), rows[i]);
+    for (const fact of [" " + name + " ", "about " + name, date]) {
+      assertStringIncludes(rows[i], fact);
+    }
+  }
   assert(
     !out.includes("assets"),
     "mutant: a listing that takes ANY child folder — then `assets/`, which holds no README.md, becomes a sub-entry",
@@ -78,9 +88,11 @@ Deno.test("read(folder): a folder holding only AGENT.md is read through it, and 
   );
 
   const out = await read(dir) as string;
-  const head = `read(${JSON.stringify(dir)}): a folder, and its entry file is AGENT.md`;
+  const [head, ...rest] = out.split("\n");
+  assertStringIncludes(head, JSON.stringify(dir));
+  assertStringIncludes(head, "AGENT.md");
   assert(
-    out.startsWith(head + "\n" + (await read(join(dir, "AGENT.md")) as string)),
+    rest.join("\n").startsWith(await read(join(dir, "AGENT.md")) as string),
     out.slice(0, 300),
   );
   assertStringIncludes(out, "Sub-entries (1):");
@@ -94,10 +106,9 @@ Deno.test("read(folder): a foreign skill folder is readable as it is — the ONE
   await write(join(dir, SKILL_FILE), entry("downloaded", "somebody else's skill", "2026-06-01"));
 
   const out = await read(dir) as string;
-  assertStringIncludes(
-    out,
-    `read(${JSON.stringify(dir)}): a folder, and its entry file is ${SKILL_FILE}`,
-  );
+  const head = out.split("\n")[0];
+  assertStringIncludes(head, JSON.stringify(dir));
+  assertStringIncludes(head, SKILL_FILE);
   assertStringIncludes(out, "body of downloaded");
   assert(
     !out.includes("Sub-entries"),

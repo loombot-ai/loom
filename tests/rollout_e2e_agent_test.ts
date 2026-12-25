@@ -397,8 +397,12 @@ Deno.test("e2e: stdin to a SUB-AGENT is a new REQUEST, and the schema says so", 
     const seen = agentSaw(result.transcript);
     // THE SCHEMA, as the agent reads it before calling. Both kinds named, and what a sub-agent does with
     // it — a request at a turn boundary, which is why it steers instead of interrupting.
-    assertStringIncludes(seen, "SHELL worker gets bytes on its REAL stdin pipe");
-    assertStringIncludes(seen, "SUB-AGENT gets a new request in its input queue");
+    // The stdin spec is the one line that names BOTH kinds.
+    const spec = seen.split("\n").find((l) =>
+      l.includes("SHELL worker") && l.includes("SUB-AGENT")
+    ) ?? "";
+    assert(spec !== "", "no line of the schema names both stdin kinds");
+    assertStringIncludes(spec, "stdin");
     assertStringIncludes(seen, "next turn boundary");
     assertStringIncludes(
       seen,
@@ -407,14 +411,10 @@ Deno.test("e2e: stdin to a SUB-AGENT is a new REQUEST, and the schema says so", 
     );
     // A task and a stdin message take attachments as well as text, and both specs have to say so — with
     // the honest cost: a round trip saved, not tokens.
+    assertMatch(spec, /attachments/i, "stdin says how a picture gets there, and what it costs");
     assertStringIncludes(
       seen,
-      "saves it a round trip, NOT tokens",
-      "stdin says how a picture gets there, and what it costs",
-    );
-    assertStringIncludes(
-      seen,
-      "await read(p)]: the picture is in its first request",
+      "await read(p)]",
       "and so does the task that spawns it",
     );
     assert(

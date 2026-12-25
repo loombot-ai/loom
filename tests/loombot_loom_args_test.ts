@@ -278,22 +278,22 @@ Deno.test("loombot: --help covers the whole command line, and the banner names w
     );
     assertStringIncludes(
       seen,
-      `--add-dir ${pkg} — READ AND WRITE for every agent, in every session`,
+      `--add-dir ${pkg} `,
       `the RESOLVED grant, not the relative spelling: ${seen}`,
     );
     assertStringIncludes(
       seen,
-      "--max-processes 6 — live subprocesses per agent tree",
+      "--max-processes 6",
       `the budget it was started with: ${seen}`,
     );
     assertStringIncludes(
       seen,
-      "--no-repl-sh — every agent has no shell",
+      "--no-repl-sh",
       `and the capability that was taken away: ${seen}`,
     );
     assertStringIncludes(
       seen,
-      `a new session runs on test:${script}`,
+      `test:${script}`,
       // The spec is the ENTRY's name and its model - "test:<script>" - which is what the file holds and
       // what the panel writes into `default`.
       `the model, out of the file: ${seen}`,

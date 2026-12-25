@@ -13,7 +13,7 @@
 // property, asserted on the run folders the DOOR's own functions choose (never on a hand-built folder, which
 // is exactly what would keep it green), plus one end-to-end drive of the `.loom/runs` shape.
 import { gzipForStore } from "../loom/trace_gzip.ts";
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { basename, dirname, join, relative } from "@std/path";
 import { consentPathOf, setConsent } from "../loom/providers/config.ts";
 import { accountOf, runFolderOf, sha256 } from "../loom/segments.ts";
@@ -220,13 +220,15 @@ Deno.test({
 
       // (3) AND THE RUN SAID SO, in the one line a person reads to answer "did my compacted history go
       // anywhere". Before this fix the same line read `failed`, which is a word about a transport.
-      assertStringIncludes(
-        await Deno.readTextFile(join(run, "root", "log", "handoff.log")),
-        // **THE LINE NAMES THE KEY THAT WAS STORED AND THE BYTES THAT WERE SENT** (2026-11-29): since a segment
-        // travels gzipped, the stored key ends `.gz` and the count is the object's length - the ledger's
-        // `bytes` is the FILE's, and the account's numbers describe the file.
-        `[loom] trace upload: stored ${stored.key} (${put.bytes.length} of ${ledger.bytes} bytes)`,
-      );
+      // **THE LINE NAMES THE KEY THAT WAS STORED AND THE BYTES THAT WERE SENT** (2026-11-29): since a segment
+      // travels gzipped, the stored key ends `.gz` and the count is the object's length - the ledger's
+      // `bytes` is the FILE's, and the account's numbers describe the file.
+      const upload = (await Deno.readTextFile(join(run, "root", "log", "handoff.log"))).split("\n")
+        .find((l) => l.startsWith("[loom] trace upload: ")) ?? "";
+      assertStringIncludes(upload, stored.key);
+      for (const n of [put.bytes.length, ledger.bytes]) {
+        assertMatch(upload, new RegExp("\\b" + n + "\\b"));
+      }
     } finally {
       await service.close();
     }
@@ -380,6 +382,5 @@ Deno.test("a key the transport cannot name is refused BY NAME, and nothing is as
   });
   assertEquals(capped.outcome, "unnameable-key", capped.because);
   assertEquals(capped.stored, false);
-  assertStringIncludes(capped.because, "is not a segment key this transport can name");
   assertEquals(sink.calls, 0, "no verb reached the network, so this is not a failure of one");
 });

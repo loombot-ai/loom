@@ -1491,17 +1491,15 @@ Deno.test("panel: the chatgpt chip is OFFERED, and choosing it swaps the credent
   assertEquals(hidden("provcodex"), false, "ONE block stands where they were");
   // THE MODEL STAYS A TEXT FIELD, because it is a model id and not a credential: `chatgpt:MODEL` is what the
   // factory is handed, and the hint says which model that is.
-  assertEquals(
-    rig.byId.get("provmodel")!.placeholder,
-    "the model id Codex CLI runs, e.g. gpt-5.1-codex",
-  );
+  assertStringIncludes(rig.byId.get("provmodel")!.placeholder ?? "", "gpt-5.1-codex");
 
   // AND ANOTHER PROTOCOL TAKES IT ALL BACK: the block is a fact about ONE protocol and does not outlive it.
   pressProtocol(rig, "anthropic");
   assertEquals(hidden("provurlrow"), false);
   assertEquals(hidden("provkeys"), false);
   assertEquals(hidden("provcodex"), true);
-  assertEquals(rig.byId.get("provmodel")!.placeholder, "the model id this provider is called with");
+  const back = rig.byId.get("provmodel")!.placeholder ?? "";
+  assert(back.length > 0 && !/codex/i.test(back), "the Codex hint outlived its protocol: " + back);
 });
 
 /** The two lines of how, word for word as `loombot/codex_signin.ts` composes them (`hintFor`): what the page has
@@ -1863,10 +1861,10 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
     "local · deepseek-ai/DeepSeek-V3",
     "the press is read out as name · model",
   );
-  assertEquals(
-    pick.title,
-    "local is the model new sessions run on",
-    "and its title still says what pressing it does",
+  assertStringIncludes(pick.title, "local", "and its title still says what pressing it does");
+  assert(
+    pick.title !== pick.getAttribute("aria-label"),
+    "the title is its own sentence: " + pick.title,
   );
   // **THE SECOND LINE IS THE MODEL ID WHENEVER THERE IS ONE** (the owner, 2026-11-28, correcting the day before): an
   // entry whose model IS its own name still draws both lines, because the row is a title and a fact and the two being
@@ -2159,11 +2157,13 @@ Deno.test("panel: a PROTOCOL press CLEARS the untouched fields and WRITES NOTHIN
     "https://api.openai.com/v1",
     "the hint is the FIRST service of the protocol, which for openai is OpenAI itself",
   );
-  assertEquals(
-    placeholder("provkeyname"),
-    "the name ~/.loom/pii.json stores this key under, e.g. OPENAI_API_KEY",
-    "the named pii entry is the PROTOCOL's own hint, while the row holds the entry's - two different things",
-  );
+  for (const fact of ["~/.loom/pii.json", "OPENAI_API_KEY"]) {
+    assertStringIncludes(
+      placeholder("provkeyname"),
+      fact,
+      "the named pii entry is the PROTOCOL's own hint, while the row holds the entry's - two different things",
+    );
+  }
   assertEquals(
     value("provenv"),
     "SILICONFLOW_API_KEY",
@@ -2192,11 +2192,9 @@ Deno.test("panel: a PROTOCOL press CLEARS the untouched fields and WRITES NOTHIN
     "ANTHROPIC_API_KEY",
     "and the name box is filled with the protocol's own - the name anthropic actually reads",
   );
-  assertEquals(
-    placeholder("provkeyname"),
-    "the name ~/.loom/pii.json stores this key under, e.g. ANTHROPIC_API_KEY",
-    "the protocol's own is also the hint",
-  );
+  for (const fact of ["~/.loom/pii.json", "ANTHROPIC_API_KEY"]) {
+    assertStringIncludes(placeholder("provkeyname"), fact, "the protocol's own is also the hint");
+  }
 
   // OPENAI AND BEDROCK, whose adapters have no default endpoint and (for bedrock) no variable at all.
   pressProtocol(rig, "openai");
@@ -2215,12 +2213,14 @@ Deno.test("panel: a PROTOCOL press CLEARS the untouched fields and WRITES NOTHIN
     entry: { name: "local", protocol: "scripted", model: "/tmp/replay.json" },
   });
   pressProtocol(rig, "scripted");
-  assertEquals(
-    placeholder("provurl"),
-    "not used: this protocol runs a script",
-    "the script protocol says what it does not use",
-  );
-  assertEquals(placeholder("provkeyname"), "not used: this protocol reads no key");
+  // Both fields say they are NOT USED, rather than hinting an endpoint or a key name.
+  for (const field of ["provurl", "provkeyname"]) {
+    assertStringIncludes(
+      placeholder(field),
+      "not used",
+      "the script protocol says what it does not use",
+    );
+  }
 
   // WHAT THE PERSON TYPED IS THEIRS, in both directions.
   typeInto(rig, "provurl", "https://my-box.lan/v1");
@@ -3943,7 +3943,8 @@ Deno.test("provider api: verify keeps the KEY rules — a rejected keyless call 
       );
       const why = String((missing.json as { reason?: string }).reason);
       assert(why.length > 0, "and the refusal says why: " + missing.body);
-      assertStringIncludes(why, "rejected the request (401): loom sent no key");
+      assertStringIncludes(why, "401");
+      assertStringIncludes(why, "no key", "and says what was sent: nothing");
       assert(!why.includes(SECRET), "and nothing in it is a key: " + why);
 
       // (b) THE PROVIDER THAT ECHOES THE KEY BACK. The entry's keyEntry names the variable holding the secret,

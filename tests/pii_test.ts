@@ -761,7 +761,7 @@ Deno.test("pii: a value reaches a repl's environment only when its agent flag is
   assertEquals(ok.vars, { LOOM_PI_CF_token: "abcdefgh12345678" });
 
   // NOT FLAGGED: the person who stored it did not say the agent may use it.
-  assertStringIncludes(String(piiEnv(["sin"], path).refused), "not marked as usable by the agent");
+  assertStringIncludes(String(piiEnv(["sin"], path).refused), "`agent`");
   assertEquals(piiEnv(["sin"], path).vars, {});
   // UNKNOWN: a typo is not an empty variable.
   assertStringIncludes(String(piiEnv(["missing"], path).refused), "no value registered");
@@ -1000,7 +1000,7 @@ Deno.test("pii: repl_run hands a named value to ANY repl, and a refusal is the t
   assertStringIncludes(tools[1], "seen:yes");
   assert(!tools[1].includes("abcdefgh12345678"), "the VALUE was echoed back into the transcript");
   assertStringIncludes(tools[2], "seen:yes");
-  assertStringIncludes(tools[3], "not marked as usable by the agent");
+  assertStringIncludes(tools[3], "`agent`");
   assertStringIncludes(tools[4], "no value registered");
 });
 

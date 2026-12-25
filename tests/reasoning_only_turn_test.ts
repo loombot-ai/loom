@@ -43,8 +43,9 @@ Deno.test("bedrock parseTurn: reasoning-only at max_tokens is a ReasoningOnlyTur
     }, 32768)
   );
   assertInstanceOf(e, ReasoningOnlyTurn);
-  // The existing sentence, unchanged: what a person reads if the retry does not save the turn.
-  assertStringIncludes(e.message, "bedrock returned an empty turn (stopReason: max_tokens)");
+  // What a person reads if the retry does not save the turn: the provider, and its own stop field.
+  assertStringIncludes(e.message, "bedrock");
+  assertStringIncludes(e.message, "stopReason: max_tokens");
   assertStringIncludes(e.message, "only reasoning (32768 output tokens)");
   assertStringIncludes(e.message, "raise --max-tokens above 32768");
   assertEquals(e.usage, { input: 12, output: 32768, cacheRead: 90000 });
@@ -82,7 +83,8 @@ Deno.test("anthropic parseMessage: thinking-only at max_tokens is a ReasoningOnl
     }, 32768)
   );
   assertInstanceOf(e, ReasoningOnlyTurn);
-  assertStringIncludes(e.message, "anthropic returned an empty turn (stop_reason: max_tokens)");
+  assertStringIncludes(e.message, "anthropic");
+  assertStringIncludes(e.message, "stop_reason: max_tokens");
   assertStringIncludes(e.message, "only thinking (32768 output tokens)");
   assertEquals(e.usage, { input: 5, output: 32768, cacheRead: 700 });
 
@@ -113,7 +115,8 @@ Deno.test("openai parseCompletion: reasoning-only at finish_reason length is a R
   });
   const e = thrown(() => parseCompletion(completion("length", "thinking...")));
   assertInstanceOf(e, ReasoningOnlyTurn);
-  assertStringIncludes(e.message, "openai returned an empty turn (finish_reason: length)");
+  assertStringIncludes(e.message, "openai");
+  assertStringIncludes(e.message, "finish_reason: length");
   assertEquals(e.usage, { input: 40, output: 4096, cacheRead: 60 });
   const noReasoning = thrown(() => parseCompletion(completion("length")));
   assert(!(noReasoning instanceof ReasoningOnlyTurn));

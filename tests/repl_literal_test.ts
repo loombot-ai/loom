@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { compileBody } from "../loom/repl/js/compile.ts";
 import { agentSaw, run } from "./rollout_fixtures.ts";
@@ -165,9 +165,9 @@ Deno.test("a body that DECLARES `literal` fails to PARSE, in one call, before an
   ]);
   const saw = agentSaw(result.transcript);
   assertStringIncludes(saw, "Identifier 'literal' has already been declared");
-  assertStringIncludes(
+  assertMatch(
     saw,
-    "This is a parse error in the code YOU submitted",
+    /\[loom\][^\n]*parse error/,
     "it is reported as a PARSE error, so the body never ran",
   );
   // The card says the stack names `js_repl.ts`. Measured: it does NOT — `syntaxReport` (`js/repl/js/

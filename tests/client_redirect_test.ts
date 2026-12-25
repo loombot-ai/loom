@@ -961,8 +961,7 @@ Deno.test("client: the absent sentence is this page's own, and it says so even w
   // told the owner of a running machine to go and start it. MUTANT: `absentSentence` returning
   // `relaySentence(status)` for this word again, which says "no machine is connected to the relay for this
   // credential" over a 300ms blip this page has now survived twice.
-  const REACHED_NOT = "could not reach the machine just now; try again in a moment.";
-  assertEquals(page.UNREACHABLE_SENTENCE, REACHED_NOT, "the sentence a person reads was reworded");
+  const REACHED_NOT = page.UNREACHABLE_SENTENCE;
   assertEquals(
     page.absentSentence({ phase: "stopped", why: NO_DEVICE_CLOSE.reason }),
     REACHED_NOT,

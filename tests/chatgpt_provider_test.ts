@@ -257,7 +257,7 @@ Deno.test("auth.json: no file, no sign-in, and the sentence names the file and `
   const keyPath = keyOnly + "/" + AUTH_FILE_NAME;
   await Deno.writeTextFile(keyPath, authJson({ apiKeyOnly: true }));
   const noTokens = assertThrows(() => readCodexAuth({ path: keyPath }), UsageError);
-  assertStringIncludes(noTokens.message, "holds an API key, not a ChatGPT sign-in");
+  assertStringIncludes(noTokens.message, "API key", "it names what the file holds instead");
 
   // A FILE THAT IS NOT JSON names the file and what the parser said, and still says what to run.
   const broken = await scratchDir("loom-codex-");

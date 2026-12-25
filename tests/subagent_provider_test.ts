@@ -123,10 +123,12 @@ Deno.test("a child with NO provider option inherits its parent's — instance, s
   assertEquals(a.keys(), [ROOT, "KID:"], "the kid's request went to the root's provider");
   assertEquals(worker("kid").providerSpec, ROOT_SPEC);
   assertEquals(worker("kid").maxContext, 500_000);
-  assertStringIncludes(
-    rootSaw,
-    "runs on " + ROOT_SPEC +
-      " (inherited from you), context budget 500000 tokens (inherited from you)",
+  assertStringIncludes(rootSaw, ROOT_SPEC);
+  assertStringIncludes(rootSaw, "500000");
+  assertEquals(
+    rootSaw.split("inherited").length - 1,
+    2,
+    "both the provider and the budget: " + rootSaw,
   );
   const kidTrace = rollout.agentTraces().find((t) => t.name === "kid");
   assertEquals([kidTrace?.provider, kidTrace?.maxContext], [ROOT_SPEC, 500_000]);
@@ -176,12 +178,17 @@ Deno.test("an explicit provider serves the child's requests AND its compactor; m
   );
   assertEquals(worker("kid").maxContext, 50_000, "the maxContext override is honoured");
   assertEquals(worker("kid2").maxContext, 500_000, "omitted, it is the parent's");
-  assertStringIncludes(
-    rootSaw,
-    "runs on bedrock:B (as asked), context budget 50000 tokens (as asked)",
+  assertStringIncludes(rootSaw, "bedrock:B");
+  assertStringIncludes(rootSaw, "50000");
+  assertEquals(
+    rootSaw.split("as asked").length - 1,
+    2,
+    "both the provider and the budget: " + rootSaw,
   );
   const log = await Deno.readTextFile(join(worker("kid").logDir, "log", "handoff.log"));
-  assertStringIncludes(log, "tokens (cache read 0, write 0, uncached 10; out 1) on bedrock:B");
+  for (const fact of ["cache read 0", "write 0", "uncached 10", "out 1", "bedrock:B"]) {
+    assertStringIncludes(log, fact);
+  }
 });
 
 Deno.test("a GRANDCHILD inherits its PARENT's provider, not the root's", async () => {

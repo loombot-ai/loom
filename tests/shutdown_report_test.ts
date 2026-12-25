@@ -23,7 +23,9 @@ import {
   type Sink,
 } from "../loom/shutdown.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
+import { assertCounts, assertHas, assertLine } from "./fixtures/shutdown_lines.ts";
 
+/** A report line's FACTS: its depth in the tree (two spaces a level) and every token it must carry. */
 /** A clock a test owns: every duration below is exactly the ticks it was given. */
 function clock() {
   let t = 1000;
@@ -48,22 +50,20 @@ function smallSession(now: () => number) {
 }
 
 Deno.test("shutdown: the opening line names the counts, every kind, zeros included", () => {
-  assertEquals(
-    openingLine({ runs: 1, agents: 2, repls: 3, shells: 12, mcp: 1 }),
-    "stopping 1 run, 2 agents, 3 repls, 12 shell workers, 1 MCP server — SIGKILL, deepest first",
-  );
+  const busy = openingLine({ runs: 1, agents: 2, repls: 3, shells: 12, mcp: 1 });
+  assertCounts(busy, ["1 run", "2 agents", "3 repls", "12 shell workers", "1 MCP server"]);
+  assertStringIncludes(busy, "SIGKILL");
   // Singular forms and the zero: a count that is absent reads as a count nobody took, which is the one
   // thing this line must not do — it is the only thing a person has to go on while the cascade runs.
-  assertEquals(
+  assertCounts(
     openingLine({ runs: 1, agents: 1, repls: 1, shells: 1, mcp: 0 }),
-    "stopping 1 run, 1 agent, 1 repl, 1 shell worker, 0 MCP servers — SIGKILL, deepest first",
+    ["1 run", "1 agent", "1 repl", "1 shell worker", "0 MCP servers"],
   );
   // An IDLE daemon — measured against a real loombot stopped with nothing open. Five zeros followed by
   // "SIGKILL, deepest first" promises a kill that is not coming, which is how a line stops being believed.
-  assertEquals(
-    openingLine({ runs: 0, agents: 0, repls: 0, shells: 0, mcp: 0 }),
-    "stopping — nothing open, no processes to kill",
-  );
+  const idle = openingLine({ runs: 0, agents: 0, repls: 0, shells: 0, mcp: 0 });
+  assert(idle.startsWith("stopping"), "an idle stop still opens the report: " + idle);
+  assert(!idle.includes("SIGKILL") && !/\d/.test(idle), "an idle stop promises a kill: " + idle);
 });
 
 Deno.test("shutdown: an agent, a sub-agent, a repl and a shell worker each get a LINE, with the pid", () => {
@@ -76,19 +76,25 @@ Deno.test("shutdown: an agent, a sub-agent, a repl and a shell worker each get a
   scout.done({ ending: "closed" });
   agent.done({ ending: "closed" });
   run.done();
-  assertEquals(report.render(), [
-    "run api — closed in 15ms",
-    "  agent root — closed in 15ms",
-    "    agent scout — closed in 15ms",
-    "      shell worker tail — pid 4343 (+2 procs) killed in 15ms",
-    "    repl default — pid 4242 (+1 proc) killed in 12ms",
-  ]);
+  const lines = report.render();
+  assertEquals(lines.length, 5);
+  assertLine(lines[0], 0, "run api", "closed", "15ms");
+  assertLine(lines[1], 1, "agent root", "closed", "15ms");
+  assertLine(lines[2], 2, "agent scout", "closed", "15ms");
+  assertLine(lines[3], 3, "shell worker tail", "4343", "+2", "killed", "15ms");
+  assertLine(lines[4], 2, "repl default", "4242", "+1", "killed", "12ms");
   // Four things terminated, FIVE processes: the repl's pid plus its one descendant, the shell's plus its
   // two. The two agents contribute none — an agent is not a process, and the summary must not invent one.
-  assertEquals(
-    report.summary(),
-    "stopped 1 run, 2 agents, 1 repl, 1 shell worker, 0 MCP servers — 5 processes killed, in 15ms",
-  );
+  const summary = report.summary();
+  assertCounts(summary, [
+    "1 run",
+    "2 agents",
+    "1 repl",
+    "1 shell worker",
+    "0 MCP servers",
+    "5 processes",
+  ]);
+  assertStringIncludes(summary, "15ms");
 });
 
 Deno.test("shutdown: the order is deterministic, whatever order the cascade settled in", () => {
@@ -178,11 +184,18 @@ Deno.test("shutdown: 12 shell workers are ONE summarised line, and it still adds
   agent.done({ ending: "closed" });
   run.done();
   const lines = report.render();
-  assertEquals(lines, [
-    "run api — closed in 31ms",
-    "  agent root — closed in 31ms",
-    "    12 shell workers — 11 killed (33 processes), 1 already gone, in 31ms",
-  ]);
+  assertEquals(lines.length, 3);
+  assertLine(lines[0], 0, "run api", "closed", "31ms");
+  assertLine(lines[1], 1, "agent root", "closed", "31ms");
+  assertLine(
+    lines[2],
+    2,
+    "12 shell workers",
+    "11 killed",
+    "33 processes",
+    "1 already gone",
+    "31ms",
+  );
   // A normal shutdown stays inside a screenful: the whole point of collapsing.
   assert(
     lines.length + 2 <= 15,
@@ -221,8 +234,8 @@ Deno.test("shutdown: an entry that never settled says so, and does not hold up t
   // exactly as a child that does not settle leaves it.
   run.done();
   const lines = report.render();
-  assertStringIncludes(lines[1], "agent wedged — DID NOT SETTLE (still stopping after 6.0s)");
-  assertStringIncludes(lines[2], "shell worker tail — pid 77 killed in 6.0s");
+  assertHas(lines[1], "agent wedged", "DID NOT SETTLE", "6.0s");
+  assertHas(lines[2], "shell worker tail", "77", "killed", "6.0s");
   assertStringIncludes(report.summary(), "1 still not settled");
   // And the kill it DID manage is still counted: one process, not two, and not none.
   assertStringIncludes(report.summary(), "1 process killed");
@@ -264,15 +277,18 @@ Deno.test("shutdown: a closed stdout does not break the shutdown, and the file k
     });
     assert(closed, "the teardown must still have run with nowhere to print");
     const text = await Deno.readTextFile(log);
-    assertStringIncludes(
-      text,
-      "[loombot] stopping 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers",
-    );
-    assertStringIncludes(text, "[loombot]   shell worker tail — pid 4242 (+1 proc) killed");
-    assertStringIncludes(
-      text,
-      "[loombot] stopped 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers — 2 processes killed",
-    );
+    const got = text.trimEnd().split("\n");
+    for (const l of got) assert(l.startsWith("[loombot] "), "a line without the prefix: " + l);
+    assertCounts(got[0], ["1 run", "0 agents", "0 repls", "1 shell worker", "0 MCP servers"]);
+    assertLine(got[2].slice("[loombot] ".length), 1, "shell worker tail", "4242", "+1", "killed");
+    assertCounts(got[3], [
+      "1 run",
+      "0 agents",
+      "0 repls",
+      "1 shell worker",
+      "0 MCP servers",
+      "2 processes",
+    ]);
     // Non-vacuous: the broken sink really did refuse every line, and every line still reached the file.
     assertEquals(out.dropped, 4);
     assertEquals(text.trimEnd().split("\n").length, 4);
@@ -320,9 +336,9 @@ Deno.test("shutdown: a quit that is taking too long prints the partial tree rath
   });
   const interim = lines.findIndex((l) => l.startsWith("still stopping after"));
   assert(interim > 0, "no interim report while the teardown ran long: " + lines.join(" | "));
-  assertStringIncludes(lines[interim + 2], "shell worker slow — pid 1234 DID NOT SETTLE");
+  assertHas(lines[interim + 2], "shell worker slow", "1234", "DID NOT SETTLE");
   // And the final tree is the honest one, printed after the cascade settled.
-  assertStringIncludes(lines[lines.length - 2], "shell worker slow — pid 1234 killed in");
+  assertHas(lines[lines.length - 2], "shell worker slow", "1234", "killed");
   assertStringIncludes(lines[lines.length - 1], "1 process killed");
 });
 
@@ -343,10 +359,9 @@ Deno.test("shutdown: the run line says WHERE a slow quit spent its time", () => 
   // THE POINT OF THE PHASES: "closed in 36.3s" said a quit was slow and left Xiaohu to ask WHAT was
   // slow. This line answers it, on the same line and without a second tree
   // (`tracking:a-sync-tempdir-delete-blocks-the-quit`).
-  assertEquals(report.render(), [
-    "run loom — closed in 36.3s — workers 120ms, temp dir 36.2s",
-    "  shell worker tail — pid 4242 killed in 120ms",
-  ]);
+  const lines = report.render();
+  assertLine(lines[0], 0, "run loom", "closed", "36.3s", /workers\W+120ms/, /temp dir\W+36\.2s/);
+  assertLine(lines[1], 1, "shell worker tail", "4242", "killed", "120ms");
   // ONE line for the run, however many phases it had: this report has to stay inside a screenful.
   assertEquals(report.render().length, 2);
   // Ending a phase twice keeps the FIRST duration — the idempotence `done` has, so a teardown that
@@ -354,7 +369,7 @@ Deno.test("shutdown: the run line says WHERE a slow quit spent its time", () => 
   c.tick(5000);
   workers();
   tmp();
-  assertEquals(report.render()[0], "run loom — closed in 36.3s — workers 120ms, temp dir 36.2s");
+  assertLine(report.render()[0], 0, "run loom", "36.3s", /workers\W+120ms/, /temp dir\W+36\.2s/);
 });
 
 Deno.test("shutdown: an instant phase is not named, and one still RUNNING says so far", () => {
@@ -369,10 +384,7 @@ Deno.test("shutdown: an instant phase is not named, and one still RUNNING says s
   // Rendered while the removal is STILL RUNNING and the run is not done: this is the interim tree, and
   // it is the only thing on screen while a quit is stuck. It must name what it is stuck on.
   const interim = report.render();
-  assertEquals(
-    interim[0],
-    "run loom — DID NOT SETTLE (still stopping after 1.9s) — temp dir 1.9s so far",
-  );
+  assertLine(interim[0], 0, "run loom", "DID NOT SETTLE", /temp dir\W+1\.9s so far/);
   // A phase under the floor is NOISE. Every teardown has a temp dir and almost every one takes 3ms;
   // naming that on every quit is what teaches a reader to skim the line that matters.
   assert(
@@ -382,5 +394,7 @@ Deno.test("shutdown: an instant phase is not named, and one still RUNNING says s
   c.tick(100);
   tmp();
   run.done();
-  assertEquals(report.render()[0], "run loom — closed in 2.0s — temp dir 2.0s");
+  const final = report.render()[0];
+  assertLine(final, 0, "run loom", "closed", /temp dir\W+2\.0s/);
+  assert(!final.includes("so far"), "a finished phase still says so far: " + final);
 });

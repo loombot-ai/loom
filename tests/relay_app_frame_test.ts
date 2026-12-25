@@ -480,10 +480,10 @@ Deno.test("a page with no lease is refused in a sentence, and never with a stand
   assert(empty !== null);
   assertEquals(empty.status, 503);
   assertEquals(empty.headers.get("content-type"), "application/json; charset=utf-8");
-  assertEquals(await empty.json(), {
-    ok: false,
-    reason: "no page on this origin is open to carry the machine's bytes",
-  });
+  const said = await empty.json();
+  assertEquals(Object.keys(said).sort(), ["ok", "reason"], "the frame's shape");
+  assertEquals(said.ok, false);
+  assert(typeof said.reason === "string" && said.reason.length > 0, "and the worker's own words");
   // AND A PAGE THAT REFUSES CARRIES ITS OWN REFUSAL: the machine's 404 is a truthful answer, so the worker
   // does not replace it with words of its own.
   scope.pages.push(

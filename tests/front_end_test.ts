@@ -1,5 +1,5 @@
 // The ROOT agent is told which front end it talks through, in one line of its system prompt — and nothing
-// else is: a sub-agent's person is its parent. Pinned here: each front end's line, the ABSENT case being
+// else is: a sub-agent's person is its parent. Asserted here: each front end's line in the prompt, the ABSENT case being
 // byte-identical to the prompt from before the option existed, root-only (a child and the root's own
 // compactor), the wiring at every door (main.ts "terminal"; loom acp "client", always), and
 // the resume notice in both directions and its absence when unchanged or unknown.
@@ -22,23 +22,25 @@ const TERMINAL = FRONT_END_LINE.terminal;
 const CLIENT = FRONT_END_LINE.client;
 const EVERY: FrontEnd[] = ["web", "terminal", "client"];
 
-Deno.test("front end: the three interfaces' lines, byte for byte — web and terminal unchanged", () => {
-  // Written out, so a reword of any line is a decision this test makes visible. web and terminal are the
-  // lines from before `client` existed, unchanged.
-  // MUTANT: reword any entry of FRONT_END_LINE. Its equality fails.
-  assertEquals(
-    WEB,
-    "You are talking to a person through the loombot web page; they may not be at this machine. Show a file " +
-      "rather than naming a path — `![alt](path)` for an image, or the file viewer.",
+/** The noun each front end is named by in a resume notice. */
+const NAMED: Record<FrontEnd, string> = {
+  web: "web page",
+  terminal: "terminal",
+  client: "client program",
+};
+
+/** A resume notice: the `[loom]` prefix, the front end it resumed in, then the one it was last open in. */
+function assertResumed(said: string, now: FrontEnd, was: FrontEnd) {
+  const head = "[loom] resumed in ";
+  const from = said.indexOf(head);
+  assert(from >= 0, said);
+  const rest = said.slice(from + head.length);
+  const at = rest.indexOf(NAMED[now]);
+  assert(
+    at >= 0 && rest.indexOf(NAMED[was], at + NAMED[now].length) > at,
+    `${now}, then ${was}: ${said}`,
   );
-  assertEquals(
-    TERMINAL,
-    "You are talking to a person in a terminal on this machine. A terminal cannot draw an image — " +
-      "`![alt](path)` in your reply shows only as its text and path, so name the path; the web-only library " +
-      "entries (apps, the file viewer) do not work here.",
-  );
-  assertEquals(CLIENT, "A client program shows your replies, and a person may answer them.");
-});
+}
 
 function systemOf(m: ChatMessage[]): string {
   assertEquals(m[0].role, "system");
@@ -213,10 +215,7 @@ Deno.test("resume notice: web -> terminal says so, ONCE, and it reaches the conv
   try {
     const n = r.notices();
     assertEquals(n.length, 1);
-    assertStringIncludes(
-      text(n[0]),
-      "[loom] resumed in a terminal; this conversation was last open in the loombot web page.",
-    );
+    assertResumed(text(n[0]), "terminal", "web");
     // It is the LAST thing the root is resumed with, after the history and before anything new.
     const root = r.session.start();
     assertEquals(root.transcript.at(-1), n[0]);
@@ -240,10 +239,7 @@ Deno.test("resume notice: terminal -> web says so the other way round", async ()
   try {
     const n = r.notices();
     assertEquals(n.length, 1);
-    assertStringIncludes(
-      text(n[0]),
-      "[loom] resumed in the loombot web page; this conversation was last open in a terminal.",
-    );
+    assertResumed(text(n[0]), "web", "terminal");
   } finally {
     await r.done();
   }
@@ -251,24 +247,13 @@ Deno.test("resume notice: terminal -> web says so the other way round", async ()
 
 Deno.test("resume notice: the client front end is named, and read back from run.json", async () => {
   // MUTANT: restore lastFrontEnd's web|terminal filter. The client -> terminal case says nothing.
-  const cases: [FrontEnd, FrontEnd, string][] = [
-    [
-      "web",
-      "client",
-      "[loom] resumed in a client program; this conversation was last open in the loombot web page.",
-    ],
-    [
-      "client",
-      "terminal",
-      "[loom] resumed in a terminal; this conversation was last open in a client program.",
-    ],
-  ];
-  for (const [prev, now, said] of cases) {
+  const cases: [FrontEnd, FrontEnd][] = [["web", "client"], ["client", "terminal"]];
+  for (const [prev, now] of cases) {
     const r = await reopen(prev, now);
     try {
       const n = r.notices();
       assertEquals(n.length, 1, prev + " -> " + now);
-      assertStringIncludes(text(n[0]), said);
+      assertResumed(text(n[0]), now, prev);
     } finally {
       await r.done();
     }

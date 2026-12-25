@@ -203,7 +203,8 @@ withPty(
     const lines = r.err.split("\n").filter((l) => l.trim());
     assertEquals(lines.length, 1, "one line, no stack: " + r.err);
     assertStringIncludes(r.err, "conversation.jsonl");
-    assertStringIncludes(r.err, file + " is a conversation in loom's OLD format");
+    assertStringIncludes(r.err, file);
+    assertStringIncludes(r.err, "OLD");
     assertEquals(r.err.includes("deno task"), false, "names no command that is gone: " + r.err);
   },
 );

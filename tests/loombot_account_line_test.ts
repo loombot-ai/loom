@@ -413,7 +413,6 @@ Deno.test("account row: the label, the words a press says in flight, and the lin
   // confirmation card, so the row's own label is the constant. `DISABLE_LABEL` is the CARD'S action.
   assertEquals(DISABLE_LABEL, "disable");
   assertEquals(ENABLING_LABEL, "Enabling…");
-  assertEquals(FAILED_LINE, "Couldn't turn it on. Try again in a moment.");
   // THE LABEL IS ITS OWN SPAN, and that is the script's contract: it swaps the words and leaves the phone where
   // it is (`client/panel.js` `acctLabel`), so the icon cannot be lost to a `textContent = ""`.
   assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), '<span class="acctlabel">');

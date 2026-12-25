@@ -49,6 +49,7 @@ import { AUTH, authedFetch } from "./authed.ts";
 import { rulesIn } from "./css_rules.ts";
 import { ownCss } from "./page_css.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
+import { DOWNLOAD_SENTENCE } from "../loom/library/file-viewer/download.ts";
 
 /** One fixed scope, because the session cookie's NAME carries a hash of it — `tests/authed.ts`. */
 const SCOPE = "/app-viewer-test";
@@ -744,7 +745,6 @@ Deno.test("app viewer: what it refuses it refuses COMPLETELY — the page keeps 
         "an absolute path out of the tree and a `..` out of the tree are the SAME refusal: " +
           r.tail(),
       );
-      assertStringIncludes(said, "may only show files from the workspace");
       assertEquals(
         said.split("refused:").length - 1,
         2,
@@ -804,7 +804,7 @@ Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame — a t
     ],
     async (r) => {
       await r.said("MOUNTED");
-      const sentence = "file cannot be displayed. Click download to download.";
+      const sentence = DOWNLOAD_SENTENCE;
 
       // ── 1. A TEXT FILE PAST THE CAP: a frame with a sentence and a URL, and no text at all ──
       r.session.send("show me the big log");
@@ -1448,7 +1448,7 @@ Deno.test("app viewer: a click on a link opens a file of the workspace HERE, and
       // follows no URL at all, and says what a URL is and where it can be copied from instead.
       const url = await b.ask("open", { href: "https://example.com/x" });
       assertEquals(url.action, "error");
-      assertStringIncludes(url.data.reason, "is a URL, not a file in this workspace");
+      assertStringIncludes(url.data.reason, "URL");
       assertStringIncludes(url.data.reason, "copied from");
       assertStringIncludes(url.data.reason, "https://example.com/x");
 

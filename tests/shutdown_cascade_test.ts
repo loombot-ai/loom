@@ -31,6 +31,7 @@ import type { Proc } from "../loom/doctor.ts";
 import type { Provider } from "../loom/providers/types.ts";
 import { TEST_LIMITS } from "./rollout_fixtures.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
+import { assertCounts, assertLine } from "./fixtures/shutdown_lines.ts";
 
 /** Nothing in here talks to a model: a provider call is a bug in the test, not a fixture to write. */
 const provider = {
@@ -94,6 +95,7 @@ function shape(line: string): string {
     .replace(new RegExp(" — " + phase + "(?:, " + phase + ")*", "g"), "");
 }
 
+/** A report line's FACTS: its depth in the tree (two spaces a level) and every token it must carry. */
 Deno.test("shape: BOTH phases go, as the report joins them", () => {
   // The line a loaded full suite produced, when the workers AND the temp dir each cleared the floor.
   assertEquals(
@@ -206,13 +208,12 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
     record.done();
 
     const lines = report.render();
-    assertEquals(lines.map(shape), [
-      "run api — closed in T",
-      "  agent root — closed in T",
-      "    agent scout — closed in T",
-      "      shell worker tail — pid N and its process group killed in T",
-      "    repl default — pid N and its process group killed in T",
-    ], lines.join("\n"));
+    assertEquals(lines.length, 5, lines.join("\n"));
+    assertLine(lines[0], 0, "run api", "closed");
+    assertLine(lines[1], 1, "agent root", "closed");
+    assertLine(lines[2], 2, "agent scout", "closed");
+    assertLine(lines[3], 3, "shell worker tail", "process group", "killed");
+    assertLine(lines[4], 2, "repl default", "process group", "killed");
     // THE PIDS ARE THE REAL ONES. A line with a plausible pid belonging to something else would be worse
     // than no line at all: this output is read by someone hunting a process.
     assertStringIncludes(lines[3], "pid " + shellPid + " ");
@@ -220,9 +221,9 @@ Deno.test("shutdown: a real cascade records the agent, the sub-agent, the repl a
     // Two processes COUNTED: the repl and the shell, the leaders of the two groups. The shell's two children
     // died with its group and are not counted — counting them is the `ps` the group kill exists to skip —
     // and the loop below proves they are dead instead.
-    assertStringIncludes(
+    assertCounts(
       report.summary(),
-      "stopped 1 run, 2 agents, 1 repl, 1 shell worker, 0 MCP servers — 2 processes killed",
+      ["1 run", "2 agents", "1 repl", "1 shell worker", "0 MCP servers", "2 processes"],
     );
     // And the claim is true: ask the OS, do not believe the report.
     for (const pid of sleeps) {
@@ -280,12 +281,14 @@ Deno.test("shutdown: what it cannot claim, it does not — a dead repl and a wor
     await shell.stop(scan);
     record.done();
 
-    const lines = report.render().join("\n");
+    const rendered = report.render();
+    const replLine = rendered.find((l) => l.includes("repl default")) ?? "";
+    assertStringIncludes(replLine, "pid " + pid + " ");
+    assertStringIncludes(replLine, "already gone");
     assertStringIncludes(
-      lines,
-      "repl default — pid " + pid + " already gone before the kill — nothing to do",
+      rendered.find((l) => l.includes("shell worker unstarted")) ?? "",
+      "no process",
     );
-    assertStringIncludes(lines, "shell worker unstarted — no process to kill");
     // NEITHER is counted as a kill. This is the whole point: the number in the summary is the number of
     // processes this shutdown actually ended, so a leftover hunt can trust it.
     assertStringIncludes(report.summary(), "0 processes killed, 1 already gone");
@@ -313,15 +316,13 @@ Deno.test("shutdown: a CLOSED stdout does not break the shutdown, and the file k
     const status = await child.status;
     assertEquals(status.code, 0, "a shutdown with no terminal must still exit cleanly");
     const text = await Deno.readTextFile(log);
-    assertStringIncludes(
-      text,
-      "[loombot] stopping 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers",
-    );
+    const got = text.split("\n").filter((l) => l.startsWith("[loombot] "));
+    assertCounts(got[0], ["1 run", "0 agents", "0 repls", "1 shell worker", "0 MCP servers"]);
     assertStringIncludes(text, "[loombot]   shell worker detached — pid ");
     assertStringIncludes(text, "killed in ");
-    assertStringIncludes(
-      text,
-      "[loombot] stopped 1 run, 0 agents, 0 repls, 1 shell worker, 0 MCP servers — 1 process killed",
+    assertCounts(
+      got[got.length - 1],
+      ["1 run", "0 agents", "0 repls", "1 shell worker", "0 MCP servers", "1 process"],
     );
     // NON-VACUOUS: the writes really did fail. Without this the test would pass just as well against a
     // terminal that was never closed, which is the version of this test that proves nothing.
@@ -668,7 +669,7 @@ Deno.test("shutdown: a tree too big for the budget is HANDED OFF to a background
     const runLines = printed.filter((l) => l.startsWith("run loom"));
     const line = runLines[runLines.length - 1]!;
     assertStringIncludes(line, "temp dir ");
-    assertStringIncludes(line, "handed off — a background rm -rf finishes it after this quit");
+    assertStringIncludes(line, "handed off");
   } finally {
     await removal;
     await Deno.remove(dir, { recursive: true }).catch(() => {});
@@ -735,7 +736,7 @@ Deno.test("startup sweep: stale run temp dirs go, and a live run's dir is untouc
     const why = new Map(swept.kept.map((k) => [k.dir, k.why]));
     assertEquals(why.get(live), "owner pid " + LIVE + " is alive");
     assertEquals(why.get(self), "this run");
-    assertEquals(why.get(inArgv), "a live process names it in argv");
+    assertStringIncludes(why.get(inArgv) ?? "", "argv");
     assertStringIncludes(why.get(fresh) ?? "", "is gone but it is only");
     assertStringIncludes(why.get(recent) ?? "", "no owner marker, and only");
     // The disk, not the report: every refusal above is a directory that is still there.

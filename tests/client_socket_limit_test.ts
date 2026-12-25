@@ -26,7 +26,7 @@
  * `tests/client_redirect_test.ts` states: a static import is hoisted above them and the page reads them as it
  * loads.
  */
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import {
   CLOSE_CODES,
   DISCONNECTED_CLOSE,
@@ -83,10 +83,9 @@ Deno.test("limit: ONE number, its name says client sockets, and the refusal's se
   // THE NUMBER IN THE SENTENCE IS THE CONSTANT AND NOT A SECOND SPELLING OF THREE: change the one and the words
   // a person reads change with it - the equality below is the proof, because a hard-coded count in the reason
   // would stop matching the string built here from the constant.
-  assertEquals(
+  assertStringIncludes(
     TOO_MANY_SOCKETS_CLOSE.reason,
-    "this machine already has " + MAX_CLIENT_SOCKETS_PER_DEVICE +
-      " client sockets open; close one on your account page",
+    " " + MAX_CLIENT_SOCKETS_PER_DEVICE + " client sockets",
   );
   // AND THE SENTENCE NAMES THE DOOR, because the thing to do about it is on the account page.
   assert(

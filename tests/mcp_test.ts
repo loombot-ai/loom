@@ -1,6 +1,12 @@
 // The MCP client end to end against a real stdio server (tests/fixtures), through
 // the worker bridge and out into agent code as workers.<server>.<tool>.
-import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertMatch,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { FakeTime } from "@std/testing/time";
 import {
@@ -267,14 +273,13 @@ Deno.test("mcp: a positional call is refused by name, not sent as {}", async () 
   }, { owner: UNOWNED });
   try {
     const seen = agentSaw((await runToPark(rollout, "call a tool positionally")).transcript);
-    assertStringIncludes(
-      seen,
-      "CAUGHT: add takes one object: add({ a, b }) — it was called with 2 positional arguments, and nothing was sent",
-    );
-    assertStringIncludes(
-      seen,
-      "CAUGHT: shout takes one object: shout({ s }) — it was called with 1 positional argument,",
-    );
+    // One refusal: from its own CAUGHT label up to the separator, the quote or the line end.
+    const caught = (tool: string) =>
+      seen.match(new RegExp("CAUGHT: " + tool + ' [^|"\\n]*'))?.[0] ?? "";
+    assertStringIncludes(caught("add"), "add({ a, b })");
+    assertMatch(caught("add"), /\b2\b/, "the count of positional arguments it was given");
+    assertStringIncludes(caught("shout"), "shout({ s })");
+    assertMatch(caught("shout"), /\b1\b/, "the count of positional arguments it was given");
     assert(!seen.includes("SENT"), seen);
   } finally {
     await client.close();
@@ -710,9 +715,13 @@ Deno.test("mcp: a REMOTE server mounts over Streamable HTTP and its tool is call
     // Its schema crossed the bridge too, so the agent can read a real signature rather than guessing.
     assertStringIncludes(saw, "remote.shout({ text })");
     assertStringIncludes(saw, "what to shout");
+    const linked = saw.split("\n").find((l) =>
+      l.includes("files=0 [loom] link linked file:///srv/remote/report.pdf")
+    ) ?? "";
     assertStringIncludes(
-      saw,
-      "files=0 [loom] link linked file:///srv/remote/report.pdf — a path on the REMOTE server's filesystem",
+      linked,
+      "REMOTE",
+      "a file:// link is named as the server's path, not ours",
     );
     await conn.close();
   } finally {
@@ -2006,9 +2015,9 @@ Deno.test("unloadTools: dispose runs FIRST, and a LATER load does not bring the 
     assertStringIncludes(saw, String.raw`"report":"tools.a removed`, "a REPORT, not a bare true");
     assertStringIncludes(saw, "its dispose() ran", "and it says what was cleaned up");
     // The caveat, in the value the agent actually reads: an unload is not a module unload.
-    assertStringIncludes(
-      saw,
-      "MODULE ITSELF stays resident in this process",
+    assertMatch(
+      saw.match(/"report":"tools\.a removed[^"]*"/)?.[0] ?? "",
+      /resident/i,
       "the report must not imply the module went with the namespace: " + saw,
     );
     assertStringIncludes(saw, "repl_stop is the only", "and name the thing that does reclaim");
@@ -2254,7 +2263,8 @@ Deno.test("mcp: a tool SILENT past the idle limit fails, saying which limit and 
     await nudge(conn);
     assert(call.done, `a call silent for the whole ${CALL_IDLE_MS}ms was still waiting`);
     assert(call.err, "a silent call must fail");
-    assertStringIncludes(call.err.message, `tool "work" sent no answer and no progress for 60s`);
+    assertStringIncludes(call.err.message, `tool "work"`);
+    assertMatch(call.err.message, /\b60s\b/, "the idle bound it fired on");
     assertStringIncludes(call.err.message, "the server may still be working");
     // The SDK's own error stays as the cause, and the bound it fired on is the one loom handed it.
     assertEquals((call.err.cause as { data?: { timeout?: number } }).data?.timeout, CALL_IDLE_MS);
@@ -2284,10 +2294,8 @@ Deno.test("mcp: progress FOREVER is stopped by the ceiling, and the server is to
     }
     await nudge(conn);
     assert(call.err, "a call that never answers must fail even while it reports progress");
-    assertStringIncludes(
-      call.err.message,
-      `tool "work" was still running after 30min, loom's ceiling`,
-    );
+    assertStringIncludes(call.err.message, `tool "work"`);
+    assertMatch(call.err.message, /\b30min\b/, "the ceiling it fired on");
     assertStringIncludes(call.err.message, "the server may still be working");
     const took = Date.now() - t0;
     assert(took >= CALL_TOTAL_MS, `the ceiling fired at ${took}ms, before ${CALL_TOTAL_MS}ms`);

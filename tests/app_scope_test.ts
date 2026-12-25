@@ -561,12 +561,14 @@ Deno.test("workers: stopping a finished worker in one repl leaves no stale handl
   ], async (r) => {
     await r.said("done");
     const saw = r.saw();
-    assertStringIncludes(
-      saw,
-      "workers.live: shell | workers.noise: shell | workers.quick: shell",
-      "all three listed — the FINISHED one included, whose name is still held and whose status is " +
-        "still readable: " + r.tail(),
-    );
+    for (const name of ["live", "noise", "quick"]) {
+      assertStringIncludes(
+        saw,
+        "workers." + name + ": shell",
+        "all three listed — the FINISHED one included, whose name is still held and whose status is " +
+          "still readable: " + r.tail(),
+      );
+    }
     assertStringIncludes(saw, '"finished":"exited"', "the other repl must see it finish: " + saw);
     assertStringIncludes(
       saw,

@@ -7,7 +7,7 @@
  * (the guard runs, one arm never does), and `03` is the line that carries it (the arm's body). If either of those
  * two flips, the report has stopped pointing at the thing it was built for.
  */
-import { assertEquals, assertStringIncludes } from "@std/assert";
+import { assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import {
   armOwner,
   classifyLine,
@@ -92,7 +92,7 @@ Deno.test("coverage report 03: the BODY of an arm whose header ran is an `arm`, 
   // line 3 is `return client.ping();` inside the executed guard on line 2: an arm body, and the guard is a probe
   const body = classifyLine(PROBE_SOURCE, rec, 3, new Set([2]));
   assertEquals(body.tag, "arm");
-  assertStringIncludes(body.cause, "the body of an arm under line 2");
+  assertMatch(body.cause, /\bline 2\b/, "the cause names the arm's header line");
   assertEquals(body.probeArm, true);
   assertEquals(armOwner(PROBE_SOURCE, 3)?.header, 2);
   // line 5 (`return false;`) is under the FUNCTION, not under a branch: a plain body
@@ -124,7 +124,7 @@ Deno.test("coverage report 05: the counts, the first line and the report name th
   assertEquals(t.probeArm, 1);
   const line = summaryLine(files, "/repo");
   assertStringIncludes(line, "5 never-executed lines");
-  assertStringIncludes(line, "1 of them on a `typeof` capability probe");
+  assertMatch(line, /\b1\b[^]*`typeof`/, "and how many of them sit on a typeof probe");
   const md = markdown(files, "/repo", "2026-11-08T00:00:00Z");
   assertStringIncludes(md, "| `client/x.js` | 5 |");
   assertStringIncludes(md, "line 4:");

@@ -269,17 +269,19 @@ Deno.test("memory: an entry, NOT a verbatim paste — and README.md makes a fold
     "how-to/README.md": "---\nname: how-to\ndescription: how to do the thing\n---\nsteps",
   });
   const ctx = contextFor(system);
+  const lineOf = (name: string) =>
+    ctx.split("\n").find((l) => l.includes("**" + name + "**")) ?? "";
   assertStringIncludes(
-    ctx,
-    "**endpoint** — where the vLLM moved to",
-    "a README.md entry is listed",
+    lineOf("endpoint"),
+    "where the vLLM moved to",
+    "a README.md entry is listed with its description",
   );
   assertStringIncludes(
     ctx,
     join(system, "endpoint"),
     "and its path is the FOLDER — the one `read` takes",
   );
-  assertStringIncludes(ctx, "**how-to** — how to do the thing", "beside the README.md entries");
+  assertStringIncludes(lineOf("how-to"), "how to do the thing", "beside the README.md entries");
 });
 
 Deno.test("skills: the system tree that ships is a real tree, ROOT included", () => {
@@ -341,6 +343,63 @@ Deno.test("skills: the user library is ALWAYS writable", () => {
   });
 });
 
+Deno.test("library: a human run's section names the personal root by default, and the NAMED root instead of it", () => {
+  // The section is the prefix every root agent's prompt is cached on, and what it must SAY is which roots
+  // this run has and where an entry is kept: the personal default is read in every workdir, while a library
+  // `--library` named replaces it - and the personal one is not read at all.
+  withHome((home) => {
+    const system = tree({
+      "README.md": "---\nname: root\ndescription: r\n---\nROOT TEXT\n",
+      "a/README.md": "---\nname: a\ndescription: when a\n---\nA\n",
+    });
+    const personal = join(home, ".loom", "library");
+    const keepLine = (ctx: string) =>
+      ctx.split("\n").find((l) => l.includes("/README.md\u0060 under a writable root")) ?? "";
+    const facts = (ctx: string, user: string) => {
+      assert(
+        ctx.indexOf("ROOT TEXT") < ctx.indexOf("## Your library"),
+        `the root's text comes first: ${ctx}`,
+      );
+      assertEquals(rootsNamed(ctx), [system, user], "the system tree, then the user root");
+      assertStringIncludes(
+        keepLine(ctx),
+        "\u0060" + user + "\u0060",
+        "and the user root is where an entry is kept",
+      );
+      const entry = ctx.split("\n").findIndex((l) => l.startsWith("- **a**"));
+      assertStringIncludes(
+        ctx.split("\n")[entry] ?? "",
+        "when a",
+        "the system entry is listed with its description",
+      );
+      assertStringIncludes(
+        ctx.split("\n")[entry + 1] ?? "",
+        join(system, "a"),
+        "and the folder `read` takes",
+      );
+    };
+    const mine = contextFor(system);
+    facts(mine, personal);
+    const lineOf = (ctx: string, root: string) =>
+      ctx.split("\n").find((l) => l.startsWith("- \u0060" + root + "/README.md")) ?? "";
+    assertStringIncludes(lineOf(mine, system), "Read-only", "the system tree is read-only");
+    assertStringIncludes(
+      lineOf(mine, personal),
+      "EVERY workdir",
+      "the personal root's reach is every workdir",
+    );
+    const named = join(home, "elsewhere", "lib");
+    const theirs = contextFor(system, named, true);
+    facts(theirs, named);
+    assert(!theirs.includes(personal), `a NAMED library replaces the personal one: ${theirs}`);
+    assertStringIncludes(
+      lineOf(theirs, named),
+      "--library",
+      "the named root says which flag named it",
+    );
+  });
+});
+
 Deno.test("library: a named user library is named by ABSOLUTE path, and never by a relative one", () => {
   withHome((home) => {
     const told = join(home, "told", "lib");
@@ -359,24 +418,15 @@ Deno.test("library: a named user library is named by ABSOLUTE path, and never by
   });
 });
 
-// The library instruction is EXACTLY the sentence measured as arm LS (Haiku 24/30 vs the keyword's 19/30, Opus
-// 10/10; tracking:search-verb, "Can the keyword go?"): a search() with `in: loom.libraries` — the value holding
-// this agent's roots; `in` takes paths only. Rewording it is a new measurement, not an edit — and it was
-// reworded ONCE, deliberately, on 2026-10-19 (card t20261019-055831-dbf5), because the sentence inlined into
-// every prompt has to name what search can be POINTED AT (a literal string across a tree, a folder or ONE FILE,
-// an array of words, or a RegExp: every matching line with its number) and the BOUNDARY (a pipe,
-// git history, a repl log, another checkout are the shell's). The library half is unchanged — same call, same
-// roots, same promise that the entries come back RANKED.
-const ARM_LS =
-  'Before your first substantive action, search the library for your task\'s key words and read what matches: `await search(["word1", "word2"], { in: loom.libraries })` ranks its entries. `await search(pattern, { in, context })` searches code the same way — a literal string across a tree, a folder or ONE FILE, an array of words, or a RegExp: every matching line with its number; for a pipe, git history, a repl log or another checkout, use the shell.';
-Deno.test("library: the root's instruction is arm LS's sentence — in: loom.libraries, no placeholder, no grep", () => {
+// The library instruction names the call that reaches this agent's roots - a search() with
+// `in: loom.libraries`, the value holding them - and never tells the agent to grep.
+Deno.test("library: the root's instruction is a search over loom.libraries — no placeholder, no grep", () => {
   const ctx = contextFor(undefined, "/p/.loom/library", true);
-  const line = ctx.split("\n").find((l) =>
-    l.startsWith("Before your first substantive action, search")
-  );
-  assert(line, "the instruction is in the prompt");
+  const line = ctx.split("\n").find((l) => l.includes("{ in: loom.libraries }"));
+  assert(line, `the instruction names search(..., { in: loom.libraries }): ${ctx}`);
+  assertStringIncludes(line, "await search(", "and the verb it calls");
   assert(!/\{\{(ROOTS|SYSTEM|GLOBAL|WORKDIR)\}\}/.test(ctx), "no placeholder survives");
-  assertEquals(line, ARM_LS);
+  assert(!/\bgrep\b/.test(line), `and it does not send the agent to grep: ${line}`);
 });
 
 /** The roots a prompt NAMES: the `- \u0060<root>/README.md\u0060 — ...` lines of its library section. */

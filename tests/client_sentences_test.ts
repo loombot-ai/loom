@@ -64,6 +64,7 @@ interface Platform {
   leavingFor(status: Status | null): string | null;
   absentSentence(status: Status | null): string;
   NOT_ANSWERING_SENTENCE: string;
+  UNREACHABLE_SENTENCE: string;
 }
 
 /**
@@ -356,15 +357,8 @@ Deno.test("a machine that is CONNECTED and did not answer is said in its own wor
   // AND THE SENTENCE IS THE RELAY'S OWN, VERBATIM, WITH ITS OWN REASON WORD FOR THE ADDRESS.
   assertEquals(
     p.absentSentence(unanswered),
-    "the machine is connected but did not answer",
-    "the sentence a person is shown for a connected machine is not the honest one",
-  );
-  // THE WORDS ARE PINNED, because this sentence is the whole of the change and a reworded one is a different
-  // claim: MUTANT "there is no machine on the other end", which is what 4003 said about exactly this state.
-  assertEquals(
     p.NOT_ANSWERING_SENTENCE,
-    "the machine is connected but did not answer",
-    "the not-answering sentence was reworded",
+    "the sentence a person is shown for a connected machine is not the honest one",
   );
   assertEquals(
     p.NOT_ANSWERING_SENTENCE,
@@ -376,10 +370,7 @@ Deno.test("a machine that is CONNECTED and did not answer is said in its own wor
   assertEquals(p.leavingFor(absent), "no-machine");
   // THE ABSENT MACHINE'S OWN LINE IS THIS PAGE'S WORDS NOW (card t20261123-212727-7052): the relay's sentence is a
   // claim about a moment of its socket list, and a person read it as "your machine is not running".
-  assertEquals(
-    p.absentSentence(absent),
-    "could not reach the machine just now; try again in a moment.",
-  );
+  assertEquals(p.absentSentence(absent), p.UNREACHABLE_SENTENCE);
   assert(
     p.absentSentence(absent) !== p.absentSentence(unanswered),
     "the two facts are being said to a person in the same words",

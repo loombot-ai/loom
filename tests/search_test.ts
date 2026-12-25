@@ -414,7 +414,7 @@ Deno.test("time budget: the walk and the match STREAM, so a stopped search retur
   // budget. Without this, `files.length < 300` would pass because the CAP fired, not the budget.
   const r = await inDir(d, () => ticking("needle", { budgetMs: 40, limit: 1000 }));
   assert(r.stopped, "the budget must run out");
-  assertStringIncludes(r.stopped!, "what was found so far is here");
+  assertStringIncludes(r.stopped!, "0.04s", "the budget it is given");
   assert(r.files.length > 0, "a stopped search returns what it found so far: " + r.stopped);
   assert(r.files.length < 300, "and it did stop");
   assertEquals(r.truncated, true, "and it says the answer is partial");

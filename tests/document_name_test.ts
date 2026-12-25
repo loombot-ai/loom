@@ -19,6 +19,11 @@ import {
 } from "../loom/providers/bedrock.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 
+/** A refusal states its FACTS: what was sent, whose limit, and the limit. */
+function says(text: string, ...facts: string[]) {
+  for (const fact of facts) assertStringIncludes(text, fact);
+}
+
 /** The request with its prompt-cache points taken off. The cache is always on (round-2 D3), and a test of a
  * block's SHAPE is not a test of where the points go — the `cache:` and `ttl:` tests pin those. */
 function unmarked<T>(w: T): T {
@@ -396,15 +401,9 @@ Deno.test("imageBlock: an image past the provider's bytes or pixels is refused, 
     for (const [n, b] of Object.entries(files)) await Deno.writeFile(join(dir, n), b);
     const log = sink();
     assertEquals(imageBlock(join(dir, "big.png"), [dir], log, BEDROCK_LIMITS), null);
-    assertStringIncludes(
-      log.lines.at(-1)!,
-      "it is 4 MB, and Bedrock takes at most 3.75 MB per image",
-    );
+    says(log.lines.at(-1)!, "4 MB", "Bedrock", "3.75 MB");
     assertEquals(imageBlock(join(dir, "wide.png"), [dir], log, BEDROCK_LIMITS), null);
-    assertStringIncludes(
-      log.lines.at(-1)!,
-      "it is 9000×10 px, and Bedrock takes at most 8000 px per side",
-    );
+    says(log.lines.at(-1)!, "9000×10 px", "Bedrock", "8000 px");
     assertEquals(imageBlock(join(dir, "tall.png"), [dir], log, BEDROCK_LIMITS), null);
     assertStringIncludes(log.lines.at(-1)!, "10×9000 px");
     assertEquals(
@@ -496,10 +495,7 @@ Deno.test("imageBlock and inputOf: a document past the provider's size, or too m
     await Deno.writeFile(join(dir, "ok.pdf"), pdfOf(4_000_000));
     const log = sink();
     assertEquals(imageBlock(join(dir, "big.pdf"), [dir], log, BEDROCK_LIMITS), null);
-    assertStringIncludes(
-      log.lines.at(-1)!,
-      "it is 5 MB, and Bedrock takes at most 4.5 MB per document",
-    );
+    says(log.lines.at(-1)!, "5 MB", "Bedrock", "4.5 MB");
     assertEquals(imageBlock(join(dir, "ok.pdf"), [dir], log, BEDROCK_LIMITS)?.type, "document");
     assertEquals(
       imageBlock(join(dir, "big.pdf"), [dir], log, OPENAI_LIMITS)?.type,
@@ -510,25 +506,19 @@ Deno.test("imageBlock and inputOf: a document past the provider's size, or too m
     const e = assertThrows(() =>
       inputOf([{ type: "attachment", path: join(dir, "big.pdf") }], scope, "workers.kid.stdin")
     );
-    assertStringIncludes((e as Error).message, "Bedrock takes at most 4.5 MB per document");
+    says((e as Error).message, "Bedrock", "4.5 MB");
     await Deno.writeFile(join(dir, "small.pdf"), pdfOf(100));
     const six = Array.from(
       { length: 6 },
       () => ({ type: "attachment" as const, path: join(dir, "small.pdf") }),
     );
     const many = assertThrows(() => inputOf(six, scope, "workers.kid.stdin"));
-    assertStringIncludes(
-      (many as Error).message,
-      "it carries 6 documents, and Bedrock takes at most 5 per request",
-    );
+    says((many as Error).message, "6 documents", "Bedrock", " 5 ");
     assertEquals(inputOf(six.slice(1), scope, "task").blocks.length, 5, "five is fine");
     // 100 images per request, measured — the documented 20 per message is not enforced at all, so 21
     // in one payload is fine and 101 is not.
     assertEquals(tooMany(Array(21).fill("image"), BEDROCK_LIMITS), null);
-    assertEquals(
-      tooMany(Array(101).fill("image"), BEDROCK_LIMITS),
-      "it carries 101 images, and Bedrock takes at most 100 per request",
-    );
+    says(tooMany(Array(101).fill("image"), BEDROCK_LIMITS) ?? "", "101 images", "Bedrock", " 100 ");
   } finally {
     await Deno.remove(dir, { recursive: true });
   }

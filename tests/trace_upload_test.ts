@@ -20,6 +20,7 @@
 import {
   assert,
   assertEquals,
+  assertMatch,
   assertRejects,
   assertStringIncludes,
   assertThrows,
@@ -386,9 +387,9 @@ Deno.test({
     // REVOKED: off, and the time it was given still readable.
     setConsent(consentPathOf(workdir), false);
     const off = await segments();
-    assertStringIncludes(
+    assertMatch(
       off.stdout,
-      "consent      OFF  (the consent on record was given 2026-10-19T02:11:03.842Z)",
+      /^ *consent +OFF\b.*2026-10-19T02:11:03\.842Z/m,
     );
   },
 });

@@ -13,7 +13,7 @@
  * `classify` is a pure function over bytes, so the table needs no repl; the drift test needs a real one
  * (fixtures in `rollout_fixtures.ts`).
  */
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { classify, type FileKind, isMpo, singleFrameJpeg } from "../loom/repl/sendable.ts";
 import { agentSaw, js, run } from "./rollout_fixtures.ts";
 import * as REAL from "./fixtures/image_headers.ts";
@@ -192,12 +192,13 @@ Deno.test("forceTxt: insisting on text is refused for anything `classify` does n
     "they are an image (image/png)",
     "and says what the bytes ARE — not that a PNG is unreadable, which would be false",
   );
-  assertStringIncludes(seen, "not a format a model can read", "a blob gets the unsendable wording");
+  assertStringIncludes(seen, 'read(\\"blob.bin\\")', "a blob gets the unsendable wording");
   assertStringIncludes(
     seen,
-    "they are a txt file whose bytes do not decode",
+    'read(\\"binary.txt\\")',
     "and a .txt that is not text is told apart from a document",
   );
+  assertMatch(seen, /\btxt file\b/, "and a .txt that is not text is told apart from a document");
   await Deno.remove(workdir, { recursive: true });
 });
 
