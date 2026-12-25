@@ -132,9 +132,8 @@ async function orphanTree(secs: number, marker: string): Promise<number> {
 }
 
 /**
- * THE CLAIM THE WHOLE CARD IS ABOUT: `reap()` killed the shell and left the grandchild — 40 reparented
- * `sleep`s had accumulated in this suite, and `deno task orphans` could not see one of them because a bare
- * `sleep` carries no loom marker.
+ * THE CLAIM THE WHOLE CARD IS ABOUT: `reap()` kills the TREE. A reap that killed the shell alone would leave
+ * the grandchild, and `deno task orphans` cannot see a bare `sleep`, which carries no loom marker.
  *
  * ASSERTED BY PID IDENTITY. `pidAlive` is `Deno.kill(pid, 0)`: ESRCH means the pid is gone. The two cheap
  * alternatives both lie — a count of `sleep <n>` passes by accident on a busy machine, and a `ps` grep
@@ -381,13 +380,10 @@ Deno.test("the startup sweep takes a dead run's leftover and spares a live run's
       async (user) => {
         // `user` is a child of this test: a live, non-suspect process naming the live run folder.
         assert(user.pid > 0);
-        // ONE OBSERVATION, VERIFIED, AND HANDED TO THE SWEEP — the defect this replaces was TWO of them,
-        // neither checked (card t20261109-193121-73a8). The old loop here gave up SILENTLY after 2s, and
-        // the sweep then took its OWN `ps`, which this test never inspected: so a machine that could not
-        // be read for one instant became a verdict about the sweep, and the verdict read
-        // `{"killed":[],"lines":[]}` — the fixture had never been described to it at all. `until` asks for
-        // the same fact with a sentence when it never arrives, and passing `procs` means the sweep judges
-        // exactly the snapshot just checked, so the two cannot disagree.
+        // ONE OBSERVATION, VERIFIED, AND HANDED TO THE SWEEP (card t20261109-193121-73a8). `until` asks for the
+        // fact with a sentence when it never arrives, and passing `procs` means the sweep judges exactly the
+        // snapshot just checked, so the two cannot disagree: a sweep that took its OWN `ps` could turn one
+        // unreadable instant into a verdict about a fixture it was never shown.
         let procs: Proc[] = [];
         await until(
           "the dead run's leftover, the live run's leftover and the live voucher, in ONE snapshot, " +

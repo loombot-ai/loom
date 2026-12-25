@@ -314,10 +314,9 @@ Deno.test("a registered app has no directory, is served from memory, refines in 
       await writeSource(r.dir, "v2");
       r.session.send("the page is open: publish what I just edited");
       await r.said("STEP2:");
-      // **THE PAGE IS NOT TOLD BY A FRAME ANY MORE** (card t20261024-022904-fb60): `app_replaced` was
-      // broadcast to the page's socket, and a page has none. What remains is the VERSION, which is what the
-      // PANEL acts on — it reloads the frame when the version moves (`web.ts`) — and the bytes, asserted
-      // below. A page that never hears a word about a republish is correct.
+      // **THE PAGE IS NOT TOLD BY A FRAME** (card t20261024-022904-fb60): a page has no socket. What the
+      // PANEL acts on is the VERSION — it reloads the frame when the version moves (`web.ts`) — and the bytes,
+      // asserted below. A page that never hears a word about a republish is correct.
       await until(
         "the strip to carry version 2",
         async () => (await r.tabs())[APP]?.version === 2,

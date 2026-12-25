@@ -1,11 +1,9 @@
-// NO PYTHON IN THE SUITE. Until 2026-09-30 five test files needed python3 on PATH: six stdio MCP peer
-// fixtures under tests/fixtures/, two pyte PTY drivers, and the shell shims that exec'd them. It is now a
-// hard requirement of nothing here — every MCP peer is a Deno fixture run as `deno run -A <file>`, and the
-// PTY tests drive loom through a real pty from TypeScript.
+// NO PYTHON IN THE SUITE: every MCP peer is a Deno fixture run as `deno run -A <file>`, and the PTY tests
+// drive loom through a real pty from TypeScript.
 //
 // This test is what keeps it that way, and it scans tests/ ITSELF, because the failure it exists to prevent
-// is a NEW fixture reaching for an interpreter the machine may not have — which used to surface on a machine
-// with no python rather than here. The word is spelled out in this file on purpose, so the scan skips it by
+// is a NEW fixture reaching for an interpreter the machine may not have — which would otherwise surface on a
+// machine with no python rather than here. The word is spelled out in this file on purpose, so the scan skips it by
 // name: a rule that matched itself would be the whole test.
 //
 // SCOPE, deliberately: tests/. Loom itself never needed python; what an APP's build step runs, or what a gym

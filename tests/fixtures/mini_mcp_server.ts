@@ -14,8 +14,8 @@
  */
 
 // A 1x1 red PNG, base64 as MCP carries it. Real enough to prove the plumbing: the client has to
-// decode it, write it somewhere the repl can read, and say where — an image block used to be
-// dropped silently, which looked exactly like a tool that returned nothing.
+// decode it, write it somewhere the repl can read, and say where — a dropped image block looks exactly
+// like a tool that returned nothing.
 const RED_DOT_PNG =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8DwHwAFAAH/q842iQAAAABJRU5ErkJggg==";
 
@@ -86,7 +86,7 @@ const TOOLS = [
     description: "a list of records",
     inputSchema: { type: "object", properties: {} },
   },
-  // Returns an IMAGE, which is the one content type MCP has and loom used to discard.
+  // Returns an IMAGE, which is the one content type MCP has that loom must not discard.
   {
     name: "chart",
     description: "render a chart as a PNG",

@@ -94,8 +94,8 @@ Deno.test("capAttachments: six documents across four messages are sent as five, 
     const note = fake.bodies[0].messages[0].content[1] as { text: string };
     assertStringIncludes(note.text, "a document (doc-0-pdf, 0.25 MB) was left out of THIS request");
     assertStringIncludes(note.text, "Bedrock takes at most 5 documents per request");
-    // AND NO COUNT OF THE CONVERSATION: it used to say "this conversation holds 6", which changed every
-    // time another attachment arrived and moved the prompt prefix with it (issue #1).
+    // AND NO COUNT OF THE CONVERSATION: a count changes every time another attachment arrives and moves the
+    // prompt prefix with it (issue #1).
     assert(!/\bholds \d+/.test(note.text), "the note names no count: " + note.text);
     assertStringIncludes(note.text, join(dir, "doc-0.pdf"));
     assertEquals(
@@ -150,18 +150,18 @@ Deno.test("dropNote: a small document is named in bytes, not 0 MB", () => {
 /**
  * THE NOTE IS A FUNCTION OF THE ATTACHMENT AND THE LIMITS, AND OF NOTHING ELSE.
  *
- * It used to say how many attachments the conversation HELD ("... and this conversation holds 6"), which is
- * a fact about the conversation at the moment of the request — so every new attachment rewrote every
- * earlier note, the prompt prefix moved from the first dropped attachment onward on every turn, and a
- * prompt cache (a byte prefix) could never reuse anything after it. Measured on Bedrock with six PDFs
- * (issue #1): a cache-read share of 0.17 where a stable prefix reads 0.87.
+ * A count of the attachments the conversation HOLDS is a fact about the conversation at the moment of the
+ * request — so it would rewrite every earlier note with each new attachment, move the prompt prefix from the
+ * first dropped attachment onward on every turn, and leave a prompt cache (a byte prefix) nothing to reuse
+ * after it. Measured on Bedrock with six PDFs (issue #1): a cache-read share of 0.17 where a stable prefix
+ * reads 0.87.
  *
- * MUTANT, measured failing here: `dropNote` taking the conversation's counts again (the two notes differ,
+ * MUTANT, measured failing here: `dropNote` taking the conversation's counts (the two notes differ,
  * and the second assertion names the count).
  */
 Deno.test("dropNote: the same attachment gets the same note however many the conversation holds", () => {
   // REAL one-page PDFs, so each spends one page of the media budget and the DOCUMENT COUNT is what leaves
-  // the oldest out — the limit whose note used to name how many the conversation held.
+  // the oldest out.
   const a: Attached = {
     kind: "document",
     name: "paper-pdf",
@@ -196,9 +196,8 @@ Deno.test("dropNote: the same attachment gets the same note however many the con
   // out, and the way back to the content is READING IT AS TEXT, not another attachment.
   assertStringIncludes(six[1].text ?? "", "pushes another, older attachment out");
   assertStringIncludes(six[1].text ?? "", "Read the files as TEXT instead of attaching them");
-  // THE WAY OUT IS A THING THAT SHIPS (issue #6, follow-up to #2). It used to say `pdftotext`, which a
-  // container does not have — the model's own first call in the issue's run was `which tesseract pdftotext
-  // python3`, and it found none. The system library's `reading-a-pdf` is pure Deno and travels with loom.
+  // THE WAY OUT IS A THING THAT SHIPS (issue #6): a container may have no `pdftotext`. The system library's
+  // `reading-a-pdf` is pure Deno and travels with loom.
   assertStringIncludes(six[1].text ?? "", "reading-a-pdf");
   assertStringIncludes(six[1].text ?? "", "pdfText");
   assert(!(six[1].text ?? "").includes("Re-attach"), "no invitation to re-attach");
@@ -206,13 +205,13 @@ Deno.test("dropNote: the same attachment gets the same note however many the con
 
 /**
  * THE DOOR IS NOT A WALL: a repl return that pushes the CONVERSATION past the per-request cap is delivered,
- * and its result names the older attachment every later request now leaves out. Five documents already in
+ * and its result names the older attachment every later request leaves out. Five documents already in
  * the conversation plus one attached is six; the next request carries the newest five and a note for the
- * oldest. It used to be REFUSED, so a conversation holding five documents could never attach a sixth.
+ * oldest, so a conversation holding five documents can always attach a sixth.
  *
  * A real rollout, a real repl child, a real `read()`; the five held documents arrive by RESUME, which is
  * how a conversation that has been going for a while looks.
- * MUTANT, measured failing here: `#overLimit` refusing when `leftOutBy` names anything (the old wall).
+ * MUTANT, measured failing here: `#overLimit` refusing when `leftOutBy` names anything (a wall).
  */
 Deno.test("the door: a sixth document attaches, the result names the one dropping out, the next request carries 5", async () => {
   const dir = await Deno.realPath(await scratchDir("loom-doc-door-"));
@@ -433,10 +432,9 @@ Deno.test("the door: a read that pushes out a document says so, and says to conv
     ], { resume });
     const saw = agentSaw(result.transcript);
     assertStringIncludes(saw, "this older attachment is left out", saw);
-    // THE WAY OUT IS AN ENTRY THAT SHIPS, NOT A TOOL THE CONTAINER MAY NOT HAVE (issue #6, follow-up to #2).
-    // It used to say `pdftotext`, and in the run that filed the issue the model's first call was
-    // `which tesseract pdftotext python3` — none of them existed, so the sentence named a way out that was
-    // not there. `reading-a-pdf` is pure Deno and travels with loom, which is what makes it an instruction.
+    // THE WAY OUT IS AN ENTRY THAT SHIPS, NOT A TOOL THE CONTAINER MAY NOT HAVE (issue #6): a container may
+    // have no `pdftotext`. `reading-a-pdf` is pure Deno and travels with loom, which is what makes it an
+    // instruction.
     assertStringIncludes(
       saw,
       "reading-a-pdf",

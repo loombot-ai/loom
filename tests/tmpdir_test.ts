@@ -98,7 +98,7 @@ Deno.test("tmpdir: the budget's boundary HANDS the tree on, and says whether it 
   assertEquals(a.finished, false, "a zero budget cannot have finished the tree");
   assertEquals(a.handedOff, true, "and it was given to `rm` rather than left behind");
   assert(await goneBy(handed), "the handed-off tree is removed");
-  // THE HOST THAT CANNOT HAND OFF still gets the old answer, and says which one it is: `handedOff` false
+  // THE HOST THAT CANNOT HAND OFF says which one it is: `handedOff` false
   // is what makes the caller report a path instead of a success.
   const b = await removeWithinBudget(kept, 0, { handOff: false });
   assertEquals(b.handedOff, false);

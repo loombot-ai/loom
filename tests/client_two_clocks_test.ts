@@ -135,11 +135,10 @@ Deno.test(
     sanitizeOps: false,
     sanitizeResources: false,
     fn: async () => {
-      // THE HOLE THIS CLOSES: `probeLink` promises `then(alive)` exactly once, and the old code armed the
-      // second wait INSIDE that promise. A platform that never called back -- a probe killed by a page that
-      // went away and came back, a bug in the ping -- left the composer disabled with nothing armed at all:
-      // the state `client/conversation.js` says it never reaches. It cannot happen any more, because the
-      // ceiling is armed before the question is asked.
+      // THE HOLE THIS CLOSES: `probeLink` promises `then(alive)` exactly once, and the ceiling is armed before
+      // the question is asked. So a platform that never calls back -- a probe killed by a page that went away
+      // and came back, a bug in the ping -- cannot leave the composer disabled with nothing armed at all: the
+      // state `client/conversation.js` says it never reaches.
       const { p, timers } = openPage();
       const l = link();
       l.dead = false;
@@ -221,10 +220,9 @@ Deno.test(
     sanitizeOps: false,
     sanitizeResources: false,
     fn: async () => {
-      // THE PHASE THAT USED TO HAVE ITS OWN 15 000. A message carrying a pasted file went up under
-      // `UPLOAD_TIMEOUT_MS` (15 000) and THEN got the send's wait on top: 30 000 ms between the Enter and the
-      // sentence on this home, and 34 000 on the relay's. The ceiling is one number from the press, so what is
-      // left after twelve seconds of bytes is three seconds -- and the test says so as a number.
+      // THE PHASE WITH NO WAIT OF ITS OWN. A message carrying a pasted file gets no upload timeout on top of the
+      // send's wait: the ceiling is one number from the press, so what is left after twelve seconds of bytes is
+      // three seconds -- and the test says so as a number.
       const timers: Armed[] = [];
       const clock = { at: 0 };
       let release: () => void = () => {};

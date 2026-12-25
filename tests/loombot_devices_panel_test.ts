@@ -783,19 +783,18 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   );
   calls.length = 0;
 
-  // **THE ASKING IS THE CARD** (2026-11-27): confirm() is gone from this page - a browser dialog's two buttons are
-  // the browser's words, and on a phone it covers the row it is asking about. The ROW's press opens the card and
-  // sends NOTHING; the press in the card is the write.
+  // **THE ASKING IS THE CARD**: a browser dialog's two buttons are the browser's words, and on a phone it covers
+  // the row it is asking about. The ROW's press opens the card and sends NOTHING; the press in the card is the
+  // write.
   const row = d.byId.get("devlist")!.children[0].children[0];
   // THE ROW IS THE PRODUCT ROW NOW (2026-12-02): the link is the second child, the action line the third, and the
   // verb is the line own first child.
   // THE LINE IS THE ROW'S LAST CHILD, and its only child is the verb: `row()` puts the state cell first when there is one
   // (a device has none), then the link, then the action line.
   const line = row.children[row.children.length - 1];
-  // **THE VERB IS THE LINE'S OWN CHILD** (2026-12-03): the row's action line used to hold a second `.blockacts` div
-  // that held the press, so a strip sat inside a strip and the inner one's gap was the one a person saw. The press
-  // is handed to `Row` as a fragment now, so it IS the line's child. The fake document makes a fragment a plain
-  // node, so what `appendChild` puts on the line here is the fragment - its children are what a browser would show.
+  // **THE VERB IS THE LINE'S OWN CHILD**: the press is handed to `Row` as a fragment, so it IS the line's child
+  // and no strip sits inside a strip. The fake document makes a fragment a plain node, so what `appendChild`
+  // puts on the line here is the fragment - its children are what a browser would show.
   const revokeButton = line.children[0].children[0] || line.children[0];
   assertEquals(
     line.className,

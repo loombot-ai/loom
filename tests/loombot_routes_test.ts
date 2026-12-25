@@ -1405,7 +1405,7 @@ Deno.test("routes: a paste past the provider's image limits is refused at the pa
  * OpenAI-compatible session takes a 5 MB PNG its provider takes.
  * Here the session is opened with an OpenAI-compatible provider and never started, so it has no root.
  * MUTANT, measured failing here: the route reading `session.rollout.root?.sendScope().limits ?? BEDROCK_LIMITS`
- * (the old root-first reading, with the old fallback) — the 5 MB PNG is refused naming Bedrock.
+ * (reading the root first, falling back to Bedrock) — the 5 MB PNG is refused naming Bedrock.
  */
 Deno.test("routes: a paste before the session's root exists gets the session's provider's limits", async () => {
   await withServer(async (c) => {
@@ -1800,7 +1800,7 @@ Deno.test("stable ids: a plain GET of a live socket path is a 426 and starts NOT
     const reg = f.fresh();
     const s = await serverOver(reg, f.home);
     try {
-      // **A SESSION NOBODY HAS OPENED** — which no page can make any more, since a page's first request IS
+      // **A SESSION NOBODY HAS OPENED** — which no page can make, since a page's first request IS
       // an opening — so this asks the registry for one, and the property survives intact: a plain GET of a
       // live socket path must not START anything.
       const made = reg.create();

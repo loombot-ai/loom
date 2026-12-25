@@ -741,15 +741,13 @@ Deno.test("mcp: a server entry with neither command nor url is refused by NAME",
 });
 
 Deno.test("mcp: a server mounts from a COMMAND, with no config file anywhere", async () => {
-  // What replaced per-entry declaration. There is no `mcp.json`, no central config and no discovery
+  // There is no `mcp.json`, no central config and no discovery
   // step: the command the agent names IS the declaration, so this test is the whole of "how does a
   // server come to exist" — and the workdir below holds nothing but a scripted-provider file and the
   // RUN's own folder, which is what makes "no config anywhere" an assertion rather than a claim.
   //
-  // It REPLACES "a server is declared BESIDE the skill that needs it", which asserted
-  // `discoverMcpServers`/`mcpConfigPaths`. Those are deleted, so that behaviour is genuinely gone rather
-  // than moved. What the old test really protected was that a library entry can hand an agent a server
-  // it did not know about; that survives as text in the entry's README.md plus this call working.
+  // A library entry hands an agent a server it did not know about as text in the entry's README.md,
+  // plus this call working.
   const workdir = await scratchDir("loom-mcp-nocfg-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -830,8 +828,8 @@ Deno.test("mcp: a command is refused when subprocesses are denied", async () => 
     })
       .then(() => null, (e: Error) => e);
     assert(err, "a command must be refused when allowSh is false");
-    // The refusal has to name the way through, or it reads as "this feature is broken". It can no
-    // longer say "declare it in mcp.json" — that route is deleted — so what is left is the remote form.
+    // The refusal has to name the way through, or it reads as "this feature is broken". There is no
+    // config file to point at, so what it names is the remote form.
     assertStringIncludes(err.message, "subprocesses");
     assertStringIncludes(err.message, "https://");
     assert(
@@ -1153,7 +1151,7 @@ Deno.test("mcp: help(startWorker) names EVERY verb, and the mcp one describes MC
     assertStringIncludes(saw, "command");
     assertStringIncludes(saw, "https://");
     // The things a reader has to know to get from "none mounted" to a working tool. Not a config file:
-    // that route is deleted, and pointing at it is what sent a previous run hunting for a declaration.
+    // there is none, and pointing at one sends a reader hunting for a declaration.
     assertStringIncludes(saw, "library");
     assert(
       !saw.includes("mcp.json"),
@@ -1432,7 +1430,7 @@ Deno.test("stopWorker: a SERVER comes off, loaded code does not, and twice is ha
     assertStringIncludes(saw, '"sum":"3"');
     // The SERVER comes off, and the verb reports that there WAS something.
     assertStringIncludes(saw, '"srv":true');
-    // Loaded code does not, and this is the claim that replaced the old one: no worker holds that name, so
+    // Loaded code does not: no worker holds that name, so
     // the honest answer is `false` rather than a success that unloads nothing.
     assertStringIncludes(
       saw,

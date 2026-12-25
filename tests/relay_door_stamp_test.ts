@@ -112,7 +112,7 @@ Deno.test("guard: the door's stamp is the panel, and the same request off the do
       body: new Uint8Array(0),
     });
     assertEquals(carried.head.status, 200, "a relayed request IS the panel");
-    // AND THE SAME REQUEST WITH NO DOOR IS THE OLD ANSWER, untouched: the pairing page and its code box.
+    // AND THE SAME REQUEST WITH NO DOOR IS THE LOOPBACK ANSWER, untouched: the pairing page and its code box.
     const refused = await loopbackDoor(port)({ head, body: new Uint8Array(0) });
     assertEquals(refused.head.status, 303, "a local browser is still sent to the door");
     assertStringIncludes(refused.head.headers["location"] ?? "", "/pairing", "which is /pairing");

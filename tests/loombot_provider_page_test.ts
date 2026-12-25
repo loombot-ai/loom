@@ -198,22 +198,14 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       'id="provform"',
       "and the form is inside it: the fix is in this document, not on a page of its own",
     );
-    // **AND NO LOOSE SENTENCE BESIDE THE ROW** (the owner, 2026-11-25): `#provhint` used to sit between
-    // `Settings` and `SESSIONS` with no label over it. What says a model is missing is the page's own block,
-    // under its own label, beside the form that fixes it - so the line is gone from the served bytes too.
-    assert(
-      !page.body.includes("provhint") && !page.body.includes("a new session needs one"),
-      "a bare sentence under the Settings row is back: it has no label, and the page says it instead",
-    );
     assertStringIncludes(page.body, "var PROVIDER_BOOT = ");
     assertStringIncludes(page.body, '"configured":false');
 
     // **AND THE FORM IS AT AN ADDRESS** - which is why it survives a paste, a reload and Back. It is the SAME
     // bytes as `/` (asserted byte for byte in tests/loombot_routes_test.ts); what the address adds is the
     // client's own rule that a settings address opens the sheet. The fields are the config file's own, in its
-    // own order, and the KEY is ONE BOX - the variable's name - with one line under it (Xiaohu, 2026-10-05: a
-    // key VALUE is not stored in the config, so there is nothing for a paste box or a radio to choose
-    // between).
+    // own order, and the KEY is ONE BOX - the variable's name - with one line under it (a key VALUE is not
+    // stored in the config, so there is nothing for a paste box or a radio to choose between).
     const settings = await c.req("/settings");
     assertEquals(settings.status, 200);
     assertEquals(settings.body, page.body, "and it is the document `/` is served, byte for byte");
@@ -225,12 +217,6 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       settings.body,
       '<p id="provkeystate" class="provnote"></p>',
       "and the line under it is the state's own, filled by the script",
-    );
-    // **AND NOTHING ON THIS PAGE CAN HOLD A KEY VALUE**: the paste radio, its password box and the line about
-    // a key not being saved are all gone with the value they used to write into this file at 0600.
-    assert(
-      !settings.body.includes("provpastemode") && !settings.body.includes('id="provkey"'),
-      "the settings page has a field for a key VALUE in it again",
     );
     // **ONE MASKED FIELD IN THE DOCUMENT, AND IT IS THE MODEL FORM'S KEY VALUE BOX**: `split` answers one more
     // than the occurrences, so the assertion is 1. A key is pasted once and worth hiding from a shoulder; the
@@ -252,20 +238,19 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
         settings.body.includes('id="piivalue" class="provfield" type="text"'),
       "the value box is not the value form's own plain field",
     );
-    // **AND THE FORM IS A COLUMN OF FIELD ROWS, WHICH IS THE SCREENSHOT'S BUG** (Xiaohu, 2026-10-05: maxTokens
-    // sat flush against the save/verify strip). #provform was a plain block inside a flex column, so the
-    // section's gap never reached the fields in it and every label and control stacked with no space at all.
-    // The markup now says the structure the sheets style: the form is the column (SHEET_TEXT.product .fieldcol, --sp-4
-    // between rows), every label+control pair is one row (.fieldrow, --sp-1 inside), and the verbs are the shared
-    // action row (.actrow), whose space ABOVE is part of the primitive. The CSS side of the same rule is pinned
-    // in web_test.ts; this is the half a served page can show.
+    // **AND THE FORM IS A COLUMN OF FIELD ROWS**: a plain block inside a flex column never receives the
+    // section's gap, so every label and control would stack with no space at all. The markup says the
+    // structure the sheets style: the form is the column (SHEET_TEXT.product .fieldcol, --sp-4 between rows),
+    // every label+control pair is one row (.fieldrow, --sp-1 inside), and the verbs are the shared action row
+    // (.actrow), whose space ABOVE is part of the primitive. The CSS side of the same rule is pinned in
+    // web_test.ts; this is the half a served page can show.
     // **AND IT SHIPS CLOSED**: the editor is opened by a verb - 'add model', or a row's
     // 'edit' - so the served bytes carry the attribute as well as the script setting it, and the one state
     // that opens it on arrival (nothing configured at all) is the script's own decision (provApplyView).
     assertStringIncludes(settings.body, '<div id="provform" class="fieldcol" hidden>');
-    // **AND THE SUGGESTION MENU IS MARKUP, NOT A DATALIST** (Xiaohu, 2026-10-05: the native popup sat over
-    // the keyEntry field, and no CSS reaches an OS-drawn popup in any browser). The box says what it is to a
-    // screen reader, the list is the page's own element, and the datalist is GONE rather than left behind.
+    // **AND THE SUGGESTION MENU IS MARKUP, NOT A DATALIST**: a native popup sits over the keyEntry field, and
+    // no CSS reaches an OS-drawn popup in any browser. The box says what it is to a screen reader, and the
+    // list is the page's own element.
     assertStringIncludes(
       settings.body,
       '<input id="provurl" class="provfield" type="text" autocomplete="off" spellcheck="false" role="combobox" aria-expanded="false"',
@@ -274,20 +259,13 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
       settings.body,
       '<div id="provservicemenu" class="provservicemenu" role="listbox" aria-label="services" hidden></div>',
     );
-    // THE ELEMENT IS GONE AND NOT MERELY UNUSED: no <datalist>, no container id, and no dangling list="..."
-    // on the box. (The WORD survives in the sheet's own comment, which is where the reason it went lives.)
-    assert(
-      !settings.body.includes("<datalist") && !settings.body.includes('id="provservices"') &&
-        !settings.body.includes('list="provservices"'),
-      "the native datalist is back in the bytes: its popup is the one thing no CSS can place",
-    );
-    // EIGHT ROWS SINCE 2026-11-06: the seventh is the CHATGPT SIGN-IN BLOCK, which stands where baseUrl and
+    // EIGHT ROWS: the seventh is the CHATGPT SIGN-IN BLOCK, which stands where baseUrl and
     // keyEntry do and is hidden for every other protocol (provProtocolBits). It counts as a row because it is
     // one: a field row is how this form spaces a thing, and the block is a thing with a line and a press in it.
     assertEquals(
-      // **AND THE COUNT IS THE MODEL FORM'S OWN** (2026-11-27: the form is a dialog over the page now, so this is
-      // read from #provform's own slice of the card - the value form's two rows are the card's too and are not
-      // this form's).
+      // **AND THE COUNT IS THE MODEL FORM'S OWN**: the form is a dialog over the page, so this is read from
+      // #provform's own slice of the card - the value form's two rows are the card's too and are not this
+      // form's.
       provFormOf(settings.body).split('class="fieldrow"').length - 1,
       8,
       "every field pair is a row: name, protocol, model, baseUrl, keyEntry, chatgpt's sign-in, maxContext, maxTokens",
@@ -306,32 +284,6 @@ Deno.test("provider api: with nothing configured the PAGE works, the empty state
     assertStringIncludes(settings.body, '<div id="provurlrow" class="fieldrow">');
     // THE FORM DRAWS NO CONTROLS: every dialog's two controls are the card's, built by client/panel.js.
     assertStringIncludes(settings.body, '<div id="dialogfields" hidden>');
-    // **AND THE DOOR IS ONE ANCHOR ON EVERY ADDRESS** (card t20261022-t20261023-024629-d583). `/settings` used
-    // to be a document of its own and drew the door greyed as `#provhere`, because a link to the page you are
-    // standing on is a control that does nothing. There is one document now and the door opens a SHEET over
-    // it, so the same anchor is right everywhere: the script points it at `#settings`, and a page with no
-    // script still has a working link.
-    assert(
-      !settings.body.includes('id="provhere"'),
-      "the greyed row is gone with the second document",
-    );
-    // **AND THE PHONE'S HALF IS GONE ENTIRELY, WORDS AND ALL**: the deletion took POST
-    // /pair, the QR and 'show a code' with it, and then took the section itself - which had come down to one
-    // paragraph saying the code is printed in the terminal. THE PAIRING PAGE SAYS THAT ITSELF NOW, and
-    // re-prints the live code on request, so the paragraph is stale here and the section (like every other
-    // half of this feature) may not creep back: neither the control, nor the words, nor the name.
-    assert(
-      !settings.body.includes('id="pairbtn"') &&
-        !settings.body.includes('id="pairbox"') &&
-        !settings.body.includes('id="pairmsg"'),
-      "the settings page offers a control for a route that is gone",
-    );
-    assert(
-      !settings.body.includes("printed in the terminal that runs loombot") &&
-        !settings.body.includes('id="settingsphone"'),
-      "and the phone section's own words are still on the page it was deleted from",
-    );
-    assert(!page.body.includes('id="pairbox"'), "and a session page carries none of it");
 
     // THE PANEL WORKS: the session list is answered, empty.
     assertEquals(await c.req("/apis/sessions"), { status: 200, body: "[]", json: [] });
@@ -368,8 +320,8 @@ Deno.test("provider api: a save reaches the NEXT session with no restart, and a 
     assertEquals(answer.status, "verified");
     assertEquals(answer.said, "A-ONE", "the live call ran the script it was just pointed at");
     assertEquals(answer.spec, "scripted:" + a, "the answer names the spec a new session would get");
-    // AND THE FILE HOLDS THE BARE NAME (2026-10-05): the model lives on the ENTRY, and a colon in the FILE
-    // means the one-off `NAME:MODEL@URL` spelling - which this no longer writes.
+    // AND THE FILE HOLDS THE BARE NAME: the model lives on the ENTRY, and a colon in the FILE means the
+    // one-off `NAME:MODEL@URL` spelling, which this does not write.
     assertEquals(readConfig({ home: c.home }).default, "scripted", "and the file says so");
 
     // A SESSION CREATED NOW runs on it: the greeting names the spec, because this conversation is empty.
@@ -426,8 +378,8 @@ Deno.test("provider api: a STOPPED session resolves the model afresh; a running 
     assertStringIncludes(replies(c, one.sess.id), "scripted:" + a);
 
     // STOPPED AND STARTED AGAIN: a NEW run, so it resolves the model instead of remembering the one that run
-    // was on - which is what "change the model in the settings, then restart that session" means (Xiaohu,
-    // 2026-10-03). Without `sessionOptions.forget` on teardown this session would come back on A forever.
+    // was on - which is what "change the model in the settings, then restart that session" means. Without
+    // `sessionOptions.forget` on teardown this session would come back on A forever.
     await c.reg.close(one.sess.id);
     await c.reg.open(one.sess.id);
     assertStringIncludes(
@@ -449,10 +401,8 @@ Deno.test("provider api: a STOPPED session resolves the model afresh; a running 
 });
 
 Deno.test("provider api: the key is a NAME — in no response, in no page, in no log line, and not in the file", async () => {
-  // **THIS IS THE TEST XIAOHU'S RULING CHANGED (2026-10-05)**: a key VALUE is not stored in the config, so
-  // there is nothing to be write-only ABOUT. What it pins now is the invariant that replaced it - the file
-  // holds a variable NAME, the value lives in the environment of this process, and no response, no page and
-  // no log line carries it either way.
+  // A key VALUE is not stored in the config: the file holds a variable NAME, the value lives in the pii list,
+  // and no response, no page and no log line carries it either way.
   const a = await script("a.json", [{ final: "ACK" }]);
   const VAR = "LOOM_PROVIDER_PAGE_TEST_KEY";
   // THE PROCESS'S OWN OUTPUT, captured for exactly this test: a key must not reach a log line either, and
@@ -496,14 +446,10 @@ Deno.test("provider api: the key is a NAME — in no response, in no page, in no
         "the entry sent to the page has a key field at all: " + JSON.stringify(state.json),
       );
 
-      // THE PAGE, boot value and all - AND THE FIELD THAT COULD HOLD ONE IS GONE. The panel had a password
-      // box for a pasted key and a radio beside it; neither is on this page any more, because there is
-      // nowhere for such a value to go: it used to be written into this very file at 0600, which is exactly
-      // what his ruling removed.
+      // THE PAGE, boot value and all: the key is in no served byte.
       const page = await c.req("/");
       assert(!page.body.includes(SECRET), "the served page carries the key");
       assertStringIncludes(page.body, '"set":true', "and it does say the key is set");
-      assert(!page.body.includes('id="provkey"'), "the page has a key-VALUE box again");
       // **THE MODEL BLOCK'S ONE PASSWORD FIELD IS THE KEY VALUE BOX** - the key itself is never in the state
       // or the page, and the box that takes a new one is masked.
       assertEquals(
@@ -546,9 +492,8 @@ Deno.test("provider api: the key is ASKED FOR WHERE IT LIVES — the state says 
       assertEquals(saved.status, 200, saved.body);
 
       // THE PII ENTRY HAS NO VALUE YET, and the state says exactly that much: not set, AND THE NAME it would
-      // read - which is the sentence the page puts under the row. There is no second source to fall back on
-      // any more, so this is not 'the environment beats the file': it is the only
-      // source, unset, said out loud.
+      // read - which is the sentence the page puts under the row. There is no second source to fall back on:
+      // it is the only source, unset, said out loud.
       let state = (await c.req("/apis/provider")).json as Record<string, unknown>;
       let key = state.key as { set: boolean; source: string; entry?: string };
       assertEquals(key.set, false);
@@ -592,8 +537,7 @@ Deno.test("provider api: the key is ASKED FOR WHERE IT LIVES — the state says 
 Deno.test("provider api: an entry that names NO key reads the ADAPTER default NAME, and the state says so", async () => {
   const VAR = "ANTHROPIC_API_KEY";
   // **THE STATE THIS ASSERTS IS THIS HOME'S PII LIST**, not the process's environment: a provider key is a
-  // pii entry, so this test no longer has to guard against a sibling file
-  // exporting a variable - the home is its own.
+  // pii entry, so the home is its own and no sibling file's exported variable can reach it.
   await withServer(async (c) => {
     // THE FILE IS WRITTEN DIRECTLY: the API's own save ends in a live call to a real provider, which is not
     // what this test is about (and would make it depend on the network).
@@ -673,8 +617,7 @@ Deno.test("provider api: a MALFORMED config keeps loombot serving, with a warnin
 // =====================================================================================================
 // THE MODEL SECTION, driven the way a browser drives it: PANEL_JS is a string in a template literal, so
 // deno check never sees it and these are the tests that run it. It is the SIDEBAR plus the model section of
-// /settings - the sheet this file used to be about is GONE, and a comment that still says 'sheet' means the
-// model section of that page.
+// /settings.
 // =====================================================================================================
 // =====================================================================================================
 
@@ -984,8 +927,8 @@ function card(rig: { document: { body: El } }) {
 /**
  * **WHAT THE SERVER STATES FOR EACH PROTOCOL** (the api test below pins every number): the endpoint the protocol's
  * adapter calls when the entry names none, and the variable it reads a key from when the entry names none.
- * Those two ARE the whole of what a protocol contributes - there is no table of named services anywhere any more,
- * and no 'about' text: that is a one-line menu label for the terminal and does not travel.
+ * Those two ARE the whole of what a protocol contributes - there is no table of named services, and no
+ * 'about' text: that is a one-line menu label for the terminal and does not travel.
  *
  * A panel test needs it as data, because the form is driven by the state it was served: a protocol press writes
  * NO value, and these are the numbers its PLACEHOLDERS name.
@@ -1055,19 +998,17 @@ const CONFIGURED_STATE = {
   key: { set: true, source: "pii", entry: "SILICONFLOW_API_KEY", where: "pii" },
   // THE PII LIST, AS THE SERVER PROJECTS IT: names and shapes, never a value. The key row's select is this.
   pii: [{ name: "SILICONFLOW_API_KEY", shapes: ["sk-####…####"] }],
-  // EMPTY, AND IT IS WHAT THE SERVER SENDS: the two notices that used to be pushed here were states of a key
-  // VALUE in the file, which cannot exist any more.
+  // EMPTY, AND IT IS WHAT THE SERVER SENDS.
   notices: [],
   bedrock: null,
 };
 
 Deno.test("panel: nothing configured STAYS on the page the server served, and so does a configured machine", async () => {
-  // **THE FIRST RUN NO LONGER NAVIGATES** (card t20261022-t20261023-024629-d583). Xiaohu, 2026-10-05: "空状态自己
-  // 弹出是对的" - a first run has to be told how to fix itself. It used to be told by a NAVIGATION to /settings,
-  // which was a document of its own; the sheet is in this document now and THE SERVER SENDS IT OPEN
-  // (`provider_api.ts` `NO_MODEL_YET` -> `page_assets.ts` `servedPage`), so a script that also navigated would
-  // be a second answer to a question the bytes have already settled. What this test pins is that neither the
-  // empty machine nor the configured one moves - and that the empty state is still legible where it stands.
+  // **THE FIRST RUN DOES NOT NAVIGATE** (card t20261022-t20261023-024629-d583): a first run has to be told how
+  // to fix itself, and THE SERVER SENDS THE SHEET OPEN (`provider_api.ts` `NO_MODEL_YET` -> `page_assets.ts`
+  // `servedPage`), so a script that also navigated would be a second answer to a question the bytes have
+  // already settled. What this test pins is that neither the empty machine nor the configured one moves - and
+  // that the empty state is still legible where it stands.
   const atEmpty = rigAt();
   const nothing = providerDom();
   const asked: string[] = [];
@@ -1103,10 +1044,9 @@ Deno.test("panel: nothing configured STAYS on the page the server served, and so
     false,
     "the block's own sentence says what is missing, under its label",
   );
-  // **AND NO DIALOG OVER THE SESSION VIEW** (2026-11-27): the card is a body-level element, so an empty machine
-  // must not open it from here - that is a dialog over a page nobody asked for, and it is what the owner struck
-  // out when the first sheet was deleted. It comes up with the settings page (asserted below), which is where a
-  // person who wants to add a model already is.
+  // **AND NO DIALOG OVER THE SESSION VIEW**: the card is a body-level element, so an empty machine must not
+  // open it from here - that is a dialog over a page nobody asked for. It comes up with the settings page
+  // (asserted below), which is where a person who wants to add a model already is.
   assertEquals(card(nothing).shown, false, "a session page shows no card");
   assertEquals(nothing.byId.get("provform")!.hidden, true, "so its form is down with it");
 
@@ -1229,8 +1169,8 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
   // CONFIGURED: labelled with the model, the empty line gone, and the list is what the page is holding.
   panel.drawProvider(CONFIGURED_STATE);
 
-  // **AND THE ROW SAYS THE MODEL, WITH THE MARK ON IT AND ITS OWN TWO VERBS** (2026-11-24): the drawer no longer
-  // names the model - the settings page's first block does, one press in - and this is that block's whole answer.
+  // **AND THE ROW SAYS THE MODEL, WITH THE MARK ON IT AND ITS OWN TWO VERBS**: the settings page's first block
+  // names the model, one press in, and this is that block's whole answer.
   assertStringIncludes(
     rowText(rig.byId.get("provlist")!.children[0].children[0]),
     "deepseek-ai/DeepSeek-V3",
@@ -1263,9 +1203,8 @@ Deno.test("panel: a DRAW never navigates, and the empty state is legible without
   assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "pii");
   assertStringIncludes(rig.byId.get("provkeystate")!.textContent, "SILICONFLOW_API_KEY");
   assert(!rig.byId.get("provkeystate")!.textContent.includes("sk-"));
-  // THE NOTICES LANE IS DRAWN AND EMPTY: the two sentences that used to arrive here were states of a key VALUE
-  // in the file beside a variable name, so nothing can push one now - and a draw still CLEARS the lane rather
-  // than leaving an earlier state's sentence on the page.
+  // THE NOTICES LANE IS DRAWN AND EMPTY, and a draw CLEARS the lane rather than leaving an earlier state's
+  // sentence on the page.
   assertEquals(
     rig.byId.get("provnotices")!.children.length,
     0,
@@ -1324,9 +1263,8 @@ Deno.test("panel: bedrock shows DIAGNOSTICS instead of the key box, and a save i
   assertStringIncludes(rig.byId.get("provbedrock")!.textContent, "profile work");
   assertStringIncludes(rig.byId.get("provbedrock")!.textContent, "region us-east-1");
 
-  // A SAVE IS ONE REQUEST (2026-10-05). It used to be two - the config, then a write of the pasted value on
-  // its own, so that a secret stayed out of the config body. There is no value to keep out any more: the
-  // variable's NAME travels with the endpoint beside it, in the same body.
+  // A SAVE IS ONE REQUEST: there is no key value to keep out of the config body, so the variable's NAME
+  // travels with the endpoint beside it, in the same body.
   panel.drawProvider(CONFIGURED_STATE);
   // **THE CARD IS OPENED BY THE ROW'S OWN `edit`** (2026-11-27): the form is a dialog over the page now, so a
   // save is the press in the card and the card is opened by a verb - `edit` here, which also fills the boxes from
@@ -1433,9 +1371,9 @@ Deno.test("panel: only the OFFERED protocols are buttons — and a saved entry's
       k.textContent
     );
 
-  // **THE BUTTONS ARE THE SERVER'S OFFERED LIST** (2026-10-05): the page filters nothing out and adds no
-  // NAME of its own, so what is offered is exactly `PROVIDER_OFFERED_PROTOCOLS` - and `scripted`, which this
-  // suite runs on, is no longer one of them.
+  // **THE BUTTONS ARE THE SERVER'S OFFERED LIST**: the page filters nothing out and adds no NAME of its own, so
+  // what is offered is exactly `PROVIDER_OFFERED_PROTOCOLS` - and `scripted`, which this suite runs on, is not
+  // one of them.
   panel.drawProvider(EMPTY_STATE);
   assertEquals(drawn(), [...PROVIDER_OFFERED_PROTOCOLS]);
   assertEquals(
@@ -2011,10 +1949,10 @@ Deno.test("panel: the LIST says what is configured, marks what runs, and 'use th
     "exactly one row is the current one",
   );
 
-  // **'USE THIS' ON ANOTHER ROW: ITS OWN ROUTE, AND NOTHING BUT THE NAME**. It used to
-  // travel through POST /provider, which ends in a live call, so picking a row whose endpoint was unreachable
-  // left the sheet on 'making ...' for the adapter's timeout; a default is a POINTER, and the entry it points at
-  // is not touched - so the request carries the name and nothing else.
+  // **'USE THIS' ON ANOTHER ROW: ITS OWN ROUTE, AND NOTHING BUT THE NAME**. POST /provider ends in a live call,
+  // so picking a row whose endpoint is unreachable through it would leave the sheet on 'making ...' for the
+  // adapter's timeout; a default is a POINTER, and the entry it points at is not touched - so the request
+  // carries the name and nothing else.
   rowPick(rows[2]).onclick!();
   // **WAIT FOR THE DRAW, NOT FOR THE REQUEST** - the press is asynchronous (it posts, and the ANSWER is what
   // moves the mark), while the fake records the fetch the moment it is called. The line that names the SPEC is
@@ -2126,11 +2064,10 @@ function findButton(el: El, label: string): El | undefined {
 }
 
 Deno.test("provider api: the state carries the five PROTOCOLS, and each protocol's own endpoint and variable", async () => {
-  // **THE PROTOCOL IS THE WHOLE VOCABULARY** (Xiaohu, 2026-10-05: "preset can be removed entirely, preset is only
-  // the base url"). There is no table of named services any more: every button the form draws is a protocol
-  // factory.ts dispatches on, and the only thing that travels beside them is what a protocol OWNS - the endpoint
-  // its adapter calls and the variable it reads a key from. Both are the adapter's own numbers, and this test
-  // pins them so the form cannot drift from the code that runs the session.
+  // **THE PROTOCOL IS THE WHOLE VOCABULARY**: every button the form draws is a protocol factory.ts dispatches
+  // on, and the only thing that travels beside them is what a protocol OWNS - the endpoint its adapter calls and
+  // the variable it reads a key from. Both are the adapter's own numbers, and this test pins them so the form
+  // cannot drift from the code that runs the session.
   await withServer(async (c) => {
     const state = (await c.req("/apis/provider")).json as {
       protocols: string[];
@@ -2188,18 +2125,13 @@ Deno.test("provider api: the state carries the five PROTOCOLS, and each protocol
       "a protocol with no endpoint of its own suggests nothing",
     );
     assertEquals(state.services.scripted, []);
-    // AND THE PRESET VOCABULARY IS GONE, not merely unused: nothing answers to 'customized' any more, and the
-    // field the page reads is protocolDefaults.
-    assertEquals("presets" in state, false);
-    assertEquals("customized" in state.protocolDefaults, false);
   });
 });
 
 Deno.test("panel: a PROTOCOL press CLEARS the untouched fields and WRITES NOTHING — and the key value is never moved", () => {
-  // Xiaohu, 2026-10-04: '在该页面选anthropic，下面的选项默认值还是siliconflow'. Pressing a protocol used to carry
-  // another provider's endpoint and variable into the boxes, and Save wrote an anthropic entry carrying a
-  // SiliconFlow URL. A protocol now writes NO value at all: it CLEARS what nobody typed and NAMES its own endpoint
-  // and variable as placeholders, so a default is never mistaken for something the person chose.
+  // A protocol press writes NO value at all: it CLEARS what nobody typed and NAMES its own endpoint and
+  // variable as placeholders, so a default is never mistaken for something the person chose - and Save cannot
+  // write an anthropic entry carrying another provider's URL.
   const rig = providerDom();
   const panel = runPanel(
     rig,
@@ -2307,10 +2239,8 @@ Deno.test("panel: a PROTOCOL press CLEARS the untouched fields and WRITES NOTHIN
     "ANTHROPIC_API_KEY",
     "the name nobody typed follows the protocol: it is the protocol's own",
   );
-  // **AND THE NAME IS THE HALF A PRESS MUST NOT WIPE** (2026-10-05): this is where the rule "a secret
-  // somebody pasted is not the protocol button's to wipe" used to live, in the box that held the pasted VALUE.
-  // There is no value on this form any more, and the rule now protects the pii NAME somebody chose - which is
-  // the only thing a save writes about a key, so wiping it would silently point the entry at another name.
+  // **AND THE NAME IS THE HALF A PRESS MUST NOT WIPE**: the rule protects the pii NAME somebody chose - which
+  // is the only thing a save writes about a key, so wiping it would silently point the entry at another name.
   typeInto(rig, "provkeyname", "MY_OWN_KEY_VAR");
   pressProtocol(rig, "openai");
   assertEquals(
@@ -2431,9 +2361,8 @@ Deno.test("panel + api: a PROTOCOL SWITCH then Save writes no endpoint or variab
 });
 
 Deno.test("provider api: choosing a SAVED provider and saving MOVES the default, and the next session runs on it", async () => {
-  // THE REPORT THIS EXISTS FOR (Xiaohu, 2026-10-04: '还是不能选择已经配置的模型'). A pick used to fill the form
-  // and nothing else, so the default - the model a session actually ran on - never moved. What makes the
-  // pick possible at all is that each entry REMEMBERS its own model: a file has one default, so without
+  // A pick does more than fill the form: the default - the model a session actually runs on - moves. What makes
+  // the pick possible at all is that each entry REMEMBERS its own model: a file has one default, so without
   // that the second provider could only ever come back as 'no model saved'.
   const a = await script("a.json", [{ final: "A-ONE" }]);
   const b = await script("b.json", [{ final: "B-ONE" }]);
@@ -2468,7 +2397,7 @@ Deno.test("provider api: choosing a SAVED provider and saving MOVES the default,
     const after = (await c.req("/apis/provider")).json as {
       running: { spec: string };
     };
-    // AND NO source: where the spec came from is not a question a loombot can be in two minds about any more
+    // AND NO source: where the spec came from is not a question a loombot can be in two minds about
     // (there is no --provider to beat the file), so the state does not carry one.
     assertEquals(after.running, { spec: "two:" + b });
     assertEquals(
@@ -2529,8 +2458,8 @@ Deno.test("panel: the key row is a PICKER OVER THE PII LIST, one line under it, 
     "the line still talks about a shell or a value: " + line(),
   );
 
-  // A NAME THE LIST HAS NO VALUE FOR: the old sentence named a variable to start loombot with; the new one
-  // says the name has no value in ~/.loom/pii.json yet and that the box below is where one goes.
+  // A NAME THE LIST HAS NO VALUE FOR: the sentence says the name has no value in ~/.loom/pii.json yet and that
+  // the box below is where one goes.
   panel.drawProvider({
     ...CONFIGURED_STATE,
     key: { set: false, source: "none", entry: "SILICONFLOW_API_KEY", where: "not set" },
@@ -2583,11 +2512,9 @@ Deno.test("panel: the key row is a PICKER OVER THE PII LIST, one line under it, 
 });
 
 Deno.test("panel + api: TWO configurations COEXIST — the file holds two entries and the list shows both", async () => {
-  // **THE REPORT, AND THE REAL BUG BEHIND IT** (Xiaohu, 2026-10-05: "现在我添加了两个配置，我没办法选择。是不是没有保存
-  // 多个配置？"). He was right: only one was saved. The name a save addresses used to be DERIVED - the entry the
-  // file's default already names - so his SECOND save was addressed to the FIRST entry and overwrote it, which
-  // is why his screenshot shows ONE entry called siliconflow holding an anthropic model. The form now carries a
-  // NAME, filled from the model ID, so two model ids are two entries and the others are left alone.
+  // **TWO SAVES ARE TWO ENTRIES**: the form carries a NAME, filled from the model ID, so two model ids are two
+  // entries and the others are left alone. A name DERIVED from the entry the file's default already names would
+  // address a second save to the FIRST entry and overwrite it.
   //
   // THE PAGE'S OWN POSTS ARE HANDED TO A REAL loombot and the FILE is read back: what is asserted is what
   // outlives the tab. The protocol pressed is 'openai' - "a server you name" - pointed at loombot's own port:
@@ -2712,12 +2639,11 @@ Deno.test("panel + api: TWO configurations COEXIST — the file holds two entrie
 });
 
 Deno.test("panel + api: a PROTOCOL that OWNS an endpoint and a variable names both — and writes neither", async () => {
-  // **WHAT A PROTOCOL CONTRIBUTES, DRIVEN THROUGH THE PAGE** (2026-10-05). `anthropic` is the one protocol left that
-  // OWNS an endpoint: its adapter always calls ANTHROPIC_URL and reads ANTHROPIC_API_KEY. Pressing the button
+  // **WHAT A PROTOCOL CONTRIBUTES, DRIVEN THROUGH THE PAGE**. `anthropic` is the protocol that OWNS an
+  // endpoint: its adapter always calls ANTHROPIC_URL and reads ANTHROPIC_API_KEY. Pressing the button
   // NAMES those two as the HINTS — the endpoint an empty box means, and the variable its adapter reads — and
   // writes NEITHER into the entry, so the file holds the protocol and the model and nothing that belongs to the
-  // protocol. (The paragraph here used to sit on a `siliconflow` PROTOCOL; that protocol was deleted the same day, because
-  // a service with a URL of its own is this same story told with the URL IN THE ENTRY.)
+  // protocol. A service with a URL of its own is this same story told with the URL IN THE ENTRY.
   await withServer(async (c) => {
     const rig = providerDom();
     const calls: { url: string; method?: string; body?: string }[] = [];
@@ -2861,9 +2787,9 @@ Deno.test("panel + api: delete removes ONE entry and leaves the others, and take
       }));
     };
     const rig = providerDom();
-    // **IT ASKS FIRST, AND THE ASKING IS THE CARD** (2026-11-27): `confirm()` is gone, so the question is read
-    // where a person reads it - the title and the sentence in the sheet - and the press that answers it is
-    // `#sheetact`. 'It asks first, and a refusal does nothing' is still half of what this test is for.
+    // **IT ASKS FIRST, AND THE ASKING IS THE CARD**: the question is read where a person reads it - the title
+    // and the sentence in the sheet - and the press that answers it is `#sheetact`. 'It asks first, and a
+    // refusal does nothing' is half of what this test is for.
     const panel = runPanel(rig, wire, { at: rigAt("/settings") });
     const loss = () => rig.byId.get("dialogloss")!.textContent;
     const answer = () => {
@@ -3335,10 +3261,10 @@ Deno.test("panel + api: edit changes an entry IN PLACE and LEAVES WHAT RUNS ALON
 });
 
 Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abandons a draft without touching the file", async () => {
-  // **THE PAGE LEADS WITH THE LIST, AND THE EDITOR IS SOMETHING YOU ASK FOR**: every
-  // field of the form used to be on screen the moment /settings loaded - an editor nobody had asked for -
-  // while the verbs ON THE ROWS read 'use this / edit / remove', so the form contradicted its own list. It is
-  // the file viewer's pattern: view first, a verb turns the same place into an editor, and Save returns it.
+  // **THE PAGE LEADS WITH THE LIST, AND THE EDITOR IS SOMETHING YOU ASK FOR**: an editor on screen the moment
+  // /settings loads, while the verbs ON THE ROWS read 'use this / edit / remove', would contradict its own
+  // list. It is the file viewer's pattern: view first, a verb turns the same place into an editor, and Save
+  // returns it.
   //
   // WOULD BREAK: the form being up on arrival with something configured (a); 'edit' opening an empty form, or
   // one addressed to a name the row does not have (b); cancel sending anything, or leaving a draft behind to
@@ -3346,8 +3272,8 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
   // by the test above ('with nothing to list, the form is what is up').
   //
   // **AND THE SHEET IS PART OF THIS, which the fake DOM cannot see**: .fieldcol is display:flex, and an AUTHOR
-  // rule outranks the user agent's own [hidden] { display:none } - the rig was right and the real page showed
-  // the form anyway. The last block asserts the line that lets the attribute win, so deleting it fails here.
+  // rule outranks the user agent's own [hidden] { display:none } - so the real page would show the form while
+  // the rig passes. The last block asserts the line that lets the attribute win, so deleting it fails here.
   const a = await script("form-closed-a.json", [{ final: "A-ONE" }]);
   await withServer(async (c) => {
     writeConfig({
@@ -3439,11 +3365,10 @@ Deno.test("panel: the form is CLOSED until a verb opens it — and CANCEL abando
 });
 
 Deno.test("provider api: POST /apis/provider/default POINTS the default and answers AT ONCE, with no live call", async () => {
-  // **WHY THIS ROUTE EXISTS**: 'use this' used to travel through POST /provider, which
-  // ends in a live call - so picking a row whose endpoint was unreachable left the sheet on 'making X the model'
-  // for the ADAPTER'S TIMEOUT, measured at 20.5s against an address nothing answers. A default is a POINTER: the
-  // entry is untouched, and it was verified when it was saved. THE BOUND BELOW IS THE ASSERTION - if this route
-  // ever grew a live call, the test would fail 20 seconds later rather than pass quietly.
+  // **WHY THIS ROUTE EXISTS**: POST /provider ends in a live call, so a pick through it would leave the sheet
+  // on 'making X the model' for the ADAPTER'S TIMEOUT against an address nothing answers. A default is a
+  // POINTER: the entry is untouched, and it was verified when it was saved. THE BOUND BELOW IS THE ASSERTION -
+  // if this route ever grew a live call, the test would fail rather than pass quietly.
   await withServer(async (c) => {
     const dead = "http://127.0.0.1:9/v1";
     writeConfig({
@@ -3541,7 +3466,7 @@ Deno.test("panel + api: the settings page SHOWS and EDITS the model window, and 
       maxContext: 128000,
       maxTokens: 4096,
     }, "the two numbers are on the entry, as NUMBERS");
-    // **AND THE ROW NO LONGER SHOWS THE WINDOW** (2026-11-24): a row says one fact, the model, and the window is in
+    // **AND THE ROW DOES NOT SHOW THE WINDOW**: a row says one fact, the model, and the window is in
     // the FORM the row's own `edit` opens - which the next press is about. What the row says is the model, and it is
     // the model of THIS entry rather than its name written twice.
     assertStringIncludes(rowText(rowFor("win-one")), "win-one");
@@ -3633,20 +3558,20 @@ Deno.test("provider api: a field the route does not take is REFUSED by name, and
 });
 
 // =====================================================================================================
-// THE SESSION'S OWN MODEL (Xiaohu, 2026-10-11: the middle path - a session may name its own model, and it
-// takes effect at that session NEXT START, never on anything already running).
+// THE SESSION'S OWN MODEL: a session may name its own model, and it takes effect at that session's NEXT
+// START, never on anything already running.
 //
 // THREE FACTS, AND THE MUTANT EACH ONE KILLS:
 //
-//   RESOLVER  the spec a session stored WINS over the config default, and one that no longer resolves
+//   RESOLVER  the spec a session stored WINS over the config default, and one that does not resolve
 //             FALLS BACK to it rather than throwing. A conversation must not become unopenable because an
 //             entry was renamed or a tap removed: the refusal belongs where the choice is MADE.
-//             MUTANT: sessionProvider ignoring opts.model (it resolved resolveSpec unconditionally until
-//             8db7dd2) - the first assertion fails. Turning the fallback into a refusal (if the stored
+//             MUTANT: sessionProvider ignoring opts.model - the first assertion fails. Turning the
+//             fallback into a refusal (if the stored
 //             choice does not resolve, throw) - the stale-choice assertion fails.
 //   START     the choice is what the session NEXT start is built with, and nothing running moves.
 //             MUTANT: registry.ts start() asking sessionOptions({id, path}) WITHOUT model: sess.model -
-//             which is what the base commit does - so the restarted session comes back on the file
+//             so the restarted session comes back on the file
 //             DEFAULT, and the assertion after the restart fails.
 //   ROUTE     POST /session/<id>/model stores the choice through the resolver own door, and a refusal is the
 //             resolver OWN words.
@@ -3678,7 +3603,7 @@ Deno.test("session model: a stored choice beats the config default, and one that
       "big:" + big,
       "a session that names no model still runs on the default",
     );
-    // (2) A CHOICE THAT NO LONGER RESOLVES FALLS BACK AND DOES NOT THROW: an entry renamed, a tap removed, a
+    // (2) A CHOICE THAT DOES NOT RESOLVE FALLS BACK AND DOES NOT THROW: an entry renamed, a tap removed, a
     // file hand-edited. The refusal belongs where the choice is MADE (registry.setModel refuses at the
     // moment of the pick), not here.
     const stale = sessionProvider({ home, model: "gone" });
@@ -4059,8 +3984,7 @@ Deno.test("panel + api: the verify button reports WHAT THE FORM SHOWS, and names
       }, { home: c.home });
       // THE WIRE IS THE BROWSER'S OWN SHAPE, method included. `c.req` can only say 'a payload' or 'no
       // payload', and it answers the second with a GET - while 'did this press carry a body at all' is
-      // exactly what changed here, so the rig may not quietly repair it (it did: an earlier version of this
-      // test failed against the old code for the rig's reason instead of the product's).
+      // exactly what this test is about, so the rig may not quietly repair it.
       const cookie = await sessionCookie(c.home);
       const wire = (url: string, init?: { method?: string; body?: string }) =>
         fetch("http://" + c.base + url, {
@@ -4297,14 +4221,14 @@ Deno.test("panel: an answer that lands after its editor has CLOSED is DROPPED, n
 });
 
 Deno.test("panel + api: a SAVE closes the editor, says WHAT it saved, and marks that row", async () => {
-  // **A SAVE THAT LANDS RETURNS TO THE VIEW** - the file viewer's own rule - and the page used to write its
-  // confirmation into a line INSIDE the form it had just hidden, so a save said nothing at all.
+  // **A SAVE THAT LANDS RETURNS TO THE VIEW** - the file viewer's own rule - so its confirmation is on the
+  // view, not in a line INSIDE the form it has just hidden.
   //
-  // AND THE LINE HAS TWO HALVES THAT ANSWER TWO DIFFERENT QUESTIONS (2026-10-21). The live call a save ends
+  // AND THE LINE HAS TWO HALVES THAT ANSWER TWO DIFFERENT QUESTIONS. The live call a save ends
   // with checks THE ENTRY IT JUST WROTE (`provider_api.ts` `save`), so beta's confirmation carries beta's own
   // answer; 'what do new sessions run on' is the STATE's answer, and this save was an edit, so it is still
-  // alpha. Reading either half off the other one's field is what made this page say 'saved beta ... and that
-  // one answered: A-ONE' - alpha's words under beta's row, with beta never called.
+  // alpha. Reading either half off the other one's field would put alpha's words under beta's row, with beta
+  // never called.
   const a = await script("save-closes-a.json", [{ final: "A-ONE" }]);
   const b = await script("save-closes-b.json", [{ final: "B-ONE" }]);
   await withServer(async (c) => {

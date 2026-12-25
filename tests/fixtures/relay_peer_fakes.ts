@@ -116,9 +116,8 @@ export class Pipe implements PeerTransport {
   /**
    * ONE MESSAGE FROM THE DEVICE, or nowhere. A link holds one device and one peer, and when either end's
    * socket goes the relay takes the OTHER end down with it - so a device writing into a link whose peer has
-   * gone is a device the relay has already hung up. Without this the old far end kept talking into the new
-   * link and the peer refused the frames as out of order, which is exactly the trap `relay-worker-decisions`
-   * records under "a fake socket must close the far half".
+   * gone is a device the relay has already hung up. Without this the old far end would keep talking into the
+   * new link and the peer would refuse the frames as out of order ("a fake socket must close the far half").
    */
   fromDevice(device: DeviceEnd, message: Uint8Array): void {
     if (this.device !== device) return;

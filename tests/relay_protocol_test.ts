@@ -1144,8 +1144,8 @@ Deno.test("a banner's two strings are CUT at their bounds, and no other shape is
     '","body":"' + body + '"}}';
   assertEquals(decodeStateFrame(handWritten(longTitle, "a turn finished")), null);
   assertEquals(decodeStateFrame(handWritten("the auth bug", longBody)), null);
-  // AN EMPTY STRING IS NOT "NO BANNER": absent is, and a frame that says otherwise is refused - both in the old shape
-  // (one bare string) and inside either of the two strings.
+  // AN EMPTY STRING IS NOT "NO BANNER": absent is, and a frame that says otherwise is refused - both as one bare string
+  // and inside either of the two strings.
   assertEquals(
     decodeStateFrame('{"peer":"state","session":"s-1","state":"idle","since":7,"notify":""}'),
     null,
@@ -1248,8 +1248,8 @@ Deno.test("a state frame carrying anything else is refused, and the pin is the B
 Deno.test("the relay numbers what it hands a browser: four bytes in front, and the body is not looked at", () => {
   // IT IS STAMPED LIKE A BROWSER'S TAG IS: four bytes in front of the same payload, so the tunnel's bytes are
   // untouched and the relay reads nothing of them - `numberMessage` prepends, `unnumberMessage` cuts, and the body
-  // comes back byte for byte. NOBODY COMPARES THE NUMBER ANY MORE (the acknowledgement that named it is deleted,
-  // card t20261110-051705-1fd2), and the prefix stays because the two ends of this wire ship on two clocks.
+  // comes back byte for byte. NOBODY COMPARES THE NUMBER, and the prefix is there
+  // because the two ends of this wire ship on two clocks.
   const body = new Uint8Array([1, 2, 3, 0, 255]);
   const numbered = numberMessage(7, body);
   assertEquals(numbered.length, MSG_ID_BYTES + body.length);

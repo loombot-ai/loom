@@ -1,8 +1,7 @@
 // A MERGE MUST NOT REACH A RUNNING HARNESS'S REPLS.
 //
 // The harness is loaded once; every repl is a fresh `deno run` of `js_repl.ts`. Spawned from the file on
-// disk, a repl started after a merge ran the NEW child against the OLD in-memory harness — which is why a
-// wire change had to wait for a loombot restart (97 commits held on `next`, 2026-09-25). `replChild`
+// disk, a repl started after a merge would run the NEW child against the OLD in-memory harness. `replChild`
 // (`loom/repl/repl.ts`) snapshots the child's local graph at harness start and spawns from the copy.
 //
 // The evidence, against a TEMP COPY of the sources (never the real tree): a harness process is started,
@@ -182,11 +181,10 @@ Deno.test("a repl spawned after its source changed on disk runs the code its har
   }
 });
 
-// **THE OS MAY DELETE THE SNAPSHOT UNDER A LONG-LIVED HARNESS** (measured 2026-11-26: macOS `dirhelper`
-// removes temp entries untouched for 3 days, at 03:39 and at boot; a loombot up for 3.5 days lost
-// `repl-child/js_repl.js` and every repl started afterwards died with `Module not found`, while the harness
-// looked healthy). `replChild` must therefore REVALIDATE: a cached path that no longer exists is a copy to
-// take again, not a fault of the installation.
+// **THE OS MAY DELETE THE SNAPSHOT UNDER A LONG-LIVED HARNESS**: macOS `dirhelper` removes temp entries
+// untouched for 3 days, at 03:39 and at boot, and every repl started afterwards dies with `Module not found`
+// while the harness looks healthy. `replChild` must therefore REVALIDATE: a cached path that no longer exists
+// is a copy to take again, not a fault of the installation.
 Deno.test("a snapshot the OS deleted is taken again, not spawned into", async () => {
   const { replChild } = await import("../loom/repl/repl.ts");
   const first = replChild();

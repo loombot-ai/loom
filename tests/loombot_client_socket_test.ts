@@ -195,11 +195,10 @@ Deno.test("client socket: the PICKER's socket is /ws — this machine's own page
       body: JSON.stringify({ text: "a session the machine's own page started" }),
     });
     assertEquals(made.status, 200, await made.clone().text());
-    // AND THE FRAME CARRIES THE ROW THAT MOVED, WITH ITS `rev` (2026-10-22, card
-    // t20261022-t20261023-031657-add6). This assertion used to be the bare word, and the change is the point
-    // of the card: a page answering a name has to read the whole list, so one status flip cost O(N) bytes and
-    // O(N) DOM. What the frame carries now is still nothing a snapshot does not also carry — `Registry.list`
-    // puts the same row, with the same number, in `GET /apis/sessions`.
+    // AND THE FRAME CARRIES THE ROW THAT MOVED, WITH ITS `rev` (card t20261023-031657-add6): a page answering
+    // a bare name has to read the whole list, so one status flip would cost O(N) bytes and O(N) DOM. What the
+    // frame carries is still nothing a snapshot does not also carry — `Registry.list` puts the same row, with
+    // the same number, in `GET /apis/sessions`.
     const frame = await waited as {
       event: string;
       rows: { id: string; rev: number }[];
@@ -266,16 +265,10 @@ Deno.test("client socket: it says what changed, says nothing first, and carries 
       "the socket said something before anything changed",
     );
     // SOMETHING ACTUALLY CHANGES, through the same door a client's own call comes through.
-    // **THE WAITER IS BOUND BEFORE THE CHANGE, AND THAT ORDER IS THE WHOLE FIX (2026-10-18).** The push loop
-    // sends on CHANGE and never repeats itself, so an event that lands while nothing is listening is gone for
-    // good - and no deadline can wait longer for something that will not come. The red this replaces was never
-    // a late tick, and here is the measurement behind that sentence rather than an argument: a replica of this
-    // harness with an event-loop lag canary measured the tick's delivery after a change at 0-38ms at worst -
-    // alone, immediately after this suite's own 106-test batch, and with all eight cores saturated - and an
-    // event-loop lag of at most 49ms over ~450 samples, so the 5s deadline `nextEvent` keeps has ~130x the
-    // margin it needs. The loss was produced deliberately: with a 300ms gap between the change and binding the
-    // next waiter, the stale `onmessage` that `saidSomething` above leaves behind swallowed the event
-    // (stale=1, fresh=0), while the same change with the waiter bound first arrived in 24ms.
+    // **THE WAITER IS BOUND BEFORE THE CHANGE, AND THAT ORDER IS THE WHOLE FIX.** The push loop sends on
+    // CHANGE and never repeats itself, so an event that lands while nothing is listening is gone for good - and
+    // no deadline can wait longer for something that will not come. With a gap between the change and binding
+    // the next waiter, the stale `onmessage` that `saidSomething` above leaves behind swallows the event.
     const waited = nextEvent(socket);
     const made = await fetch("http://" + base + "/apis/sessions", {
       method: "POST",

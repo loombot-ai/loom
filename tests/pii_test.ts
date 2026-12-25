@@ -41,7 +41,7 @@ const exists = async (p: string) => {
 
 Deno.test("pii: the spellings a number is typed in - dash, space and flat - are replaced", () => {
   // THOSE THREE AND NOTHING ELSE: no dotted spelling and no parenthesised phone shape is
-  // generated any more, so a value masks in a `.` or a `(` form only if that is what was typed or an `extra`.
+  // generated, so a value masks in a `.` or a `(` form only if that is what was typed.
   const out = redactText(
     "a 123-456-7890 b 123 456 7890 c 1234567890 d 123.456.7890 e (123) 456-7890 f",
     phone(),
@@ -612,8 +612,8 @@ Deno.test("pii edit: the refusals are addPii's, and none of them writes", () => 
   const gone = editPii("nothing", "anything", "", path);
   assertEquals(gone.code, 2);
   assertStringIncludes(gone.err ?? "", "nothing");
-  // NOTHING LEFT ONCE THE SEPARATORS ARE GONE - THE ONE LITERAL REFUSAL THERE IS NOW: a
-  // SHORT value is refused by neither writer any more, it is stored and not masked (`formsOf`).
+  // NOTHING LEFT ONCE THE SEPARATORS ARE GONE - THE ONE LITERAL REFUSAL THERE IS: a
+  // SHORT value is refused by neither writer, it is stored and not masked (`formsOf`).
   const blank = editPii("sin", "sin", "---", path);
   assertEquals(blank.code, 2);
   assertStringIncludes(blank.err ?? "", "there is no value there");
@@ -635,7 +635,7 @@ Deno.test("pii edit: a SHORT value replaces the value, and is NOT masked", () =>
 });
 
 Deno.test("pii: a list that still carries `extra` is refused, loudly", () => {
-  // `extra` IS DELETED, and `piiRead` refuses a field it does not know: an entry holds name, literal and
+  // `extra` IS NOT A FIELD, and `piiRead` refuses a field it does not know: an entry holds name, literal and
   // agent. A loud refusal beats silently reading a list this code does not understand, and nothing is
   // masked-or-sent in the meantime.
   const path = join(HOME, "extra-refused", ".loom", "pii.json");

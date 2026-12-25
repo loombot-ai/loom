@@ -111,9 +111,9 @@ Deno.test("client: the four states this gate stays silent in, and the one it act
     ...seen(DEAD_CREDENTIAL),
     ...over,
   });
-  // AND THE FIRST OF THESE IS NO LONGER SILENT (card t20261029-044226-1af0): a link that is UP says nothing about
-  // the credential's expiry, and a page that stayed connected was the one page that never asked - it held an
-  // expired lease until a reload. `due` read `seen.phase !== "ready"` and does not any more.
+  // AND THE FIRST OF THESE IS NOT SILENT (card t20261029-044226-1af0): a link that is UP says nothing about the
+  // credential's expiry, and a page that stays connected must still ask, or it holds an expired lease until a
+  // reload.
   assertEquals(
     guard.due(at({ phase: "ready" })),
     true,

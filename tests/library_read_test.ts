@@ -1,13 +1,10 @@
-// The library's LISTINGS, and since card `t20261108-222122-10d2` there is ONE walker behind them:
+// The library's LISTINGS, and there is ONE walker behind them (card `t20261108-222122-10d2`):
 // `subEntries` (loom/library.ts) — a folder per row, `path · name · description · as_of`. The prompt's
 // `### The entries that ship with loom` section renders those rows as bullets, `read(<folder>)` renders
 // them as its `Sub-entries (N):` block, and the public library page renders them under "In this entry".
 //
-// IT USED TO BE TWO FUNCTIONS. `listEntries` answered "what is an entry" one FILE per line for the prompt
-// (and for `tools/library_tree`/`library_plan`), `subEntries` one FOLDER per line for `read(folder)` — two
-// walks, two granularities, and a folder holding both `README.md` and `AGENT.md` was two prompt lines and
-// one row. The test below is the one that would have caught it: it compares the PROMPT'S SECTION with
-// `subEntries`' rows, so a second walk reintroduced on either side reds it.
+// A folder holding both `README.md` and `AGENT.md` is ONE row. The test below compares the PROMPT'S SECTION
+// with `subEntries`' rows, so a second walk on either side reds it.
 //
 // The browse view an agent gets in a repl — `search({ in, depth: 1 })` — is a DIFFERENT shape (`search`'s
 // own, one row per FILE, ranked) and keeps its own test here: what they must agree on is WHO IS AN ENTRY,

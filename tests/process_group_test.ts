@@ -9,11 +9,9 @@
  *   - the teardown ran `ps` ZERO times. Proved with a `ps` on `PATH` that records every call, in a child
  *     process (`fixtures/group_teardown.ts`), and a positive control that a walk DOES reach it.
  *
- * THE CASE THE WALK ITSELF MISSED, measured 2026-12-18 by running this file's fixture against the walk it
- * replaces: repl code that runs `await sh("sleep N >/dev/null 2>&1 & ...")` returns as soon as `sh -c` exits,
- * so the background job is REPARENTED to init before any teardown starts. The walk found nothing under the
- * repl and `repl_stop` and a quit both left the sleep and the server running (`after: true` for both). It is
- * still in the repl's group, so the group kill takes it.
+ * THE CASE A WALK MISSES: repl code that runs `await sh("sleep N >/dev/null 2>&1 & ...")` returns as soon as
+ * `sh -c` exits, so the background job is REPARENTED to init before any teardown starts, and a walk finds
+ * nothing under the repl. It is still in the repl's group, so the group kill takes it.
  *
  * AND THE CASE THE GROUP MISSES, pinned so nobody believes otherwise: a descendant that leaves the group
  * (`setsid`, here a `detached` spawn — the shape of a nested loom) survives the teardown, and is then an

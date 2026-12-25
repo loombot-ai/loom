@@ -22,11 +22,10 @@ const base: SystemStatus = {
 };
 
 Deno.test("status line: thinking is a status, so the row cannot contradict describe()", () => {
-  // "running" answered the lifecycle question and nothing else, so a session 18 minutes into a
-  // provider call looked exactly like one wedged. `thinking` is now a WorkerStatus rather than a
-  // second `activity` axis reported beside it: two vocabularies for one question is what let the row
-  // and `describe()` disagree about the same worker in 18 of 30 combinations, and `executing` is gone
-  // because work of any kind is already `running`.
+  // "running" answers the lifecycle question and nothing else, so a session 18 minutes into a provider
+  // call would look exactly like one wedged. `thinking` is a WorkerStatus rather than a second `activity`
+  // axis reported beside it: two vocabularies for one question let the row and `describe()` disagree about
+  // the same worker. There is no `executing`: work of any kind is `running`.
   assertEquals(
     formatStatus({ ...base, status: "thinking" as const }),
     "  thinking · 1 repl · procs 1/24",

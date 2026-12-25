@@ -4,11 +4,9 @@
  * WHY THIS TEST EXISTS. The relay client's document and the machine's own page are built from the SAME
  * `client/` modules and render markdown with the SAME renderer, and one line of that renderer reads a free
  * global: `client/katex.js` is `typeof katex === "undefined" ? null : katex`. The machine's page declares it
- * (`loombot/page_assets.ts` `BEFORE`: a file of its own, ahead of the page's script). The relay's build did
- * NOT, and nothing said so -- the document was well-formed, its bundle contained `mathInto` and
- * `renderToString`, and every formula arrived on screen as its own LaTeX source. Measured on the DEPLOYED
- * client in a real browser 2026-10-19 (card t20261019-055040-ef88): `.katex` 0, `<math>` 0, the money test
- * this file also guards was accidentally passing for the wrong reason -- the maths was never parsed at all.
+ * (`loombot/page_assets.ts` `BEFORE`: a file of its own, ahead of the page's script). A build that does NOT is
+ * still well-formed, its bundle still contains `mathInto` and `renderToString`, and every formula arrives on
+ * screen as its own LaTeX source.
  *
  * AND IT GUARDS THE SETTINGS VIEW TOO (card t20261019-055724-c662): this build makes ONE document, that
  * document carries the view the model control opens in place of a settings page this edge cannot serve, the
@@ -16,10 +14,9 @@
  * in either the document or the bundle - which is how "the relay client cannot kick loombot's paired devices"
  * is a fact rather than a promise.
  *
- * AND SINCE 2026-10-19 IT GUARDS THE SPLIT ITSELF (card t20261019-050119-d344), which is the largest
- * change this build has had: THE PAGE'S OWN SCRIPT AND SHEET ARE FILES OF THEIR OWN NOW, named by the
- * hash of their bytes, and the document is markup that names them. The document is served `no-cache` and
- * re-fetched on EVERY navigation, so the 247 KB it used to carry was paid on every session switch; the
+ * AND IT GUARDS THE SPLIT ITSELF (card t20261019-050119-d344): THE PAGE'S OWN SCRIPT AND SHEET ARE FILES OF
+ * THEIR OWN, named by the hash of their bytes, and the document is markup that names them. The document is
+ * served `no-cache` and re-fetched on EVERY navigation, so a bundle inside it is paid on every session switch; the
  * two files are served `immutable` for a year (`loom-hq` `apps/loom-relay/assets/_headers`) and are paid
  * for once. What that costs is one place the account's origin may NOT live: a hashed file is cached for a
  * year, so a byte of it that named a deployment's account could never be corrected - the origin is a LINE
@@ -126,9 +123,8 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     "the library is named AFTER the page's own script, which is a module: it would declare nothing",
   );
 
-  // THE STYLESHEET, WHICH IS THE OTHER HALF OF WHAT THE DOCUMENT USED TO CARRY (card
-  // t20261019-050119-d344). It is a LINK and not a `<style>` element: the sheet is a hashed file now, and
-  // the link stands where the element used to.
+  // THE STYLESHEET (card t20261019-050119-d344). It is a LINK and not a `<style>` element: the sheet is a
+  // hashed file.
   const style = built.files.style.product;
   assertStringIncludes(
     doc,
@@ -215,11 +211,9 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     "the document carries the account-origin line more than once, so there is no one slot to fill",
   );
 
-  // AND THERE IS EXACTLY ONE DOCUMENT, WHICH IS THE PAGE THIS BUILD MAKES (2026-10-19, card
-  // t20261019-055724-c662). It used to build three - session, `home` and `settings` - and the edge serves
-  // ONE: `loom-hq` `apps/loom-relay/build.ts` writes `documents.session` to the only document in its asset
-  // directory, and its own test refuses a second `.html` beside it. The two nothing served are GONE, and
-  // what replaced the one that mattered is the settings view below.
+  // AND THERE IS EXACTLY ONE DOCUMENT, WHICH IS THE PAGE THIS BUILD MAKES (card t20261019-055724-c662): the edge
+  // serves ONE - `loom-hq` `apps/loom-relay/build.ts` writes `documents.session` to the only document in its asset
+  // directory, and its own test refuses a second `.html` beside it.
   assertEquals(
     Object.keys(built.documents),
     ["session"],
@@ -228,9 +222,8 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
 
   // **THE SETTINGS PAGE IS IN THIS DOCUMENT, INSIDE THE DRAWER** (2026-11-24): the RELAY CLIENT's `Settings ›` row
   // opens it in place, because this origin has no settings page to walk to (its `/settings` is the URL rule's 404 -
-  // see `apps/loom-relay/tests/relay_migration_test.ts`). It used to be a sheet appended after the scrim
-  // (`#settingsview`, `viewscrim`); it is a full-screen view now, top-level in the body, so it is a SIBLING of the panel
-  // and there is no scrim, no card and no close control anywhere in this build either.
+  // see `apps/loom-relay/tests/relay_migration_test.ts`). It is a full-screen view, top-level in the body, so it is
+  // a SIBLING of the panel and there is no scrim, no card and no close control anywhere in this build.
   assertStringIncludes(
     doc,
     '<div id="settingspage" class="settingspage" hidden>',
@@ -271,14 +264,13 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     !doc.includes("acctrow") && !doc.includes('id="acctline"'),
     "and it carries no press either: a phone cannot make one",
   );
-  // **AND THE SLOT HOLDS THE PHONE'S OWN ROW** (the owner, 2026-11-26): the account's address and the way back to the
-  // servers page - `/`, on the origin this document is served from (2026-11-27: `relay.loombot.ai/` answers
-  // `<title>Your servers - loom</title>`), which is why a phone can no longer be trapped in one machine's panel. It is
-  // the same `.open` as every other row of the drawer and it RESERVES NO LEADING CELL (the owner, 2026-11-27, from his
-  // own screenshot: the address began further right than the `Settings` under it), so the drawer's three words line up
-  // at the row's own padding. WHAT MUST NOT BE IN IT is the local client's row (asserted above): that one is a press on
-  // the MACHINE, and a phone holds neither credential that could authorise one. AND NO MARK LEADS IT (the dot broke the
-  // column AND read grey mid-conversation, when the page arriving is itself the proof that the machine can be reached).
+  // **AND THE SLOT HOLDS THE PHONE'S OWN ROW**: the account's address and the way back to the servers page - `/`,
+  // on the origin this document is served from - so a phone cannot be trapped in one machine's panel. It is the
+  // same `.open` as every other row of the drawer and it RESERVES NO LEADING CELL, so the drawer's three words line
+  // up at the row's own padding. WHAT MUST NOT BE IN IT is the local client's row (asserted above): that one is a
+  // press on the MACHINE, and a phone holds neither credential that could authorise one. AND NO MARK LEADS IT (a
+  // dot breaks the column AND reads grey mid-conversation, when the page arriving is itself the proof that the
+  // machine can be reached).
   assert(
     doc.includes('<a id="acctgo" class="open acctgo" href="/"><span id="acctmail"'),
     "the phone's row does not go to the servers page on its own origin, with no cell in front of it: " +
@@ -292,8 +284,8 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
       doc.includes(">account</span>"),
     "the phone's row has no mark and no word to say before an address arrives",
   );
-  // AND NO SLOT SHIPS AS A TOKEN, which is the state this row was in for a day: the address used to be a hole the
-  // EDGE filled per request, and the edge cannot - it holds no session - so the hole always shipped empty.
+  // AND NO SLOT SHIPS AS A TOKEN: the edge holds no session and cannot fill a hole per request, so a hole
+  // would always ship empty.
   assert(!doc.includes("{{"), "a build-time slot shipped unfilled in the relay client's document");
   // AND THE ADDRESS IS STILL ASKABLE FROM THE BYTES THIS BUILD SHIPS: the one place an email exists is the account
   // service's `GET /apis/servers` (`account_email`), which is what `client/panel.js` asks for with the phone's own
@@ -352,10 +344,8 @@ Deno.test("the relay client: the document names its script, its sheet and KaTeX,
     );
   }
 
-  // AND THE DOCUMENT CARRIES NEITHER OF THEM, which is the whole of what this card changed: a document
-  // with the bundle inside it is the 267,700-byte re-download a session switch used to pay (measured on
-  // the deployed client), and the two files together are 247 KB of what it was. The document is now a
-  // document: markup, the account's line, two file names.
+  // AND THE DOCUMENT CARRIES NEITHER OF THEM: a document with the bundle inside it is a ~268 KB re-download
+  // on every session switch. The document is a document: markup, the account's line, two file names.
   assertEquals(
     doc.includes(script.text),
     false,

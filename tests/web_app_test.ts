@@ -1715,8 +1715,8 @@ Deno.test("a page carried as a frame scrolls its own transcript, and never reads
   };
   const store = new Map<string, string>();
   // THE SHELL: 5000px of history in a window 800px tall, with this page carried as a frame as tall as its
-  // content -- the geometry that USED to make the frame's own reading say "at the bottom" wherever the
-  // reader stood. It changes nothing now, which is the point of loading this page this way.
+  // content -- the geometry that would make the frame's own reading say "at the bottom" wherever the
+  // reader stood. It changes nothing, which is the point of loading this page this way.
   const page = runPage({
     store,
     here: "x",

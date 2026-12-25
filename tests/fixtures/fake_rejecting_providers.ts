@@ -199,7 +199,7 @@ export function fakeConverse(
 }
 
 /**
- * ONE FAKE-AWS WINDOW AT A TIME — ACROSS EVERY ISOLATE OF THE RUN, NOT ONLY THIS ONE (2026-10-09).
+ * ONE FAKE-AWS WINDOW AT A TIME — ACROSS EVERY ISOLATE OF THE RUN, NOT ONLY THIS ONE.
  *
  * `deno test --parallel` gives each test FILE its OWN ISOLATE, and every isolate gets its own copy of this
  * module. A promise chain in a module is therefore one lock PER FILE, which excludes nothing between two
@@ -211,29 +211,16 @@ export function fakeConverse(
  * four reported the SAME `Deno.pid`. Module state is per-file; the pid is per-process; they are not the
  * same thing.
  *
- * MEASURED the same day, two probe files that open a window and sleep 500ms inside it (`DENO_JOBS=2`):
- * B read A's endpoint (`first=…:22 after=…:11`) and A read `undefined` — a half-restored env with no
- * endpoint at all, which is the exact failure this lock was written to prevent, happening WITH the lock in
- * place. Both windows were open at once: one process (pid 40668), two isolates. Both probes went red.
- *
  * SO THE LOCK IS THE FILE SYSTEM — the one thing every isolate of this process shares. It is named for
  * `Deno.pid` because exclusion is needed exactly between the isolates of ONE process (they share ONE
  * environment), so a lock left behind cannot outlive the run that made it, and two `deno test` runs by two
  * agents on this machine do NOT queue behind each other.
  *
- * The rest of the original note still holds, with "ONE environment" being the accurate half:
- * the env this function swaps is every sibling's env for as long as `fn` runs — the same hazard
- * `tests/env_isolation_test.ts` documents for `HOME`, in different variables. Five files call this
- * (`document_cap`, `poisoned_history`,
- * `stream_differential`, `stream_stall`, `bedrock_nonstream`), and two of them overlapping pointed the SDK
- * at each other's server, or at a half-restored env with no endpoint at all.
- *
- * Measured on `main`, 2026-09-29, before this lock: the full fast lane was GREEN in 10s, while the
- * 37-file subset the deleted `lanes.ts calibrate` ran was RED in 57s — `stream_differential` and
- * `document_cap` failing, and `bedrock failed — attempt 10/10` retry storms against an endpoint that
- * belonged to another file. Green as a whole and red as a subset, because which files overlap depends on
- * the grouping. Selection is by IMPACT now (`tools/test_changed.ts`), which puts a DIFFERENT set in one
- * process on every run — so the rule below matters more than it did when the grouping was fixed.
+ * The env this function swaps is every sibling's env for as long as `fn` runs — the same hazard
+ * `tests/env_isolation_test.ts` documents for `HOME`, in different variables: two overlapping windows point
+ * the SDK at each other's server, or at a half-restored env with no endpoint at all. Selection is by IMPACT
+ * (`tools/test_changed.ts`), which puts a different set of files in one process on every run, so which
+ * files overlap changes from run to run.
  *
  * **A lock and not the `HOME` cure.** The rule for `HOME` is "never swap it in-process; hand the code
  * under test its home", because there is a seam to hand it through. There is none here: `BedrockProvider`
@@ -242,13 +229,11 @@ export function fakeConverse(
  * environment. Serialising the windows keeps that fidelity and removes the race; the alternative is an
  * endpoint seam on the provider that exists only for tests.
  *
- * The cost is that these five files' AWS tests no longer overlap each other. They overlapped badly
- * anyway: serialised is FASTER than the retry storms racing produced.
+ * The cost is that these files' AWS tests do not overlap each other.
  *
- * **THE IMPLEMENTATION IS `tests/fixtures/env_window.ts`** (2026-10-17): the same ONE DIRECTORY, created
- * atomically and named for the PROCESS, that this file measured on 2026-10-09 — lifted there because a
- * second variable family needed the same exclusion and two implementations would drift. The resource name
- * is `aws`, so the lock is still `$TMPDIR/loom-aws-window-<pid>`; the chain below is still this file's own.
+ * **THE IMPLEMENTATION IS `tests/fixtures/env_window.ts`**: ONE DIRECTORY, created atomically and named for
+ * the PROCESS, shared with a second variable family that needs the same exclusion. The resource name is
+ * `aws`, so the lock is `$TMPDIR/loom-aws-window-<pid>`; the chain below is this file's own.
  */
 let awsEnvWindow: Promise<unknown> = Promise.resolve();
 
@@ -306,11 +291,9 @@ if (Deno.env.get("AWS_ENDPOINT_URL_BEDROCK_RUNTIME") === undefined) {
 /**
  * A local server AS A TARGET, for a caller that can be TOLD where to point (`AwsTarget`).
  *
- * What `withFakeAws` used to be for, and what a Bedrock test should never have needed: nine
- * process-global variables swapped to aim ONE call at its own server. An argument cannot race a sibling
- * file, cannot be restored early, and survives `discardClient()` — the rebuild takes the provider's
- * target, not the environment. `tests/bedrock_target_test.ts` is the seam's own test;
- * `tests/tool_meta_wire_test.ts` has used this shape since the seam landed.
+ * An argument instead of nine process-global variables swapped to aim ONE call at its own server: it cannot
+ * race a sibling file, cannot be restored early, and survives `discardClient()` — the rebuild takes the
+ * provider's target, not the environment. `tests/bedrock_target_test.ts` is the seam's own test.
  */
 export function awsTarget(url: string, region = "us-west-2") {
   return {
@@ -432,8 +415,8 @@ export const OPENAI = {
    * — so nothing in `openAIRejection` located it and the session was unrecoverable, because the picture
    * rides in the history and every later request was refused the same way.
    *
-   * The SENDER half is fixed (`blocks.ts` sends an MPO as its first frame), so this sentence no longer
-   * comes out of that photo. It is kept here because the SHAPE is the class: an endpoint refusing an
+   * `blocks.ts` sends an MPO as its first frame, so this sentence does not come out of that photo. It is
+   * kept here because the SHAPE is the class: an endpoint refusing an
    * attachment for a reason it does not locate. This file's `fakeOpenAI` sends it for any request that
    * carries an `image_url` part, which is what makes the fallback (`rejection.ts` `unlocatedCulprit`)
    * testable end to end.

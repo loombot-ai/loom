@@ -25,8 +25,8 @@ const T = "abc123abc123abc123abc123abc123ab";
 /**
  * The Set-Cookie a loombot plants: the shared prefix, THIS INSTANCE'S hash, and the session format.
  *
- * A pattern rather than the literal `loom_session=v1.` this file used to assert, because the name carries a
- * hash of the scope since 2026-09-23 (loombot/auth.ts `cookieName`) and these servers each have their own temp
+ * A pattern rather than a literal `loom_session=v1.`, because the name carries a hash of the scope
+ * (loombot/auth.ts `cookieName`) and these servers each have their own temp
  * scope. The shape is what matters here — that it is a session and not the token — and the exact name is
  * covered by the instance-isolation test in tests/loombot_scope_test.ts.
  */
@@ -193,11 +193,10 @@ Deno.test("pairing: GET /pairing is reachable without auth, and it is the only d
       /prefers-color-scheme:\s*light/.test(r.body),
       "the page carries the light override, so it is not a dark-only door",
     );
-    // **THE PAGE MAKES ITS OWN KEY, SO IT CARRIES A SCRIPT** (2026-10-05). It used to have none, and that was
-    // right while a code bought a session: a form that posts is the whole interaction. It cannot be right now —
-    // the credential is a PRIVATE KEY that must never leave the device, so the page generates it and sends only
-    // the public half. What replaces "no script" is that the script is INLINE: a `/pairing.js` would be a SECOND
-    // thing reachable without a session, and the one-prefix rule is worth more than a readable file.
+    // **THE PAGE MAKES ITS OWN KEY, SO IT CARRIES A SCRIPT**: the credential is a PRIVATE KEY that must never
+    // leave the device, so the page generates it and sends only the public half. The script is INLINE: a
+    // `/pairing.js` would be a SECOND thing reachable without a session, and the one-prefix rule is worth more
+    // than a readable file.
     assertStringIncludes(r.body, '<script type="module">');
     assert(
       !/<script[^>]*\ssrc=/.test(r.body),
@@ -523,12 +522,12 @@ Deno.test("pairing: the NAME check reaches the APP socket — an undeclared Host
     // branch's own 401, which is what "a route added later cannot forget it" has to mean.
     const bare = await speak(ask("evil.com", base));
     assertEquals(bare.status, 403, bare.head);
-    // **AND THIS IS THE ONE SHAPE THE CHECK REFUSES THAT THE APP SOCKET USED TO ADMIT**: a `Host` the
-    // operator DECLARED, beside an `Origin` naming a site nobody declared. A page served from its own
-    // origin that dials loombot itself - rather than through its own `location.host`, which is what
-    // `appPageSnippet` tells it to derive the socket from - IS this shape, and the way in is the one the
-    // refusal names: declare that name with `--public-host`. Measured here rather than reasoned about,
-    // because a valid token is not a name check and the two are now decided in that order.
+    // **AND THIS IS THE SHAPE THE CHECK REFUSES**: a `Host` the operator DECLARED, beside an `Origin` naming a
+    // site nobody declared. A page served from its own origin that dials loombot itself - rather than through
+    // its own `location.host`, which is what `appPageSnippet` tells it to derive the socket from - IS this
+    // shape, and the way in is the one the refusal names: declare that name with `--public-host`. Measured here
+    // rather than reasoned about, because a valid token is not a name check and the two are decided in that
+    // order.
     const published = await speak(
       ask("loom.test", base + "?player=" + app.player, "https://published.example"),
     );

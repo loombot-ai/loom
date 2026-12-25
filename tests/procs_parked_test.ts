@@ -2,10 +2,9 @@
  * `procs_parked`: the metadata line says WHY a nearly-spent process budget is nearly spent.
  *
  * Two tests here are the card's, and they are a PAIR on purpose — each one is the other's regression:
- * one goes red if the field creeps onto a healthy result (the per-exec cost the old decision refused),
+ * one goes red if the field creeps onto a healthy result (a per-exec cost on every normal result),
  * and one goes red if it silently disappears below the threshold (the diagnostic nobody would notice
- * missing until the night it was needed, which is how it got built: card t20261022-045021-eaaf,
- * `procs_free: 0` for hours while twenty-one finished agents held slots at 97-99% context).
+ * missing until the night it was needed).
  *
  * The rest is arithmetic on plain numbers rather than spawned processes, deliberately: the thing worth
  * pinning is the RULE — which of five kinds of quiet count and which do not — and a test that spawned a
@@ -33,7 +32,7 @@ function claim(over: Partial<ParkedClaim> = {}): ParkedClaim {
 }
 
 Deno.test("procs_parked: a HEALTHY result carries no such field, and pays nothing for its absence", async () => {
-  // The cost half of the old decision, and the reason it was a threshold: this is every result in a
+  // The cost half, and the reason the field has a threshold: this is every result in a
   // normal run. `procBudget: 8` with one repl leaves 7 free, well clear of the threshold.
   const { result } = await run([js("return 1"), { final: "done" }], { procBudget: 8 });
   const lines = metas(result.transcript);

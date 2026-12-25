@@ -275,8 +275,7 @@ function traceService(o: { put?: { status: number; body: unknown } } = {}) {
         : new Uint8Array();
       seen.push({ method: req.method, path: url.pathname, auth, bytes });
       if (req.method === "PUT") {
-        // A STORE THAT REFUSES: the four routes used to answer in every test, so nothing in this file
-        // had ever produced a refusal. The PUT is RECORDED above either way, which is what makes
+        // A STORE THAT REFUSES. The PUT is RECORDED above either way, which is what makes
         // "refused" distinguishable from "never asked".
         if (o.put) return json(o.put.body, o.put.status);
         objects.set(key, bytes);
@@ -714,7 +713,7 @@ Deno.test({
   },
 });
 
-// ── THE FOUR LOOM-SIDE GAPS OF `t20261018-222415-fb7e` (2026-10-19) ──────────────────────────────────
+// ── THE FOUR LOOM-SIDE GAPS OF `t20261018-222415-fb7e` ───────────────────────────────────────────────
 //
 // The chain test above proves ONE thing end to end: a compaction's archive, in a run folder, arrives as
 // the byte range the account recorded. Everything below it is the half that test does not reach, and each
@@ -728,8 +727,7 @@ Deno.test({
 //   2. THE SECOND COMPACTION, and the DEGRADED PATH. One run past the threshold twice must write TWO
 //      objects, never one overwriting the other, each the range the account recorded — and a compaction
 //      whose summary never arrives must still store the archive it wrote first (`agent.ts #compact`).
-//   3. THE FAILURE PATHS. Nothing in this file used to reach one: the service always answered. Three
-//      cases — a 500 with a body, a 403 with the route's own code, and a socket that refuses — each
+//   3. THE FAILURE PATHS. Three cases — a 500 with a body, a 403 with the route's own code, and a socket that refuses — each
 //      asserted on the outcome, on the run surviving it, and on the line the trigger wrote.
 //   4. CRITERION 5's MACHINE HALF. A revoke must stop the NEXT real compaction (no sink at all, not a
 //      refusing one), keep the record's time, and not resurrect what the user deleted. The test's own
@@ -1274,8 +1272,7 @@ Deno.test({
       const first = await drive(m, { provider: new ScriptedProvider(turns(6, "one") as never) });
       assert(first.rollout.root!.compactions >= 1, "the first run never reached the trigger");
       // THE STORE HOLDS THE ARCHIVE AND THE AGENT'S OWN TRACE: the run's end captured the live trace under
-      // its own key, which is the seam this card adds — so the archive is not the only object in there
-      // any more, and a test that said "everything is empty" would be testing the old world.
+      // its own key, so the archive is not the only object in there.
       const traceStored = storedRouteKey(m.workdir, m.run, "root/trace/trace.jsonl");
       assertEquals(putsSeen(service).sort(), withNameKey([stored, traceStored]));
       assert(
@@ -1918,10 +1915,10 @@ Deno.test({
 
 // ── THE SESSION'S NAME OBJECT (card t20261109-012204-e702) ─────────────────────────────────────────────
 //
-// THE GAP, MEASURED 2026-11-08: the transcripts page reads a session's name from the session-level object
+// The transcripts page reads a session's name from the session-level object
 // `<owner>/[<machine>/]<session>/session.json` — the file `loom/sessions.ts` `NAME_FILE` writes, and the
-// panel's FIRST source, so a RENAMED session's words live only there — and NOTHING uploaded it. The live
-// store held 15 segment keys and zero session-level objects, so every real row said `(unnamed)`.
+// panel's FIRST source, so a RENAMED session's words live only there — so it is uploaded, or every row
+// says `(unnamed)`.
 //
 // THE KEY IS THE PAGE'S OWN, and the level the page leaves OPTIONAL is OMITTED here rather than guessed at:
 // `<owner>/<session>/session.json`, three whole components. `machine` exists on the read side for keys that
@@ -2057,8 +2054,8 @@ Deno.test({
     const service = traceService();
     try {
       // NO `session.json` AND NOTHING SAID: a session created and never typed into, with the empty
-      // `conversation.jsonl` `machine()` writes. The row this leaves used to read `(unnamed)`, which was a
-      // claim about OUR bookkeeping — nothing had been stored — rather than about the session.
+      // `conversation.jsonl` `machine()` writes. The row this leaves must not read `(unnamed)`, which is a
+      // claim about OUR bookkeeping rather than about the session.
       const m = await machine({ origin: service.url });
       await drive(m, { provider: new ScriptedProvider([{ final: "done" }] as never) });
       const keys = [...service.objects.keys()].filter((k) => k.endsWith("/session.json"));
@@ -2068,7 +2065,7 @@ Deno.test({
         "the label did not arrive",
       );
       const stored = JSON.parse(new TextDecoder().decode(service.objects.get(keys[0])!));
-      // THE LABEL SAYS WHAT THE SESSION IS, and it is not the page's fallback: `(unnamed)` must stop being
+      // THE LABEL SAYS WHAT THE SESSION IS, and it is not the page's fallback: `(unnamed)` must not be
       // a claim about a session that simply has nothing in it.
       assertEquals(stored.name, UNSPOKEN_LABEL);
       assert(stored.name !== "(unnamed)", "the row still reads as a defect in our bookkeeping");

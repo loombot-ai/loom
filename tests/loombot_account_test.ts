@@ -558,18 +558,6 @@ Deno.test("account: a write that FAILS does not lose the old credential - the ma
   });
 });
 
-// DELETED 2026-10-18 (card t20261018-222852-14a1): "two stacks in one HOME, one lease slot per workdir"
-// pinned two credentials SITTING SIDE BY SIDE in `~/.loom/accounts`. A workdir holds ONE credential file now
-// (`<scope>/.loom/account.json`), so the two cannot coexist and the test's premise is gone - not its subject:
-// the one-slot lease consequence it also pinned is asserted in tests/loombot_account_panel_test.ts.
-
-// DELETED 2026-10-18 (card t20261018-222852-14a1): "a dev sign-in and renewal leave the prod credential
-// byte-identical" pinned that a sign-in for one origin leaves another origin's credential untouched BY
-// EXISTENCE. THAT IS A CONSEQUENCE OF THE NEW SHAPE AND NOT A REGRESSION: with one credential file per
-// workdir, the file a sign-in writes IS that workdir's one slot, so a dev sign-in replaces whatever it held -
-// the same consequence the lease already has, and the reason `forgetAccount` is guarded by the origin recorded
-// inside the file. Repairing this test would mean re-asserting a property the design deliberately gave up.
-
 // NOTHING OUTSIDE THE WORKDIR IS READ (card t20261018-222852-14a1): the relay section and the lease took the
 // same hard cut, so there is no fallback slot to adopt and a workdir with no `.loom/account.json` reads as
 // not signed in.
@@ -578,8 +566,8 @@ Deno.test("account: the config's lease slot is REFUSED at parse time, and the wo
   await withHome(async (home) => {
     const scope = await scratchDir("loom-account-legacy-lease-");
     try {
-      // A BY-HAND MACHINE, AS IT USED TO BE: somebody issued a lease and pasted it into the config. NOTHING
-      // READ IT AFTER 2026-10-18 - the lease is the workdir's own file, or it does not exist.
+      // A BY-HAND MACHINE: somebody issued a lease and pasted it into the config. The lease is the workdir's
+      // own file, or it does not exist.
       const path = writeConfig(
         { providers: {}, relay: { url: RELAY_URL, deviceKey: KEY } },
         { home },
@@ -587,8 +575,8 @@ Deno.test("account: the config's lease slot is REFUSED at parse time, and the wo
       const raw = JSON.parse(await Deno.readTextFile(path));
       raw.relay.lease = "loom-lease.v1.hand.x";
       await Deno.writeTextFile(path, JSON.stringify(raw, null, 2) + "\n");
-      // AND SINCE 2026-11-04 IT IS NOT A FIELD: the hand-pasted lease is refused where it is written, naming
-      // the file and the fields the section takes, rather than sitting in a file looking like a source.
+      // AND IT IS NOT A FIELD: a hand-pasted lease is refused where it is written, naming the file and the
+      // fields the section takes, rather than sitting in a file looking like a source.
       assertThrows(
         () => readConfig({ home }),
         ConfigError,
@@ -616,12 +604,10 @@ Deno.test("account: the config's lease slot is REFUSED at parse time, and the wo
 /**
  * THE CLI'S OWN ARGUMENT HANDLING: THE VERB IS ARGUMENT 0, AND EVERY REFUSAL NAMES THE ARGUMENT IT READ.
  *
- * This replaces a test that spawned `not-a-verb`, asserted the exit code was 1 and that the usage line
- * mentioned `ACCOUNT_ORIGIN` - and passed. `Deno.args` does not carry the script name, and the CLI read its
- * verb from argument 1, so `deno run -A loombot/account.ts`, `... not-a-verb` and `... login --name box` (the
- * spelling `account.ts`'s own header documents) printed the SAME error, byte for byte: that test asserted the
- * prefix all three shared and could not tell them apart. (Personal library,
- * `a-refusal-test-cannot-name-its-branch`.)
+ * `Deno.args` does not carry the script name, so a CLI that read its verb from argument 1 would print the SAME
+ * error, byte for byte, for `deno run -A loombot/account.ts`, `... not-a-verb` and `... login --name box` (the
+ * spelling `account.ts`'s own header documents), and a test asserting the prefix all three share could not
+ * tell them apart.
  *
  * SO EACH CASE HERE IS A DIFFERENT SENTENCE, and the assertion IS the distinction. The three faults are "no
  * verb", "a word that is not a verb", and "the verb was at the wrong index" - and the fourth case is the

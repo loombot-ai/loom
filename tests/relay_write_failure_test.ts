@@ -1,9 +1,8 @@
 /**
- * A WRITE THAT FAILS MUST TEACH THE LINK SOMETHING (2026-11-11).
+ * A WRITE THAT FAILS MUST TEACH THE LINK SOMETHING.
  *
- * THE DEFECT, measured 2026-11-11: an unguarded `ws.send` that threw exited the daemon, with every agent on it.
- * `sayState` runs inside every push (`loombot/routes.ts` `nudge` → `stateTick` → `sendState`), where a
- * throw abandons the rest of that push.
+ * An unguarded `ws.send` that throws exits the daemon, with every agent on it. `sayState` runs inside every
+ * push (`loombot/routes.ts` `nudge` → `stateTick` → `sendState`), where a throw abandons the rest of that push.
  *
  * THE FIX IS AT THE SEAM AND NOT IN THE TICK, because the tick is not where the fact is known: only the
  * transport can say whether the bytes went out. So `RelayConnection.send` ANSWERS, `connectionFor` is what

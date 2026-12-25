@@ -60,7 +60,7 @@ Deno.test("relay: a workdir's address and key round-trip through its own relay f
       writeRelaySection(path, { url: URL, deviceKey: KEY });
       assertEquals(readRelaySection(path), { url: URL, deviceKey: KEY });
       assertEquals(relayConfigOf({ scope }), { url: URL, deviceKey: KEY });
-      // THE MACHINE FILE IS NOT A SOURCE ANY MORE: a section there is read by nothing - not even when the
+      // THE MACHINE FILE IS NOT A SOURCE: a section there is read by nothing - not even when the
       // workdir has no file of its own (the next test pins that half).
       writeConfig({ providers: {}, relay: { url: URL, deviceKey: KEY } }, { home });
       assertEquals(
@@ -111,10 +111,8 @@ Deno.test("relay: a workdir that is not registered with one has no relay to dial
 });
 
 /**
- * THE `lease` SLOT IS NOT A FIELD OF THIS SECTION ANY MORE (2026-11-04). It was the machine's one
- * entitlement slot; `loombot/account.ts` `readLease` stopped falling back to it on 2026-10-18, and the parser
- * went on ACCEPTING it - a field a person could paste a lease into and believe. It is refused now as an
- * unknown field, BY NAME, with the two fields the section does take. Absence is still the normal state: a
+ * A `lease` IS NOT A FIELD OF THIS SECTION: it is refused as an unknown field, BY NAME, with the two fields the
+ * section does take - a field a person could paste a lease into and believe. Absence is the normal state: a
  * machine with no subscription relays nothing and says nothing.
  */
 Deno.test("relay: a `lease` in the section is REFUSED by name, and the section is url + deviceKey", () => {
@@ -309,8 +307,8 @@ Deno.test("relay: a credential written under an old mount is repaired, and the d
     await Deno.mkdir(join(scope, ".loom"), { recursive: true });
     await Deno.writeTextFile(path, stale);
     // WHAT IS WRONG WITH IT IS INVISIBLE TO THE READER THAT ASSUMES TODAY'S MOUNT: `deviceIdInUrl` sees no
-    // device at all in a `/d/<id>/device` path, which is why the old repair (`named === id`) handed the file
-    // back unchanged and the machine kept dialling a 404.
+    // device at all in a `/d/<id>/device` path, so a repair keyed on it (`named === id`) would hand the file
+    // back unchanged and the machine would keep dialling a 404.
     assertEquals(
       deviceIdInUrl("wss://relay.loombot.dev/d/" + id + "/device"),
       null,

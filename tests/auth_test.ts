@@ -204,7 +204,7 @@ Deno.test("auth: the SOCKET upgrade is guarded, not just the page", async () => 
       assertEquals(res.status, 401, `${p} must refuse an unauthenticated request`);
     }
     // And the same paths WITH the token are not 401 — otherwise a guard that refuses everything would pass.
-    // The COOKIE is the credential now; `?token=` is gone from the product (see the query-string test above).
+    // The COOKIE is the credential (see the query-string test above).
     const ok = await fetch(`http://127.0.0.1:${port}/apis/sessions`, {
       headers: { cookie: await sessionCookie(SCOPE) },
     });

@@ -214,9 +214,8 @@ async function exitWithin(child: Deno.ChildProcess, ms: number): Promise<number 
 
 /**
  * Is this pid still a process? THE KERNEL ANSWERS ABOUT ONE PID (signal 0, which a zombie answers too); `ps`
- * asks a table that can fail (2026-11-09: this assertion red inside the suite - "the child the turn spawned
- * is not running" - while the child was running, because `ps` printed nothing under the suite's own
- * concurrency). The `ps` fallback that used to follow could only turn a dead pid into "alive", so it went.
+ * asks a table that can fail, and under the suite's own concurrency it can print nothing while the child is
+ * running. A `ps` fallback could only turn a dead pid into "alive".
  */
 function alive(pid: number): Promise<boolean> {
   return Promise.resolve(pidAlive(pid)); // a promise, so the call sites keep their shape
@@ -579,29 +578,20 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and not in a 
   panel.daemonBind();
   const item = () => byId.get("provdaemon")!.children.find((b) => b.textContent === "Stop loom");
   assert(item(), "the settings page's own box carries the daemon's control");
-  // **AND IT IS THE PAGE'S OWN DESTRUCTIVE CLASS** (2026-11-28): `act danger` was the DRAWER's button primitive
-  // wearing a colour, which is a class no role in `test/browser-test/role_gate.ts` is found by - so the one
-  // destructive press on the page was the one the per-role gate did not measure. `.blockdel` is the same family
-  // as .modeldel / .piirowdel / .devrowdel.
-  // **THE PRESS IS THE PRODUCT'S** (2026-12-03): `.blockdel` was a fourth name for a destructive press, and the
-  // vocabulary's pair is what a role finds now - the same one the model, value and device rows wear.
+  // **AND IT IS THE PAGE'S OWN DESTRUCTIVE CLASS**: the vocabulary's pair is what a role in
+  // `test/browser-test/role_gate.ts` finds - the same one the model, value and device rows wear.
   assertEquals(
     item()!.className,
     "blockaction danger",
     "and wears the page's destructive class, so a role can find it",
   );
   assertEquals(item()!.getAttribute("data-focus"), "loombot close", "and its focus key");
-  // **AND IT IS TEXT, NOT A BOX** (the owner, 2026-11-26: the page has exactly ONE boxed control and it is the
-  // form's submit). It was hollow before this - no background, a red label and a red border - and the border is the
-  // part that went, because a border is what made it look like the page's primary action beside Save. What this
-  // test pins is the FACT rather than the sentence: no background, no border, the danger ink.
-  // **AND IT IS TEXT, NOT A BOX** (the owner, 2026-11-26: the page has exactly ONE boxed control and it is the
-  // form's submit). The FACT is pinned rather than the sentence: the vocabulary's press has no fill and no border,
-  // and its danger ink is the theme's.
-  // **THE PRESS IS THE VOCABULARY** (2026-12-05): `.blockaction` is a product block, so it is in product.css.
+  // **AND IT IS TEXT, NOT A BOX**: the page has exactly ONE boxed control and it is the form's submit. The FACT
+  // is pinned rather than the sentence: the vocabulary's press has no fill and no border, and its danger ink is
+  // the theme's. `.blockaction` is a product block, so it is in product.css.
   const at = SHEET_TEXT.product.indexOf(".blockaction {");
   const pressRule = SHEET_TEXT.product.slice(at, SHEET_TEXT.product.indexOf("}", at));
-  // **A RULE IS ITS DECLARATIONS, NOT ONE SPELLING OF THE WHITESPACE** (2026-12-03): the sheet is a CSS FILE now.
+  // **A RULE IS ITS DECLARATIONS, NOT ONE SPELLING OF THE WHITESPACE**: the sheet is a CSS FILE.
   const flat = pressRule.replace(/\s+/g, "");
   assertStringIncludes(minified(flat), "background:none", "no fill");
   assertStringIncludes(
@@ -615,8 +605,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and not in a 
     "in the theme danger ink",
   );
 
-  // AND THE SESSION'S ⋯ SHEET NO LONGER CARRIES IT: Interrupt is still its first item, and Stop loom is
-  // nowhere in it. That absence is the change, so it is asserted rather than assumed.
+  // AND THE SESSION'S ⋯ SHEET HOLDS THE SESSION'S OWN VERBS: Interrupt first, and no Stop loom.
   panel.drawPanel([{
     id: "api",
     path: "/w",
@@ -629,9 +618,8 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and not in a 
     running: true,
     status: "idle",
   }], "api");
-  // **THE STRIP IS `.blockacts` NOW** (2026-11-30): `client/row.js` draws a session row and names its parts
-  // `.blockname`, `.blockbody` and `.blockacts`, so this reads the class the component writes rather than the one the
-  // panel used to write inline.
+  // **THE STRIP IS `.blockacts`**: `client/row.js` draws a session row and names its parts `.blockname`,
+  // `.blockbody` and `.blockacts`, so this reads the class the component writes.
   const acts = () =>
     byId.get("wslist")!.children[0].children.find((ch) =>
       ch.className.split(" ")[0] === "blockacts"
@@ -651,7 +639,7 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and not in a 
   assertEquals(
     labels.indexOf("Stop loom"),
     -1,
-    "the per-session sheet is left with the session's own verbs: " + JSON.stringify(labels),
+    "the per-session sheet holds the session's own verbs: " + JSON.stringify(labels),
   );
   assertEquals(
     labels[0],
@@ -661,17 +649,14 @@ Deno.test("close: the item is in the SETTINGS sheet on every page, and not in a 
 
   // PRESS IT: it ASKS FIRST - IN THE PAGE'S ONE CARD, not in a system dialog (2026-11-28).
   //
-  // **`window.confirm()` WAS THE OTHER SHAPE ON THIS PAGE** (2026-11-28): an OS dialog, in the browser's own
-  // type, over a page whose every other destructive press - delete a session, delete a value, revoke a device,
-  // revoke every device - asks in the card `dialogConfirm` builds. The card is also the only one of the two that
-  // keeps the question up while the answer is written up, so a refusal can stay in it.
+  // **NOT `window.confirm()`**: every other destructive press on this page - delete a session, delete a value,
+  // revoke a device, revoke every device - asks in the card `dialogConfirm` builds, and the card keeps the
+  // question up while the answer is written up, so a refusal can stay in it.
   //
-  // AND IT NAMES WHAT DIES IN THE PRODUCT'S WORDS (2026-11-06, card t20261106-071225-ebf0): the press is
-  // `Stop loom` now and the confirmation said "every repl and the globals in it, every worker it started ...
-  // this same URL", which are the runtime's words and a route's word on a page a customer reads. What a person
-  // is about to lose is their sessions, the jobs those sessions started, and a turn that is mid-flight - and
-  // where they come back is an address. WOULD BREAK: the question losing what dies, or keeping "repl"/"worker"
-  // out of the served string (the words are internal, and `tests/loombot_page_assets_test.ts` reads the bytes).
+  // AND IT NAMES WHAT DIES IN THE PRODUCT'S WORDS (card t20261106-071225-ebf0): what a person is about to lose
+  // is their sessions, the jobs those sessions started, and a turn that is mid-flight - and where they come
+  // back is an address. WOULD BREAK: the question losing what dies, or keeping "repl"/"worker" out of the
+  // served string (the words are internal, and `tests/loombot_page_assets_test.ts` reads the bytes).
   const close = item()!;
   assertEquals(asked, [], "nothing is asked before the press");
   close.onclick!(PRESS);

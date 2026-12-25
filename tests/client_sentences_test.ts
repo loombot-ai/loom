@@ -84,11 +84,9 @@ async function source(name: string): Promise<string> {
 
 Deno.test("THE RELAY'S OWN WORDS REACH THE PERSON - verbatim, off the close they came on (R11)", async () => {
   const p = await page();
-  // THE ONE CLOSE THAT IS SAID IS A PERSON'S PRESS (2026-11-03, card t20261103-162746-54c1): `DISCONNECTED_CLOSE`
-  // (4007), the account page disconnecting THIS tab. It used to share this branch with a 1008 - the sentence
-  // "the device ended this session", which a third tab got for a machine that had merely run out of room - and
-  // that code and that sentence are deleted, so the words this page can reach the screen with are the relay's
-  // and there is exactly one of them.
+  // THE ONE CLOSE THAT IS SAID IS A PERSON'S PRESS (card t20261103-162746-54c1): `DISCONNECTED_CLOSE` (4007), the
+  // account page disconnecting THIS tab. The words this page can reach the screen with are the relay's, and
+  // there is exactly one of them.
   const said = "your account page disconnected this tab";
   const refused: Status = {
     phase: "waiting",
@@ -101,7 +99,7 @@ Deno.test("THE RELAY'S OWN WORDS REACH THE PERSON - verbatim, off the close they
   assertEquals(p.closeStep(refused), "say", "a close put in the relay's own words is not said");
   const plan = p.closeAct(refused);
   // VERBATIM: nothing added, nothing shortened, and in particular no reason word appended (contrast the absent
-  // machine's line, which is the account's own `no-machine` branch and no longer rides the prose).
+  // machine's line, which is the account's own `no-machine` branch and does not ride the prose).
   assertEquals(plan.say.why, said, "the relay's sentence is not the one a person is shown");
   assertEquals(plan.say.ok, false, "a press was announced as success");
   // AND THE PRESS IS THE MESSAGE: no door back to the account page (the person was just there), and the one
@@ -304,8 +302,7 @@ Deno.test("#status stops claiming it is connecting once the page has said why it
     "nothing assembles the status row's explanation from its two sources",
   );
   assert(
-    // AND IT IS ASKED FOR IN EVERY LINK STATE (2026-12-18): `connecting…` is the one that owes an explanation, and
-    // this line used to blank the title for exactly that state.
+    // AND IT IS ASKED FOR IN EVERY LINK STATE (2026-12-18): `connecting…` is the one that owes an explanation.
     // AND A READY PAGE HAS NONE (2026-12-18): the counts explain a page that is waiting, not one that is working.
     /linkTitle = platform\.linkReady\(\) \? "" : platform\.linkDetail\(\)/.test(conversation),
     "the link's counts no longer reach the hover",

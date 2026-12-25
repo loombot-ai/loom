@@ -516,10 +516,10 @@ Deno.test("notices: the frame the page is pushed carries the notice and the reas
     );
     const frame = frames.find((fr) => fr.stalled);
     assertStringIncludes(frame.stalled.text, "5 documents in a request");
-    // AND THE FRAME CARRIES NO STATE WORD AT ALL ANY MORE (card t20261104-060017-0253): `busy` and `status` left
-    // it for the control frame, which is why a turn that only moved a state stopped re-sending a transcript. What
-    // is left of the stall here is the CONTENT of it - the notice and its words - and the state is a frame of its
-    // own, asserted beside this one.
+    // AND THE CONTENT FRAME CARRIES NO STATE WORD (card t20261104-060017-0253): `busy` and `status` are the
+    // control frame's, so a turn that only moves a state does not re-send a transcript. What is here of the
+    // stall is the CONTENT of it - the notice and its words - and the state is a frame of its own, asserted
+    // beside this one.
     assertEquals("busy" in frame, false, "the content frame carries no state");
     assertEquals("status" in frame, false, "not the root's word either");
     // AND NO STATE FRAME, because this socket opened AFTER the stall: the first observation of a state is a
@@ -606,12 +606,10 @@ Deno.test("notices: an INTERRUPT is the same class — on the page as loom's, an
 });
 
 Deno.test("notices: a notice from BEFORE A COMPACTION is neither the current state nor the last item", async () => {
-  // THE 2026-09-28 REPORT. The page said, last on the log and in the status row, 'interrupted by you
-  // before that turn finished... 9:09:27 AM' and 'parked — interrupted by you · 47h ago' over a root that
-  // was working. The record was real and two days old: `tests/fixtures/notices-stale-20260926.jsonl` is
-  // the live file, verbatim — {at: Sep 26 09:09:27 PDT, after: 489}. The anchor was a transcript INDEX, and
-  // the root had compacted twice since, so 489 was 'at or past the end' of a far shorter live transcript.
-  // Here the transcript is three messages: the same shape a transcript-INDEX anchor misreads.
+  // A NOTICE ANCHORED BY TRANSCRIPT INDEX GOES STALE. `tests/fixtures/notices-stale-20260926.jsonl` is a real
+  // notice file, verbatim — {at: Sep 26 09:09:27 PDT, after: 489}. After two compactions an index of 489 is 'at
+  // or past the end' of a far shorter live transcript, so an index anchor draws a two-day-old 'interrupted by
+  // you' last, over a root that is working. Here the transcript is three messages: the same shape.
   //
   // MUTANTS: make `newestAt` return 0 (the comparison ignores the messages' times) — stalled is claimed;
   // make `withNotices` append every notice at the end — the old notice is drawn last.

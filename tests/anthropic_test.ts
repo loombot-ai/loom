@@ -774,9 +774,9 @@ Deno.test("auth: a 401 names ANTHROPIC_API_KEY and is not retried", async () => 
 });
 
 Deno.test("factory: anthropic:MODEL reads the ANTHROPIC_API_KEY pii entry and sends it; with none it is built and sends none", async () => {
-  // **THE KEY IS A PII ENTRY NOW**: `ANTHROPIC_API_KEY` is the NAME the adapter's key
+  // **THE KEY IS A PII ENTRY**: `ANTHROPIC_API_KEY` is the NAME the adapter's key
   // is stored under in ~/.loom/pii.json, and this test pins its own home (`withPiiHome`) so neither this
-  // machine's list nor the environment can decide the answer - no `withEnvWindow` lock is needed any more.
+  // machine's list nor the environment can decide the answer - no `withEnvWindow` lock is needed.
   // ONE HOME PER CASE, never nested: `withPiiHome` loads and then CLEARS the registry (and the home that
   // came with it), so a case inside another case would be reading the process's own list again.
   //

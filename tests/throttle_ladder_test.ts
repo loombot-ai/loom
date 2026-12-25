@@ -467,7 +467,7 @@ Deno.test({
 });
 
 /** A server that asks for a MINUTE on every 429 (`retry-after: 60`, the cap, `RETRY_AFTER_MAX_MS`), until a
- * round has ended. The wait is obeyed, so a ladder is no longer about a minute, and what ends the round
+ * round has ended. The wait is obeyed, so a ladder is not about a minute, and what ends the round
  * differs by who runs the ladder; either way the outer loop takes over and the next round succeeds. */
 function minuteTurn(p: Provider, counts: { discards: number }) {
   return withTurnDeadline(

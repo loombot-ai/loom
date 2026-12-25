@@ -1,11 +1,9 @@
 /**
  * A CUSTOM ENDPOINT IS HTTP/2 BY DEFAULT, AND `#http=1.1` IS THE ONE WAY TO ASK FOR HTTP/1.1.
  *
- * Replaced 2026-11-28 (owner's decision) an older rule — "an endpoint a person named is a proxy, so speak
- * HTTP/1.1 to it" — which was wrong in the common case: a VPC endpoint, a gateway in front of the real
- * service, and every local stub of the service itself speak HTTP/2, and `BedrockRuntimeClient`'s own
- * `runtimeConfig` already defaults to `NodeHttp2Handler`. The old rule passed `NodeHttpHandler` whenever
- * an endpoint was set, so the DEFAULT was the one thing almost nobody wants.
+ * A VPC endpoint, a gateway in front of the real service, and every local stub of the service itself speak
+ * HTTP/2, and `BedrockRuntimeClient`'s own `runtimeConfig` defaults to `NodeHttp2Handler`, so an endpoint a
+ * person named gets the SDK's default.
  *
  *     bedrock:MODEL@URL            -> HTTP/2 (the SDK's own default; no requestHandler passed)
  *     bedrock:MODEL@URL#http=1.1   -> HTTP/1.1 (NodeHttpHandler passed)
@@ -17,7 +15,7 @@
  *
  * **The sentence is the deliverable.** A request that fails at the protocol level must say what to do:
  * `this endpoint did not answer HTTP/2; if it speaks HTTP/1.1 only, write bedrock:MODEL@URL#http=1.1`.
- * Without it, flipping the default would turn every 1.1-only proxy from "works" into "Protocol error".
+ * Without it, a 1.1-only proxy answers with nothing but "Protocol error".
  *
  * WHAT EACH TEST ASSERTS ON, and why it is not a private field:
  *   - the default and the fragment are asserted on WHAT A STUB RECEIVED. A `node:http2` stub answers only

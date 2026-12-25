@@ -112,9 +112,8 @@ async function forkRun(
   // Stopping at the first swap also keeps the assertion honest: a second compaction would re-cut a
   // transcript whose message 1 IS the summary, and replace it.
   //
-  // WAITING ON THE AGENT, NOT THE CLOCK. This loop used to sleep 25ms up to 200 times after each
-  // send — 5s of dead waiting per test, because the swap it polls for cannot arrive until the NEXT
-  // message is sent, so the first pass always ran the ceiling out in full.
+  // WAITING ON THE AGENT, NOT THE CLOCK: the swap cannot arrive until the NEXT message is sent, so a sleep
+  // loop would always run its ceiling out in full.
   for (let i = 0; i < 6 && root.compactions === 0; i++) {
     await sendAndSettle(root, "keep going " + i);
   }
@@ -195,7 +194,7 @@ Deno.test("the fork is sent the EXACT PARENT PREFIX, so the provider cache match
     // with a truncation pointer, and the only visible trace of that is an archive file of its own. So
     // every archive on disk must belong to the agent, and the `purpose` guard is what keeps that true.
     // IN THE AGENT'S OWN `trace/`, beside the conversation the slice was cut from. The folder is what
-    // says whose history it is now — the id used to be in the filename — so a fork that compacted
+    // says whose history it is, so a fork that compacted
     // itself would leave an archive under `compact/1/trace/`, which is what this walks for.
     const archives = [...Deno.readDirSync(join(logDir, "root", "trace"))].map((f) => f.name)
       .filter((n) => n.startsWith("history-"));
@@ -379,9 +378,9 @@ function realisticHistory(groups: number): ChatMessage[] {
 const estTokens = (messages: ChatMessage[]) => Math.floor(JSON.stringify(messages).length / 4);
 
 Deno.test("at the HARD mark the fork's full-transcript prompt still FITS the window", async () => {
-  // THE RISK THIS CHANGE TAKES, measured instead of argued. Compaction fires at 0.7 of the window (SOFT)
-  // or 0.9 (HARD). The fork used to be sent ~60% of the transcript; it is now sent all of it, so its
-  // prompt goes from ~0.6 of that to the parent's own 0.9 plus what has been appended since. If it did
+  // THE RISK, measured instead of argued. Compaction fires at 0.7 of the window (SOFT) or 0.9 (HARD). The
+  // fork is sent all of the transcript, so its prompt is the parent's own 0.9 plus what has been appended
+  // since. If it did
   // not fit, the failure would be a compaction that cannot run at exactly the moment the session cannot
   // survive without one — so the number below is a real gate, and if it ever goes the other way the answer
   // is a policy decision (truncate the tail we send? fall back to the slice? lower HARD?) and not a patch.
@@ -589,14 +588,12 @@ Deno.test("/jobs shows a running compactor under its agent, marked as not a chil
 /**
  * A budget-1 agent can STILL COMPACT, which is the property that made the compactor parentless.
  *
- * A compaction entry is not written by the compactor any more, but the AVAILABILITY is the load-bearing half
- * and belongs here.
+ * A compaction entry is not written by the compactor, but the AVAILABILITY is the load-bearing half and
+ * belongs here.
  *
- * The objection this answers, recorded in the module the fork replaced: "a direct provider call costs no
- * process budget, so a budget-1 worker can still compact, which a spawn could not do." True of a SPAWN —
- * `startWorker.agent` reserves the child out of the parent through `#makeRoom`, so an agent holding its one
- * process in a repl cannot make one. Not true here: the compactor has no parent, so there is nothing to
- * reserve it out of.
+ * A SPAWN could not do this: `startWorker.agent` reserves the child out of the parent through `#makeRoom`, so
+ * an agent holding its one process in a repl cannot make one. The compactor has no parent, so there is
+ * nothing to reserve it out of.
  */
 Deno.test("compaction is available to a budget-1 agent, which a spawn would be refused", async () => {
   const { rollout, root, seen } = await forkRun("a short summary", undefined, { maxProcesses: 1 });

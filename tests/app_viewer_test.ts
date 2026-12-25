@@ -50,14 +50,6 @@ import { rulesIn } from "./css_rules.ts";
 import { ownCss } from "./page_css.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 
-/**
- * **THERE IS NO PAGE CREDENTIAL ANY MORE** (card t20261024-022904-fb60), and this is where the function
- * that read one out of the served page used to be. A token was minted per registration to admit the page's
- * SOCKET; a page has no socket, its requests are same-origin and carry the session cookie like every other
- * request a browser makes, and loombot splices nothing into an app's bytes for one. The injection that is
- * left carries `loom/app-changed` and the panel's dismiss, and nothing a test could hand a socket.
- */
-
 /** One fixed scope, because the session cookie's NAME carries a hash of it — `tests/authed.ts`. */
 const SCOPE = "/app-viewer-test";
 const APP = "viewer";
@@ -217,7 +209,7 @@ interface Current {
   noEdit: string;
   /**
    * **A FILE THIS VIEWER CANNOT RENDER** (card t20261028-002834-882a): `show` always answers a frame, and
-   * this is the one that replaces the old refusals and the truncation banner. `note` is the sentence the
+   * this is it for such a file. `note` is the sentence the
    * page prints verbatim; `download` is the TOKEN, name, size and chunk size its bytes are asked for with.
    */
   downloadable?: boolean;
@@ -466,7 +458,7 @@ Deno.test("app viewer: markdown arrives RENDERED, and raw HTML in the file arriv
       const html = cur.html ?? "";
       // THE FILE ACTUALLY APPEARS, as markup and not as a fenced blob of source: a real h1, a real list,
       // a real table — and the fence as ESCAPED TEXT tagged with its language, for the page's CodeMirror
-      // to colour (the same highlighter as source files and the edit mode; render.ts has none any more).
+      // to colour (the same highlighter as source files and the edit mode; render.ts has none).
       // …and the heading carries the id that makes it an anchor, which is what a `[toc](#x)` jumps to.
       assertStringIncludes(html, '<h1 id="hello-viewer">Hello, viewer</h1>');
       assertStringIncludes(html, "<li>one item</li>");
@@ -678,16 +670,12 @@ Deno.test("app viewer: a PDF is carried byte-identical, and loombot's header now
       assertEquals(got, ONE_PDF, "and the same bytes");
       assertEquals(new TextDecoder().decode(got.subarray(0, 5)), "%PDF-", "still a PDF at byte 0");
 
-      // ── THE AGREEMENT, WHICH USED TO BE A GAP ──
-      // Both sides now say PDF. The app knows it from the file and says so in its descriptor; loombot types
-      // an asset from its EXTENSION (`contentType` in `loombot/apps.ts`) and, since the commit that closed
-      // this, has a `pdf` entry. Before it, the route answered `application/octet-stream` and Chrome
-      // DOWNLOADED the file instead of rendering it, so `page/app.js` fetched the bytes and handed its
-      // <embed> a `blob:` URL built from the type it already knew.
+      // ── THE AGREEMENT ──
+      // Both sides say PDF. The app knows it from the file and says so in its descriptor; loombot types
+      // an asset from its EXTENSION (`contentType` in `loombot/apps.ts`), which has a `pdf` entry. Without
+      // it the route answers `application/octet-stream` and Chrome DOWNLOADS the file instead of rendering it.
       //
-      // These two assertions are why that workaround could be deleted safely, and they are what stops it
-      // coming back: remove `pdf` from loombot's table and the header assertion fails HERE, naming the
-      // cause, rather than showing up as a browser silently downloading a file six months from now.
+      // Remove `pdf` from loombot's table and the header assertion fails HERE, naming the cause.
       assertEquals(cur.mime, "application/pdf", "what the APP knows, in its own descriptor");
       assertEquals(
         res.headers.get("content-type"),
@@ -791,13 +779,11 @@ Deno.test("app viewer: what it refuses it refuses COMPLETELY — the page keeps 
 
 /**
  * **THE CARD'S SIMPLIFICATION, FROM BOTH ENDS** (card t20261028-002834-882a): `show` ALWAYS answers a frame,
- * so the three things that used to be decided here — a PDF past the app's registration budget, a text file
- * past the 2 MiB cap (and its truncation banner with it), a picture past it — are ONE answer, and what a
+ * so a PDF past the app's registration budget, a text file past the 2 MiB cap and a picture past it are ONE
+ * answer, and what a
  * person gets is the BYTES. So this claim reads the FRAME — and the frame says where they are — because a
  * frame is JSON and a file's bytes are not, which is why the bytes are ASKED FOR rather than named in a URL.
  *
- * AND IT PINS THE DELETION, because the card asks for the gating to be DELETED rather than bypassed: a test
- * that only read the new answer would pass just as happily with the old branches still in place.
  * MUTANTS RUN AND RED AT ./: `readCurrent` throwing the `Undisplayable` on instead of answering the download
  * frame (the binary file then answers an `error` and this reads an empty frame) — and the one THIS card is
  * about, a frame carrying a loopback URL again, which fails the RELAYED chain test in
@@ -858,8 +844,7 @@ Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame — a t
         "and the size one answer may carry, so the page never has to guess one",
       );
       // **NOTHING ON THIS FRAME IS AN ADDRESS THE BROWSER RESOLVES ITSELF** (card t20261028-010039-c7a2):
-      // the old shape was an absolute loopback URL, and on a phone "127.0.0.1" is the PHONE — which is the
-      // defect this test now pins. The bytes are asked for at `__event` instead; the two tests that prove
+      // a loopback URL on a phone names the PHONE. The bytes are asked for at `__event`; the two tests that prove
       // they ARRIVE are in `app_viewer_edit_test.ts` (the chunk protocol against the real server, and the
       // chain one through a relay).
       assert(!("url" in dl), "no URL on the frame: " + JSON.stringify(dl));
@@ -870,7 +855,7 @@ Deno.test("app viewer: a file it cannot display answers a DOWNLOAD frame — a t
       // THE AGENT IS TOLD THE SAME SENTENCE in its own answer — otherwise it reports the file as shown.
       assertStringIncludes(r.results(), sentence);
 
-      // ── 3. THE OLD PDF REFUSAL IS A FRAME TOO: past the registration budget, so past what can be drawn ──
+      // ── 3. A PDF PAST THE REGISTRATION BUDGET IS A FRAME TOO, so past what can be drawn ──
       r.session.send("now huge.pdf");
       await r.said("TWO");
       const pdf = await r.current();
@@ -1017,7 +1002,7 @@ Deno.test("app viewer: the page wears loombot's palette, published once and link
         .text();
       const home = await (await authedFetch("http://" + r.host + "/", SCOPE)).text();
       const door = await (await fetch("http://" + r.host + "/pairing")).text();
-      // THE PANEL AND HOME CARRY IT IN THEIR LINKED STYLESHEET, MINIFIED: the palette is no longer a verbatim
+      // THE PANEL AND HOME CARRY IT IN THEIR LINKED STYLESHEET, MINIFIED: the palette is not a verbatim
       // run of text there, so what is asserted is what the palette IS - every name it publishes, defined.
       const sheetOf = async (html: string) =>
         await (await authedFetch(
@@ -1319,9 +1304,9 @@ async function settle(): Promise<void> {
  *     <iframe id="appframe" title="app" sandbox="allow-scripts allow-forms allow-same-origin">
  *
  * and a sandboxed browsing context has the SANDBOXED PLUGINS FLAG set, with no token in the HTML spec
- * that unsets it. Chrome's PDF viewer is a plugin (PDFium via MimeHandlerView), so the old `<embed>` drew
- * an empty box and logged `Failed to load '...' as a plugin, because the frame into which the plugin is
- * loading is sandboxed` — a console line no human reads, which is why the report quoted no error.
+ * that unsets it. Chrome's PDF viewer is a plugin (PDFium via MimeHandlerView), so an `<embed>` draws
+ * an empty box and logs `Failed to load '...' as a plugin, because the frame into which the plugin is
+ * loading is sandboxed` — a console line no human reads.
  *
  * MEASURED 2026-09-24, Chrome 153 and Firefox 152, this app's real bytes behind loombot's real frame markup
  * and the `application/pdf` header claim 4 pins:
@@ -1483,20 +1468,18 @@ Deno.test("app viewer: a click on a link opens a file of the workspace HERE, and
 
 Deno.test("viewer page: the title row takes the first line, and the facts are the second (2026-10-09)", async () => {
   // WHY A SOURCE ASSERTION: the fake DOM has no CSS, so this is the house's way for a layout claim -- the
-  // sibling measurement is a REAL page. It was taken on Xiaohu's phone the same evening: he sent a picture
-  // of the header with `loom-notes.md` alone on the first line and `Markdown · 1.4 KiB · 19 lines` under it,
-  // which is what the file used to put beside the name. THIS IS THE ASSERTION THAT BITES: put the name back
-  // on a shared row and the layout goes back to facts-beside-name.
+  // sibling measurement is a REAL page. THIS IS THE ASSERTION THAT BITES: put the name back on a shared
+  // row and the facts sit beside the name.
   //
-  // **THE ROW GREW, THE RULE DID NOT** (card t20261020-181818-5573): it is now the TITLE + the PATH + the one
-  // menu button, so `flex: 1 0 100%` is on `#head1`, the group that holds those three. What must not happen
-  // is unchanged: the facts are the row UNDER it, never a neighbour.
+  // The row is the TITLE + the PATH + the one menu button (card t20261020-181818-5573), so
+  // `flex: 1 0 100%` is on `#head1`, the group that holds those three. The facts are the row UNDER it,
+  // never a neighbour.
   const html = await Deno.readTextFile(join(LIB, "src", "index.html"));
   // THE RULES ARE THE SHEET THE PAGE LINKS (src/viewer.css): the page's own CSS is a source file now, so the
   // layout claims are read from it and the MARKUP claims from the page.
   const sheet = (await ownCss(join(LIB, "src", "index.html"))).sheet;
-  // The slice ends at `#meta {`: the `#facts, #ver` selector list went with the version span (2026-10-20),
-  // and a boundary naming a `#facts` rule whose position is free is a slice that can come back empty.
+  // The slice ends at `#meta {`: a boundary naming a `#facts` rule whose position is free is a slice that can
+  // come back empty.
   const head = sheet.slice(sheet.indexOf("#head1 {"), sheet.indexOf("#meta {"));
   assertStringIncludes(head, "flex: 1 0 100%", "the title row takes the whole first line");
   for (const id of ["#title", "#path"]) {

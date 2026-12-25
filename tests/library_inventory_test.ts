@@ -1,14 +1,13 @@
-// THE INVENTORY'S AREAS, AND THE THREE WAYS THEY HAVE BEEN WRONG (card t20261019-115959-9a51).
+// THE INVENTORY'S AREAS, AND THE THREE RULES THEY REST ON (card t20261019-115959-9a51).
 //
 // Every test here is a FIXTURE, so what is asserted is the rule rather than tonight's number: a library is
-// a throwaway tree and the "repo" is a throwaway tree of files the entries cite. Three rules are what the
-// areas rest on, and each of the three was measured wrong on the real library in one night:
+// a throwaway tree and the "repo" is a throwaway tree of files the entries cite. The three rules:
 //
-//   DEPTH            an entry FILED inside a folder that holds its own entry file is an entry (43 of them
-//                    were invisible), and a plain folder is neither an entry nor descended into.
+//   DEPTH            an entry FILED inside a folder that holds its own entry file is an entry, and a plain
+//                    folder is neither an entry nor descended into.
 //   THE HOME         the entry's OWN first citation, front matter first, whether or not the repo still has
-//                    that path — a deleted file used to move an entry to another area silently.
-//   NO TRUNCATION    every area is printed. The report printed 20 and dropped 9 without saying so.
+//                    that path.
+//   NO TRUNCATION    every area is printed.
 import { assert, assertEquals } from "@std/assert";
 import { inventory, report, run } from "../tools/library_inventory.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
@@ -80,8 +79,8 @@ Deno.test("inventory: a citation the repo no longer has does NOT move the entry 
   const lib = await scratchDir("inv-lib-");
   const at = await repo();
   try {
-    // The tracer from the real library: the FIRST cited path is one the repo no longer has, and the first
-    // path it DOES have is in another area. The area is the one the entry NAMES.
+    // The FIRST cited path is one the repo does not have, and the first path it DOES have is in another
+    // area. The area is the one the entry NAMES.
     await entry(
       lib,
       "filed-elsewhere",
@@ -153,8 +152,7 @@ Deno.test("report: every area is printed, and each number says which sentence it
   const lib = await scratchDir("inv-lib-");
   const at = await repo();
   try {
-    // 25 areas, which is more than the top-20 slice the report used to print: the 21st to the 25th fell
-    // off the end, and `tools/sessreview/` is that shape in the real library.
+    // 25 areas, more than a top-20 slice would print: the 21st to the 25th must not fall off the end.
     for (let i = 0; i < 25; i++) {
       await Deno.mkdir(at + "/tools/a" + i, { recursive: true });
       await Deno.writeTextFile(at + "/tools/a" + i + "/f.ts", "// x\n");
@@ -179,11 +177,9 @@ Deno.test("report: every area is printed, and each number says which sentence it
     for (const [area] of res.areas) {
       assert(text.includes(area), area + " is missing from the report");
     }
-    // THE SENTENCE, per prefix: 26 entries whose HOME is under tools/ is not the row `tools/` (25 of them);
-    // the one under tools/hooks/ is the difference the old table could not say.
     // THE SENTENCE, per prefix: 26 entries whose HOME is under tools/ — and the row `tools/` above it
     // is none of them, because a sub-area is not the area. 25 sub-areas of one entry each is the shape
-    // the top-20 slice used to cut, so the number of rows in the breakdown is asserted as well.
+    // a top-20 slice would cut, so the number of rows in the breakdown is asserted as well.
     assertEquals(res.prefixes.length, 1);
     assertEquals(res.prefixes[0][0], "tools/");
     assertEquals(res.prefixes[0][1], 26);
@@ -206,9 +202,8 @@ Deno.test("report: what an entry is LISTED as is per file, and the folder is not
   const lib = await scratchDir("inv-lib-");
   const at = await repo();
   try {
-    // The real case: a folder holding BOTH entry names, each file listed under a name of its own — so "which
-    // name is it listed as?" has two answers. (The pair is `README.md` + `AGENT.md` since 2026-11-08, card
-    // `t20261108-193153-57a1`; before it the fixture wrote two files under the old pair of names.)
+    // The real case: a folder holding BOTH entry names (`README.md` + `AGENT.md`, card `t20261108-193153-57a1`),
+    // each file listed under a name of its own — so "which name is it listed as?" has two answers.
     await entry(
       lib,
       "cat2/folder-name",

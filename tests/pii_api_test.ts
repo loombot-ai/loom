@@ -1,21 +1,17 @@
-// THE SENSITIVE VALUES, OVER HTTP, AGAINST A REAL SERVER AND A SCRATCH HOME (2026-11-24).
+// THE SENSITIVE VALUES, OVER HTTP, AGAINST A REAL SERVER AND A SCRATCH HOME.
 //
-// WHAT REPLACED WHAT. This file was `pii_page_test.ts`, and its subject was a PAGE at `/pii` - a document of its
-// own, with a close button and a form that posted to itself. The owner put that list inside the settings page
-// instead (the second block of the settings page, a view of its own) and DELETED `/pii`, so the subject is a route now:
+// The list is the second block of the settings page, a view of its own, so the subject is a route:
 // `GET /apis/pii` and `POST /apis/pii`, which the page reads and writes like it reads the model.
 //
 // WHAT IT PINS, and each one is a way this could be wrong while looking right:
 //
-//   1. `/pii` IS GONE - a 404, not a redirect and not a page kept for a bookmark. An address that answers for a
-//      screen no longer in the product is a lie a bookmark can tell for years.
-//   2. IT OWNS NO RULE. The empty value, the name's alphabet, the duplicate name, whether a value is masked at
-//      all (a SHORT one is stored and NOT masked, owner 2026-12-20), the groups and the length table are
+//   1. IT OWNS NO RULE. The empty value, the name's alphabet, the duplicate name, whether a value is masked at
+//      all (a SHORT one is stored and NOT masked), the groups and the length table are
 //      `loom/pii.ts`'s (`addPii`, the same function `loom pii add` calls), so this asks the ROUTE and checks the
 //      ANSWER - a refusal is the server's own sentence and nothing was written.
-//   3. A VALUE IS NEVER IN AN ANSWER. Not after a save, not in a refusal: what travels is the name, the marker and
+//   2. A VALUE IS NEVER IN AN ANSWER. Not after a save, not in a refusal: what travels is the name, the marker and
 //      the SHAPES, and every character but a separator is `#`.
-//   4. EVERY ANSWER CARRIES THE LIST, so the page never guesses what is left.
+//   3. EVERY ANSWER CARRIES THE LIST, so the page never guesses what is left.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { Registry } from "../loombot/registry.ts";
@@ -156,7 +152,7 @@ Deno.test("sensitive info: a duplicate name is the server's refusal and nothing 
 });
 
 Deno.test("sensitive info: a SHORT value is accepted, stored, and comes back with no shapes", async () => {
-  // OWNER, 2026-12-20: a value shorter than 8 characters once its separators are gone is no longer a refusal -
+  // A value shorter than 8 characters once its separators are gone is not a refusal -
   // it is stored so code can be handed it, and it is NOT MASKED. The server owns no opinion about the length:
   // `loom/pii.ts` `formsOf` is what decides a value has no shapes, and the page draws "not masked — too short"
   // for a row the server answered with `shapes: []`.

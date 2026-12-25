@@ -158,7 +158,7 @@ Deno.test("a command the repls sh spawns is recorded, with a marker and a live p
   const owner = repl.pid;
   const file = join(dir, owner + ".pids");
   try {
-    // NOT awaited inside the repl: that is the shape that leaked, and a record is only worth anything
+    // NOT awaited inside the repl: that is the shape that leaks, and a record is only worth anything
     // while its pid is still RUNNING — a record for a pid that is gone is what the writer prunes.
     const outcome = await repl.run(
       'sh("' + marker + '"); return "started";',

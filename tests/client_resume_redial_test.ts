@@ -180,9 +180,9 @@ Deno.test(
         rig.first.serverDrop();
         assertEquals(phase(), "ready", "the page still believes the link it came back to");
         assertEquals(FakeWebSocket.made.length, 1);
-        // COMING BACK. THE PAGE ASKS FIRST (2026-10-28, card a642): a link that claims `ready` is neither
-        // trusted nor torn down - it is asked, with ONE ping, and the answer decides. There is no duration to
-        // hand it any more: the return itself is the whole of what the page knows (this card).
+        // COMING BACK. THE PAGE ASKS FIRST (card a642): a link that claims `ready` is neither trusted nor torn
+        // down - it is asked, with ONE ping, and the answer decides. There is no duration to hand it: the return
+        // itself is the whole of what the page knows.
         const step = rig.page.resumeOnVisible();
         assertEquals(
           step.act,
@@ -295,10 +295,9 @@ Deno.test(
         // BACKOFF. "Waiting" is therefore NOT a dial in flight (`dialingNow` is false for it), the ONE
         // predicate says the link is dead, and the page dials.
         //
-        // THIS ASSERTION USED TO READ "hold" (card t20261028-042133-a642, case (a), and the line this test
-        // pinned the other way). The old reason was "the peer's own reconnect is already handling it" - and
-        // that is FALSE for a suspended page, which is the report both cards come from: the reconnect ran and
-        // gave up inside the suspension, and the page sat with nothing dialling.
+        // NOT "hold" (card t20261028-042133-a642, case (a)): "the peer's own reconnect is already handling it"
+        // is FALSE for a suspended page - the reconnect runs and gives up inside the suspension, and the page
+        // sits with nothing dialling.
         const step = rig.page.resumeOnVisible();
         assertEquals(
           step.act,
@@ -400,7 +399,7 @@ Deno.test(
       // THE OTHER HALF OF THE QUESTION (card a642's second lever, 2026-10-28). A page that comes back from a
       // suspension cannot tell a live socket from a zombie - but the RELAY can, and it answers a ping in its
       // own runtime. So the page asks, and an answer means the socket it left behind is a socket: it keeps it,
-      // which costs one message, where the old blind redial cost a handshake.
+      // which costs one message, where a blind redial costs a handshake.
       //
       // MUTANT THAT MUST FAIL HERE: a probe whose answer is ignored - i.e. one that dials whatever comes back.
       const rig = await joinedPage<ResumePage>("resume-probe-pong");
@@ -530,12 +529,10 @@ Deno.test(
     sanitizeOps: false,
     sanitizeResources: false,
     fn: async () => {
-      // THE THIRD EVENT OF THE CARD, AND THE ONE THE OWNER'S TAB WAS STUCK ON. `NO_DEVICE_CLOSE` (4003) is the
-      // relay saying "there is no machine behind this credential". `relay/peer.ts` STOPS the peer there on
-      // purpose (a page dialling a machine nobody runs was card 74eb's complaint), so every later question has to
-      // come from the page. It used to come from nowhere: the absent window spent its one read and then answered
-      // `nothing` forever. Measured on the real page on 2026-10-29: machine back six seconds after the tab's
-      // return, page still "not connected" forty seconds later, no dial - only a reload asked again.
+      // THE THIRD EVENT OF THE CARD. `NO_DEVICE_CLOSE` (4003) is the relay saying "there is no machine behind this
+      // credential". `relay/peer.ts` STOPS the peer there on purpose (a page dialling a machine nobody runs is
+      // card 74eb's complaint), so every later question has to come from the page: without it the absent window
+      // spends its one read and answers `nothing` forever, and only a reload asks again.
       const rig = await joinedPage<ResumePage>("resume-no-device");
       const heard: Array<{ ok: boolean; why?: string }> = [];
       rig.page.onSaid((what) => heard.push(what as { ok: boolean; why?: string }));
@@ -1028,9 +1025,8 @@ Deno.test({
   },
 });
 
-// REVIEW OF #114, ITEM 5: `probeLink` promises `then` exactly once. A client whose `onRelayText` or `alive`
-// THROWS used to throw out of `probeLink` with `then` never called - where the old deadline timer answered
-// `then(false)` at four seconds. The throw is made on the client class the page's own module uses.
+// `probeLink` promises `then` exactly once, including for a client whose `onRelayText` or `alive` THROWS. The
+// throw is made on the client class the page's own module uses.
 for (const method of ["onRelayText", "alive"] as const) {
   Deno.test({
     name: "client: a probe whose client throws from " + method + " answers then(false), once",

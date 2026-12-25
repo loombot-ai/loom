@@ -152,8 +152,7 @@ function accountService(
       }
       // THE MACHINE THIS ACCOUNT NO LONGER HAS: revoking it from the account page is what removed it, and the
       // service says so in its own words - `404 no_such_device` (`account` `flow.ts` `revokeMachine`, whose
-      // write matches `revoked_at IS NULL`). IT IS NOT A 405: that number was the web site answering loombot's
-      // wrong path, and a stand-in that answers 405 here is a stand-in that agrees with the bug.
+      // write matches `revoked_at IS NULL`). IT IS NOT A 405: a 405 is the web site answering a wrong path.
       if (o.revoke === "gone") {
         return Response.json(
           {

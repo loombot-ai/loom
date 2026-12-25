@@ -136,15 +136,13 @@ Deno.test("bundles: the staged loom finds its library and runs a repl; loombot b
     const d = await deno(["run", "-A", join(staged.dir, "loombot.js"), "--version"], work);
     assertEquals(d.code, 0, d.err);
     // **WHAT A PERSON INSTALLS SERVES A RELEASE PAGE** (card t20261029-013212-1c76). Everything above proves
-    // the bundle RUNS; this asks the one question the published 0.3.2 answered wrong. It is the artifact, a
-    // real process, a real cookie and the bytes a browser would be handed: no in-process `servedPage` call,
-    // because the bug was WHICH ANSWER the running program had, not what the function does with it.
+    // the bundle RUNS; this asks which page it SERVES. It is the artifact, a real process, a real cookie and
+    // the bytes a browser would be handed: no in-process `servedPage` call, because what is asked is WHICH
+    // ANSWER the running program has, not what the function does with it.
     //
     // THE ENVIRONMENT IS THE PART THAT MATTERS. `childEnv` PINS `LOOM_PROD` to `""` — a decision, and `""` is
     // OFF — while the rule under test is the one for SILENCE. So the key is DELETED: an installed machine has
-    // no such variable at all, which is exactly how 0.3.2 came to serve the dev page. Measured on the
-    // published 0.3.2 before the fix: 116,480 bytes of dev script carrying TERMINATE LOOMBOT, against the
-    // 114,862-byte release half sitting unused in the same artifact.
+    // no such variable at all, and must be served the release page, not the dev one.
     {
       const pageScope = join(out, "page-scope");
       const pageHome = join(out, "page-home");

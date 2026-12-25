@@ -2,9 +2,9 @@
 //
 // `loom/repl/proc.ts` asks `providers/keyvars.ts` `mustScrub` of every variable before a repl child or an
 // MCP command starts, and that function is a RULE rather than a list: any name ending in `_API_KEY` and any
-// name in loom's own `LOOM_` namespace. (A THIRD PART - every name a config entry named - is gone: a
-// provider key is a pii entry in `~/.loom/pii.json`, never a variable an adapter reads out of the
-// environment, so no configured name is a thing a child could inherit.) This file keeps the rule
+// name in loom's own `LOOM_` namespace. (A configured name is not part of it: a provider key is a pii entry
+// in `~/.loom/pii.json`, never a variable an adapter reads out of the environment, so no configured name is
+// a thing a child could inherit.) This file keeps the rule
 // honest in both directions - every `KEY_VAR` an adapter exports must be DROPPED by it (so a provider added
 // later cannot quietly widen what the agent holds), and the scrub must actually apply it.
 import { assert, assertEquals } from "@std/assert";
@@ -34,8 +34,7 @@ async function adapterKeyVarExports(): Promise<string[]> {
 }
 
 Deno.test("THE PROPERTY: the rule drops every KEY_VAR an adapter in this directory exports", async () => {
-  // THE JOB THE STATIC LIST USED TO DO, and the reason this test outlives it (2026-10-05). A new adapter
-  // cannot leak by being forgotten: its variable is read out of its own source and held to the rule,
+  // A new adapter cannot leak by being forgotten: its variable is read out of its own source and held to the rule,
   // whatever it is called. A name the rule would MISS - a `_TOKEN`, a bare word - fails HERE, and the fix
   // is either the rule or `PROVIDER_KEY_VARS` below, which exists for exactly that name.
   const found = await adapterKeyVarExports();
@@ -99,11 +98,9 @@ Deno.test("every adapter's default key name is still a scrubbed variable AND a v
 });
 
 Deno.test("a CONFIGURED keyEntry is NOT scrubbed - it is a pii name, not a variable", () => {
-  // **THE THIRD PART OF THE RULE IS GONE**. It scrubbed every name a config entry
-  // named, because a provider key was a variable an adapter read from the environment and a child would
-  // have inherited it. The key is a pii entry's value in `~/.loom/pii.json` now, read by name and never
-  // from `Deno.env`, so a configured name is not a secret a process the agent starts could see - and
-  // scrubbing it would only be scrubbing a name nothing sets. The CONFIG is still the thing that decides
+  // **A CONFIGURED NAME IS NOT SCRUBBED.** The key is a pii entry's value in `~/.loom/pii.json`, read by
+  // name and never from `Deno.env`, so a configured name is not a secret a process the agent starts could
+  // see - and scrubbing it would only be scrubbing a name nothing sets. The CONFIG is the thing that decides
   // it, so the assertion is on the parsed config's own `keyEntry`.
   const name = "CONFIG_TEST_REGISTERED_KEY";
   const config = parseConfig(

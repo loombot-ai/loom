@@ -5,12 +5,11 @@
  *
  * WHY A SECOND PROCESS AND NOT A `finally`. `Pty.close()` is a `finally` in every caller, and a
  * `finally` runs nothing when the kernel ends the process: `deno test` timing out, a lane that is
- * killed, a Ctrl-C at the wrong moment, a `kill -9` on the runner. MEASURED 2026-11-08 on this
- * machine: SIGKILL the process that opened a pty on the real TUI, and `/usr/bin/script -q <dir>/typescript`
- * is still there three seconds later with `ppid 1`, holding the pty and the loom session inside it -
- * the five ORPHANED entries `loom --doctor` reported had been accumulating for fourteen days.
+ * killed, a Ctrl-C at the wrong moment, a `kill -9` on the runner. SIGKILL the process that opened a pty
+ * on the real TUI, and `/usr/bin/script -q <dir>/typescript` is still there three seconds later with
+ * `ppid 1`, holding the pty and the loom session inside it.
  *
- * WHY NOT A PROCESS GROUP, which is the neat fix and the one this repo wanted. `kill(-pgid)` reaps a
+ * WHY NOT A PROCESS GROUP. `kill(-pgid)` reaps a
  * group in one call, and `Deno.Command`'s `detached: true` DOES make one (it `setsid`s the child —
  * `loom/proctree.ts` has the measurement). But a group
  * still needs somebody ALIVE to send the signal, so it answers the crash case only in combination with

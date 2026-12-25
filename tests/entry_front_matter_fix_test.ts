@@ -121,7 +121,6 @@ Deno.test("entry front matter --fix: the post-fmt shape is repaired too, `as_of`
     await Deno.mkdir(join(lib, "swallowed"), { recursive: true });
     // THE SHAPE `deno fmt` LEAVES (the guard test's stage two, measured): the key that follows the unquoted
     // description is INDENTED two spaces, and the salvage reader skips it - so `as_of` is gone from the read.
-    // This is also the arm that threw `rest.trim()` of `undefined` while KEY was a non-capturing group.
     const asWritten = entry([
       "name: swallowed",
       "description: this one has a colon: inside",

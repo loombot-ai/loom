@@ -11,8 +11,8 @@
  * `.icon` is a name an app may already use), and this file is what stops copy four: a page that defines its
  * own icon geometry, or forgets the class, fails here.
  *
- * AND THE STRIP THEY SIT IN, which is how the very same fault came back a second time (2026-10-09). The
- * button's geometry was collected; the space BETWEEN two of them was not -- the board's .icons said
+ * AND THE STRIP THEY SIT IN, which is the same fault one level out: the
+ * button's geometry alone leaves the space BETWEEN two of them to each page -- the board's .icons said
  * gap:0.75rem and the viewer's #actions gap:0.4rem, one declaration per page, 12px against 6.4px, and a
  * person comparing the two pages saw it. So the strip's gap is a piece of chrome too: the theme names it
  * (--icon-gap) and spends it in .loom-icons, both pages name that class, and the two tests at the bottom of
@@ -31,7 +31,7 @@ const PAGES = {
 Deno.test("theme: no app page carries its own copy of the icon button", async () => {
   for (const [name, url] of Object.entries(PAGES)) {
     const page = await Deno.readTextFile(url);
-    // A selector for the button itself, whether the old bare `.icon` or `button.icon`. `.icons` (a strip of
+    // A selector for the button itself, whether bare `.icon` or `button.icon`. `.icons` (a strip of
     // them, which IS a page's own layout) does not match, deliberately: only the button's geometry is shared.
     assert(
       !/\.icon\s*\{/.test(page),

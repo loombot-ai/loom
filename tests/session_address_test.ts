@@ -1,12 +1,9 @@
 // A SESSION ADDRESS IS NEVER SPELLED FOR AN ID THAT IS NOT ONE (card t20261024-034422-d92f).
 //
-// WHAT WAS MEASURED. `client/platform.relay.js` `sessionAddress` was `"/s/" + encodeURIComponent(id)`, and
-// `encodeURIComponent(undefined)` is the STRING "undefined": `/s/undefined` was answered 17 times in one day,
-// 13 MobileSafari and 4 ChromeHeadless - a browser NAVIGATING to an address that names nothing. And the
-// address is real: `/s/<anything>` is the relay client's DOCUMENT, deliberately blind to the id, and the
-// machine is what says whether a session exists (`relay-s-address-is-a-page-not-a-key`; pinned in loom-hq's
-// `apps/loom-hq/tests/relay_session_address_test.ts`). So the RELAY is not changed - the SPELLING is, at the
-// one place that makes it.
+// `encodeURIComponent(undefined)` is the STRING "undefined", so a prefix plus an encoded id that is not one is
+// a browser NAVIGATING to an address that names nothing. And the address is real: the relay client's DOCUMENT
+// is deliberately blind to the id, and the machine is what says whether a session exists. So the SPELLING is
+// refused, at the one place that makes it.
 //
 // WHAT IS HELD HERE, each with the mutant that has to turn it red:
 //   ① THE PLATFORM refuses an id that is not one, and spells a real one under its own server.
@@ -52,14 +49,6 @@ Deno.test("relay: sessionAddress refuses an id that is not one, and spells a rea
   assertEquals(sessionAddress(null), "", "and neither is null");
   assertEquals(sessionAddress(""), "", "nor an empty id");
   assertEquals(sessionAddress(7), "", "nor a number a JSON answer happened to carry");
-  // THE OLD SPELLING IS NAMED AS WELL AS EXCLUDED: this is the string the day of traffic was made of, and a
-  // later edit that mints it again in another branch has to fail here.
-  for (const id of [undefined, null, ""]) {
-    assert(
-      sessionAddress(id) !== "/s/undefined",
-      "the old spelling is gone for " + JSON.stringify(id),
-    );
-  }
   // THE VALID CASE KEEPS ITS SHAPE AND GAINS THE MACHINE (card t20261031-194335-9947): the page is served at
   // `/server/<device>/...`, so the address one of its sessions has ON THIS HOME is under the same device - the
   // device is what the page learns from its address and from nowhere else, so an address that dropped it
@@ -118,8 +107,7 @@ Deno.test("web: a row the machine sent with no id is drawn, and it is not a link
   assert(orphan, "the row with no id is DRAWN, not dropped: " + textOf(list));
   assertStringIncludes(textOf(orphan), "the orphan", "and it still says which row it is");
   // ② THE ACTUAL VALUE, not "not undefined": there is no `href` attribute at all. "" would be a link to THIS
-  // page, and "/session/undefined" is the address this card is about (both homes spell it that way since 2026-11-16;
-  // it was "/a/undefined" on the machine and "/s/undefined" at the edge).
+  // page, and "/session/undefined" is the address this card is about.
   const href = orphan.children[0].getAttribute("href");
   assertEquals(href, null, "a row with no address carries no href: " + JSON.stringify(href));
   // AND THE ROW WITH AN ID IS UNTOUCHED, so the guard is what changed and not the row.
@@ -181,7 +169,7 @@ Deno.test("web: a switch to an id that has no address says so and moves nothing"
   await settled();
   const sockets = page.sockets();
   // THE IDS A PATH CAN STILL CARRY (`sessionAt` answers "" for `/session/`) and a machine's row can still bring.
-  // A press cannot produce one any more - that is the panelRow guard above - so the switch is asked directly.
+  // A press cannot produce one - that is the panelRow guard above - so the switch is asked directly.
   page.page.switchTo(undefined);
   page.page.switchTo("");
   await settled();

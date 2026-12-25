@@ -394,8 +394,8 @@ Deno.test("panel: the menu shuts when you click anywhere else", () => {
 
 Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigger, not to the sheet over it", async () => {
   // THE SHEET HANGS OVER THE ROWS BELOW -- it is a popover and it has to be -- so the next row's dots is
-  // UNDER it, and a press aimed there lands on a sheet item instead. Measured in Chrome, 2026-10-01: that is
-  // how a session was DELETED from a press aimed at the row beneath the open menu. What decides it here is
+  // UNDER it, and a press aimed there lands on a sheet item instead: measured in Chrome, a press aimed at the
+  // row beneath the open menu DELETES the row above. What decides it here is
   // GEOMETRY, because nothing else can tell the two presses apart: a point inside ANOTHER row's trigger box
   // is that trigger's press, whatever is painted over it.
   //
@@ -445,8 +445,8 @@ Deno.test("panel: a press aimed at the NEXT row's trigger belongs to that trigge
 
   // A PRESS ON THE ITEM THE SHEET PUTS OVER THE TRIGGER BELOW -- the delete of the row above. The BOX is
   // set with the menu already OPEN, because opening it rebuilds every row (control's own doc says so) and a
-  // rect set on the trigger from before that draw belongs to a node that is no longer on the page -- which
-  // is exactly how the first version of this test passed the press through.
+  // rect set on the trigger from before that draw belongs to a node that is not on the page, and a press
+  // through it would pass.
   const covered = control(() => byId.get("wslist")!.children[0], "delete")!;
   (trigger(1) as unknown as { rect: unknown }).rect = {
     left: 120,
@@ -673,8 +673,7 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   assertEquals(row.onclick, undefined, "and neither does the row");
   // TWO anchors now, and ONE tab stop. The strip's empty left side is the second one (`.fill`): the same
   // destination, so a keyboard user and a screen reader must still see one link per row -- hence tabIndex -1
-  // and aria-hidden. This assertion USED to read "exactly one anchor"; the claim changed when the strip's own
-  // line became clickable, and what matters was never the count but the number of ways to reach the row.
+  // and aria-hidden: what matters is the number of ways to reach the row, not the count of anchors.
   const anchors = all(row).filter((n) => n.tag === "a");
   assertEquals(anchors.length, 2, "the link and the strip's fill");
   assertEquals(
@@ -741,8 +740,8 @@ Deno.test("panel: the hit area is the whole row, so the padding is the LINK's", 
   for (const part of ["parked", "12 turns", "fix the parser", "began"]) {
     assertStringIncludes(inside, part);
   }
-  // THE DOT IS NOT INSIDE THE LINK ANY MORE (2026-12-01): the owner gave the state a COLUMN of its own, outside the
-  // link, so a caller can put a dot, a check or a word there. What the claim is about is that the row shows the
+  // THE DOT IS NOT INSIDE THE LINK: the state has a COLUMN of its own, outside the link, so a caller can put a
+  // dot, a check or a word there. What the claim is about is that the row shows the
   // state and the link carries the words.
   assert(
     all(row).some((n) => n.className.split(" ")[0] === "dot"),
@@ -2825,13 +2824,13 @@ Deno.test("panel: the page leaves for the door only when nothing here can sign b
 });
 
 // ---------------------------------------------------------------------------------------------------------
-// THE SESSION'S OWN MODEL, from the row (Xiaohu, 2026-10-11: the middle path - a session may name its own
-// model, and it takes effect at that session NEXT START).
+// THE SESSION'S OWN MODEL, from the row: a session may name its own model, and it takes effect at that
+// session's NEXT START.
 //
-// THE SERVER HALF LANDED IN 8db7dd2: the choice is one small file beside the conversation (registry.ts
+// The server half: the choice is one small file beside the conversation (registry.ts
 // MODEL_FILE / modelFile / readChosenModel / setModel, read in adopt), setModel validates through the SAME
 // resolution a start makes and returns the resolver own words, and sessionProvider({home, model}) prefers
-// the stored choice and falls back when it no longer resolves. THIS IS THE BUTTON, and it is driven the way
+// the stored choice and falls back when it does not resolve. THIS IS THE BUTTON, and it is driven the way
 // the rename path is: the item in the row menu, then the dialog read off <body>, then the EFFECT checked on
 // the real server - a fake fetch could pass while the button pointed at the wrong URL.
 // ---------------------------------------------------------------------------------------------------------
@@ -3098,9 +3097,9 @@ Deno.test("panel: a row MODEL item opens a picker drawn from the settings page o
 });
 
 Deno.test("panel: a running session's dialog marks the PICK and what it is RUNNING as two facts, one word each", async () => {
-  // THE BUG THIS CARD IS (t20261109-101443-b052). `in force` was written on the session's CHOSEN spec, so once
-  // a change had landed the dialog said the NEW pick was in force while the agent still ran the old model --
-  // the confusion the picker exists to prevent, manufactured by the picker.
+  // `in force` IS THE RUNNING MODEL, NOT THE CHOSEN SPEC (card t20261109-101443-b052): once a change has landed,
+  // a mark drawn from the pick would say the NEW model is in force while the agent still runs the old one -- the
+  // confusion the picker exists to prevent, manufactured by the picker.
   // WOULD BREAK: a running mark drawn from `chosenModel` (it would sit on the pick and say nothing), a running
   // mark on a session with no worker (`model(id)` answers what a restart WOULD use -- a guess), the line
   // missing when the two differ, and the line present when they agree.
@@ -4302,14 +4301,12 @@ Deno.test("panel: the greeting draws the shared mark, and does not spell it out 
   assertStringIncludes(h1.text(), "welcome to loom", "the heading still says what it says");
 });
 /**
- * **THE SLOT HAS TWO STATES AND THE DOCUMENT SHIPS NEITHER** (card t20261207-002211-b709, 2026-12-06).
+ * **THE SLOT HAS TWO STATES AND THE DOCUMENT SHIPS NEITHER** (card t20261207-002211-b709).
  *
- * IT USED TO HAVE THREE, and the third one was the document's: `#welcomewhat` shipped "loading…" so a page
- * whose script never ran would say something rather than nothing. MEASURED, THAT WAS A LIE THAT HID A FAILURE:
- * "loading…" is also the word a WORKING page shows for a moment, so `client/platform.relay.js` records the
- * production page that sat at "loading…" with its account line still the built one. A page whose script failed
- * should look broken. So the paragraph ships EMPTY, and the two sentences a page can mean are both the
- * script's.
+ * A document that shipped "loading…" in `#welcomewhat` would say something rather than nothing when its script
+ * never ran - and hide the failure: "loading…" is also the word a WORKING page shows for a moment. A page whose
+ * script failed should look broken. So the paragraph ships EMPTY, and the two sentences a page can mean are
+ * both the script's.
  *
  * WHAT THIS ASSERTS, IN STATES RATHER THAN IN WORDS: the document ships nothing in the slot, the two states of
  * the script's sentence differ, and the card is shown for exactly one of them. The words themselves are the

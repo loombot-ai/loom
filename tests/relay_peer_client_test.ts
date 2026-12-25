@@ -40,9 +40,8 @@ const ORIGIN = "https://relay.test";
  * the point of these tests is which number the FILE carries, and an import would follow a change to it instead
  * of refusing one.
  *
- * IT MOVED 75_000 -> 60_000 ON 2026-10-28 (finding R7 of `docs/relay-review-2026-10-28.md`) because 75_000 was
- * 2.5 heartbeats and on no grid. The file now DERIVES it - `HEARTBEAT_MS * 2` - and this literal is what
- * refuses a derivation that no longer comes out at two beats. 60_000 is the 15 seconds a page gives up sooner.
+ * The file DERIVES it - `HEARTBEAT_MS * 2` - and this literal is what refuses a derivation that does not come
+ * out at two beats. 60_000 is the 15 seconds a page gives up sooner.
  */
 const CLIENT_IDLE_MS = 60_000;
 

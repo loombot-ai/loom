@@ -295,9 +295,7 @@ class FakePage {
 /**
  * ── ONE EVALUATION OF THE SHIPPED SOURCE, AND THE HANDLER IT REGISTERED ───────────────────────────────────
  *
- * NOTHING HERE IS A NOTIFICATION ANY MORE (card t20261028-172947-31f9): the `push` handler, the press on its
- * banner, the fake `registration` that recorded what it was shown and the fake `self.fetch` that answered the
- * wake-up ask all went with the code they stood in for. What is left is a page list, a `clients` that answers it,
+ * What is here is a page list, a `clients` that answers it,
  * and the one handler this worker registers - `fetch`, which is the app carrier and the whole of what it does.
  */
 function worker() {

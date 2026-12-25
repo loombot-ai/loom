@@ -147,7 +147,7 @@ Deno.test("the zero-config triple: OPENAI_API_KEY in the pii list + OPENAI_BASE_
     assertEquals(fromFile.ok && fromFile.choice.source, "config");
   });
   // WITH NO KEY IN THE PII LIST AT ALL this is the ordinary "nothing chose a provider" case: an
-  // OPENAI_API_KEY exported in the environment is not a key any more.
+  // OPENAI_API_KEY exported in the environment is not a key.
   await withPiiHome({}, () => {
     const nothing = resolveProvider({ config: emptyConfig(), path, env: both });
     assert(!nothing.ok);
@@ -194,9 +194,7 @@ Deno.test(
         said.some((l) => l.includes("endpoint")),
         "what the protocol owns is stated: " + said.join("|"),
       );
-      // THE KEY IS ASKED AS A NAME, and nothing offers to take a value: the menu that used to be here
-      // ("[1] paste it now  [2] name the variable holding it") went with the value it could store
-      //, and the ONE question replaces it.
+      // THE KEY IS ASKED AS A NAME, and nothing offers to take a value.
       assert(
         asked.some((q) => q.includes("pii entry name") && q.includes("ANTHROPIC_API_KEY")),
         "the pii entry's name is asked, with the protocol's own offered: " + asked.join("|"),
@@ -210,11 +208,11 @@ Deno.test(
       assert(said.some((l) => l.includes("is the default")), "and that the run continues on it");
       // WHAT IT WROTE, read back through the reader's own door.
       const config = readConfig({ home });
-      // THE BARE NAME (2026-10-05): the file's `default` spells what `--provider` takes, and the model and the
+      // THE BARE NAME: the file's `default` spells what `--provider` takes, and the model and the
       // endpoint live on the ENTRY it names - so a later edit of that endpoint cannot lose to an @URL left here.
       assertEquals(config.default, "anthropic");
-      // THE PROTOCOL IS THE ENTRY'S OWN: there is no table of named services any more, so the entry says what it
-      // IS rather than the type a preset used to write for it.
+      // THE PROTOCOL IS THE ENTRY'S OWN: there is no table of named services, so the entry says what it
+      // IS.
       assertEquals(
         config.providers.anthropic.protocol,
         "anthropic",
@@ -240,8 +238,8 @@ Deno.test(
   },
 );
 
-// THE FIVE ANSWERS A CREATE FLOW NEEDS NOW: openai (2), a model, its endpoint, the VARIABLE NAME, and the
-// entry name (empty takes the PROTOCOL's own). There is no menu any more and no key value is asked for - the
+// THE FIVE ANSWERS A CREATE FLOW NEEDS: openai (2), a model, its endpoint, the VARIABLE NAME, and the
+// entry name (empty takes the PROTOCOL's own). No key value is asked for - the
 // wizard configures the variable a key is IN and nothing else.
 const FIVE = ["2", "gpt-4o-mini", "https://example.test/v1", "MY_OWN_KEY_VAR", ""];
 
@@ -297,8 +295,8 @@ Deno.test("wizard: the key question asks for a PII ENTRY NAME — no menu, no se
 });
 
 Deno.test("wizard: Ctrl-D at the KEY question abandons, and writes nothing at all", async () => {
-  // The property that makes an interrupted wizard safe, asserted at the question that used to read a secret and
-  // now reads a variable's name: the file is only touched once every answer is in, and an ended input is an
+  // The property that makes an interrupted wizard safe, asserted at the question that reads a variable's
+  // name: the file is only touched once every answer is in, and an ended input is an
   // ended input wherever it happens.
   await withHome(async (home) => {
     const { io, said } = fakeIO(["2", "gpt-4o-mini", "https://example.test/v1"]);
@@ -498,8 +496,7 @@ cliTest(
 );
 
 cliTest("an entry spelled `url`: the RUN is refused, BY NAME, and nothing is written", async () => {
-  // THE WHOLE CLI, over a file in the old spelling (2026-10-05's `url`, which this used to read AND rewrite in
-  // place). Both halves are gone (2026-11-04): the run stops at the read, with the entry's fields in the
+  // THE WHOLE CLI, over a file spelling `url`: the run stops at the read, with the entry's fields in the
   // message, and the file is left exactly as it was found - a refusal that edited the file would be the worst
   // of both arrangements.
   await withHome(async (home) => {

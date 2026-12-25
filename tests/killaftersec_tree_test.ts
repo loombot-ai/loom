@@ -17,19 +17,17 @@ function alive(pid: number): boolean {
 /**
  * `killAfterSec` must kill the command's whole process TREE, and must still RETURN.
  *
- * MEASURED before the fix, on macOS + Deno 2, by pid identity and not by count:
- * `sh("sleep 33301 & sleep 33302 & wait", {killAfterSec: 3})` killed the `sh` and left pids 4191 and
- * 4192 alive with `ppid 1` 61s past the deadline; a `deno eval` grandchild survived the same way; and
- * `repl_stop` afterwards did not collect them, because an orphan is no longer a descendant of the repl.
- * The old code passed `signal: AbortSignal.timeout(...)` to `Deno.Command`, whose comment claimed Deno
- * reaped the tree. It does not.
+ * A kill of the `sh` alone leaves its background jobs alive: `sh("sleep 33301 & sleep 33302 & wait",
+ * {killAfterSec: 3})` would leave both sleeps running with `ppid 1`, as would a `deno eval` grandchild, and
+ * `repl_stop` afterwards cannot collect them, because an orphan is not a descendant of the repl.
+ * `signal: AbortSignal.timeout(...)` on `Deno.Command` does not reap the tree.
  *
  * So there are TWO assertions here and the first one is the one that hangs: the orphans inherit the
  * piped stdout/stderr, so `.output()` never sees EOF, `sh()` never resolves, and the exec never
  * finishes — the kill is not even reported. A test that only checked the survivor would time out here
  * without saying why.
  *
- * (The deadline is a process-group kill now — `loom/proctree.ts`, section 2 — and the case a WALK missed, a
+ * (The deadline is a process-group kill — `loom/proctree.ts`, section 2 — and the case a WALK misses, a
  * job already reparented to init before the deadline, is `tests/process_group_test.ts`'s.)
  *
  * The shell reports its own background child with `echo $!`, so the pid is read from the captured

@@ -154,7 +154,7 @@ Deno.test("tailCut: a back-loaded transcript keeps 25% of TOKENS, not 40% of MES
     kept > maxContext * 0.2,
     `the tail is only ${Math.round(kept)} tokens, far under the target`,
   );
-  // AND THE OLD RULE WOULD HAVE BEEN WRONG HERE, which is the whole point: 60% of 81 messages is index
+  // AND A RULE BY MESSAGE COUNT WOULD BE WRONG HERE, which is the whole point: 60% of 81 messages is index
   // 48, deep inside the cheap prefix, so the tail would have been all 20 payload messages — about 80k
   // chars, 27k tokens, most of this window rather than a quarter of it.
   const byCount = Math.floor(t.length * 0.6);
@@ -298,7 +298,7 @@ for (const maxContext of [600_000, 1_000_000]) {
       r.kept > TAIL_CAP_TOKENS - r.oneMessage,
       `the tail is only ${Math.round(r.kept)} tokens at ${maxContext}, far under the cap`,
     );
-    // The fixture proves something only if the old rule would have kept far more here.
+    // The fixture proves something only if a quarter-of-the-window rule would keep far more here.
     const old = safeCut(r.t, quarterCut(r.t, maxContext, r.charged));
     const oldKept = JSON.stringify(r.t.slice(old)).length / r.cpt;
     assert(oldKept > 2.5 * TAIL_CAP_TOKENS, `the 25% rule keeps only ${Math.round(oldKept)} here`);
@@ -457,9 +457,8 @@ async function bandRun(maxContext: number, charsPerToken: number) {
       // ...but it keeps sending SOMETHING, because the swap happens in the next `#maybeCompact` and that
       // runs on a turn. A tiny message is what lets the summary land without adding to the tail being
       // measured; stopping altogether leaves the summary `ready` for ever and measures nothing.
-      // WAITED ON THE AGENT, not on a 2s ceiling: the swap cannot land until the message after this
-      // one is taken up, so the old `for (j < 400) sleep(5)` ran its full 2s on every pass and this
-      // one test cost 34s. `sendAndSettle` returns when the turn it started has finished, which is
+      // WAITED ON THE AGENT, not on a ceiling: the swap cannot land until the message after this one is taken
+      // up. `sendAndSettle` returns when the turn it started has finished, which is
       // the earliest moment `#maybeCompact` can have run.
       await sendAndSettle(root, cutDue ? "ok" : paste);
     }
@@ -649,10 +648,9 @@ Deno.test("writeSession: replaces the file atomically and leaves no temp behind"
 });
 
 Deno.test("compaction rewrites the session file, so a resume loads the compacted conversation", async () => {
-  // The behaviour this replaces was silent and wrong: compaction shrinks the transcript, so
-  // `slice(saved)` came out empty, nothing was appended, and the mark quietly reset — leaving the
-  // file holding the FULL uncompacted history. A resume then reloaded all of it and undid the
-  // compaction, and a long enough session could no longer be resumed at all.
+  // Without the rewrite, compaction shrinks the transcript, so `slice(saved)` comes out empty, nothing is
+  // appended, and the file keeps the FULL uncompacted history: a resume reloads all of it and undoes the
+  // compaction.
   const workdir = await scratchDir("loom-session-compact-");
   const file = `${workdir}/.loom/sessions/s1/conversation.jsonl`;
   const big = { input: 200_000, output: 10 };
@@ -1085,12 +1083,11 @@ Deno.test("a loop that has ENDED does not start a compaction", async () => {
 });
 
 Deno.test("a swap is not followed by a second compaction on the measurement it made stale", async () => {
-  // After a swap `lastInput` still holds the PRE-swap measurement, and the same `#maybeCompact` went on to
-  // test it. The shape that reaches it: a SOFT compaction runs behind a turn that measures past HARD, then
-  // the next boundary splices the summary in and reads 0.95 off a transcript that no longer exists — and
-  // the hard override (MIN_GROWTH unmet, `#hardTried` fresh) summarised the summary. Measured before the
-  // fix: two fork calls, the second on the compacted transcript, with no provider call between the swap and
-  // it to say the context was still big.
+  // After a swap `lastInput` still holds the PRE-swap measurement. The shape that reaches it: a SOFT compaction
+  // runs behind a turn that measures past HARD, then the next boundary splices the summary in. Read off that
+  // stale number, 0.95 would let the hard override (MIN_GROWTH unmet, `#hardTried` fresh) summarise the summary:
+  // two fork calls, the second on the compacted transcript, with no provider call between the swap and it to
+  // say the context was still big.
   // MUTANT: make `#contextTokens` return `lastInput` unconditionally. Two forks.
   const workdir = await scratchDir("loom-stale-swap-");
   const resume: ChatMessage[] = [{ role: "user", content: "TASK" }];

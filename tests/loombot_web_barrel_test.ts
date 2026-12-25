@@ -38,11 +38,10 @@ const ITEMS = "loombot/web_items.ts";
 /**
  * The page's documents and sheets, whose graph a caller must not be dragged into to name a type.
  *
- * THE SCRIPTS ARE NOT IN THIS LIST ANY MORE, and their absence is the change of 2026-10-15 rather than a
- * loosening: the client's code is real modules under `client/`, so `loombot/web.ts` re-exports no page script
- * at all -- there is no `PANEL_JS` here to be dragged into, and the barrel's remaining weight is the
- * document. **THE SHEETS LEFT IT ON 2026-12-05**: a page names `SHEET_HREF` and a test reads `SHEET_TEXT`,
- * and neither goes through the barrel.
+ * THE SCRIPTS ARE NOT IN THIS LIST: the client's code is real modules under `client/`, so `loombot/web.ts`
+ * re-exports no page script at all -- there is no `PANEL_JS` here to be dragged into, and the barrel's
+ * remaining weight is the document. **NOR ARE THE SHEETS**: a page names `SHEET_HREF` and a test reads
+ * `SHEET_TEXT`, and neither goes through the barrel.
  */
 const PAGE_MODULES = [
   "shared/web_page_html.ts",

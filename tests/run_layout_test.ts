@@ -50,7 +50,7 @@ async function layoutRun() {
   const runDir = join(workdir, "run-20260922T012838");
   const rollout = new Rollout({
     workdir,
-    // What a Session passes: the RUN directory itself. There is no logs/ level any more.
+    // What a Session passes: the RUN directory itself. There is no logs/ level.
     logDir: runDir,
     maxContext: DEFAULT_MAX_CONTEXT,
     maxProcesses: 8,
@@ -62,15 +62,12 @@ async function layoutRun() {
         // live worker's name is already unique (`startWorker.agent` refuses a name in use), so the
         // collision a folder can actually see is a name REUSED after its worker is gone. The folder
         // survives the worker deliberately — the evidence is why you would look — so the two must not
-        // land on top of each other. The id used to keep them apart; -2 is the decided answer now.
+        // land on top of each other: -2 keeps them apart.
         //
-        // BY A POLL, NOT BY A CLOCK, and the difference is the whole of this fix. It used to be
-        // `{ttlSec: 1}` plus `untilTerminal(..., 8000)`: a race between a one-second deadline and a
-        // child's repl BOOT, which a loaded machine loses — A was killed before its first exec ever
-        // ran, so `A PROGRESS` was missing from its own log and the tree below was read as wrong.
-        // Nothing in this test is about TTLs; the claim is about FOLDERS. So the ending is ASKED for,
-        // and the poll says which status A held when it was asked — `idle` is the evidence that A's
-        // work landed, and it is asserted below rather than assumed.
+        // BY A POLL, NOT BY A CLOCK: a one-second deadline races a child's repl BOOT, which a loaded
+        // machine loses. Nothing in this test is about TTLs; the claim is about FOLDERS. So the ending is
+        // ASKED for, and the poll says which status A held when it was asked — `idle` is the evidence that
+        // A's work landed, and it is asserted below rather than assumed.
         js(
           "await startWorker.agent('scraper', '.', 'KID A: work');" + untilIdle("scraper", 20_000) +
             " const a = await workers.scraper.status(); await stopWorker('scraper');" +
@@ -251,7 +248,7 @@ Deno.test("layout: a root, two sub-agents and a shell worker produce EXACTLY thi
     // ...AND THE PRECONDITION, read out of the run itself. Each spawn step ends by printing the status
     // its child held — `idle` is what says the child had RUN. Without it a child that never answered
     // would be read below as a wrong TREE, which is a claim about folders being made out of a child
-    // that never worked. (The clock this test used to rely on could say neither.)
+    // that never worked.
     assertStringIncludes(rootSaid, "one idle", "the first scraper must have finished a turn");
     assertStringIncludes(rootSaid, "two idle", "the second scraper must have finished a turn");
 
@@ -396,7 +393,7 @@ Deno.test("layout: an MCP server's stderr lands in the mounting agent's mcp/<nam
   const workdir = await scratchDir("loom-layout-mcp-");
   const server = fromFileUrl(new URL("./fixtures/mini_mcp_server.ts", import.meta.url));
   // A WRAPPER, so the fixture stays what it is: one line on stderr, then the real server. This is the
-  // startup diagnostic every real server writes and loom used to drop.
+  // startup diagnostic every real server writes.
   const wrapper = join(workdir, "noisy-server.sh");
   await Deno.writeTextFile(
     wrapper,
@@ -536,15 +533,13 @@ Deno.test("layout: the compaction archive is the agent's own, and its POINTER re
     );
     assert(existsSync(join(fork, "log", "handoff.log")), "and its own log/");
     assert(existsSync(join(fork, "meta.json")), "and its own meta.json");
-    // NOTHING ELSE AT THE RUN ROOT, and the listing stays whole: every compaction used to add one
-    // more trace file up here, and that is the stray this is about.
+    // NOTHING ELSE AT THE RUN ROOT, and the listing stays whole: a compaction must not add a trace file
+    // up here.
     //
-    // `run.json` IS NOT THAT STRAY. It is what makes a folder a run at all (`session.ts`
+    // `run.json` IS NOT A STRAY. It is what makes a folder a run at all (`session.ts`
     // `writeRunStart`; `segments.ts` `runFolderOf` is asked before anything else on the upload
-    // path), written for EVERY run since 2026-10-19 - so it is here before any compaction happens,
-    // and before it existed the one shape with no conversation of its own was `not-a-segment` and
-    // its whole trace was never uploaded, silently. Naming it keeps the guard: a third entry at
-    // this root still fails.
+    // path), written for EVERY run - so it is here before any compaction happens. Naming it keeps the
+    // guard: a third entry at this root still fails.
     assertEquals(ls(runDir), ["meta.json", "prompt", "root", "run.json"]);
     const meta = JSON.parse(Deno.readTextFileSync(join(runDir, "meta.json")));
     assertEquals(

@@ -262,11 +262,10 @@ Deno.test("workers: a shell worker started in one repl is listed, callable and s
  * PROPERTY 2 — THE UNADDRESSABLE LIVE APP, which is the pathology that makes this a bug and not a
  * preference.
  *
- * Measured: `startWorker.shell("orphan", "sh -c 'sleep 500'")` in repl `two`, then `repl_stop` on `two`. The
- * process was still running; it still held its NAME (a remount was refused with
- * `worker name 'orphan' is in use by a live worker (w-8, running)`); it still held a budget slot; its exit
- * notice still reached the agent — and `stopWorker("orphan")` answered `false` from the only surviving
- * repl. `pkill` was the only way out, which is to say nothing inside loom could do it.
+ * An unaddressable worker is a live process that still holds its NAME (a remount is refused with
+ * `worker name 'orphan' is in use by a live worker`), still holds a budget slot and still delivers its exit
+ * notice, while `stopWorker("orphan")` answers `false` from every surviving repl: nothing inside loom can
+ * stop it.
  *
  * The pid is the assertion that cannot be faked by bookkeeping, and it is checked in BOTH directions: up
  * after the repl that mounted it is gone, down after another repl stops it.
@@ -429,7 +428,7 @@ Deno.test("workers: another agent can neither see nor stop my worker, and the re
       "the message must not imply nothing anywhere holds the name: " + saw,
     );
     assertStringIncludes(saw, '"seen":"undefined"', "and it must not be in the child's namespace");
-    // ...and the owner still has its app, running: the damage the old unchecked teardown did silently.
+    // ...and the owner still has its app, running.
     assert(r.named("mine"), "the owner's app must still exist");
     assert(await alive(w.pid!), "and still be running");
   });

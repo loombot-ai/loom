@@ -197,7 +197,7 @@ Deno.test("web status: the context reading is composed like the CLI row, and zer
   assertEquals([status.textContent, ctxEl.textContent], ["", ""]);
 
   // No limit IN THE FRAME (`contextLimit: 0`): the fraction is meaningless, so only the count is shown. No
-  // door produces that any more — `--max-context 0`, the never-compact mode, went in audit item 9 — so this
+  // door produces that — `--max-context 0` is refused (audit item 9) — so this
   // pins the renderer against a frame it must still render sanely, not a mode you can ask for.
   deliver({ type: "state", items: [], busy: false, context: 1234, contextLimit: 0 });
   assertEquals([status.textContent, ctxEl.textContent], ["", "ctx 1.2k"]);

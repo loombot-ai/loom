@@ -1,17 +1,16 @@
 /**
- * THE CSS A PAGE ITSELF BRINGS, RESOLVED FROM THE PAGE — one helper, because five tests used to slice
- * `<style>` out of an app page by hand and that block is a source FILE now (card t20261109-233649-9f35).
+ * THE CSS A PAGE ITSELF BRINGS, RESOLVED FROM THE PAGE — one helper, because that CSS is a source FILE
+ * (card t20261109-233649-9f35).
  *
  * `task-board/src/index.html` carries `<link href="board.css">` and the rules are in `src/board.css`; the
  * viewer's are in `src/viewer.css`, the examples' in `src/ttt.css` / `src/tally.css`. So "the page's own
- * CSS" is no longer a substring of the page: it is whatever the page LINKS (minus /theme.css, which is the
+ * CSS" is not a substring of the page: it is whatever the page LINKS (minus /theme.css, which is the
  * daemon's) plus any `<style>` block that is still there. This function reads exactly that, in DOCUMENT
  * ORDER — which is the order a browser applies them — so a caller's brace scan sees the sheet in the order
  * the page would.
  *
  * AND IT NAMES WHERE A RULE CAME FROM, because the tests that use it print a failure as a path and a line
- * (`where(offset)`), and an offset into a joined sheet is meaningless without one. That was the whole of
- * `page.index + lineAt(at)` when the rules were inline; it is the same sentence with a different file name.
+ * (`where(offset)`), and an offset into a joined sheet is meaningless without one.
  *
  * WHAT IT REFUSES: a page that links a sheet which is not there. A `<link>` and no file is not an empty
  * page's CSS, it is a broken build — the failure a test should show, not swallow.

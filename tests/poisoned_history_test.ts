@@ -255,33 +255,29 @@ Deno.test("poison: a tool call with no result mid-history is repaired before sen
 
 // ---------------------------------------------------------------------------------------------------
 // CAUSE 4 — too many attachments for one REQUEST. The counts are per REQUEST and every request re-sends
-// the whole transcript, so these ACCUMULATE: measured 2026-09-25, six documents spread over four messages
-// killed a real workspace conversation, and the first request after a restart failed identically. The cap
-// (`providers/attachment_cap.ts`) keeps a request under the limit, and this is the other half — a history
-// that is ALREADY past it, which prevention can no longer help.
+// the whole transcript, so these ACCUMULATE. The cap (`providers/attachment_cap.ts`) keeps a request under
+// the limit, and this is the other half — a history that is ALREADY past it, which prevention cannot help.
 
 /**
  * Both COUNT refusals, mapped on the real request the real adapter built. Nothing in either message names
  * a block — no `messages.N.content.M`, no id — so the culprit is chosen: the OLDEST of that kind.
  * MUTANT, measured failing here: `locateInConverse` without the two count branches (culprit undefined,
- * so nothing is repaired and the conversation stays dead — which is what it did before this).
+ * so nothing is repaired and the conversation stays dead).
  */
 /**
- * The MEDIA refusal names two numbers, and they say which attachment a quarantine can help with. Found in
- * review: the image was always taken first, so "140 document pages + 1 images > 100" quarantined the one
- * image — which cannot bring 140 pages under 100 — spent the single retry on a request refused the same
- * way, and only the NEXT turn took the document. And with both kinds spending, the image the person had
- * just attached went before a PDF from long ago, against the oldest-first rule the other count refusal
- * and `capAttachments` keep.
- * MUTANT, measured failing here: the old branch, `oldest(image) ?? oldest(document)`.
+ * The MEDIA refusal names two numbers, and they say which attachment a quarantine can help with: for
+ * "140 document pages + 1 images > 100" the one image cannot bring 140 pages under 100, so the document
+ * goes, and with both kinds spending the oldest goes first, the rule the other count refusal and
+ * `capAttachments` keep.
+ * MUTANT, measured failing here: `oldest(image) ?? oldest(document)`.
  */
 // ---------------------------------------------------------------------------------------------------
 // What must NOT be treated as poison.
 
 Deno.test("poison: a rejection naming no block, with NO attachment, ends the turn with the provider's words", async () => {
   // THE FALLBACK MAY ONLY GUESS BETWEEN ATTACHMENTS (`rejection.ts` `unlocatedCulprit`), so the proof
-  // that it is not a general "quarantine something" is a request with none. It used to be this test's
-  // two junk images — and that case is now REPAIRED on purpose (the oldest picture goes), which is what
+  // that it is not a general "quarantine something" is a request with none. A request with attachments is
+  // REPAIRED on purpose (the oldest picture goes), which is what
   // `poison: a refusal naming nothing, with several attachments` below measures end to end.
   // The refusal is the one this file already carries for a picture it cannot decode, sent for a request
   // that carries none: a shape the measured rules could never produce, which is what `refuse` is for.
@@ -849,7 +845,7 @@ Deno.test({
       usage: { inputTokens: 5, outputTokens: 467, totalTokens: 472 },
     }, async (p, bodies) => {
       const e = await thrown(p.generate(hello, []));
-      // MUTANT: drop the BEDROCK_REFUSALS check in parseTurn — it is the old "empty turn" Error again.
+      // MUTANT: drop the BEDROCK_REFUSALS check in parseTurn — it is a plain "empty turn" Error.
       assertInstanceOf(e, ContentRefusal);
       assertEquals(e.provider, "bedrock");
       assertEquals(e.signal, "stopReason: content_filtered");

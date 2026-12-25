@@ -106,8 +106,8 @@ Deno.test("e2e: repl_stop kills a wedged repl; the next exec gets a fresh one", 
 });
 
 Deno.test("e2e: repl_list shows repls, and names each log FOLDER", async () => {
-  // `repl_output` used to tail a log through a tool call. Naming the place replaces it: the agent can
-  // grep the file or read the last 40 lines in code, which is strictly more than the verb did.
+  // Naming the log's place is the whole surface: the agent can grep the file or read the last 40 lines
+  // in code.
   //
   // A folder, not a file, and the agent must be able to use what it was HANDED: the last exec reads
   // `log_dir` straight out of the previous `repl_list` result rather than rebuilding a path from a
@@ -260,8 +260,7 @@ Deno.test("e2e: the budget counts REPLS, not just children", async () => {
 });
 Deno.test("e2e: with --no-repl-sh, sh does not exist — REPL or prompt", async () => {
   // A verb the agent was not granted must not be DEFINED, so introspection stays honest and the
-  // prompt never advertises it. This used to be checked on `spawn_exec`, which is gone; `sh` is now
-  // the only thing `allowSh` gates.
+  // prompt never advertises it. `sh` is the only thing `allowSh` gates.
   const { result } = await run([
     js(`return ['typeof=' + typeof sh, help(workers)]`),
     { final: "ok" },
@@ -548,10 +547,9 @@ Deno.test("e2e: attachments ride into a child — in the task and on stdin — w
 });
 
 Deno.test("e2e: sending to a finished AGENT errors instead of vanishing", async () => {
-  // ONE exec: spawn, wait until the child is really terminal, then send. It used to spawn, park so the
-  // child ran out of its step budget, and send on the next turn — but an agent has no ending of its own
-  // any more, so a park here finds the tree quiescent and ends the run before the send. A `ttlSec` clock
-  // plus `untilTerminal` is the only way left to reach a terminal AGENT deliberately, and the poll is
+  // ONE exec: spawn, wait until the child is really terminal, then send. An agent has no ending of its own,
+  // so a park here would find the tree quiescent and end the run before the send. A `ttlSec` clock
+  // plus `untilTerminal` is the only way to reach a terminal AGENT deliberately, and the poll is
   // what makes it deliberate: the send has to happen AFTER the ending, not 50 ms after the spawn.
   const workdir = await scratchDir("loom-dead-");
   const rollout = new Rollout({
@@ -582,7 +580,7 @@ Deno.test("e2e: sending to a finished AGENT errors instead of vanishing", async 
     const seen = agentSaw(result.transcript);
     assertStringIncludes(seen, "REFUSED:");
     // The error NAMES the status, which is what makes it actionable. A TTL kill is `stopped` — a clock is
-    // external, so the worker did not choose to end — and an agent can no longer reach `exited` at all.
+    // external, so the worker did not choose to end — and an agent cannot reach `exited` at all.
     assertStringIncludes(seen, "stopped");
     assert(!seen.includes("NO ERROR"), "a send to a dead worker must not silently succeed");
   } finally {
@@ -614,16 +612,13 @@ Deno.test("e2e: an unexpected throw in the loop fails the worker instead of hang
 });
 
 Deno.test("e2e: a worker reaching a terminal status releases its process and log handle", async () => {
-  // RENAMED, because the old name ("a worker that ends on its own") describes a lifecycle an agent no
-  // longer has. It used to pass `maxSteps: 2` and rely on budget exhaustion: a budget was a SELF-limit,
-  // so the root `exited`. `finish()` produces only exited/failed, `stopped` is reachable only via
-  // `stop()`, and with `maxSteps` deleted `agent.ts` never calls `finish("exited")` at all — so an agent
-  // that runs out of script goes idle and is stopped by the quiescent tree. `exited` for a worker that
-  // really does end by itself is a ShellWorker status now, asserted by the `list()` test above.
+  // `finish()` produces only exited/failed, `stopped` is reachable only via `stop()`, and `agent.ts` never
+  // calls `finish("exited")` — so an agent that runs out of script goes idle and is stopped by the quiescent
+  // tree. `exited` for a worker that really does end by itself is a ShellWorker status, asserted by the
+  // `list()` test above.
   //
-  // What survives, and is the reason this test exists, is the RELEASE: reaching a terminal status must
-  // hand back the process and the log handle then and there. That was true of `finish()` and it has to
-  // be equally true of `stop()`, which is now the path every agent takes.
+  // The reason this test exists is the RELEASE: reaching a terminal status must hand back the process and
+  // the log handle then and there, and `stop()` is the path every agent takes.
   const { rollout } = await run([
     js("console.log('one')"),
     js("console.log('two')"),
@@ -677,17 +672,17 @@ Deno.test("e2e: a worker reaching a terminal status releases its process and log
 const SETUP_HANG_MS = 60_000;
 
 Deno.test("e2e: a worker's children cannot outlive it", async () => {
-  // `mid` used to be ended by exhausting its step budget. Nothing ends an agent by itself now, so the
-  // ending is produced here, with `stop()` — not a test shortcut but the real path: `#armTtl` calls
+  // Nothing ends an agent by itself, so `mid`'s ending is produced here, with `stop()` — not a test
+  // shortcut but the real path: `#armTtl` calls
   // exactly this, and `stop()` is the ONLY way an agent worker becomes terminal short of failing.
   // Stopping from the test rather than arming a `ttlSec` removes the race a clock would add, since the
   // grandchild has to EXIST before its parent ends for there to be an orphan at all.
   //
   // The root POLLS instead of parking, and that is a finding rather than a style choice: `finish()`
-  // calls `emitHandoff()` and `stop()` does not, so a stopped child tells its parent NOTHING. With the
-  // `{ final: "waiting" }` park this test used to have, the root was never woken by `mid` ending and sat
-  // out the whole hang backstop (measured: 5m0s). `#armTtl` says a TTL-stopped child "can be read by its
-  // parent ... the same shape as any other ending"; it cannot. Polling is what an agent must do today.
+  // calls `emitHandoff()` and `stop()` does not, so a stopped child tells its parent NOTHING. With a
+  // `{ final: "waiting" }` park, the root is never woken by `mid` ending and sits out the whole hang
+  // backstop (measured: 5m0s). `#armTtl` says a TTL-stopped child "can be read by its parent ... the same
+  // shape as any other ending"; it cannot. Polling is what an agent must do.
   const workdir = await scratchDir("loom-orphan-");
   const rollout = new Rollout({
     // Required, and INVISIBLE to the compiler here: this literal is cast `as any` (the fixture
@@ -700,9 +695,8 @@ Deno.test("e2e: a worker's children cannot outlive it", async () => {
       "ROOT: delegate": [
         {
           tool: "repl_run",
-          // procBudget 4, not the default: a sub-agent child needs 3 of its own (DEFAULT_SUB_BUDGET
-          // since mounting a server costs a slot) plus this one's own repl, where the code worker this
-          // used to spawn needed 1. That is a real consequence of dropping them.
+          // procBudget 4, not the default: a sub-agent child needs 3 of its own (DEFAULT_SUB_BUDGET,
+          // because mounting a server costs a slot) plus this one's own repl.
           args: {
             code: `await startWorker.agent('mid', '.', 'KID: go', { procBudget: 4})`,
           },
@@ -722,7 +716,7 @@ Deno.test("e2e: a worker's children cannot outlive it", async () => {
           tool: "repl_run",
           args: {
             // Parks with no input coming, so it stays alive until its parent is stopped — which is
-            // what this test needs a grandchild FOR. It used to be a long-sleeping code worker.
+            // what this test needs a grandchild FOR.
             // Unkeyed in the RoutedProvider, so it gets `[end]` — hands off once and PARKS, which
             // keeps it alive until its parent is stopped. That is what this test needs it for.
             code: `await startWorker.agent('slow', '.', 'wait for something', {})`,
@@ -940,12 +934,8 @@ Deno.test("e2e: the loop compacts when context passes the threshold", async () =
 });
 
 Deno.test("e2e: no compaction while the run still fits its window", async () => {
-  // What this test used to assert was the DEFECT: `maxContext` omitted meant "never compact", so a
-  // rollout built by anything but the CLI died at the provider's context limit instead (audit item 9).
-  // Omission is now a type error and 0 is refused by the constructor, so the run this test described
-  // cannot be built at all.
-  //
-  // What survives is worth keeping, and it is the other half of the threshold: compaction fires on a
+  // `maxContext` omitted is a type error and 0 is refused by the constructor (audit item 9), so this is
+  // the other half of the threshold: compaction fires on a
   // FRACTION of the window, so a run reporting a lot of tokens against a big enough window must leave
   // the transcript alone. 900k against 2M is 45%, well under SOFT (0.7) — and this is the assertion a
   // mutant that compacted unconditionally would fail.
@@ -1091,10 +1081,9 @@ Deno.test("e2e: create: true starts the second repl, and it shares nothing", asy
 });
 
 Deno.test("e2e: a STOPPED named repl is refused without create, and says its variables are gone", async () => {
-  // INVERTED on 2026-09-22 (Xiaohu's call), and the old assertion is the reason this one exists: a
-  // stopped name used to be re-created silently, so `repl_run({name: 'work'})` meant either "continue
-  // where I was" or "start over with nothing" depending on history the caller could not see. Now a
-  // named repl is usable without `create` exactly while `repl_list` lists it.
+  // A stopped name re-created silently would make `repl_run({name: 'work'})` mean either "continue where I
+  // was" or "start over with nothing" depending on history the caller could not see, so a named repl is
+  // usable without `create` exactly while `repl_list` lists it.
   //
   // The refusal has to say WHICH, too: "gone" and "never existed" have different fixes, and only the
   // first one tells the agent that a helper it defined is unrecoverable.
@@ -1163,9 +1152,7 @@ Deno.test("e2e: ending a turn with a child still running PARKS and is woken", as
 });
 Deno.test("e2e: a purged worker's cost survives in totals()", async () => {
   // `purge` exists to free budget, so a long run drops children on purpose — and every token and
-  // millisecond they spent used to vanish with the record. Measured on a SWE-bench trial: the log
-  // directory held `w-4.log` while `meta.json` listed only w-1..w-3, so the reported cost of the
-  // run was missing an entire worker. An agent tidying up must not be able to hide what it spent.
+  // millisecond they spent must outlive the record. An agent tidying up must not be able to hide what it spent.
   const { rollout } = await run([
     js(
       `await startWorker.agent('helper', '.', 'say hi');
@@ -1232,7 +1219,7 @@ Deno.test("e2e: a live repl name cannot be re-created, a stopped one can", async
 
 Deno.test("e2e: every machine message is labelled kind:name", async () => {
   // One shape for all of them, and the kind is stated rather than left to be inferred from
-  // punctuation. The worker id is gone: names are unique for the run, so it carried no information.
+  // punctuation. There is no worker id: names are unique for the run, so it would carry no information.
   // The exec must be PROMOTED to carry a header at all: a value that beats the wait is a tool
   // result, and a tool result has no `[loom]` line. The spawn inside it makes the queue actionable,
   // which is what promotes it at the 1s ceiling.
@@ -1288,7 +1275,7 @@ Deno.test("e2e: loadTools() namespaces a file's exports, and re-reads it after a
   // Why this is a global rather than left to `await import`. Two traps it spells once: a bare
   // specifier resolves against the SESSION module rather than the working directory, and Deno caches
   // by specifier — so an edited file re-imports as the old one, which is the "my fix did not take"
-  // confusion. Both matter more now that a skill's own tools are code the agent wrote and will edit.
+  // confusion. Both matter because a skill's own tools are code the agent wrote and will edit.
   const workdir = await scratchDir("loom-load-");
   await Deno.writeTextFile(`${workdir}/tool.ts`, "export const greet = () => 'first';");
   const rollout = new Rollout({
@@ -1588,8 +1575,8 @@ Deno.test("e2e: a repl that DIES is released — gone from repl_list, and its pr
   const saw = agentSaw(result.transcript);
   // The death itself was never the silent part.
   assertStringIncludes(saw, "repl died");
-  // Released, so nothing is listed. A corpse used to appear here as `running: false` with an
-  // `idle_for_sec` — exactly what a healthy quiet repl looks like.
+  // Released, so nothing is listed. A corpse listed as `running: false` with an `idle_for_sec` would look
+  // exactly like a healthy quiet repl.
   assertStringIncludes(saw, "no repls running");
   assert(!saw.includes('"name":"default"'), `a dead repl must not be listed: ${saw}`);
   // And the slot came back, which is the half that costs something.

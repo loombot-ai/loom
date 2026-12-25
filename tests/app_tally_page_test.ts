@@ -279,8 +279,8 @@ async function runPage(storage: FakeStorage = fakeStorage(), hold = false) {
 
 // ── the last read, kept (the page contract, rule 8; card t20261025-051703-9964) ───────────────────────
 //
-// This page is reloaded by something that is not a person finishing with it, and it used to come back EMPTY
-// and then ask a server before it could say anything at all. What is pinned here: the last state is painted
+// This page is reloaded by something that is not a person finishing with it, and must not come back EMPTY
+// and ask a server before it can say anything at all. What is pinned here: the last state is painted
 // before any answer, a failed read leaves it standing, and the key names this app AND this session.
 
 Deno.test("the page: a reload paints the last state BEFORE any answer, and a failed read leaves it standing", async () => {
@@ -439,10 +439,8 @@ Deno.test("the page: an illegal answer is the tool's error, and the page is not 
 
 // ── THE TWO WAYS A REQUEST FAILS, and the status code is the whole of the difference ─────────────────
 //
-// The page used to have ONE `catch`: it said "the app's channel is down (404)" and retried nothing. That
-// reported an app loombot has no registration for as a channel that would come back, and left a 503 — the
-// app is there and nobody answered — waiting for a person to press something. Two facts, two sentences,
-// and only one of them is worth asking again (card t20261024-125917-c0de, README.md rule 5).
+// A 404 is an app loombot has no registration for, and a 503 is an app that is there with nobody answering.
+// Two facts, two sentences, and only one of them is worth asking again (card t20261024-125917-c0de, README.md rule 5).
 Deno.test("the page: a 404 is the app being OVER — said once, and nothing is asked of it again", async () => {
   const p = await runPage();
   assertEquals(
@@ -458,8 +456,8 @@ Deno.test("the page: a 404 is the app being OVER — said once, and nothing is a
   p.button("up");
   await settle();
 
-  // MUTANT: the single `catch` this page used to have — "the app's channel is down (404). Reload once it is
-  // running again." — which reports an app that is GONE as a channel that will come back.
+  // MUTANT: a single `catch` — "the app's channel is down (404). Reload once it is running again." — which
+  // reports an app that is GONE as a channel that will come back.
   assertStringIncludes(p.note(), "the app is over");
   assertStringIncludes(
     p.note(),

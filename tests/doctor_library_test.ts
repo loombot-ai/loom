@@ -22,8 +22,7 @@ import { childEnv } from "./spawned.ts";
  * THE LIBRARY CHECKS — one test per check, each on a fixture library built in a temp dir, each with the case
  * it must flag AND the neighbour it must not (so a check that flags everything fails as surely as one that
  * flags nothing). The last two are about the WHOLE report, and about `loom --doctor` — the one door onto
- * these facts, with the machine-readable form in .loom/doctor/report.json, now that `loom-doctor --library`
- * is gone (2026-10-05). The calibration
+ * these facts, with the machine-readable form in .loom/doctor/report.json. The calibration
  * against the real backups is in tracking:library-design-review.
  */
 
@@ -141,10 +140,8 @@ Deno.test("dates: missing, malformed, future and implausibly old as_of are repor
     "x",
     "README.md",
   );
-  // AN ENTRY WITH NO `as_of` IS NOW EVERY ENTRY'S PROBLEM, not one file name's (card
-  // t20261108-193153-57a1): the date is a MAINTENANCE claim and is required of all of them, so this row
-  // moved from "not flagged" to the flagged list above (`no-date`), and the case that used to say "a
-  // SKILL needs no as_of" is pinned as a SECOND undated entry being reported.
+  // AN ENTRY WITH NO `as_of` IS EVERY ENTRY'S PROBLEM, not one file name's (card t20261108-193153-57a1): the
+  // date is a MAINTENANCE claim and is required of all of them, so a SECOND undated entry is reported too.
   entry(lib, "also-no-date", { name: "also-no-date", description: "d" }, "x", "AGENT.md");
   const g = checkDates(loadEntries([{ kind: "user", dir: lib }]), NOW);
   const flagged = g.items.map((i) => i.path.split("/").at(-2)).sort();
@@ -266,9 +263,9 @@ Deno.test("not read lately: counts a mention in ANY tool call (read, sh cat), no
 Deno.test("broken references: every unresolved library mention is listed with where it is; resolved ones are not", async () => {
   const top = await citedFileRepo();
   const home = tmp();
-  // THE FIXTURE'S OWN NAMES KEEP THE OLD WORD ON PURPOSE: `in-global` is the NAME OF AN ENTRY under
+  // THE FIXTURE'S OWN NAMES KEEP THE WORD `global` ON PURPOSE: `in-global` is the NAME OF AN ENTRY under
   // `~/.loom/library`, and a fixture is data - renaming it would only move the same letters about. The
-  // REPORT's vocabulary is what changed (`--json`'s `roots[].kind` is `user`, and so is `RefCtx`).
+  // REPORT's vocabulary is `user` (`--json`'s `roots[].kind`, and `RefCtx`).
   const userLib = join(home, ".loom", "library");
   const wroot = join(top, ".loom", "library");
   const system = join(top, "loom", "library");
@@ -362,7 +359,7 @@ Deno.test("loom --doctor: the roots, and the workdir root is <cwd>/.loom/library
   assertEquals(r.code, 0, new TextDecoder().decode(r.stderr));
   // THE MACHINE-READABLE FORM IS A FILE, NOT STDOUT (2026-10-05): every run writes
   // <workdir>/.loom/doctor/report.json, and the report for a person goes to the screen. Nothing parses
-  // stdout any more, here or in the packaging gate.
+  // stdout, here or in the packaging gate.
   const j = JSON.parse(
     await Deno.readTextFile(join(wt, ".loom", "doctor", "report.json")),
   ) as {

@@ -53,11 +53,8 @@ export async function until(what: () => boolean, ms = 4000): Promise<void> {
 /**
  * THE PAGE'S OWN JOIN SIGNAL, for the one instance that registers the hearer.
  *
- * BOUNDED, AND NOT AS THE FIX FOR ANYTHING (card t20261031-202512-08e8). This promise used to have no patience
- * at all, so on the day the page stopped announcing the join it had just made, the test did not fail - it
- * waited, and `deno task check` never returned, which is how the repository came to be pushed with
- * `--no-verify`. THE BUG IS FIXED IN THE PAGE (`client/platform.relay.js` `dropRefusedClient`), and this is
- * only what makes a regression of it one red line in a log instead of a gate nobody can run.
+ * BOUNDED (card t20261031-202512-08e8): a page that stops announcing the join it has just made must fail the
+ * test as one red line in a log, not leave `deno task check` waiting for ever.
  *
  * AND THE NUMBER IS THE PAGE'S OWN, not this rig's guess - the library's `a-wait-must-answer-for-its-budget`
  * asks every ceiling to answer for itself: `LINK_PING_MS` is the patience the page already declares for a link
@@ -338,8 +335,8 @@ export async function joinedPage<T = PageModule>(fresh: string): Promise<JoinedP
     deviceId,
     exp: Date.now() + 3_600_000,
   });
-  // THE MACHINE IN THE ADDRESS, AND THE LEASE UNDER ITS OWN KEY. A rig that wrote the device into a store
-  // would drive a page that no longer exists: the device is in NO store at all now.
+  // THE MACHINE IN THE ADDRESS, AND THE LEASE UNDER ITS OWN KEY. The device is in NO store at all, so a rig
+  // that wrote it into one would drive a page that does not exist.
   // AND THE TWO FIELDS `openConversationSocket` BUILDS ITS URL FROM (card t20261101-013054-4075): the relay page
   // reads `location.protocol` and `location.host` for the same reason `platform.js` does, and a rig without them
   // would make the socket's URL the string "ws://undefined/..." rather than the address the page would build.

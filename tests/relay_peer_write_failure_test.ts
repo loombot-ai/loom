@@ -1,20 +1,17 @@
 /**
- * A WRITE THE SOCKET REFUSES MUST TEACH THE BROWSER'S LINK SOMETHING (2026-11-12).
+ * A WRITE THE SOCKET REFUSES MUST TEACH THE BROWSER'S LINK SOMETHING.
  *
- * THE DISAGREEMENT THIS FILE CLOSES, measured the same day: `relay/dial_out.ts` `RelayConnection.send` answered
- * `boolean` - "false = it was NOT written, and the socket is not open any more" - and `DialOut.write` treated a
- * falsy answer as DEATH (drop the socket, start the ladder). `relay/peer.ts` `PeerConnection.send` still
- * declared `void`, and `PeerClient.sendBytes` threw the answer away. So a browser's frame on a half-open socket
- * was lost in silence, and the page only found out from its own liveness probe a whole probe-window later.
+ * `relay/dial_out.ts` `RelayConnection.send` answers `boolean` - "false = it was NOT written, and the socket is
+ * not open any more" - and `DialOut.write` treats a falsy answer as DEATH (drop the socket, start the ladder).
+ * `relay/peer.ts` `PeerConnection.send` is held to the same contract: otherwise a browser's frame on a half-open
+ * socket is lost in silence, and the page only finds out from its own liveness probe a whole probe-window later.
  *
- * THE COST WAS ALREADY PAID IN ANOTHER REPOSITORY: `loom-hq` `05a5dde`, `apps/loom-relay/tests/relay_mux_test.ts`
- * - the rig's fake transport answered `undefined`, which under the shared contract means "refused", so the
- * machine killed its own link on frame #1 and SEVEN TESTS WERE RED. The fake's type was `send(data: never): void`
- * and that is why it type-checked: TypeScript accepts a boolean-returning function wherever `void` is declared,
- * and reads nothing at all from the function that returns nothing. The type did not lie; the DECLARATION was
- * vague enough to be satisfied by silence.
+ * A FAKE TRANSPORT THAT ANSWERS `undefined` HAS REFUSED THE WRITE. A fake typed `send(data: never): void`
+ * type-checks: TypeScript accepts a boolean-returning function wherever `void` is declared, and reads nothing
+ * at all from the function that returns nothing. The type does not lie; a `void` DECLARATION is vague enough
+ * to be satisfied by silence.
  *
- * WHAT THE TWO ENDS NOW SHARE, word for word:
+ * WHAT THE TWO ENDS SHARE, word for word:
  *   · `send(data): boolean` — `true` only if the bytes went out, `false` if the socket is not open any more, and
  *     an implementation NEVER throws for a write it could not make;
  *   · the conclusion: a `false` is the socket's DEATH - `dropConnection(); closed();` - which is the same two
@@ -28,23 +25,21 @@
  *   2. THE CALLER'S ANSWER: `alive()` - which is `write` and nothing else - answers `false`, so a page learns
  *      from its own write instead of waiting for its probe. `client/platform.relay.js` already reads anything
  *      but `true` as "the link is gone now", which is exactly what has just been concluded.
- *   3. THE FAKE THAT ANSWERS NOTHING: `loom-hq` `05a5dde` in one class. `undefined` is not "probably fine", it
- *      is a refused write, and this test states the rule that made that rig red rather than silently broken.
+ *   3. THE FAKE THAT ANSWERS NOTHING: `undefined` is not "probably fine", it is a refused write, and this test
+ *      states the rule.
  *   4. THE SEAM: `webSocketTransport` over a socket that is CLOSED and over one that THROWS, because that
  *      translation is the only place a real WebSocket becomes an answer - and it is the browser's half of
  *      `loombot/relay.ts` `connectionFor`.
  *
- * WHAT THE MUTANTS PROVE, each run by hand on 2026-11-12 and written into the report:
+ * WHAT THE MUTANTS PROVE, each run by hand:
  *   · an implementation that returns NOTHING fails `deno check` - `TS2322`, "Type 'boolean | undefined' is
- *     not assignable to type 'boolean'", with the interface's own declaration named as the expected type. That
- *     is the loom-hq fake: on the old `void` declaration it type-checked, and now it cannot.
- *   · `void` back on `PeerConnection.send` while `PeerClient.write` reads it fails too - `TS1345`, "An
+ *     not assignable to type 'boolean'", with the interface's own declaration named as the expected type.
+ *   · `void` on `PeerConnection.send` while `PeerClient.write` reads it fails too - `TS1345`, "An
  *     expression of type 'void' cannot be tested for truthiness". THE DECLARATION AND THE READER ARE ONE
- *     FIX: `void` slips through exactly as long as nobody reads the answer, which is the whole history of this
- *     card.
+ *     FIX: `void` slips through exactly as long as nobody reads the answer.
  *   · the mutant NEITHER gate catches, named because it is the shape that would come back: a `sendBytes` that
  *     keeps the declaration, writes, and THROWS THE ANSWER AWAY. `deno check` is green - ignoring a return is
- *     legal - and only test 1 is red. That is why the test and the declaration had to land together.
+ *     legal - and only test 1 is red. That is why the test and the declaration go together.
  */
 import { assert, assertEquals } from "@std/assert";
 import {
@@ -66,7 +61,7 @@ const failedLines = (logs: string[]): string[] =>
  * THE FRAME'S PATH, and the whole of the card: a frame that could not be written takes the link down.
  *
  * WOULD BREAK, and each was checked by breaking it:
- *   · `sendBytes` discarding the answer (the old code): the frame is dropped, the socket is KEPT, no dial goes
+ *   · `sendBytes` discarding the answer: the frame is dropped, the socket is KEPT, no dial goes
  *     out, `state` stays `live` and every assertion after the refusal is red.
  *   · `write` concluding without dropping: `state` stays `live`, the next `tick` writes again into the same dead
  *     socket, and `failures` never moves.
@@ -135,8 +130,7 @@ Deno.test("peer: a refused write concludes the link is dead - one line, one onLi
  * its answer IS the write's answer. A page that gets `false` here has been told what `client/platform.relay.js`
  * already acts on - anything but `true` is "the link is gone now".
  *
- * WOULD BREAK: `alive()` returning `true` whenever a connection object existed (the shape before this change),
- * which is a page told its question went out on a socket it did not.
+ * WOULD BREAK: `alive()` returning `true` whenever a connection object existed, which is a page told its question went out on a socket it did not.
  */
 Deno.test("peer: the caller's own write answers false, and that answer is the link's death", () => {
   const lost: string[] = [];

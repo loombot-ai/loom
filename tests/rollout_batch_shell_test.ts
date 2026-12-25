@@ -514,9 +514,9 @@ Deno.test("shell: purging it kills what the command started, not just the shell"
     );
     assertStringIncludes(said, "purged", "the purge ran and said so: " + said);
 
-    // POLLED, not slept: a SIGKILLed grandchild is reaped asynchronously, so the old fixed 2.5s was a
-    // guess at the reap on an idle machine AND the slowest part of this test. The claim is identical —
-    // every descendant is gone — and it now fails saying how many were left.
+    // POLLED, not slept: a SIGKILLed grandchild is reaped asynchronously, so a fixed sleep is a guess at the
+    // reap on an idle machine. The claim is that every descendant is gone, and it fails saying how many were
+    // left.
     await until(
       "every descendant of the purged shell worker to be gone",
       async () => await alive() === 0,
@@ -559,10 +559,9 @@ Deno.test("shell: it exits with a handoff, and its finished RECORD still says wh
   const seen = agentSaw(result.transcript);
   // What the AGENT can still see of a finished app, and all it can: its status, addressed by NAME.
   assertStringIncludes(seen, "status=exited", "a finished app still answers status() by name");
-  // The RECORD is the harness's view now that there is no listing verb, and it outlives the process:
-  // still there after the exit, and it says WHAT it was running. (There is no exit `code` on either
-  // side — `Describe` has no such field, and the old listing read `p.code ?? null` and never asserted
-  // it; the code is carried by the handoff above.)
+  // The RECORD is the harness's view, since there is no listing verb, and it outlives the process:
+  // still there after the exit, and it says WHAT it was running. (There is no exit `code` on it —
+  // `Describe` has no such field; the code is carried by the handoff above.)
   const quick = [...rollout.workers.values()].find((w) => w.name === "quick");
   assert(quick, "a finished shell worker is still a record");
   const d = quick.describe();
@@ -730,9 +729,9 @@ Deno.test("shell: a worker purged mid-run does not emit a second, contradictory 
   // which is why this asserts the STATUS instead: a purged worker must stay `stopped`, not be
   // relabelled by its own exit racing the purge.
   // THE MARKER IS WHAT MAKES THE SCAN BELOW OURS, and it is unique per run. A trailing `#` comment lands in
-  // the shell's argv and changes nothing it does — see `processesMatching` in tests/spawned.ts for the gate
-  // this went red on: `seq 1 60` is how everybody writes a bounded loop, so the old scan matched a
-  // NEIGHBOURING AGENT's polling loop and failed a branch that was fine.
+  // the shell's argv and changes nothing it does — see `processesMatching` in tests/spawned.ts: `seq
+  // 1 60` is how everybody writes a bounded loop, so a scan without it matches a NEIGHBOURING AGENT's
+  // polling loop and fails a branch that is fine.
   const marker = `loomtick${crypto.randomUUID().slice(0, 8)}`;
   const { rollout } = await run([
     js(`await startWorker.shell("chatty",

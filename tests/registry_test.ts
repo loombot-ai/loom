@@ -5,11 +5,7 @@
 // RETIRED ids — an id is issued once and never reused, because a browser tab holds one — in
 // `<workdir>/.loom/sessions/retired.json`, so a moved or removed workspace takes them with it.
 //
-// It used to be a machine-wide index under HOME (`~/.loom/loombot/sessions.json`), and the rename of
-// the daemon's directory under `~/.loom` to `loombot/` proved what that costs: the file was not at the new path,
-// wrote an empty one, and the workspace list vanished.
-//
-// The properties under test are still the ones the redesign turns on: an id is a stamp and is never reissued,
+// The properties under test: an id is a stamp and is never reissued,
 // the agent WORKDIR is the session's directory (that is the capability grant), and the conversation is always
 // `<dir>/.loom/sessions/<id>/conversation.jsonl` — the same file `loom --session <id>` in that directory
 // opens. Browser-level behaviour is the Playwright script in `~/.loom/library/web-ui-testing`; the HTTP routes
@@ -17,7 +13,7 @@
 //
 // TWO SAFETY RULES THIS FILE FOLLOWS, and they are not ceremony. HOME is a temp directory for the whole file,
 // and every workdir is a temp directory too: a suite that let either default through would list or write this
-// machine's real sessions — and a test run against the real HOME has cost a live process tree here before.
+// machine's real sessions.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { until } from "./poll.ts";
@@ -325,19 +321,14 @@ Deno.test("registry: a missing path and a FILE are refused with the reason, and 
 });
 
 Deno.test("registry: the list is the DISK — create three, delete one, delete the index file, restart, and the two are there", async () => {
-  // **THE DEFECT THIS TEST EXISTS FOR** (2026-11-08, card t20261108-160047-11f1). The list used to be one
-  // machine-level file under HOME, `~/.loom/loombot/sessions.json`. Tonight's rename of the daemon's
-  // directory under `~/.loom` left the file behind, loombot found nothing at the new path, wrote an EMPTY one, and
-  // the workspace list vanished — and nothing could have warned anybody, because a machine-level file is
-  // invisible to every workdir that could have held a copy.
-  //
-  // So the list is `<workdir>/.loom/sessions/`: the folders that hold a conversation ARE the sessions. What
-  // this asserts is that nothing a FILE can do changes that. The index file the old design wrote is created
-  // here and then DELETED, and the panel comes up with the two sessions that are still on the disk.
+  // **THE LIST IS THE DISK**: `<workdir>/.loom/sessions/`, the folders that hold a conversation ARE the
+  // sessions. A machine-level file is invisible to every workdir that could have held a copy, so what this
+  // asserts is that nothing a FILE can do changes that. A machine-level index file is created here and then
+  // DELETED, and the panel comes up with the two sessions that are still on the disk.
   //
   // MUTANT, measured red on the assertion below that restarts BEFORE anything is deleted: make the
   // constructor's disk scan depend on the retired file being present (`if (!there(file)) return;`) — "an
-  // absent index means no sessions", which is the old defect exactly, and it is one line. It has to be that
+  // absent index means no sessions", and it is one line. It has to be that
   // assertion: the restart after the delete leaves a `retired.json` behind, so the mutant survives there.
   const f = await fixture();
   try {
@@ -362,14 +353,14 @@ Deno.test("registry: the list is the DISK — create three, delete one, delete t
       "the three are listed off their folders, with no other file in the workdir",
     );
 
-    // THE FILE THAT USED TO BE THE LIST, written here so it can be deleted below. Nothing reads it.
+    // A MACHINE-LEVEL INDEX FILE, written here so it can be deleted below. Nothing reads it.
     const oldIndex = join(f.home, ".loom", "loombot", "sessions.json");
     await Deno.mkdir(join(oldIndex, ".."), { recursive: true });
     await Deno.writeTextFile(oldIndex, JSON.stringify({ sessions: [], retired: [] }));
 
     assertEquals((await reg.delete(doomed)).ok, true, "one of the three is deleted");
 
-    // **NO INDEX FILE AT ALL** — the old one is deleted, and nothing took its place in the workdir.
+    // **NO INDEX FILE AT ALL** — it is deleted, and nothing took its place in the workdir.
     await Deno.remove(oldIndex);
     assertEquals(
       existsSync(join(dir, ".loom", "sessions.json")),
@@ -543,9 +534,8 @@ Deno.test("registry: a session is opened with the WEB front end — told to the 
 });
 
 Deno.test("registry: a session names the REGISTRY's home library — never the process's HOME", async () => {
-  // tracking:a-test-leaks-its-temporary-home. Every loombot test used to point the PROCESS's HOME at its temp
-  // dir, and `deno test --parallel` shares one process: loombot_notices_test was measured red 1 in 10 fast-lane
-  // runs on main with app_register's temp home in its system prompt. Now the registry is handed its home and
+  // tracking:a-test-leaks-its-temporary-home. `deno test --parallel` shares one process, so a test that points
+  // the PROCESS's HOME at its temp dir leaks it into its neighbours. The registry is handed its home and
   // every session it opens names `<home>/.loom/library` (and grants it) from that, while HOME stays put.
   // MUTANT: `home: given.home` in Registry.start (the session falls back to the process's HOME) — red here.
   const f = await fixture();
@@ -618,9 +608,6 @@ Deno.test("registry: the agent workdir IS the session's directory, never the one
   }
 });
 Deno.test("registry: delete drops the row, retires its id on disk, and ARCHIVES the conversation", async () => {
-  // `clear` used to be here, and it went with the model: emptying a conversation in place was the only way to
-  // begin something new while ONE agent owned a directory.
-  //
   // WOULD BREAK: the id written to the retired file AFTER the conversation is archived (a crash in between
   // leaves a dead id reusable, which is a tab reconnecting to somebody else's agent); the archive written OVER
   // the conversation (a delete that loses the record); the id handed back to a session created afterwards.
@@ -700,10 +687,8 @@ Deno.test("registry: delete drops the row, retires its id on disk, and ARCHIVES 
 });
 
 Deno.test("registry: delete STOPS a running agent, and prunes what an archived session cannot need", async () => {
-  // `clear` used to be here, and it went with the model: emptying a conversation in place was the only way
-  // to begin something new while ONE agent owned a directory. Starting a new session is that act now, and it
-  // leaves the old conversation on the panel — so what has to be pinned instead is what DELETE does to a
-  // session that is RUNNING, and what it does to the run folders underneath it.
+  // What is pinned is what DELETE does to a session that is RUNNING, and what it does to the run folders
+  // underneath it.
   //
   // A RUNNING AGENT IS STOPPED: the session it was the agent of is gone, so an agent left behind is work
   // nothing could reach (`closeAll` iterates the rows). And the RUN FOLDERS GO, because a trace and a log
@@ -744,10 +729,9 @@ Deno.test("registry: delete STOPS a running agent, and prunes what an archived s
     if (!blank.ok) throw new Error(blank.reason);
     const empty = await reg.delete(blank.sess.id);
     assertEquals(empty.ok, true, "deleting a session nobody ever typed into is not an error");
-    // **THE FOLDER HOLDS A CONVERSATION FROM THE MOMENT THE SESSION EXISTS** (2026-11-08), because that
+    // **THE FOLDER HOLDS A CONVERSATION FROM THE MOMENT THE SESSION EXISTS**, because that
     // file is what makes the folder a session on the next start — so the delete archives it, empty, rather
-    // than finding nothing to keep. What changed is that "no conversation FILE" is no longer a state a
-    // session can be in.
+    // than finding nothing to keep. "No conversation FILE" is not a state a session can be in.
     assert(empty.archived, "the empty conversation is archived like any other");
     assertEquals(size(empty.archived), 0, "and the archive is empty, which is all there was");
   } finally {
@@ -780,10 +764,9 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
         content: [{ type: "text", text: "a notice, not a request" }],
       },
     ]);
-    // `label` is computed from the REGISTRY's home (`home` in the fixture), read once at construction. It
-    // used to read the process-global HOME on every call — and `deno test --parallel` runs several test FILES
-    // in one process, so a neighbour moving HOME between this call and the assertion failed it (measured on
-    // the /dirs route: 3 in 5 runs), and this test re-pinned HOME around every list() to survive.
+    // `label` is computed from the REGISTRY's home (`home` in the fixture), read once at construction,
+    // because `deno test --parallel` runs several test FILES in one process and a neighbour can move HOME
+    // between a call and the assertion.
     const rows = () => reg.list();
     const pick = (id: string) => {
       const row = rows().find((x) => x.id === id);
@@ -791,10 +774,10 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
       return row;
     };
 
-    // NO `where` ANY MORE, and the absence is the change: the boundary is the LOOMBOT WORKDIR, so every
-    // row of one loombot carries the same directory and a label for it told nobody anything. What is left
-    // is `path`, absolute, where the delete confirmation says the archive goes — and the created-at time
-    // on the row, which is what tells two similar rows apart now (loombot_panel_test.ts measures that).
+    // NO `where`: the boundary is the LOOMBOT WORKDIR, so every
+    // row of one loombot carries the same directory and a label for it told nobody anything. The row carries
+    // `path`, absolute, where the delete confirmation says the archive goes — and the created-at time
+    // on the row, which is what tells two similar rows apart (loombot_panel_test.ts measures that).
     assertEquals(pick(labelled.sess.id).path, dir);
     assertEquals(
       pick(other.sess.id).path,
@@ -862,9 +845,9 @@ Deno.test("registry: list() reports status, the directory relative to HOME, and 
 
 // ---------------------------------------------------------------------------------------------------------
 // THE START WINDOW. `start()` awaits `Session.open` and only THEN puts the session on the workspace, so a
-// stop or a delete arriving in between used to see no session, do nothing, and let the start attach a live
-// one a moment later. Under `delete` that session is on an object no longer in `sessions`: unreachable by any
-// route and skipped by `closeAll`, so its processes outlive loombot. The window is held open with the
+// stop or a delete arriving in between must not see no session, do nothing, and let the start attach a live
+// one a moment later: under `delete` that session would be on an object no longer in `sessions`, unreachable
+// by any route and skipped by `closeAll`, so its processes would outlive loombot. The window is held open with the
 // `openSession` seam — a gate, not a sleep — and the delete test asks the OS, not the registry: the orphan is
 // by definition missing from the registry's own books, so `list()` would pass with the bug present.
 // ---------------------------------------------------------------------------------------------------------

@@ -18,7 +18,7 @@ Deno.test("zod: the repl's pinned version equals the one deno.json declares", as
 
   // What the repl child actually RESOLVES, from the module graph deno builds for js_repl.ts, rather than
   // a regex over its import line: the pin may move to any file the child imports and this still holds.
-  // js_repl.ts pins zod in its own specifier because the child used to run with no config, so the two
+  // js_repl.ts pins zod in its own specifier, so the two
   // versions are declared in two places and must be bumped together.
   const graph = await moduleGraph(root + "loom/repl/js_repl.ts");
   const zods = graph.loaded.filter((s) => /^npm:\/?zod@/.test(s)).map((s) =>

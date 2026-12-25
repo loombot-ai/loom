@@ -534,8 +534,7 @@ Deno.test("a wedged compactor is bounded by its clock, and the session survives 
     // NAMING WHAT IT DID INSTEAD, which is the loud failure the design asks for: a silent truncation
     // would be the hidden second mode this whole feature exists to remove.
     assertStringIncludes(log, "without an accepted summary");
-    // ONE COMPACTOR PER ATTEMPTED COMPACTION. The old assertion was a call COUNT, pinning
-    // `retries: 0` on the direct call; the fork's equivalent is that a failed attempt is not silently
+    // ONE COMPACTOR PER ATTEMPTED COMPACTION: a failed attempt is not silently
     // re-spawned — the informed retry happens INSIDE one compactor, under one clock, so the parent
     // stalls once. Counted from the log rather than hard-coded: how many times compaction fires depends
     // on MIN_GROWTH and the thresholds, and a fixture re-tuned for an unrelated reason must not turn

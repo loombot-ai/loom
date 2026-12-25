@@ -114,14 +114,11 @@ Deno.test("cli: --help does not resolve a provider SDK", async () => {
 });
 
 Deno.test("cli: --max-context must be a positive window, because 0 used to mean never compact", async () => {
-  // `--max-context 0`
-  // was honoured: it set the window to 0, `#maybeCompact` opened with `if (!max) return`, and the run had
-  // no compaction at all — so it did not go faster, it grew until the provider refused the request, and a
-  // context-length error is not transient so no retry could save the session.
+  // `--max-context 0` would be no compaction at all: the context grows until the provider refuses the
+  // request, and a context-length error is not transient so no retry could save the session.
   //
-  // Refused rather than clamped: somebody who types 0 means something.
-  // The answer is that it is no longer a thing they can mean (audit item 9 in
-  // `tracking:modes-in-loom`), and exit 2 is how loom says a command was wrong rather
+  // Refused rather than clamped: somebody who types 0 means something, and it is not a thing they can mean
+  // (audit item 9 in `tracking:modes-in-loom`). Exit 2 is how loom says a command was wrong rather
   // than that a run failed.
   //
   // THREE bad forms, because they fail differently. 0 is the mode somebody asks for on purpose; `-5`
@@ -149,9 +146,7 @@ Deno.test("cli: --max-context must be a positive window, because 0 used to mean 
       2,
       "--max-context 0 must be exit 2 (bad usage), not a run that never compacts",
     );
-    // THE MESSAGE'S SHAPE (Xiaohu, 2026-10-05): name the value, name the ACCEPTED form, show an
-    // example, stop. It used to carry a sentence about why 0 cannot mean "never compact" - that was
-    // history, and history is not a remedy.
+    // THE MESSAGE'S SHAPE: name the value, name the ACCEPTED form, show an example, stop.
     assertStringIncludes(zero.err, "--max-context 0");
     assertStringIncludes(zero.err, "positive number of");
     assertStringIncludes(zero.err, "e.g. --max-context 1000000", "an example of the accepted form");

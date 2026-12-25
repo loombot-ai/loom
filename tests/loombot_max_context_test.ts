@@ -1,20 +1,15 @@
-// THE CONTEXT WINDOW: asked for as a flag on 2026-09-23 ("How can I specify the context window size for
-// agents in loombot? there is only provider, but I also need --max-context"), and moved 2026-10-05.
+// THE CONTEXT WINDOW COMES FROM THE MODEL ENTRY, and `--max-context` is refused. A window is a property of
+// the MODEL and not of the machine: 200k is Claude's, 32k is a local vLLM's, and a machine that runs three
+// models has three answers. So it sits beside the model in ~/.loom/config.json, and loombot reads it there -
+// per session, at the moment the session is created.
 //
-// **THE FLAG IS REFUSED NOW, AND THE WINDOW COMES FROM THE MODEL ENTRY** (Xiaohu, 2026-10-05). A window is
-// a property of the MODEL and not of the machine: 200k is Claude's, 32k is a local vLLM's, and a machine
-// that runs three models has three answers. So it sits beside the model in ~/.loom/config.json, and loombot
-// reads it there - per session, at the moment the session is created.
-//
-// THIS FILE HOLDS BOTH HALVES OF THE CLAIM, and it used to hold one of them twice over (the flag on loombot's
-// own side, then the flag after the separator). What has to hold now is:
-//   1. the refusal NAMES the flag and says where the window lives, so an alias or a plist that worked
-//      yesterday costs one line to fix; and
+// THIS FILE HOLDS BOTH HALVES OF THE CLAIM:
+//   1. the refusal NAMES the flag and says where the window lives, so an alias or a plist that passes it
+//      costs one line to fix; and
 //   2. the number on the ENTRY reaches a session - the banner loombot prints on the way up, and
 //      `Session.contextLimit`, which is the number a browser reads in a state frame.
-// (2)'s last hop is the one `tests/loombot_loom_args_test.ts` used to cover through the separator. It is
-// covered HERE now, through the path that replaced it, and with a window nothing in loom has (12345), so
-// the number in the session can only have come from the file.
+// (2) is driven with a window nothing in loom has (12345), so the number in the session can only have come
+// from the file.
 //
 // THE REAL BINARY IS SPAWNED for the refusal and the banner, for the reason tests/auth_test.ts spawns it: a
 // unit test cannot prove that `main()` prints what it read out of the file the child will read.
@@ -55,10 +50,8 @@ async function ran(args: string[], cwd: string, home: string = cwd) {
 }
 
 Deno.test("loombot --max-context: REFUSED, and the refusal says the window is in the model entry", async () => {
-  // THE THREE SPELLINGS the old tests used, each of which used to be a VALUE refusal (0, abc, -5 were
-  // `is not a window`). They are now refused one step earlier and for a different reason - the flag has no
-  // home on this command line - and the answer is a PLACE, which is strictly more useful than a rule about
-  // what a window may be.
+  // FOUR SPELLINGS, each refused for the same reason - the flag has no home on this command line - and the
+  // answer is a PLACE, which is more useful than a rule about what a window may be.
   //
   // MUTANT: put `max-context` back in loombot's `string` list. The flag parses, the assertion on the refusal
   // fails, and the window silently becomes the default for every session.
@@ -81,11 +74,7 @@ Deno.test("loombot --max-context: REFUSED, and the refusal says the window is in
       assertStringIncludes(r.err, "maxContext", "and the field inside it");
     }
     // AND THE USAGE DOES NOT OFFER IT: a help text that offers what the parser refuses is the worst half
-    // of both. PRE-EXISTING RED, fixed here 2026-10-05: the two assertions below used to require the
-    // usage to CARRY the reasoning ("the CONTEXT WINDOW", "the model's ENTRY in that file"), which the
-    // 19-line usage has not said since the refusals took that job over - so the test was asserting text
-    // that is nowhere in the file at HEAD. The window being a SETTING is asserted in the refusal above,
-    // where a person meets it.
+    // of both. The window being a SETTING is asserted in the refusal above, where a person meets it.
     const help = await ran(["--help"], dir);
     assertEquals(help.code, 0, help.err);
     assertEquals(

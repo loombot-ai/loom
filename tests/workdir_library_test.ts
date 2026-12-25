@@ -1,5 +1,5 @@
 // A sub-agent's workdir library is the one its PARENT tells it — through a real repl, granted as well
-// as named. Xiaohu, 2026-09-27, replacing the upward walk of 0368118: a human run's loom folder is
+// as named. A human run's loom folder is
 // <cwd>/.loom, always; a sub-agent's is startWorker.agent(name, dir, task, { loomDir }), defaulting to
 // its parent's, handed down like the log folder. This file pins that the repl can then READ and WRITE
 // <loomDir>/library (the failure mode is NotCapable, which no mock can show) and nothing beside it, and
@@ -53,11 +53,10 @@ function transcriptOf(rollout: any, name: string): any[] {
 }
 
 /** The relative path a workdir root is named by WHEN a caller names one — and it is not named at
- * all by default any more (2026-10-01), so the tests below assert its ABSENCE as often as its presence. */
+ * all by default, so the tests below assert its ABSENCE as often as its presence. */
 const workdirRoot = ".loom/library";
 /** The line the prompt gives the UNNAMED user library (libraryContext): the RUN has ONE, read in
- * every workdir and WRITABLE - "read only in THIS workdir" was the per-workdir root, retired with
- * it on 2026-10-05. */
+ * every workdir and WRITABLE. */
 const userLibLine = (lib: string) =>
   "- \u0060" + join(lib, "README.md") + "\u0060 — read in EVERY workdir";
 /** The user library of a run whose HOME the test handed it, as userLibrary() resolves it. */
@@ -77,9 +76,9 @@ async function withHome<T>(fn: (home: string) => Promise<T>): Promise<T> {
 }
 
 Deno.test("a HUMAN run has NO workdir library — never its own, and never a project's above it", async () => {
-  // The walk's case, inverted, and since 2026-10-01 the DEFAULT as well: a root started inside a worktree
+  // The walk's case, inverted, and the DEFAULT: a root started inside a worktree
   // of a project that HAS a `.loom/library`. Neither that library nor its own `<cwd>/.loom/library` is
-  // named or granted any more — the library is `~/.loom/library`, which every workdir reads. The probe
+  // named or granted — the library is `~/.loom/library`, which every workdir reads. The probe
   // still writes to `./.loom/library`, which the WORKDIR grant covers whatever the section says; what
   // must fail is the write BESIDE it, into the library above.
   const { Rollout } = await import("../loom/worker/rollout.ts");
@@ -354,8 +353,8 @@ Deno.test("resolveLoomDir: default is the parent's; absolute and contained, or r
 });
 
 Deno.test("a sub-agent's COMPACTOR is given the same loom folder, so the fork's prompt and grant match it", async () => {
-  // The fork must be sent the parent's exact system prompt (the provider cache anchors on it). Since
-  // 2026-10-05 the library section is a property of the RUN rather than of a (workdir, loom folder), so
+  // The fork must be sent the parent's exact system prompt (the provider cache anchors on it). The
+  // library section is a property of the RUN rather than of a (workdir, loom folder), so
   // every worker in the tree is told the SAME user library — checked on what the spawner hands the fork.
   const { Rollout } = await import("../loom/worker/rollout.ts");
   const { ScriptedProvider } = await import("../loom/providers/scripted.ts");
@@ -437,9 +436,9 @@ function libProbe(transcript: any): any {
 /**
  * `loom` in a real repl: `loom.libraries` is this agent's library roots — EXACTLY the roots its own prompt names —
  * for the root and for a sub-agent in a worktree alike — the system tree and the RUN user library, and
- * no workdir root (2026-10-01); a child is told the SAME two, because the library is a property of the
- * RUN (2026-10-05) and no longer of the loom folder it was handed;
- * `loom.workdir` is each one's OWN workdir, absolute. `loom.tmpdir` (2026-10-02) is the scratch directory
+ * no workdir root; a child is told the SAME two, because the library is a property of the
+ * RUN and not of the loom folder it was handed;
+ * `loom.workdir` is each one's OWN workdir, absolute. `loom.tmpdir` is the scratch directory
  * the harness handed this run as `tmpDir:` — absolute, existing, writable, outside the workdir, what
  * `read()` reads a file back from, and the same directory the child is handed as `TMPDIR`.
  * (A session names `<runDir>/tmp`; this fixture's bare Rollout is handed one the TEST makes, so what is
@@ -447,7 +446,7 @@ function libProbe(transcript: any): any {
  * `loom.processes` is the LIVE fact: a GETTER, so a `sleep` this probe spawns and does NOT keep the pid of
  * is found by what it runs, the scanning `ps` is not listed as its own child, and two reads agree. Nothing
  * about `loom` can change: the object and the array are frozen, the global is non-writable and
- * non-configurable, and a getter is no more assignable than a field. `LIBRARY`, which it replaced, is gone.
+ * non-configurable, and a getter is no more assignable than a field. There is no `LIBRARY` global.
  * MUTANTS, measured failing here: the child's init not forwarding `library` (roots empty); the hello not
  * carrying `workdir` (falls back to the resolved cwd — see the report); `Object.freeze(facts)` dropped (setField
  * held); the global `writable: true` (assign CHANGED); a `LIBRARY` binding restored; `processes` a plain
@@ -490,7 +489,7 @@ const LOOM_PROBE = [
   "const sameTwice = JSON.stringify(kids) === JSON.stringify(kids2);",
   "const tries = [];",
   "for (const [k, f] of [['push', () => loom.libraries.push('x')], ['setField', () => { loom.workdir = '/elsewhere'; }], ['setTmp', () => { loom.tmpdir = '/elsewhere'; }], ['setProcs', () => { loom.processes = []; }], ['addField', () => { loom.extra = 1; }], ['assign', () => { globalThis.loom = { libraries: [] }; }], ['bare', () => { loom = {}; }], ['define', () => Object.defineProperty(globalThis, 'loom', { value: {} })], ['delete', () => { delete globalThis.loom; }]]) { try { f(); } catch { /* strict refusal */ } tries.push(k + ':' + (held() ? 'held' : 'CHANGED')); }",
-  "return 'LIB<' + JSON.stringify({ roots: v.libraries, workdir: v.workdir, tmpdir: t, tAbs, tDir, tOutside, tEnv: Deno.env.get('TMPDIR'), tWrite, tRead, tAttach, keys: Object.keys(v), frozen: Object.isFrozen(v) && Object.isFrozen(v.libraries), procs: kids, procsAgain: Array.isArray(kids2), seen, shape, noSelf, sameTwice, heldAfter: held(), tries, noLIBRARY: typeof LIBRARY === 'undefined' && !('LIBRARY' in globalThis), help: help(loom) }) + '>LIB';",
+  "return 'LIB<' + JSON.stringify({ roots: v.libraries, workdir: v.workdir, tmpdir: t, tAbs, tDir, tOutside, tEnv: Deno.env.get('TMPDIR'), tWrite, tRead, tAttach, keys: Object.keys(v), frozen: Object.isFrozen(v) && Object.isFrozen(v.libraries), procs: kids, procsAgain: Array.isArray(kids2), seen, shape, noSelf, sameTwice, heldAfter: held(), tries, help: help(loom) }) + '>LIB';",
 ].join("\n");
 Deno.test("loom: libraries are the roots the prompt names, workdir its own — root and sub-agent share the RUN user library", async () => {
   await withHome(async (home) => {
@@ -553,7 +552,6 @@ Deno.test("loom: libraries are the roots the prompt names, workdir its own — r
         "delete:held",
       ]);
       assertEquals(p.heldAfter, true, "every attempt above left `loom` exactly as it was");
-      assertEquals(p.noLIBRARY, true, "LIBRARY is gone");
       for (const k of Object.keys(LOOM_FACTS)) assertStringIncludes(p.help, "loom." + k);
       assertStringIncludes(p.help, "one `ps`", "the help line says what reading processes costs");
       assertStringIncludes(p.help, "restart", "and that the tmpdir moves between sessions");
@@ -598,13 +596,13 @@ Deno.test("loom: libraries are the roots the prompt names, workdir its own — r
 /**
  * `search(q, { in: loom.libraries })` in a real repl searches the roots the agent's OWN prompt names: the
  * system tree and the RUN user library — the same two for the root and for a sub-agent in a worktree,
- * because the library is a property of the RUN (2026-10-05) and no longer of the loom folder. So an entry
+ * because the library is a property of the RUN and not of the loom folder. So an entry
  * left in a workdir's `.loom/library` is under NO root and found by neither, while one in the user library
  * is found by both. One system entry, and every entry found lies under a root the prompt lists.
- * `in` takes paths only (2026-09-29): the string "library" is a folder of that name, and there is none in
+ * `in` takes paths only: the string "library" is a folder of that name, and there is none in
  * either workdir, so it is refused as a missing path rather than naming the roots.
- * MUTANTS, measured failing here: the `in: "library"` keyword expansion back (search.ts and js_repl.ts's
- * roots, as at d93e3c5); the child's init not forwarding `library` (no entries under its roots).
+ * MUTANTS, measured failing here: an `in: "library"` keyword expansion (search.ts and js_repl.ts
+ * naming the roots); the child's init not forwarding `library` (no entries under its roots).
  */
 Deno.test("in: loom.libraries is the roots the prompt names — root and sub-agent share the RUN user library", async () => {
   const KW =

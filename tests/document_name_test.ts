@@ -1,15 +1,11 @@
-// The `document` block name Bedrock will accept — and the bug that made EVERY document block fail.
+// The `document` block name Bedrock will accept.
 //
-// The rule, quoted from the ValidationException the old code produced: "The document file name can only
+// The rule, quoted from Bedrock's ValidationException: "The document file name can only
 // contain alphanumeric characters, whitespace characters, hyphens, parentheses, and square brackets. The
 // name can't contain more than one consecutive whitespace character."
 //
-// The expression this replaced was `.replace(/[^\w.-]/g, "_")`. `\w` is `[A-Za-z0-9_]`, so it KEPT periods
-// and underscores — the two characters Bedrock rejects — and substituted an underscore for everything else.
-// Since every document has an extension, this was not an unlucky-filename bug: it was every document.
-//
-// Measured 2026-09-21: a sub-agent asked to read `compaction-by-subagent.md` lost its turn on the period,
-// three turns in, with its whole task ahead of it. That is the cost this file exists to prevent.
+// A `\w`-based sanitiser (`.replace(/[^\w.-]/g, "_")`) KEEPS periods and underscores — the two characters
+// Bedrock rejects — and every document has an extension, so it would fail on every document.
 import { assert, assertEquals, assertStringIncludes, assertThrows } from "@std/assert";
 import { join } from "@std/path";
 import { documentName, imageBlock, inputOf } from "../loom/blocks.ts";

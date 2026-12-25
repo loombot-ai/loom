@@ -243,11 +243,9 @@ Deno.test("askFor: a boundary outside the history THROWS rather than lying to th
 });
 
 Deno.test("runCompaction resumes the WHOLE history, and the instruction names the boundary", async () => {
-  // THE CACHE FIX, at the one seam where it is cheap to assert. The fork used to be resumed from the
-  // slice alone, so the prefix boundary it asked the provider for was one the parent had last written
-  // when the parent was that short — measured 54 to 347 minutes earlier, against a five-minute TTL, so
-  // every compaction missed by construction. Resumed from the whole history it asks for a prefix the
-  // parent wrote seconds ago.
+  // THE CACHE FIX, at the one seam where it is cheap to assert. Resumed from the whole history, the fork asks
+  // for a prefix the parent wrote seconds ago; resumed from the slice alone it would ask for a boundary the
+  // parent last wrote when it was that short - long past a five-minute TTL, so every compaction would miss.
   let seen: CompactorSpawn | undefined;
   const { spawn } = fakeCompactor(["short enough"]);
   const text = await runCompaction({
@@ -315,7 +313,7 @@ Deno.test("tooLongNotice: says how much shorter, not just that it was too long",
 
 Deno.test("every placeholder in the instruction is substituted", () => {
   // An unsubstituted {{...}} ships literal braces to the model. {{cut}}, {{tail}}, {{cap}} and
-  // {{archive}} remain — {{library}} and {{max}} went with the durable half — so this guards what is left.
+  // {{archive}} are the placeholders, and this guards them.
   return compactionInstruction({
     cut: 1,
     tail: 1,
@@ -331,10 +329,9 @@ Deno.test("every placeholder in the instruction is substituted", () => {
 /**
  * The instruction does not LIE about what happens to the reply.
  *
- * It used to say "nothing parses it, nothing edits it" — and the second half was false: `summaryMessage`
- * prepends a header naming the archive and a "Summary of what happened:" line. A compactor believing it had
- * to supply the pointer itself would spend output tokens duplicating what the harness adds, and output is
- * exactly what the clock is spent on. Xiaohu spotted this.
+ * `summaryMessage` prepends a header naming the archive and a "Summary of what happened:" line. A compactor
+ * believing it had to supply the pointer itself would spend output tokens duplicating what the harness adds,
+ * and output is exactly what the clock is spent on.
  */
 Deno.test("the instruction says the harness wraps the reply, so the pointer is not restated", async () => {
   const text = await compactionInstruction({

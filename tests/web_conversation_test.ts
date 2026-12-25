@@ -213,7 +213,7 @@ Deno.test("serve: a message sent MID-TURN is pushed as queued at once, and moves
  * A TAB ON A DELETED SESSION IS TOLD SO, and stops. Ids are never reused (loombot/registry.ts `adopt`), so
  * a socket path that 404s is gone for good. A closed socket first ASKS, with a plain fetch of its own
  * path, and only a 404 ends the retrying; a server that is down (a restart) or answers anything else is
- * retried as before, which is the half that must not regress. The close code (4404) is the other half:
+ * retried, which is the half that must not regress. The close code (4404) is the other half:
  * DELETE closes the tabs on the row it took.
  *
  * MUTANT: onClose schedules the retry without asking -- the deleted case keeps retrying and says so.
@@ -449,7 +449,7 @@ Deno.test("web: an old session with no recorded instant says parked, not `waitin
   await settled();
   // THE CONVERSATION FRAME, carrying no state of its own: this page draws its word from `panelStateOf`, which
   // the ROW read just filled with the word and no instant. (`deliver` synthesizes a state frame only for a
-  // frame that still names `status`, `busy` or `stalled` - the ones the wire no longer carries.)
+  // frame that names `status`, `busy` or `stalled` - which the wire does not carry.)
   page.deliver({ type: "state", items: [] });
   assertEquals(page.nodes.status.textContent, "parked", "the state, and nothing about how long");
   assert(
@@ -640,7 +640,7 @@ Deno.test("web: Interrupt is in the ⋯ menu, live only mid-turn, and an interru
   assertEquals(nodes.in.value, "a draft", "and the draft is untouched");
   assertEquals(page.focused.at(-1), nodes.in, "the caret goes back to the composer on a desktop");
   assertEquals(buttonIn(panelRowEl(list, "api")!, STOP), undefined, "and the menu closes");
-  // DISCONNECTED: a live-looking stop for a session that may be gone is the old bug.
+  // DISCONNECTED: a session that may be gone must not show a live-looking stop.
   page.closeSocket();
   await settle();
   assertEquals(

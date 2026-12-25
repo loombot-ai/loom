@@ -11,8 +11,8 @@ import { scratchDir } from "./fixtures/scratch.ts";
  * **AN APP'S DATA IS ONE `fetch`, AND THIS IS THE SEAM** (card t20261024-022904-fb60).
  *
  * An app has no socket of its own: the page POSTs `{event, data}` to `/session/<id>/app/<name>/__event`, loombot
- * asks the app's SERVER over the player socket it already holds, and the answer is the app's own frame —
- * the same `{action, data}` a socket used to carry. Three things are asserted here, and each is a way the
+ * asks the app's SERVER over the player socket it already holds, and the answer is the app's own
+ * `{action, data}` frame. Three things are asserted here, and each is a way the
  * seam can be wrong that no app can see:
  *
  *   1. THE ANSWER COMES BACK to the request that asked, and the correlation id loombot minted is NOT in it:
@@ -21,9 +21,8 @@ import { scratchDir } from "./fixtures/scratch.ts";
  *      it; that must reach the page as "re-read" and never be handed to a request as if it were a reply.
  *   3. NO PLAYER IS A SENTENCE, not a wait: a page that asks an app that is not running is told so at once.
  *
- * The socket is still underneath, and that is the point of the design rather than a leftover: the app's
- * RULES live in its server, so the player socket is the only line that can answer. What the page no longer
- * has is a socket of its own.
+ * The socket is still underneath, and that is the point of the design: the app's RULES live in its server,
+ * so the player socket is the only line that can answer. What the page does not have is a socket of its own.
  */
 const SCOPE = "/app-fetch-route-test";
 const APP = "board";

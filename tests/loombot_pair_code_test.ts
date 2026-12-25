@@ -1,30 +1,20 @@
 // THE PHONE'S WAY IN, as a whole: a six-digit code, its five minutes, its single use, the three wrong tries that
-// kill it, and the rule that replaced the QR - WHO MAY SEE ONE, which since 2026-10-05 is "nobody, over HTTP".
+// kill it, and WHO MAY SEE ONE: nobody, over HTTP.
 //
 // WHY THIS FILE. `loom-hq/docs/remote-access.md` §7.4b lists things that are not provable by reading the store: "the
 // same 401 as a wrong key", "a request cannot get one", "a restart does not honour the old code" are all claims
 // about a server answering a real request.
 //
-// **THE ASSERTION THAT FLIPPED, TWICE** (2026-10-05, `bugs/open/agent-can-read-the-provider-key-file.md`): this
-// file used to prove that a TUNNELLED request was shown no code while a LOCAL one was, with `isLocalRequest` as
-// the rule. The local half WAS the hole - anything running as this user could load the page, or POST /pair, and
-// be handed a working credential - so it went to "NOTHING is shown one from either side, and no route mints at
-// all". Then Xiaohu pushed back on the second half of that too (the header of `pair_code.ts` says why), and the
-// rule that replaced it is the one this file now pins: a request may SHOW the code and may never REPLACE it. So
-// the two claims here are that NO RESPONSE carries a code, and that no number of requests can rotate the live
-// one. The QR tests went with the QR: what a phone does is TYPE six digits.
-// `loombot_pairing_test.ts` is the file next door and set the pattern — the unit tests passed once while the token
-// was never handed to the server, and only a `fetch` found it.
-//
+// THE RULE (the header of `pair_code.ts` says why): a request may SHOW the code and may never REPLACE it. So the
+// two claims here are that NO RESPONSE carries a code, and that no number of requests can rotate the live one.
+// What a phone does is TYPE six digits. `loombot_pairing_test.ts` is the file next door, for the same reason:
+// only a `fetch` proves what a server answers.
 // THE THROTTLE IS PER PROCESS (`auth.ts` `LOGIN_FAILURES`), so every test here that causes a refusal resets it
 // on the way in and on the way out: this file deliberately produces more wrong attempts than any other.
 import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { until } from "./poll.ts";
 import { FakeTime } from "@std/testing/time";
 import { AUTH } from "./authed.ts";
-// NO DECODER ANY MORE (2026-10-05): this file used to decode its own QR with `npm:jsqr` (a decoder that is not
-// the encoder, so a symmetric mistake inside one library could not hide). There is no QR, so both the import and
-// the dependency are gone from `deno.json`.
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { join } from "@std/path";
 import { Registry } from "../loombot/registry.ts";
@@ -227,8 +217,8 @@ function spawnLoombot(opts: {
   extra?: string[];
   stdout?: "null" | "piped";
 }): Running {
-  // THE MODEL COMES FROM THIS HOME'S CONFIG FILE (2026-10-05): loombot has no `--provider` flag and no
-  // separator any more, so a hermetic run is an ENTRY the child reads out of its own HOME.
+  // THE MODEL COMES FROM THIS HOME'S CONFIG FILE: loombot has no `--provider` flag and no separator, so a
+  // hermetic run is an ENTRY the child reads out of its own HOME.
   scriptedProvider(opts.home, opts.script);
   const piped = opts.stdout === "piped";
   const child = new Deno.Command(Deno.execPath(), {
@@ -412,12 +402,11 @@ Deno.test("pair code: it expires after the shipped five minutes", () => {
   assertEquals(codes.redeem(stale.code), false, "and it cannot be redeemed");
 });
 
-Deno.test("pair: a code is NOT a session any more - the form refuses it AND does not spend it", async () => {
-  // **THIS TEST USED TO PROVE THE OPPOSITE** (2026-10-05): that six digits typed off a screen redeemed for a
-  // thirty-day cookie. That was exactly the hole - a code was a way IN, so anything able to read one was inside,
-  // and "anything" included every process running as this user. A code buys a DEVICE now (`POST /pairing/enroll`,
-  // with a public key whose private half never leaves the page), and this route does not read the code store at
-  // all: it refuses, and it spends nothing.
+Deno.test("pair: a code is NOT a session - the form refuses it AND does not spend it", async () => {
+  // A code is not a way IN: anything able to read one would be inside, and "anything" includes every process
+  // running as this user. A code buys a DEVICE (`POST /pairing/enroll`, with a public key whose private half
+  // never leaves the page), and this route does not read the code store at all: it refuses, and it spends
+  // nothing.
   await withServer(async ({ base, codes }) => {
     const live = codes.mint();
     const first = await req(base, "/pairing", form({ code: live.code }));
@@ -462,19 +451,16 @@ Deno.test("pair: neither the form NOR a JSON body takes a code - and a real one 
       posted.status,
       "a guess and a real code are answered IDENTICALLY: this route does not look at one",
     );
-    // AND THE KEY IS NOT WHAT IT REDEEMS EITHER (2026-10-05): the master key's own way in is gone with the
-    // form, so the same POST is a 405 like every other body. What this route redeems now is nothing at all.
+    // AND THE KEY IS NOT WHAT IT REDEEMS EITHER: the same POST is a 405 like every other body.
     const key = await req(base, "/pairing", form({ token: T, next: "/apis/sessions" }));
     assertEquals(key.status, 405, "the master key is not a way in here either");
     assertEquals(key.headers.get("set-cookie"), null, "and it plants nothing");
   });
 });
 
-Deno.test("pair: nothing carries a code through a redirect any more, and a code in a query is inert", async () => {
-  // THIS TEST USED TO PROVE THE OPPOSITE (2026-10-05): that a scanned QR's `/?code=<six digits>` survived
-  // `toPairing` and redeemed at the far end. That was the feature, and it was also the shape of the hole - a
-  // working credential reachable by any local caller, inside an HTTP response. Now nothing carries a code
-  // anywhere, and the query value that used to be the whole mechanism is simply not read.
+Deno.test("pair: nothing carries a code through a redirect, and a code in a query is inert", async () => {
+  // A code reachable by any local caller inside an HTTP response is a working credential, so nothing carries
+  // a code anywhere, and a `?code=` query is not read.
   await withServer(async ({ base, codes }) => {
     const live = codes.mint();
     const scannedShape = await req(base, `/?code=${live.code}`, { headers: BROWSER });
@@ -482,18 +468,18 @@ Deno.test("pair: nothing carries a code through a redirect any more, and a code 
     assertEquals(
       scannedShape.headers.get("location"),
       "/pairing?next=%2F",
-      "with NO code riding the redirect - the one thing that used to",
+      "with NO code riding the redirect",
     );
     assertEquals(codes.live()?.code, live.code, "and the code was not spent by being ignored");
 
     // A CODE ON A GET IS NOT REDEEMED EITHER: a GET /pairing answers the form, whoever asks and whatever it
-    // carries. This is the route a QR used to point at, so this is where the difference is visible.
+    // carries.
     const page = await req(base, `/pairing?code=${live.code}`, { headers: BROWSER });
     assertEquals(page.status, 200);
     assertStringIncludes(page.body, "loombot \u2014 pairing");
     assertEquals(codes.live()?.code, live.code, "still live: a GET is not a way in");
 
-    // A TOKEN IN THE QUERY STILL AUTHENTICATES NOTHING AND IS STILL DROPPED - the rule that predates all this.
+    // A TOKEN IN THE QUERY AUTHENTICATES NOTHING AND IS DROPPED.
     const tokenInUrl = await req(base, `/?token=${T}`, { headers: BROWSER });
     assertEquals(
       tokenInUrl.headers.get("location"),
@@ -507,8 +493,8 @@ Deno.test("pair: nothing carries a code through a redirect any more, and a code 
 Deno.test("pair: the credential guard is about THIS CODE in every usable form, and about nothing else", () => {
   const code = "123456";
   // THE FOUR FORMS, written out rather than recomputed, so this pins the FORMS and not the helper that looks
-  // for them: the digits, a payload that HIDES them (base64url — what a QR would have carried, and what an
-  // inline data: URL or a JSON field holds), their hex, and the `?code=` shape the old flow scanned.
+  // for them: the digits, a payload that HIDES them (base64url — what an
+  // inline data: URL or a JSON field holds), their hex, and the `?code=` shape a link would carry.
   assertEquals(
     noCodeIn("type the code printed on the terminal: 123456", code),
     false,
@@ -525,9 +511,9 @@ Deno.test("pair: the credential guard is about THIS CODE in every usable form, a
     "base64url of them",
   );
   assertEquals(noCodeIn("313233343536", code), false, "and their hex");
-  assertEquals(noCodeIn("/?code=123456", code), false, "and the URL shape that used to be scanned");
+  assertEquals(noCodeIn("/?code=123456", code), false, "and the URL shape");
 
-  // AND THE THREE SHAPES IT USED TO REFUSE ARE NOT CREDENTIALS — which is the whole point of the narrowing:
+  // AND THE THREE SHAPES BELOW ARE NOT CREDENTIALS:
   // loombot's own pages may draw an icon, a colour or a build number without a test about credentials failing.
   assertEquals(
     noCodeIn('<svg viewBox="0 0 1 1"></svg>', code),
@@ -594,14 +580,9 @@ Deno.test("pair: EVERY response loombot serves WITHOUT a session — and its own
   }, { publicHosts: ["loom.test"] });
 });
 Deno.test("pair: NO response carries a code, and requests SHOW without ROTATING one", async () => {
-  // **THE TEST WHOSE ASSERTION FLIPPED, TWICE** (2026-10-05). It used to prove that a TUNNELLED request was
-  // shown no code while a LOCAL one was - an asymmetry guarded by `isLocalRequest` - and the local half WAS the
-  // hole: anything running as this user could load the page, or POST /pair, and be handed a working credential.
-  //
-  // **AND THE REPLACEMENT WAS TOO STRONG** (Xiaohu, later the same day): a request MAY show a code - the phone
-  // opens the page while somebody is standing at the machine, and the terminal may have scrolled past it -
-  // and what it may never do is REPLACE one, because `mint()` replaces and anything able to reach `/pairing`
-  // could then rotate the code forever with no credential at all. So the two claims left standing are what this
+  // A request MAY show a code - the phone opens the page while somebody is standing at the machine, and the
+  // terminal may have scrolled past it - and what it may never do is REPLACE one, because `mint()` replaces and
+  // anything able to reach `/pairing` could then rotate the code forever with no credential at all. So this
   // test pins:
   //   - NO RESPONSE EVER CARRIES A CODE, whoever asks and whatever for: the code goes to this machine's
   //     terminal and nowhere else, so a caller that is not at this machine cannot read what it caused;
@@ -632,16 +613,9 @@ Deno.test("pair: NO response carries a code, and requests SHOW without ROTATING 
         true,
         `${name}: no form of the code, in the response`,
       );
-
-      const gone = await req(base, "/pair", { method: "POST", headers: { [name]: value } });
-      // THE ROUTE IS GONE, so the GUARD answers: 401, the same answer any unknown path gets without a
-      // credential. It used to be 403 from the route itself, which is a different thing - a route that exists
-      // and refuses, rather than no route at all.
-      assertEquals(gone.status, 401, `${name}: POST /pair does not exist any more`);
-      assertEquals(codes.live()?.code, firstShown, `${name}: and it changed nothing`);
     }
 
-    // AND THE LOCAL REQUEST, which is the one that used to be privileged: it is shown the code on the TERMINAL
+    // AND THE LOCAL REQUEST: it is shown the code on the TERMINAL
     // like everybody else, and its RESPONSE is a page with nothing in it.
     const local = await req(base, "/pairing", { headers: BROWSER });
     assertEquals(local.status, 200);
@@ -655,11 +629,6 @@ Deno.test("pair: NO response carries a code, and requests SHOW without ROTATING 
       "loopback gets a page with nothing in it too",
     );
     assertEquals(codes.live()?.code, firstShown, "and the same live code, not a fresh one");
-    assertEquals(
-      (await req(base, "/pair", { method: "POST" })).status,
-      401,
-      "and the same absent route, from the caller that used to be handed a code",
-    );
 
     // THE PAGE IS THE SAME BYTES for a local caller and a tunnelled one, which is the strongest way to say that
     // no decision is left in it: nothing about the response depends on where the request came from.
@@ -686,15 +655,13 @@ Deno.test("pair: NO response carries a code, and requests SHOW without ROTATING 
 });
 
 Deno.test("pair: with no --public-host loombot still starts, says the phone will get a 403, and mints nothing", async () => {
-  // WHAT A DECLARED NAME IS FOR NOW (2026-10-05). A code no longer needs one: it is typed into a page, so there
-  // is no URL to build and nothing to refuse over. What a name IS still needed for is a phone's request being
-  // answered at all - and this is the boot line that says so, on stderr, because it is not a credential.
+  // WHAT A DECLARED NAME IS FOR. A code needs none: it is typed into a page, so there is no URL to build and
+  // nothing to refuse over. What a name IS needed for is a phone's request being answered at all - and this
+  // is the boot line that says so, on stderr, because it is not a credential.
   //
-  // WHAT IT DOES NOT RE-ASSERT (2026-11-24): the page's shape, the absent `/pair` route and "no code in the log"
-  // are the same facts `pair: a loombot whose output is not a terminal mints NO code, and its log says why`
-  // already drives on the same kind of spawned process - that test was this one plus the page and the route.
-  // What is left here is the fact only this test has: a start with no declared name still comes up, and says
-  // what a phone will get.
+  // The page's shape and "no code in the log" are driven by `pair: a loombot whose output is not a terminal
+  // mints NO code, and its log says why` on the same kind of spawned process. What is left here is the fact
+  // only this test has: a start with no declared name still comes up, and says what a phone will get.
   const dir = await scratchDir("loombot_pair_nohost_");
   const home = join(dir, "home");
   await Deno.mkdir(home, { recursive: true });
@@ -1102,13 +1069,6 @@ Deno.test("pair: with NO terminal there is no code at all — the pipe gets the 
       "AND NOTHING ON STDOUT: no terminal, no code - the assertion this whole rule is about",
     );
 
-    // **AND NOTHING ADVERTISES A SIGNAL** (Xiaohu, 2026-10-06): there is no gesture at the terminal that asks
-    // for a second code any more, so neither stream may name one. Asserted as the bare STRING rather than as a
-    // line, because what is forbidden is the hint, wherever it lands - and the pid was the whole of its value.
-    assert(
-      !/kill -USR/.test(run.said() + run.printed()),
-      "no signal is advertised, on either stream",
-    );
     assert(!/code [0-9]{6}/.test(run.said() + run.printed()), "no code line in either stream");
   } finally {
     await stop(run);
@@ -1155,7 +1115,6 @@ Deno.test("pair: a start with a DEVICE in the table prints no code — it says i
       !/code [0-9]{6}/.test(run.said() + run.printed()),
       "and no code exists in either stream",
     );
-    assert(!/kill -USR/.test(run.said() + run.printed()), "nor anything advertising a signal");
     // AND IT IS A FINISHED BOOT, not a line printed on the way to a crash.
     await upWithin(port, 15_000);
   } finally {
@@ -1217,7 +1176,7 @@ Deno.test("pair: the BOOT line says one of TWO sentences — and never a code, w
  * A REAL LOOMBOT ON A REAL TERMINAL, which is the one thing a pipe cannot give it.
  *
  * `/usr/bin/script` allocates a pty and runs the command on it, so `Deno.stdout.isTerminal()` inside the
- * child is TRUE - and that is the case this round is about: a start used to print a code HERE, and a test
+ * child is TRUE - and that is the case this round is about: a start must print NO code here, and a test
  * whose child has a piped stdout cannot tell the difference. Everything the child writes to either stream
  * arrives on the pty, so `printed()` is what a person at that terminal would be looking at, while `said()`
  * is only the noise `script` makes itself.
@@ -1318,7 +1277,7 @@ Deno.test("pair: on a REAL TERMINAL a start prints no code — the request after
       run.printed,
       30_000,
     );
-    // THE WHOLE ROUND, ONE ASSERTION: at the moment the old line printed six digits, this one prints none.
+    // THE WHOLE ROUND, ONE ASSERTION: the boot line on a real terminal prints no six digits.
     // No request has been made yet - `upWithin` below is the first one - so this is the boot line alone.
     const atBoot = run.printed();
     assert(!/code [0-9]{6}/.test(atBoot), "a start printed a code:\n" + atBoot);

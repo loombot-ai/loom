@@ -106,7 +106,7 @@ Deno.test("editor: Ctrl-D ends only on an empty line", () => {
 
 Deno.test("editor: Ctrl-C is the driver's, and Ctrl-U is what clears the line", () => {
   // Ctrl-C does not end the session — losing a long message to a fat finger is what that rule is for —
-  // but it does not clear the line either any more: it means "interrupt the turn", which only the
+  // but it does not clear the line either: it means "interrupt the turn", which only the
   // driver can know about, so the editor leaves the buffer alone and `tui.tsx` consumes the key.
   const r = type(emptyEdit(), "a long message\x03");
   assertEquals(r.edit.text, "a long message", "the buffer survives");
@@ -132,9 +132,7 @@ Deno.test("editor: a pasted block is editable like anything else", () => {
 
 // ── the pager and the picker ────────────────────────────────────────────────────────────
 //
-// Both are pure functions over a mode object, which is the concrete payoff of moving layout to
-// ink: scrolling and selection used to be tangled with cursor escapes and could only be checked
-// through a PTY.
+// Both are pure functions over a mode object, so scrolling and selection are checked without a PTY.
 
 const pager = (lines: number, top = 0): PagerMode => ({
   kind: "pager",
@@ -258,7 +256,7 @@ Deno.test("pager: / searches, Enter jumps to the match, n/N walk them", () => {
 
 Deno.test("pager: scrolls DISPLAY rows, so a long line cannot overflow the viewport", () => {
   // Not cosmetic. A transcript line is routinely hundreds of columns, so a viewport of N logical lines
-  // used to lay out N*k rows tall; past the terminal height ink writes `clearTerminal +
+  // counted unwrapped lays out N*k rows tall; past the terminal height ink writes `clearTerminal +
   // fullStaticOutput + output` and re-dumps the whole conversation on every keystroke.
   const cols = 10;
   const m: PagerMode = { kind: "pager", title: "t", top: 0, lines: ["x".repeat(35), "short"] };
@@ -384,9 +382,8 @@ Deno.test("picker: it takes the pager's motion keys — steps wrap, pages clamp"
 });
 
 Deno.test("keymap: Ctrl-C gets you out of every mode, and never eats the line", () => {
-  // It used to clear the input line, do nothing at all in the pager or its search prompt, and cancel
-  // the picker — while the one thing it means everywhere else in computing, "stop", was Esc's alone.
-  // Now: it interrupts a turn (the driver's job, see tui.tsx), and closes whatever is open.
+  // Ctrl-C means "stop", as it does everywhere else in computing: it interrupts a turn (the driver's job,
+  // see tui.tsx), and closes whatever is open.
   const closed = pagerKey(pager(100), { name: "cancel" }, 10, COLS);
   assertEquals(closed.kind, "input", "Ctrl-C leaves the pager");
   const searching: PagerMode = { ...pager(100), find: { q: "ab", typing: true } };
@@ -431,10 +428,9 @@ Deno.test("history: ↑ walks back through your messages, ↓ returns to the dra
 });
 
 Deno.test("history: it is seeded from the CONVERSATION, so ↑ works in a resumed session", () => {
-  // It used to start empty on every launch: `--resume last` put the conversation back on screen and
-  // into the model's context, and then ↑ found nothing — in the one place you look for a message you
-  // just sent. `requests` is a projection of the same items the screen is built from, so what you can
-  // see above the prompt is what ↑ can recall.
+  // ↑ is seeded from the conversation: `--resume last` puts it back on screen and into the model's context,
+  // and ↑ is the one place you look for a message you just sent. `requests` is a projection of the same items
+  // the screen is built from, so what you can see above the prompt is what ↑ can recall.
   const items = project([
     { role: "system", content: "the prompt" },
     { role: "user", from: "human", content: "how is loadSkills used?" },
@@ -463,9 +459,8 @@ Deno.test("history: it is seeded from the CONVERSATION, so ↑ works in a resume
 });
 
 Deno.test("history: an edit to a recalled message survives browsing away and back", () => {
-  // The reported bug, keystroke for keystroke: recall a message, edit it, hit ↑ by ACCIDENT, then
-  // press ↓ to undo the mistake. The edit used to be gone — a single stash held only the live
-  // draft, so ↓ restored the pristine history entry and no keystroke could bring the edit back.
+  // Recall a message, edit it, hit ↑ by ACCIDENT, then press ↓ to undo the mistake: the edit comes back.
+  // A single stash holding only the live draft would restore the pristine history entry instead.
   // An accidental keypress must be undoable by its opposite.
   let s = emptyEdit();
   s = type(s, "first\r").edit;

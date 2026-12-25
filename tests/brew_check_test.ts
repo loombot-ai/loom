@@ -17,7 +17,7 @@ const INTERPOLATED = `  version "0.3.7"
 const FIXED = `  url "https://downloads.loombot.dev/v0.3.22/loom-bundle-0.3.22.tar.gz"
   sha256 "48570b694d14b7843f9e5e02e2a1d6b3b5e9a0c4d4f5e6a7b8c9d0e1f2a3b4c5"`;
 
-/** THE OLD SHAPE LEAKING BACK IN: the audit-clean url beside a leftover `version` line - a second literal. */
+/** A SECOND LITERAL: the audit-clean url beside a `version` line. */
 const WITH_VERSION = `  version "0.3.21"
   url "https://downloads.loombot.dev/v0.3.22/loom-bundle-0.3.22.tar.gz"
   sha256 "48570b694d14b7843f9e5e02e2a1d6b3b5e9a0c4d4f5e6a7b8c9d0e1f2a3b4c5"`;

@@ -360,8 +360,8 @@ Deno.test("client: a refused frame ends that one session and leaves the connecti
   const sa = a.live.open();
   const sb = b.live.open();
   // The relay replays a's open frame: its counter is not the next one, which is a refusal of the SESSION.
-  // AND THE REFUSAL IS THIS END'S ALONE (2026-11-03): nothing is sent to the relay about it, because a device has
-  // no word for "close that browser" any more - the session stops, and the relay learns nothing.
+  // AND THE REFUSAL IS THIS END'S ALONE: nothing is sent to the relay about it, because a device has
+  // no word for "close that browser" - the session stops, and the relay learns nothing.
   const sentBefore = r.conn.sent.length;
   r.relay.fromBrowser(11, a.live.sent[0]);
   assertEquals(r.relay.controls, [], "no browser is ever refused to the relay");
@@ -755,7 +755,7 @@ Deno.test("client: the probe is the machine's own word, and the presence beat is
 Deno.test("client: it answers the relay's own ping with a pong - the machine's half of the question", () => {
   // THE RELAY'S ASK (object.ts `presence()`): it writes `LINK_PING` on the device socket at the moment a page
   // needs to know, and the machine's answer is the wire's existing `LINK_PONG`. No new vocabulary: the two
-  // bytes both ends already read, said in the direction that used to be refused.
+  // bytes both ends already read.
   const r = live();
   r.transport.deliver(LINK_PING);
   assertEquals(r.conn.texts, [LINK_PONG], "the question went unanswered");
@@ -763,10 +763,9 @@ Deno.test("client: it answers the relay's own ping with a pong - the machine's h
 });
 
 Deno.test("client: NOTHING IS SENT ON A BEAT - ten simulated minutes with a panel attached is one probe and no ping", () => {
-  // THE OWNER'S `删` (2026-11-12) AS THE NEW TRUTH, and the numbers that decided it are in `relay/dial_out.ts`
-  // `tick`: in one 38-hour daemon run the beat's own verdict fired NOT ONCE, while the free probe caught 5 dead
-  // links and the dial deadline 6. A panel being attached used to be the reason to ping every HEARTBEAT_MS; it
-  // is no longer a reason to send anything at all. A link with somebody watching behaves exactly like a link
+  // The numbers that decided it are in `relay/dial_out.ts` `tick`: in one 38-hour daemon run the beat's own
+  // verdict fired NOT ONCE, while the free probe caught 5 dead links and the dial deadline 6. A panel being
+  // attached is not a reason to send anything at all. A link with somebody watching behaves exactly like a link
   // with nobody watching: it asks the free question about its own socket, and says nothing else.
   const r = live();
   r.relay.join(11).live.open();
@@ -850,10 +849,9 @@ Deno.test("client: a clock that jumps can neither kill a live link nor stall a d
 Deno.test("client: a hello that cannot be made fresh leaves that browser without a session, and says nothing", () => {
   // An RNG stuck on one value. The window remembers the nonce, so the SECOND session is refused before its
   // hello is ever sent - the seam keeping the property `protocol.ts` proves. It is one browser's refusal:
-  // the connection and the first browser's session are left alone. AND NOTHING IS SENT ABOUT IT (2026-11-03):
-  // this arm used to answer `drop`, which the relay turned into a terminal close for a person to read; now no
-  // hello goes out, so that browser's join is unanswered and the RELAY's own deadline (`DEVICE_UNANSWERED_CLOSE`
-  // 4005, retryable words) closes it. The refusal is named in the log, which is this end's only channel for it.
+  // the connection and the first browser's session are left alone. AND NOTHING IS SENT ABOUT IT: no hello goes
+  // out, so that browser's join is unanswered and the RELAY's own deadline (`DEVICE_UNANSWERED_CLOSE` 4005,
+  // retryable words) closes it. The refusal is named in the log, which is this end's only channel for it.
   const r = live(() => new Uint8Array(32));
   const a = r.relay.join(11);
   assertEquals(a.hellos.length, 1);
@@ -1090,15 +1088,13 @@ Deno.test("client: two servers on one key and different ports never take each ot
 });
 
 Deno.test("client: the close is the CODE and no sentence is read at all (2026-10-29, kept 2026-11-10)", () => {
-  // THE TRAP THIS CLOSES. The park used to be decided by comparing the relay's English sentence character for
-  // character, so one edited word in prose nobody had thought of as an interface was an infinite mutual
-  // eviction between two machines on one key. MEASURED through this rig before the change, two dials on one
-  // key: with the sentence exactly as the relay sends it, one dial each and the older one parked; with the
-  // sentence ending in a full stop instead of nothing, SEVEN DIALS EACH IN SIXTY SECONDS and neither parked.
+  // THE CLOSE IS THE CODE. A decision made by comparing the relay's English sentence character for character
+  // makes one edited word in prose nobody thought of as an interface an infinite mutual eviction between two
+  // machines on one key.
   //
-  // THE PARK IS GONE AND THIS PROPERTY IS NOT: `DEVICE_REPLACED_CLOSE` is now an ordinary close, so what the
-  // reasons below can move is the LINE this end prints - never whether it dials again. A reason that changed
-  // the behaviour would be the same defect wearing the new code, which is why every one of them is walked.
+  // `DEVICE_REPLACED_CLOSE` is an ordinary close, so what the reasons below can move is the LINE this end
+  // prints - never whether it dials again. A reason that changed the behaviour would be the same defect, which
+  // is why every one of them is walked.
   for (
     const reason of [
       "",
@@ -1246,11 +1242,11 @@ Deno.test("client: six hours of a peer that never answers, and the ladder is sti
 });
 
 Deno.test("client: a link the edge's runtime keeps answering is never redialled, and nothing on this wire ends it", () => {
-  // THE CORPSE, MEASURED AT THE SCALE THE OWNER SAW IT (2026-11-18): an hour of the edge answering every probe
+  // THE CORPSE, AT THE SCALE IT IS SEEN: an hour of the edge answering every probe
   // and an object behind it that is gone. `ALIVE_TIMEOUT` never fires, because an ack IS inbound traffic, so
   // `liveness()` has nothing to conclude and `keepalive()` belongs to the presence beat, which a machine nobody
   // is looking at does not send. One dial, one line, no transition - the log of a healthy link and the log of a
-  // dead one are the same log, which is why the failure was invisible.
+  // dead one are the same log, which is why the failure is invisible.
   const r = live();
   let answered = 0;
   for (let at = 0; at < 60 * 60 * 1000; at += 1000) {

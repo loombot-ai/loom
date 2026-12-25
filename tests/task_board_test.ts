@@ -226,7 +226,7 @@ Deno.test("task board: create writes ONE file into open/, and the state is the F
     assertEquals(back.path, rec.path);
     assertEquals(back.state, "open");
     // THE STATE IS THE FOLDER, so a record moved by any means IS in its new state: nothing in the
-    // file has to be kept in step with it, which is the whole reason the field is gone.
+    // file has to be kept in step with it, which is the whole reason there is no state field.
     await Deno.mkdir(dir + "/done", { recursive: true });
     await Deno.rename(rec.path, dir + "/done/" + nameOf(rec.path));
     assertEquals((await show(rec.id, { dir })).state, "done");
@@ -693,16 +693,14 @@ Deno.test("task board: an unused board is EMPTY, and ./tasks is the default the 
 
 Deno.test("task board: the lock is a kernel lock on <dir>/.claim/<id>.lock — a leftover file blocks nothing, a dead holder's lock dies with it, and none beside the record", async () => {
   // The lock is the only thing standing between two claimers, so its PATH is pinned here as much as its
-  // kind. It used to be a file created with O_EXCL, waited for on a 5 ms retry, reported BUSY after five
-  // seconds and taken over as stale by mtime after a minute - so a holder that crashed blocked the task for a
-  // minute. It is now `flock`: a FILE is not a lock, and a lock dies with the process that held it, so both
-  // of the cases below are claimable at once. And - the bug the state-independent path fixes - a lock sitting
-  // BESIDE the record is not the lock, because the record is renamed out from under it.
+  // kind. It is `flock`: a FILE is not a lock, and a lock dies with the process that held it, so both of the
+  // cases below are claimable at once. And a lock sitting BESIDE the record is not the lock, because the
+  // record is renamed out from under it.
   await withBoard(async (dir) => {
     const rec = await create({ dir, title: "Locked", why: WHY, acceptance: ["x"] });
     const lock = lockPath(dir, rec.id);
     await Deno.mkdir(dir + "/.claim", { recursive: true });
-    // WHAT A CRASH OF THE OLD KIND LEFT BEHIND: the file, and nobody holding it.
+    // A LEFTOVER LOCK FILE: the file, and nobody holding it.
     await Deno.writeTextFile(lock, "someone else " + new Date().toISOString() + "\n");
     assertEquals((await claim(rec.id, { dir, owner: "agent-a" })).owner, "agent-a");
     await release(rec.id, { dir, owner: "agent-a" });
@@ -737,7 +735,7 @@ Deno.test("task board: the lock is a kernel lock on <dir>/.claim/<id>.lock — a
     assertEquals((await claim(rec.id, { dir, owner: "agent-b" })).owner, "agent-b");
     assertEquals(await locksIn(dir), [], "the claim released the lock it took");
 
-    // The old location is not the lock: a file beside the record blocks a claim not at all.
+    // A file beside the record is not the lock: it blocks a claim not at all.
     const second = await create({ dir, title: "Not locked", why: WHY, acceptance: ["x"] });
     await Deno.writeTextFile(second.path + ".lock", "left behind by the folder-layout lock\n");
     assertEquals((await claim(second.id, { dir, owner: "agent-d" })).owner, "agent-d");
@@ -1011,7 +1009,7 @@ Deno.test("task board: a paragraph followed straight by a list is written fmt-cl
   });
 });
 
-// THE WRITER NO LONGER TYPESETS: the record goes through `deno fmt --ext md -` as it is written
+// THE WRITER DOES NOT TYPESET: the record goes through `deno fmt --ext md -` as it is written
 // (tasks.ts, formatRecord). Two things follow, and both are asserted here rather than described — the
 // caller is handed the record ON DISK, content-level rewrites included, and fmt is not allowed to
 // touch the front matter. Nothing below runs fmt to REPAIR a record: what is on disk came out of the
@@ -1514,21 +1512,11 @@ Deno.test("task board: a record written before the field existed reads as EMPTY,
   });
 });
 
-// ── the board's own records, which are no longer in this repository ───────────────────────────────────
+// ── the board's own records ───────────────────────────────────────────────────────────────────────────
 //
-// "task board: every record already on the board still parses, and reading it changes nothing" lived here,
-// and its fixture was THIS REPO'S OWN `board/` on purpose: the promise is that records already on disk stay
-// valid without migration, and only REAL records can fail it. A parser change, a grammar change or a stray
-// file under a state folder is what it catches.
-//
-// THE RECORDS MOVED, SO THE TEST MOVED WITH THEM. On 2026-10-10 the board left this repository — it lives
-// with the design docs, in the private working record — so there is no `board/` here to be its fixture and
-// a copy of it would guard nothing. It is now `loom-hq/tests/board_records_test.ts`, where the records are,
-// reaching THIS repo's `tasks.ts` through `LOOM_SRC` (the road the guards that repository already has take
-// to `loom/main.ts`), and failing loudly when it cannot find a checkout.
-//
-// NOTHING THE SYSTEM BOARD PROMISES IS LEFT UNGUARDED: every other test in this file builds the board it
-// asserts about, so what the format accepts, refuses and writes is pinned here, on trees a test owns.
+// They are guarded where they live: `loom-hq/tests/board_records_test.ts`, reaching THIS repo's `tasks.ts`
+// through `LOOM_SRC`, and failing loudly when it cannot find a checkout. Every test in this file builds the
+// board it asserts about, so what the format accepts, refuses and writes is pinned here, on trees a test owns.
 
 // ── what help PRINTS, and the field names it prints ─────────────────────────────────────────────────
 //
@@ -1594,11 +1582,7 @@ function printedParams(printed: string): { positional: string[]; fields: string[
  * (the id of "update(id, { ... })"), and the braces are the ONE object that follows them, holding
  * exactly the fields they name — so "show(id, { dir? })" is show(id, { dir }).
  *
- * There is no third rule any more. A bare `opts` token used to sit between the two
- * ("show(id, opts?, { dir? })"), naming the object in front of it; a reader who passed both it and
- * the object handed the second one to a parameter nothing reads (t20261009-185511-aee4). A printed
- * line with NO positional at all — the single-object "update({ id, state?, ... })" that card d1bb
- * was filed about — is taken at its word as ONE object, and that is the call that must fail: the
+ * A printed line with NO positional at all — the single-object "update({ id, state?, ... })" — is taken at its word as ONE object, and that is the call that must fail: the
  * record's id lands where the caller's patch belongs.
  */
 function printedCall(

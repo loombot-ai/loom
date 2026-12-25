@@ -3,10 +3,9 @@
  *
  * `bedrock:InvokeModel` and `bedrock:InvokeModelWithResponseStream` are separate IAM actions, and a role
  * can hold only the first (measured 2026-09-29 against a credential helper holding only `InvokeModel`:
- * `Converse` answered, `ConverseStream` was denied on every model). Before this,
- * such a role could not run loom at all — the provider streamed unconditionally, so every turn died on an
- * `AccessDeniedException` that named an IAM action nobody reading the rollout would connect to a
- * transport choice.
+ * `Converse` answered, `ConverseStream` was denied on every model). Without the fallback such a role cannot
+ * run loom at all: every turn dies on an `AccessDeniedException` that names an IAM action nobody reading the
+ * rollout would connect to a transport choice.
  *
  * What is asserted here:
  *
@@ -16,7 +15,7 @@
  *   3. It LATCHES: the next turn sends one request, straight to `/converse`. The refusal is a policy, so
  *      re-probing would spend a round trip per turn to be told the same thing.
  *   4. `streamingFields` are NOT sent on a non-streamed request. They change the wire framing of a stream
- *      there is no longer any stream to observe, and `thinking.display` additionally changes what the
+ *      there is no stream to observe, and `thinking.display` additionally changes what the
  *      model RETURNS (summarised reasoning where a plain call returns ""), which would move the turn.
  *   5. **The guard**: any OTHER `AccessDeniedException` still fails. `InvokeModel` denied, a model not
  *      enabled, a resource policy on the inference profile — none is fixed by dropping to `/converse`,
