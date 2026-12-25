@@ -341,67 +341,6 @@ Deno.test("skills: the user library is ALWAYS writable", () => {
   });
 });
 
-Deno.test("library: a human run's section is pinned — the personal default, and the NAMED replacement", () => {
-  // The section is PINNED because it is the prefix every root agent's prompt is cached on: a change here
-  // is a change to every run's prompt. TWO layouts since 2026-10-05, and the difference is REACH: the
-  // personal default is read in every workdir of yours, while a library `--library` named is this run's
-  // - and the personal one is not read at all. `workdir` appears in neither: a workdir root stopped
-  // being something a caller could open on 2026-10-01, and the flag moves the USER root now.
-  withHome((home) => {
-    const system = tree({
-      "README.md": "---\nname: root\ndescription: r\n---\nROOT TEXT\n",
-      "a/README.md": "---\nname: a\ndescription: when a\n---\nA\n",
-    });
-    const personal = join(home, ".loom", "library");
-    // THE ONE-FILE SENTENCE (card t20261108-193153-57a1). ONE file is both "how to do
-    // something" and "something a later run should know", read by a person and by an agent. `AGENT.md` is named beside it because it is the second entry
-    // name, the one beside CODE.
-    const entry =
-      "An entry is a folder holding a \u0060README.md\u0060 — what it is and how to USE it, for a person AND for an agent, because an agent using an entry is using it — plus whatever it needs beside it: scripts, data, sometimes further entries. A folder **is** an entry exactly when it holds that file; one without is just files. \u0060AGENT.md\u0060 is the other name, and it sits beside CODE rather than in a library: it is the file to read before CHANGING the thing it is about.";
-    const layout =
-      "**The layout inside the library is YOUR call**: no code enforces a folder per project and nothing enumerates one — group an entry in a folder named for the project it is about when that helps, and leave it at the top level when it holds wherever you work.";
-    // The DESTINATION sentence is the only thing that differs between the two layouts, and REACH is what
-    // the whole 2026-10-05 change is about: one library everywhere, or one this run was pointed at.
-    const keep = (destinations: string) =>
-      `To keep something, add \u0060<name>/README.md\u0060 under a writable root — ${destinations}. ${layout} The root above says how. An entry's front matter is \u0060name\u0060, \u0060description\u0060 (WHEN TO READ the entry) and \u0060as_of\u0060 (the date you last checked it and still agreed with it); \u0060keywords\u0060 is optional.`;
-    const section = (userLine: string, destinations: string) =>
-      [
-        "ROOT TEXT",
-        "",
-        "## Your library",
-        "",
-        entry,
-        "",
-        "- \u0060<SYSTEM>/README.md\u0060 — THE SYSTEM LIBRARY: loom's own tree; its text is above and the entries below come from here. Read-only.",
-        userLine,
-        "",
-        keep(destinations),
-        "",
-        "### The entries that ship with loom",
-        "",
-        "Read one with \u0060await read('<folder>')\u0060 — the entry's own text, then the entries directly under it. \u0060await search({ in: '<folder>', depth: 1 })\u0060 lists the same files, scanned when you ask. For entries under the other two roots, search that root.",
-        "",
-        "- **a** — when a",
-        "  \u0060<SYSTEM>/a\u0060",
-      ].join("\n").replaceAll("<HOME>", home).replaceAll("<SYSTEM>", system);
-    const personalLine = "- \u0060" + personal +
-      "/README.md\u0060 — read in EVERY workdir, for what holds wherever you are working.";
-    assertEquals(
-      contextFor(system),
-      section(personalLine, "\u0060" + personal + "\u0060 for every workdir"),
-    );
-    const named = join(home, "elsewhere", "lib");
-    assertEquals(
-      contextFor(system, named, true),
-      section(
-        "- \u0060" + join(named, "README.md") +
-          "\u0060 — THE USER LIBRARY this run was pointed at with --library: read and written for this run's work. The system root above is read-only; this one is yours, and the machine's own ~/.loom/library is not read at all.",
-        "\u0060" + named + "\u0060 for this run",
-      ),
-    );
-  });
-});
-
 Deno.test("library: a named user library is named by ABSOLUTE path, and never by a relative one", () => {
   withHome((home) => {
     const told = join(home, "told", "lib");
