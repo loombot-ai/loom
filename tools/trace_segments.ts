@@ -15,7 +15,7 @@
 // call. A rule that lived here instead would be the second place the filter is written, and the first
 // one to go stale. `tests/segments_test.ts` asserts this tool's own account equals the module's.
 //
-// WHAT IT IS FOR. `t20261018-222415-fb7e` requirement 2 is a delete that removes the stored OBJECT,
+// WHAT IT IS FOR. A requirement of trace upload is a delete that removes the stored OBJECT,
 // verifiable against storage rather than a flag. That is only checkable if the thing being deleted was
 // pinned to bytes first: hence `[start, end)` and its SHA-256 in the account, and `--verify`, which
 // re-reads the raw trace at exactly those offsets. The account is a file, so it can be checked tomorrow.
@@ -75,7 +75,7 @@ function row(l: Ledger): string {
 
 /**
  * THE WORKDIR'S RECORDED CONSENT, in one line — the state a person is entitled to see, because a consent
- * nobody can read is not one (`t20261018-222415-fb7e`). It is the WORKDIR's own record and not the
+ * nobody can read is not one. It is the WORKDIR's own record and not the
  * posture the account below was taken under: `--no-consent` and the default 'as if ON' are ways of
  * ACCOUNTING, and this is what would actually be sent.
  */

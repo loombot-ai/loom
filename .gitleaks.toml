@@ -1,4 +1,4 @@
-# EVERY HIT JUDGED (card t20261025-224608-2c23, the pre-open-source pass, 2026-10-25). gitleaks ran over
+# EVERY HIT JUDGED (the pre-open-source pass, 2026-10-25). gitleaks ran over
 # tracked files and over `--log-opts="--all"` history; what is allowlisted here is what that pass judged
 # NOT to be a secret. Anything new still fails the scan, and this file is the record of why these did not.
 [extend]
@@ -20,7 +20,7 @@ description = "judged 2026-10-25: test fixtures and dead rig-local tokens, not s
   paths = [
     # The evidence folders are RUN REPORTS: every token recorded in them was minted by that run's own
     # loombot on 127.0.0.1, in a HOME that has since been deleted - dead by construction. The folders are
-    # slated for sanitize-or-move (card t20261025-224608-2c23); history carries the same values.
+    # slated for sanitize-or-move; history carries the same values.
     '''^test/browser-test/evidence/''',
     '''^test/browser-test/evidence-''',
     '''^rename-probe/evidence-''',

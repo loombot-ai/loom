@@ -443,7 +443,7 @@ export const LEDGER: Record<string, Judgment> = {
     verdict: "distinct",
     why:
       "TWO LAYERS, ONE VOCABULARY, AND THE PIN IS A TEST RATHER THAN AN IMPORT. `loombot/state.ts` " +
-      "`SESSION_STATES` is what the machine decides (card t20261104-060017-0253) and `relay/protocol.ts` " +
+      "`SESSION_STATES` is what the machine decides and `relay/protocol.ts` " +
       "`SESSION_STATES` is what the WIRE accepts - the root worker's own words (`thinking` and " +
       "`running` are two answers); the two " +
       "cannot import each other in the direction that " +

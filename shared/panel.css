@@ -6,7 +6,7 @@
  * IT LOADS AFTER product.css: the panel draws its rows, buttons and dialogs with that file vocabulary, and
  * this one only says where they sit.
  */
-/* **THE SHELL IS THREE ROWS AND THE DOCUMENT NEVER SCROLLS** (card t20261028-043441-1e6c: the composer
+/* **THE SHELL IS THREE ROWS AND THE DOCUMENT NEVER SCROLLS** (the composer
    jumps while a long response streams).
 
    THE OLD SHAPE, and it is measured rather than suspected (test/browser-test/composer_jump_rig.ts, the real
@@ -77,7 +77,7 @@ body {
    turn stopped at the column edge; Xiaohu asked for the user's turn to be banded across the window. So the
    log is full width, '.item' is the band, and '.inner' is the column every item shares with the input row
    below it -- and both read the one --lane in theme.ts, so they cannot drift apart. */
-/* THE 96px OF ROOM UNDER THE LAST LINE IS GONE (card t20261028-043441-1e6c, measured): it was the space a
+/* THE 96px OF ROOM UNDER THE LAST LINE IS GONE (measured): it was the space a
    FIXED composer took at the bottom of the document, and the composer is a row of the shell now, so the end
    of a reply is followed to the log's own bottom edge and there is nothing to reserve for. The padding is
    the rhythm at both ends, which is what the transcript wants at its top too.
@@ -218,7 +218,7 @@ img {
   max-height: none;
   cursor: zoom-out;
 }
-/* IN FLOW, THE SHELL'S THIRD ROW (card t20261028-043441-1e6c). It was position:fixed; bottom:0; left:0;
+/* IN FLOW, THE SHELL'S THIRD ROW. It was position:fixed; bottom:0; left:0;
    right:0 -- a box pinned to the LAYOUT viewport's bottom, which is why every browser-toolbar transition
    moved the composer, and why the log had to reserve its height as a band (panel.js writeBand) that the
    streaming follow rewrote on every frame. A row cannot overlap the transcript and cannot be moved by
@@ -423,7 +423,7 @@ h6.md {
  * 768 IS A JUDGEMENT, not a derivation: the width below which a five-column table stops reading as a table.
  * And it is compared to the COLUMN, not the window -- an open app panel takes 248px of the window, so a
  * 900px window is a 636px column and scrolls 132px. That is this rule working, not an accident of it. */
-/* THE WRAPPER'S OWN RULE IS NOT HERE, AND THAT IS THE FIX (2026-11-08, card t20261108-043648-5961):
+/* THE WRAPPER'S OWN RULE IS NOT HERE, AND THAT IS THE FIX:
    .tablewrap lives in shared/theme.ts, because that string is the sheet EVERY panel document has
    (servedPage interpolates it below, and an app page in the panel links it at /theme.css). While the rule
    was written here alone, the panel's rendered markdown -- the file viewer's .md, the board's card detail,
@@ -700,7 +700,7 @@ strong {
    first app to register moves nothing. The three things that used to sit at the top -- the workspace
    column, the app panel and the transcript -- start below it through --tabsh.
 
-   FIXED UNTIL 2026-10-28, AND IN FLOW NOW (card t20261028-043441-1e6c). It was fixed for a reason that has
+   FIXED UNTIL 2026-10-28, AND IN FLOW NOW. It was fixed for a reason that has
    gone: the document was the scroll container and the page scrolled itself to the bottom on every frame, so
    a row in normal flow was far above the viewport (2026-09-23, reported as the tabs not existing on a
    135-turn conversation). The document does not scroll at all any more -- the shell is a grid and the
@@ -724,7 +724,7 @@ strong {
    No z-index (there is none on this page): nothing is painted over the row. The four boxes that start BELOW
    it -- #panel, #app, #scrim and .viewscrim -- are still rooted at --tabsh, and the row IS --tabsh tall, so
    the constant and the row cannot disagree.
-   THE PADDING UNDER IT IS GONE (card t20261028-043441-1e6c): body's padding-top:var(--tabsh) was the room a
+   THE PADDING UNDER IT IS GONE: body's padding-top:var(--tabsh) was the room a
    fixed row needed under itself, and the row is the shell's own first row now. */
 body {
   --tabsh: 42px;
@@ -815,7 +815,7 @@ body[data-view="settings"] #settingsclose {
 /* THE MENU hangs under the button at the row's right edge, so it opens INWARD and cannot leave the screen on
    a narrow one. max-height with overflow-y means many apps scroll the menu rather than growing past the
    viewport. */
-/* THE CARD IS THE THEME'S NOW (card t20261021-063446-f637): #appmenu names shared/theme.ts's
+/* THE CARD IS THE THEME'S NOW: #appmenu names shared/theme.ts's
    .loom-menu-panel — the same panel, the same rows and the same separator the app pages' header menu and the
    agent menu on a workspace row wear. One border, one background, one row in the product, rather than three
    that agreed by luck. What is left here is what is THIS menu's alone: POSITION:FIXED, placed by the script
@@ -1058,7 +1058,7 @@ body[data-app="on"] #bar {
 }
 /* The log and the input bar make room for the panel rather than sitting under it: the panel is a fixed
    column and out of flow, so nothing in the grid pushes them.
-   THE BAR'S HALF OF THAT IS A MARGIN NOW (card t20261028-043441-1e6c): the shell's third row spans the
+   THE BAR'S HALF OF THAT IS A MARGIN NOW: the shell's third row spans the
    window, and a static box gives up the same 248px on its left instead of being positioned from it. */
 /* sp-keep: 264px is the column the panel occupies (248 + the 16px gap), not a rhythm. */
 #log {
@@ -1135,7 +1135,7 @@ main h2 {
   margin: 0 0 var(--sp-3);
 }
 /* .act IS ALONE NOW: this block and the hover below it were SHARED with the folder picker's own button,
-   and only that dead half was cut when the picker's rules went (2026-10-05, t20261005-045924-a7bd).
+   and only that dead half was cut when the picker's rules went.
    The live half is unchanged, byte for byte. */
 .act {
   font: inherit;
@@ -1181,7 +1181,7 @@ main h2 {
   margin: 0;
   max-width: 62ch;
 }
-/* **THE SESSIONS THE PICKER OFFERS, UNDER THE GREETING** (card t20261123-213253-de24): a heading and the
+/* **THE SESSIONS THE PICKER OFFERS, UNDER THE GREETING**: a heading and the
    panel's OWN rows inside the card. Nothing about the rows is restyled -- .block, .blockmain, .name, .st and .about
    are the panel's (web_panel_css.ts), so the two surfaces cannot drift into two row languages -- and what is
    added is the label over them and the room the card needs around them.
@@ -1274,8 +1274,7 @@ main h2 {
    (<a>loom</a> on your phone) is the row, and this is what a person GETS by pressing - the app's only growth
    entry point is the one place a sentence about the benefit belongs. It wraps: it is two short lines at 390,
    which is why it is not nowrap like the row. */
-/* **THE ACCOUNT ROW: THE STATE, THE DOT, AND THE DOOR** (owner's ruling, 2026-11-09, card
-   t20261109-232902-a23b; it was 'Xiaohus-MacBook-Air, a dot, account' on 2026-10-29). THE WORD IS THE FACT
+/* **THE ACCOUNT ROW: THE STATE, THE DOT, AND THE DOOR** (owner's ruling, 2026-11-09). THE WORD IS THE FACT
    NOW - 'reachable from another device', 'reconnecting since 12:04', or 'not reachable from another device' -
    and it holds the place the machine's name held.
 
@@ -1511,7 +1510,7 @@ main h2 {
 /* Hung from the RIGHT edge, because the trigger is on the right: anchoring a menu to the far side of the
    button it belongs to reads as a menu belonging to something else.
 
-   AND THE CARD IS THE THEME'S (card t20261021-063446-f637). What was here was the third design of the same
+   AND THE CARD IS THE THEME'S. What was here was the third design of the same
    control: its own background, its own border colour (--line-hover against the theme's --line), its own radius,
    its own shadow, its own gap -- and every row inside it was a BORDERED BOX with its own radius, which is what
    made this menu read as five buttons stacked rather than a list. The element names shared/theme.ts's
@@ -1819,7 +1818,7 @@ main h2 {
 }
 /* THE ONE LINE THAT EXPLAINS A DIFFERENCE (modelRunLine, client/panel.js): 'Running X - switches to Y at its
    next turn.', drawn only when there IS a difference, and taking no room when there is not.
-   **IT IS THE DIALOG'S STATEMENT, NOT A FOOTNOTE** (card t20261109-101443-b052, measured in real Chrome
+   **IT IS THE DIALOG'S STATEMENT, NOT A FOOTNOTE** (measured in real Chrome
    2026-11-09 - test/browser-test/model_dialog_rig.ts): it was --type-meta/--dim2, the same 12px grey as the
    boilerplate sentence above the list, and a person looking at the picture found the two marks first and this
    line LAST, at the bottom of the card in its quietest type. The line is the answer the two marks leave open
@@ -1866,11 +1865,11 @@ main h2 {
 /* **THE PICK'S SECOND MARK IS THE ROW'S OWN** (2026-12-03): the name's weight for a chosen row is
    the block-here-name rule in shared/row_css.ts, beside the row that draws it. This sheet had a second copy scoped to
    modelopt, which is a class the picker adds to a row that is already here. */
-/* WHAT IS RUNNING NOW, when it is NOT the pick (card t20261109-101443-b052): a DASHED hairline where a row's rule is
+/* WHAT IS RUNNING NOW, when it is NOT the pick: a DASHED hairline where a row's rule is
    solid, because the two marks are two different facts and what a person must tell at a glance is which row is the
    choice and which is the fact. Never drawn together with .chosen on one row - modelMarks draws one mark when the two
    facts are one (client/panel.js). */
-/* **WHAT IS RUNNING NOW, WHEN IT IS NOT THE PICK** (card t20261109-101443-b052): a dashed hairline where
+/* **WHAT IS RUNNING NOW, WHEN IT IS NOT THE PICK**: a dashed hairline where
    a row's rule is solid, because the two marks are two different facts. The name is the row's own, stated in row_css.ts, and
    the picker adds the running class to a row it already drew. */
 .modelopt.running {
@@ -2479,8 +2478,8 @@ card's rule (below, THE SHEET) is where the drawing lives. */
 }
 /* THIS BROWSER -- the row the request came from, which is also the row whose revocation is a LOGOUT. Marked
    by its BORDER and by its NAME, and both are the same fact: the script writes 'this browser' where every
-   other row carries the name it paired with (2026-11-06, card t20261106-151811-c2ab - there used to be a
-   second word beside a guessed name, which said the same thing twice and said the wrong thing first). The
+   other row carries the name it paired with (one word: a second word beside a guessed name
+   would say the same thing twice and say the wrong thing first). The
    border alone would be unreadable-out-loud, which is why the running model row is marked twice as well. */
 /* A REVOKED ROW IS THE RECORD, NOT A LIVE ROW, and it has to READ as one at a glance: the name is muted and
    the border is DASHED, so the reading does not rest on colour alone; the absent button is the third signal,

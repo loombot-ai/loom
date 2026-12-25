@@ -1,5 +1,5 @@
 /**
- * **THE SETTINGS ADDRESS, SPELLED ONCE** (2026-12-07, card t20261207-152717-c152).
+ * **THE SETTINGS ADDRESS, SPELLED ONCE**.
  *
  * `/settings`, `/settings/models` and `/settings/devices` all answer the daemon's ONE document, and NO edge
  * answers any of them: the relay's branch went that day, because the drawer's door carries `#settings` and a

@@ -1,6 +1,6 @@
 # FRESH-CLONE.md — the runbook a fresh clone must satisfy
 
-Written by the pre-open-source pass (card `t20261025-224608-2c23`, 2026-10-25). THE ACCEPTANCE: a fresh
+Written by the pre-open-source pass (2026-10-25). THE ACCEPTANCE: a fresh
 clone of this repository, pointed at a NEUTRAL HOME — an empty directory, no `~/.loom`, no provider keys,
 no machine leftovers — passes `deno task test:all` (the WHOLE suite: on a clone with no changes,
 `deno task test` would select nothing to run and prove nothing), and the self-contained browser rigs run from
@@ -37,7 +37,7 @@ The `library:sync` this file used to run first, and the pin it fetched, are dele
 mirror WRITTEN from this tree by `deno task library:mirror`, never read back.
 
 `deno task test` is `deno task disk` (the disk gate) then `tools/run_tests.ts` — a door over `deno test`
-that turns a runner CRASH (measured: `deno test` died SIGSEGV 3 times in 6 runs; card `t20261024-074409-7785`)
+that turns a runner CRASH (measured: `deno test` died SIGSEGV 3 times in 6 runs)
 into a named failure instead of a green-looking silence. The suite's provider tests run against CANNED
 servers — the `anthropic (HTTP 529 …)` lines in its output are the retry ladder being tested, not real calls —
 so no provider key is needed anywhere.
@@ -129,6 +129,6 @@ one's real home here, and it is a check worth re-running after any edit that quo
   zone id and no token: a name, a main, a compatibility date, a custom-domain route, a DO binding.
 - **the Cloudflare token** — `~/.loom/secrets/cloudflare.token`, outside the repository; gitleaks over
   full history confirms nothing Cloudflare-shaped was ever committed.
-- **the evidence folders' fate is a recorded proposal, not a decision** (card `t20261025-224608-2c23`):
+- **the evidence folders' fate is a recorded proposal, not a decision**:
   `test/browser-test/evidence/` moves OUT of the public repo (real session screenshots and ids); the
-  other evidence folders sanitize in place or move; the card holds the per-folder list.
+  other evidence folders sanitize in place or move.

@@ -551,8 +551,8 @@ had been pointed here — `tests/tui_overlay_pty_test.ts` carries the pyte subcl
   disagree with what the model saw; an event stream demonstrably did, and dropped an answer.
 - **A workdir teaches the agent through the filesystem, and the harness only names the roots.** The
   thing it teaches through is the **LIBRARY**, and an entry is a folder holding a `README.md` — what it
-  is and how to use it, read by a person and by an agent. **ONE ENTRY FILE SINCE 2026-11-08** (owner; card
-  `t20261108-193153-57a1`): it used to be the SKILL file or the MEMORY file, and those two names asserted
+  is and how to use it, read by a person and by an agent. **ONE ENTRY FILE SINCE 2026-11-08** (owner):
+  it used to be the SKILL file or the MEMORY file, and those two names asserted
   a TYPE that the entries themselves blur — a procedure accretes the facts it was run against — so the name
   sometimes asserted a false one and an agent selecting on it was misled. **`description` carries the
   selection job now**: it must read as WHEN TO READ the entry (`tools/description_gate.ts` refuses one

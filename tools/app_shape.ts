@@ -3,7 +3,7 @@
  *
  *     deno task app-shape            every app folder in the tree, against the shape below
  *
- * THE SHAPE (card t20261109-233649-9f35, the owner's `我觉得都应该重构，你觉得呢？这是统一的loombot app的shape`):
+ * THE SHAPE (the owner's `我觉得都应该重构，你觉得呢？这是统一的loombot app的shape`):
  *
  *     <app>/src/          HAND-WRITTEN: index.html, the page's app.js, its own <name>.css. Change it here.
  *     <app>/assets/       ONLY what `deno task build` writes. This is what the MCP registers (`--dir assets`)
@@ -395,7 +395,7 @@ if (red > 0) {
     "\n  THE SHAPE: src/ is hand-written (index.html, app.js, <name>.css); assets/ is ONLY what\n" +
       "  `deno task build` writes and is what the MCP registers (`--dir assets`); `deno task build`\n" +
       "  esbuilds, minifies, prints the size table and prunes. See loom/library/file-viewer/build.ts,\n" +
-      "  which is the model, and the card t20261109-233649-9f35.",
+      "  which is the model.",
   );
 }
 if (red > 0) Deno.exit(1);

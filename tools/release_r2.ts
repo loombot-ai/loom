@@ -2,7 +2,7 @@
 /**
  * release:r2 -- put a release on the public bucket, then PROVE the bytes are there.
  *
- * WHY THIS EXISTS (t20261010-192247-b1cd). install.sh fetches its artifacts from an R2 bucket. A step that is typed by hand is a step that
+ * WHY THIS EXISTS. install.sh fetches its artifacts from an R2 bucket. A step that is typed by hand is a step that
  * does not happen, and its failure is SILENT -- wrangler r2 object put WITHOUT --remote prints
  * "Upload complete" against its own local simulated bucket, so a release looks published and is not.
  *

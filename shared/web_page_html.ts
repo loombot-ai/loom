@@ -59,14 +59,14 @@ import { SETTINGS_PAGE_SLOT } from "../shared/settings_view.ts";
  *   - THE `new session…` LINK. The conversation page needs it, because that is how you get back to the
  *     picker; and `/` IS the picker, so a link from it to itself is a control that appears to do nothing.
  *
- * AND THE MODEL'S DOOR IS NO LONGER ONE OF THEM (card t20261022-t20261023-024629-d583). It used to take a
+ * AND THE MODEL'S DOOR IS NO LONGER ONE OF THEM. It used to take a
  * third value, `"here"`, which drew the door greyed on `/settings` because that page was a document of its
  * own (Xiaohu, 2026-10-11: 同理，设置页面也可以保留按钮，只是变灰就好). There is no such page now: the
  * settings sheet is in THIS document, over this panel, and its door is one anchor to the `#settings`
  * FRAGMENT on every address the document answers. So the parameter that chose between the three is gone
  * rather than left at its default.
  *
- * AND THE MARKUP DRAWS THAT FRAGMENT ITSELF SINCE 2026-12-07 (card t20261207-152717-c152). It used to draw
+ * AND THE MARKUP DRAWS THAT FRAGMENT ITSELF SINCE 2026-12-07. It used to draw
  * `SEAM.SETTINGS_PATH` and `client/panel.js` overwrote it at load, which left the real `/settings` address
  * with ONE reader: a page whose script never runs - a reader this product does not design for (the owner:
  * `我现在只是在已有的 href 上加 hash tag，并没有一个 /settings 的 url 啊`). So the anchor names the fragment,
@@ -85,7 +85,7 @@ import { SETTINGS_PAGE_SLOT } from "../shared/settings_view.ts";
 export const panelHtml = (openLink: string) => {
   // THE SETTINGS ROW, AND IT IS AN ANCHOR: its `href` is the `#settings` FRAGMENT - the same attribute
   // `client/panel.js` sets at load - so a press stays on this page, with no navigation and no socket dropped.
-  // THE MARKUP NAMES THE FRAGMENT ITSELF SINCE 2026-12-07 (card t20261207-152717-c152); before that it drew
+  // THE MARKUP NAMES THE FRAGMENT ITSELF SINCE 2026-12-07; before that it drew
   // `/settings`, an address BOTH hosts answered for the benefit of a page whose script never runs. An anchor
   // rather than a button, so cmd-click, middle-click and 'copy link address' still give a person something to
   // paste.
@@ -207,9 +207,9 @@ export const PAGE = documentShell({
      greeting belongs where that document draws its new-session state and not in a second page — which is
      where these pieces came from (loombot/home_page.ts, deleted at 4ddf8db).
 
-     WHAT A PERSON READS IN IT IS DRAWN, NOT SHIPPED (card t20261207-002211-b709, 2026-12-06): the mark, the
-     h1, the two sentences and the sessions a person can walk back into (#welcomelist, card
-     t20261123-213253-de24) are all drawn by the page script (client/panel.js drawWelcome). A document may carry what NEVER changes -
+     WHAT A PERSON READS IN IT IS DRAWN, NOT SHIPPED (2026-12-06): the mark, the
+     h1, the two sentences and the sessions a person can walk back into (#welcomelist)
+     are all drawn by the page script (client/panel.js drawWelcome). A document may carry what NEVER changes -
      a container, an id, a label - and every word here changes with the state or is copy somebody will edit, so
      the document carries the containers and the script carries the words. The ids and the nesting stay: a
      stylesheet and a rig name them.
@@ -231,8 +231,8 @@ export const PAGE = documentShell({
      #welcome carries no author display rule, so the user agent's own [hidden] { display:none } is the whole
      of what hides it (tests/hidden_attribute_pages_test.ts says why that is worth a note). -->
 <div id="welcome" hidden><div class="inner"><section class="welcome">
-<!-- **THE GREETING IS A CONTAINER, AND ITS WORDS ARE THE PAGE SCRIPT'S** (card t20261207-002211-b709,
-     2026-12-06). The mark, the h1 and the two sentences used to be written here; client/panel.js drawWelcome
+<!-- **THE GREETING IS A CONTAINER, AND ITS WORDS ARE THE PAGE SCRIPT'S**. The mark, the h1 and the two sentences
+     used to be written here; client/panel.js drawWelcome
      writes them now, for the same reason it writes the list under them: this document is served to every page
      (tools/client_build.ts - /, /client/ and /session/<id> are ONE file), and a document may carry only
      what NEVER changes. A heading is not that: it is copy, and copy belongs where the rest of the page's copy
@@ -284,7 +284,7 @@ export const PAGE = documentShell({
   <!-- THE STATUS ROW: the context reading, then the agent count. The count is a FOCUSABLE element carrying
        its card, so the card opens on hover AND on keyboard focus (Tab), the way the composer buttons do;
        a native title tooltip could not align the card's columns and truncates on some platforms. -->
-  <!-- **#status SHIPS EMPTY, AND THE WORD IN IT IS THE SCRIPT'S** (card t20261207-002211-b709, 2026-12-06).
+  <!-- **#status SHIPS EMPTY, AND THE WORD IN IT IS THE SCRIPT'S** (2026-12-06).
        It used to ship "loading…", on the argument that a module which never arrived would then be visible as
        text that never changes. MEASURED, THAT ARGUMENT FAILED: client/platform.relay.js records the
        production page that sat at "loading…" with its account line still the built one - the word did not
@@ -376,7 +376,7 @@ export const PAGE = documentShell({
       longer something it can carry. The page token was the first half of that (registered.ts, routes.ts
       appPageSnippet, presented by the page as ?cred=), which is why the step is a configuration change
       rather than a rewrite of every app. -->
-  <!-- ONE FRAME PER OPEN APP, CREATED ON FIRST OPEN AND KEPT (card t20261025-165029-f0bb): this is the
+  <!-- ONE FRAME PER OPEN APP, CREATED ON FIRST OPEN AND KEPT: this is the
        CONTAINER they live in, and the page script (client/conversation.js openApp) builds one iframe per
        app inside it -- six at most, the least-recently-SHOWN evicted, and an eviction a real unload. A
        switch swaps which frame is displayed and never re-points one, so a switch is neither a reload nor a
@@ -392,7 +392,7 @@ export const PAGE = documentShell({
      exactly the region it opens over on a desktop. After #app and #scrim, it paints above both.
      It is position:fixed and the page script places it under #appmenubtn on open (placeAppMenu), because
      from out here there is no positioned ancestor to hang off.
-     THE LOOK IS THE THEME'S, and the class below is the whole of how (card t20261021-063446-f637): this menu
+     THE LOOK IS THE THEME'S, and the class below is the whole of how: this menu
      was a rounded box with its own rows, the app pages' header menu was another, and the agent menu on a
      workspace row was a third that drew every row as its own bordered box. One class name now, and the rows,
      the separator, the padding and the marker for the app on screen come from shared/theme.ts. What stays
@@ -402,7 +402,7 @@ export const PAGE = documentShell({
 <div id="appmenusep" class="loom-menu-sep" role="separator"></div>
 <button id="appclose" type="button" role="menuitem" title="Hide the panel (the app keeps running)" aria-label="Hide the panel (the app keeps running)">Hide</button>
 <!-- NOTHING ELSE, AND IT IS A DELETION RATHER THAN AN OMISSION. This menu carried ↗ "Open in Tab", a real
-     link to the app's own URL, until 2026-10-24 (card t20261024-open-in-tab; Xiaohu: "keeping something
+     link to the app's own URL, until 2026-10-24 (Xiaohu: "keeping something
      unused accumulates bugs"). It went because it cannot work at the EDGE: an app's socket is bridged
      through the page that frames it, and a tab has no such page, so there the app would render and never
      connect. A control that works on this machine and cannot work at the edge is worse than no control.

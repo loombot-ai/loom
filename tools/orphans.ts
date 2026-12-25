@@ -200,7 +200,7 @@ export async function orphanRows(): Promise<OrphanRows> {
  *
  * **A WALK THAT COULD NOT READ IS NOT A WALK THAT FOUND NOTHING.** `walkDescendants` answers `unreadable`
  * rather than `[]`, so `sweep` can print "THE ROOT ALONE" instead of counting that as one clean kill — the
- * old shape counted exactly that as success (card t20261109-232317-f26b).
+ * old shape counted exactly that as success.
  */
 export async function killTree(pid: number): Promise<ReapOutcome> {
   const walk = await walkDescendants(pid);

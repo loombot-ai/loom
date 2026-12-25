@@ -21,7 +21,7 @@ Deno.test("a runner killed by SIGSEGV is named as the RUNNER, with the exit and 
   assertStringIncludes(line, "exit 139");
   assertStringIncludes(line, "NOT A TEST");
   assertStringIncludes(line, "RED");
-  assertStringIncludes(line, "t20261024-074409-7785");
+  assertStringIncludes(line, "a-runner-that-dies-without-a-failing-test");
 });
 
 Deno.test("the sentence never invites the reader to run it again until it is green", () => {

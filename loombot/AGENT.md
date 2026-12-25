@@ -123,7 +123,7 @@ served URLs hashed from the bytes.
   the app's own files. So editing an app's page needs a RE-registration (the app process re-publishes),
   never a loombot restart, and curling the app's URL without the session cookie returns a 401 stub that
   greps exactly like a failed fix.
-- **AN APP PAGE HAS NO CHANNEL AND NOTHING TO REDIAL** (card `t20261024-022904-fb60`): `appPageSnippet`
+- **AN APP PAGE HAS NO CHANNEL AND NOTHING TO REDIAL**: `appPageSnippet`
   splices the panel dismiss and the `loom/app-changed` document event, and it splices them into the bytes loombot serves, so an app published
   long before either gets them too. Do not also do it in an app.
 - **`/favicon.ico` is at the root** - loombot answers its own with a 204.
@@ -134,8 +134,8 @@ served URLs hashed from the bytes.
 - **Registrations and both app credentials are memory-only** (`registered.ts` has no filesystem write),
   and a fresh loombot adopts every session closed - which is why a restart is not recoverable by any retry
   and "reload when loom is back" is the honest sentence.
-- **A registration is dropped by TWO doors, and the socket is the one loombot can see for itself** (card
-  `t20261026-194612-b639`). The ordinary one is the harness: `Session` calls `serverGone` when it stops a
+- **A registration is dropped by TWO doors, and the socket is the one loombot can see for itself**.
+  The ordinary one is the harness: `Session` calls `serverGone` when it stops a
   server, keyed by the pair (owner, server). The other is the app's OWN socket - `routes.ts` arms
   `APP_REAP_MS` (10s) when the last player socket for an app closes and drops what is still registered if
   nothing reconnects, because a registration must never outlive its server (`serverGone` is somebody
@@ -161,8 +161,7 @@ served URLs hashed from the bytes.
   live code and never replaces it, and it may make loombot print on this machine's terminal and never into the
   response. Two requests can show one: `GET /pairing` for a person at the door, and `POST /pairing/code` for
   a browser whose own sign-in failed.
-- **AND NOTHING PRINTS ONE FOR A BROWSER THAT CAN SIGN ITSELF IN** (2026-10-21, card
-  t20261021-003315-7b45, and its 2026-11-08 correction). A restart and an idle fifteen minutes are the SAME
+- **AND NOTHING PRINTS ONE FOR A BROWSER THAT CAN SIGN ITSELF IN**. A restart and an idle fifteen minutes are the SAME
   arrival: the session table is memory only and each entry is fifteen ABSOLUTE minutes (`SESSION_TTL_MS`;
   `verify` refuses rather than extends) while the cookie's `Max-Age` is that same 900 - so every lapsed
   browser comes back to the door looking like a stranger. Its DEVICE KEY is still in its own IndexedDB,
@@ -191,7 +190,7 @@ served URLs hashed from the bytes.
   and by nothing else. There is no index to lose, so a rename under `~/.loom` or a missing file cannot
   empty the panel. `create` makes the folder (with an empty conversation, which is what the scan
   asks for); `delete` archives that conversation, so the folder stops being a session.
-- **A session folder also holds the LIST ROW** (card t20261109-144538-1c13): `row.json` beside the
+- **A session folder also holds the LIST ROW**: `row.json` beside the
   conversation, carrying the name and its source, `turns`, `last`, the unconverted marker and the
   conversation's own size+mtime stamp. It is a CACHE and `loom/sessions.ts` owns it — `appendSession`,
   `writeSession`, `archiveSession` and `renameSession` update it, `listSessions` prefers it and falls back to

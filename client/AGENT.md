@@ -37,8 +37,8 @@ grep over both files, and it is the number `tests/client_send_retry_test.ts`'s S
 **AND THE SAME SURFACE IS NOT THE SAME LOGIC, WHICH IS THE ONE THING THIS SEAM CANNOT DO FOR ITSELF.**
 NEITHER PLATFORM FILE MAY IMPORT THE OTHER: the build substitutes `./platform.js`, so that import would
 resolve a file to itself, and the stub's no-ops are bytes the relay build must not carry. So a RULE the two
-must answer alike has nowhere to live - until it lives once, in **`client/platform.shared.js`** (2026-11-08,
-card t20261107-235135-2747). Two rules were being written twice and were moved there: a session id's refusal
+must answer alike has nowhere to live - until it lives once, in **`client/platform.shared.js`**. Two rules were
+being written twice and were moved there: a session id's refusal
 (`sessionSegment`) and a conversation socket's address (`socketUrl`). What does NOT move is the two homes'
 DIFFERENCES - where a request goes, what renews a session, whether a link can be dead - because a no-op
 standing where the other home works is an honest answer, not duplication. `tests/client_platform_shared_test.ts`
@@ -47,14 +47,14 @@ build's graph too). `LOOM_CAPS_DEVICES` is a build flag because `client/panel.js
 THE SHARED SET**: a refusal must
 be drawn on a page that has been working for hours, `whenCarried` is a one-shot spent on the first answer, and
 a name only ONE build has is a name the panel cannot import. **WHY `onLinkUp` / `ridingLiveLink` ARE IN THE
-SHARED SET** (2026-11-01, card t20261101-013054-4075): `conversation.js` subscribes to "a link came up" and asks
+SHARED SET**: `conversation.js` subscribes to "a link came up" and asks
 whether the socket it holds is riding that connection, so the rebuild happens on EVERY path that brings a link
 up instead of as a step inside the repair path - a step is what the next path forgets, a subscription is not. On
 the machine's own page the socket IS the link, so `onLinkUp` never calls back and `ridingLiveLink` answers true:
 the two names exist because the page is one file built twice, not because that home has work to do.
 
 **A NAME THE PAGE ASKS THE PLATFORM FOR MUST BE EXPORTED BY BOTH HOMES, AND NOTHING IN THE UNIT SUITE SEES
-IT GO MISSING.** Measured while writing cards t20261028-042133-a642 / t20261028-032448-c1de: `probeLink` was
+IT GO MISSING.** Measured: `probeLink` was
 written as a PRIVATE function in `platform.relay.js` while `client/conversation.js` called
 `platform.probeLink` - so the relay's page would have thrown at a send's first timeout, in the one moment a
 person is waiting for a message. Neither `deno lint` nor the fake-DOM rig can see it (the rig's page runs
@@ -63,7 +63,7 @@ warns `Import "x" will always be undefined` for the RELAY build, and `tests/clie
 the names in its own `SEAM` list exist as exports in both files - five of them since 2026-11-01. Run the build
 after touching either platform file.
 
-## WE KEEP NO COMPATIBILITY FOR OUR OWN PREVIOUS VERSIONS (2026-11-08, card t20261108-045557-799a)
+## WE KEEP NO COMPATIBILITY FOR OUR OWN PREVIOUS VERSIONS
 
 **THE PAGE, ITS BUNDLE AND THE DAEMON SHIP TOGETHER.** One source is built twice (`tools/client_build.ts`,
 `tools/page_build.ts`) from the same commit and deployed in the same push, so there is no older client to fall
@@ -114,7 +114,7 @@ card expected was not among them: three `typeof client.stop`, one `typeof client
 `!== "function"` spelling) and one `typeof socket.carriedOn` - all deleted. Six probes stayed, each with its
 reason printed on every run.
 
-## A relay status is a MOMENT; only a press may navigate (2026-10-25, card t20261025-022128-934f)
+## A relay status is a MOMENT; only a press may navigate
 
 Xiaohu restarted loombot at about 2:25. The account page he was sent to said the machine was OFFLINE; a refresh a
 moment later said ONLINE and connectable. The relay knows a machine by the socket it holds, so for those seconds
@@ -137,8 +137,8 @@ it had been told; it was wrong to treat one report as a fact.
   **No reason word rides a door any more**: `?why=` was the account's arrival card, the servers list reads no query,
   so the word lives on the SENTENCE (`(why=no-machine)`), which is the part a person pastes back to us.
 - **An absent machine is READ AGAIN before it is believed** (`absentStep`): the answer, one fresh dial, and its
-  answer, with nothing said, drawn or navigated while it runs. THE NUMBERS CHANGED ON 2026-10-28 (card
-  t20261028-195314-6256) and the reason is a measurement, not taste: a read is a DIAL, and a dial that meets no
+  answer, with nothing said, drawn or navigated while it runs. THE NUMBERS CHANGED ON 2026-10-28
+  and the reason is a measurement, not taste: a read is a DIAL, and a dial that meets no
   device takes 2.0 s to come back (Chrome's own close event, live relay, device frozen), so "two re-reads 2.5 s
   apart" was fifteen seconds of a person's patience. It is one re-read 0.5 s later - ~5 s of wall clock, which is
   what a person may be asked to wait for a sentence. `ABSENT_DEADLINE_MS` still closes a window that no answer
@@ -167,7 +167,7 @@ it had been told; it was wrong to treat one report as a fact.
   re-dialled. WHAT STAYS SEPARATE IS THE TRIGGER, because
   `absentStep` and `resumeStep` answer genuinely different questions - one is "what did the relay answer", the
   other "what does the link look like now" - and merging THEM would change when a page says something.
-- **ONE CLOCK, AND IT IS THE RELAY'S** (2026-10-29, card t20261029-022715-5649). The page had a ten-second
+- **ONE CLOCK, AND IT IS THE RELAY'S**. The page had a ten-second
   handshake deadline of its own (`HANDSHAKE_DEADLINE_MS`), a three-dial budget under it and a sentence that ended
   in "reload to try again", and a resume gate that measured the absence (`RESUME_REDIAL_MS`) and did nothing at
   all when it was shorter than ten seconds. BOTH ARE GONE, with `handshakeStep`, `handshakeExpired`,
@@ -207,13 +207,13 @@ checkout's client — every row passes, and none of them is about your change.
 
 ## A session switch is a DOCUMENT NAVIGATION, and that is a decision (9aa7960, 2026-10-18)
 
-**SUPERSEDED IN PART ON 2026-10-22 (card t20261021-041736-11b3) - READ THIS FIRST.** The in-page switch
+**SUPERSEDED IN PART ON 2026-10-22 - READ THIS FIRST.** The in-page switch
 came BACK: `conversation.js` `switchTo`, `pushState`, and the exchange reopened rather than the document
 fetched, because the navigation measured **1,199-1,397 ms** from the press to the rows on a phone where a
 switch is **72-77 ms**. `HERE` is page state again (`panel.js` `setHere`). The paragraphs below are
 kept as the record of why the first attempt was reverted and of what a document switch genuinely bought.
 
-**AND A SWITCH ASKS FOR THE SESSION IT ARRIVES AT** (2026-10-24, card t20261024-035214-0959): a press on a
+**AND A SWITCH ASKS FOR THE SESSION IT ARRIVES AT**: a press on a
 row that says `closed` issues `POST /a/<id>/open` (`panel.js` `panelOpen`) and the row says `opening` until
 the machine's own row comes back - because a switch loads no document, the start a document load performs
 is not something the press can count on. The route is the same `registry.open()` a load reaches; it is
@@ -258,8 +258,8 @@ throughout. Do not read that as "the read is slow": the first read is the first 
 
 ## The seam's live differences - each one is a bug waiting for its next reader
 
-1. **SETTINGS IS ONE PAGE, AND IT IS THE DRAWER'S SECOND PAGE, ON BOTH HOMES** (the owner, 2026-11-24; card
-   t20261022-t20261023-024629-d583 made it one SHEET, and the sheet is deleted). It used to DIFFER by home - a page
+1. **SETTINGS IS ONE PAGE, AND IT IS THE DRAWER'S SECOND PAGE, ON BOTH HOMES** (the owner, 2026-11-24). It used to
+   DIFFER by home - a page
    loombot served at `/settings` locally and a view on the relay - and that difference was nobody's decision. What
    is there now is `#settingspage`, a TOP-LEVEL view of the app (`shared/web_page_html.ts` puts the slot outside
    `#panel`, last in the body, and `shared/web_panel_css.ts` fixes it to the viewport): pressing
@@ -318,7 +318,7 @@ that no test can stand in for. What a change here has to keep:
   page's own arithmetic.
 - **`sent` DELETES THE BYTES, `refused` KEEPS THEM.** A refusal means the person may press send again, and the
   ids stay on the chips, so pressing it twice does not put the same megabytes up twice.
-- **A FIRST MESSAGE _CAN_ CARRY THEM NOW** (2026-10-22, card t20261022-043219-09eb). It could not before:
+- **A FIRST MESSAGE _CAN_ CARRY THEM NOW**. It could not before:
   `POST /apis/sessions` handed the words to the agent BEFORE it answered, and an upload needs the id that answer
   brings — so a picture pasted on the new-session page could never ride the message it was pasted for. Measured
   through the deployed client: the words went alone, the upload went to `/client/upload` (404 — a picker's own
@@ -329,8 +329,8 @@ that no test can stand in for. What a change here has to keep:
   press after a refusal REUSES the row this page made (`loom.creating`), which is why three presses in a row
   make one session. `handOver` survives for one case only: a machine that answers WITHOUT `held` is an older
   loombot that already delivered the text, and there the pictures still go to the composer.
-- **THE UPLOAD ANSWERED A 401 BY SIGNING THE BROWSER IN AGAIN, AND IT DID NOT** (2026-10-27, card
-  `t20261027-042210-28cd`). Every other request this page makes leaves through `panel.js` `authedFetch`,
+- **THE UPLOAD ANSWERED A 401 BY SIGNING THE BROWSER IN AGAIN, AND IT DID NOT**.
+  Every other request this page makes leaves through `panel.js` `authedFetch`,
   whose whole content is "a 401 is a session that has run out: renew and ask once more"; the upload goes out
   through `platform.machineFetch` and so was the ONE request that failed where the rest recovered. Measured
   against a loombot started for it: the same `POST /a/<id>/upload` answers `200` with a JSON chip against a
@@ -355,7 +355,7 @@ that no test can stand in for. What a change here has to keep:
 - **`ef88`** the mathematics and **`c662`** the model button are both LANDED and verified on production
   (above). **`d344`** hashed assets and the origin out of the bundle is the one left.
 
-## One page, one link: whoever lets a link go closes the announce ledger (2026-10-31, card t20261031-202512-08e8)
+## One page, one link: whoever lets a link go closes the announce ledger
 
 `platform.relay.js` announces a link ONCE (`linkUp`, `linkUpStep`), because `announce` is not idempotent and
 every listener would re-run on a second `ok`. `linkUp` is written from STATUSES - so it only comes back down
@@ -375,8 +375,8 @@ inside a second - the ordinary case - is never announced.
 
 ## Before you call a change here done
 
-- **THE DOCUMENT CANNOT SCROLL; THE TRANSCRIPT IS THE PAGE'S ONLY SCROLL CONTAINER** (2026-10-28, card
-  t20261028-043441-1e6c). The shell is a grid — `html` 100dvh with `overflow:hidden`, `body {
+- **THE DOCUMENT CANNOT SCROLL; THE TRANSCRIPT IS THE PAGE'S ONLY SCROLL CONTAINER**.
+  The shell is a grid — `html` 100dvh with `overflow:hidden`, `body {
   display:grid; grid-template-rows:auto 1fr auto }`, `#log` in row 2 with `min-height:0; overflow-y:auto`,
   `#bar` a STATIC row 3 — because a composer fixed to the layout viewport's bottom moves with every browser
   toolbar transition, and iOS only transitions a toolbar for a DOCUMENT that scrolls. Every reader reading in

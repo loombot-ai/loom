@@ -1,7 +1,7 @@
 /**
  * TYPE-CHECK EVERY `.ts` FILE THE REPOSITORY OWNS, MINUS A NAMED, REASONED FEW.
  *
- * WHY THIS EXISTS, MEASURED (2026-10-19, card t20261019-101809-592b). The gate's type check was ONE entry
+ * WHY THIS EXISTS, MEASURED. The gate's type check was ONE entry
  * point — `deno check relay/peer/dev_check.ts` — and `deno test` loads what its 189 test files import. Of
  * the 440 `.ts`/`.tsx` files this tree owned that night, **54 were reached by NEITHER**: `loombot/main.ts`
  * (the daemon's own binary), `loom/repl/js_repl.ts` (the program every repl child runs), the twelve

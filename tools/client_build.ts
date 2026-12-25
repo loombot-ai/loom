@@ -52,7 +52,7 @@ const REMOTE_CAPS: Record<string, string> = {
   LOOM_CAPS_DEVICES: "false",
   // THE DEV-ONLY CONTROL BELONGS TO A MACHINE WITH DEV ROUTES, and the RELAY CLIENT is not one.
   LOOM_DEV_ONLY: "false",
-  // AND WHERE THE ACCOUNT SERVICE IS IS NOT A DEFINE ANY MORE (2026-10-19, card t20261019-050119-d344).
+  // AND WHERE THE ACCOUNT SERVICE IS IS NOT A DEFINE ANY MORE.
   // It was one - `LOOM_ACCOUNT_ORIGIN`, a string literal the bundle carried and a deployment rewrote -
   // and that only works while the bundle is INSIDE the document. The bundle is a content-hashed file
   // with a year-long immutable cache now, so the address is the DOCUMENT's line
@@ -177,7 +177,7 @@ export interface RemoteFile {
  * `tools/page_build.ts` `renderAssets`): KaTeX is a file of its own, its URL is hashed from its own bytes,
  * and the session page's document names it AHEAD of the page's own script. The RELAY CLIENT differed in
  * exactly one way -- nobody built that file for it -- and that difference is the whole of "mathematics
- * does not render on the relay client" (card t20261019-055040-ef88, measured on the deployed client).
+ * does not render on the relay client" (measured on the deployed client).
  *
  * WHY A FILE AND NOT THE DOCUMENT'S OWN BYTES, since that was the open question and it is a cost question.
  * Measured on the deployed relay client (2026-10-19, `the-relay-client-at-relay-loombot-ai`): the document
@@ -246,7 +246,7 @@ export async function remoteClient(
   // UNMINIFIED, FOR READING RATHER THAN SHIPPING: a bundle's own names are gone once esbuild minifies,
   // so every `grep` for a source identifier against a shipped asset answers 0 and reads like "not there".
   // Measured 2026-10-18 - three wrong diagnoses in one night came from exactly that.
-  // THE ACCOUNT IS A PARAMETER AND NOT ONLY AN ENVIRONMENT VARIABLE (2026-10-21, card t20261021-061458-4c40):
+  // THE ACCOUNT IS A PARAMETER AND NOT ONLY AN ENVIRONMENT VARIABLE:
   // `BUILT_ACCOUNT_ORIGIN` above is read ONCE, when this module loads, which is right for a build run
   // from a shell and wrong for a caller that knows a different account than the environment names -
   // `loom-hq`'s relay build is that caller. One artifact served by two deployments was the thing that
@@ -339,7 +339,7 @@ export async function remoteClient(
         SETTINGS_PAGE.replace(CONSENT_ACCOUNT_SLOT, () => accountAt + "/account/traces"),
       ),
   );
-  // THE DOCUMENT'S OWN TWO FILES, AND THE DOCUMENT NAMES THEM (2026-10-19, card t20261019-050119-d344).
+  // THE DOCUMENT'S OWN TWO FILES, AND THE DOCUMENT NAMES THEM.
   //
   // WHY A FILE AND NOT INLINE, WHICH IS THE OPPOSITE OF WHAT THIS BUILD DID UNTIL TODAY. The document is
   // served `no-cache` and re-fetched on EVERY navigation: measured on the deployed relay client, one
@@ -400,8 +400,8 @@ export async function remoteClient(
   const open = parts.open.replace("<script", '<script src="' + files.script.url + '"');
   // THE MANIFEST, AND WHY ONLY THIS DOCUMENT CARRIES IT (2026-11-09, the owner's `B，加`): iOS receives web push
   // only in an app added to the Home Screen (16.4+), and an added page with no manifest has no
-  // `display: "standalone"` to read. THE PUSH SUBSCRIPTION WENT BACK TO THE ACCOUNT'S ORIGIN ON 2026-11-10 (card
-  // t20261110-160449-671c) AND THIS LINK STAYED ANYWAY, on the lead's ruling: it is five lines of static file on
+  // `display: "standalone"` to read. THE PUSH SUBSCRIPTION WENT BACK TO THE ACCOUNT'S ORIGIN ON 2026-11-10
+  // AND THIS LINK STAYED ANYWAY, on the lead's ruling: it is five lines of static file on
   // the origin a person ADDS TO THE HOME SCREEN to read this panel in, and a relay app that wants to be one again
   // needs it. It is HERE and not in the shell both homes share because the machine's own document is served at
   // whatever address that machine has - an address that is nobody's stable app. The file it names is written by

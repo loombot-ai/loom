@@ -9,7 +9,7 @@
  * thread, after ~200 s. The machine's own limits were clear at every death: ~32 deno processes and
  * ~950 processes total against `kern.maxprocperuid` 1,392, ~2.5 GiB of deno RSS on 8 GiB, and 1,048,575
  * open files available - so this is not a process, descriptor or memory ceiling the suite reaches.
- * Counts and crash reports: card `t20261024-074409-7785`, library entry
+ * Counts and crash reports: library entry
  * `a-runner-that-dies-without-a-failing-test`.
  *
  * WHY A DOOR AND NOT ANOTHER FLAG. The suite already carries
@@ -58,7 +58,7 @@ export function deathSentence(code: number, signal: string | null): string | nul
     "  `DENO_V8_FLAGS=--no-concurrent-recompilation` already on this step does not prevent it. To read",
     "  the code you changed, run the FILES you changed: `deno task test tests/<x>_test.ts`. To say",
     "  whether the death rate moved, count runs - never a single green one.",
-    "  Evidence: card t20261024-074409-7785, library entry a-runner-that-dies-without-a-failing-test.",
+    "  Evidence: library entry a-runner-that-dies-without-a-failing-test.",
     "",
   ].join("\n");
 }
