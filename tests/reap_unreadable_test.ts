@@ -18,7 +18,7 @@
  * ASSERTED BY PID IDENTITY, never by a count or a grep: `pidAlive` is `Deno.kill(pid, 0)`, and the two
  * pids under the shell are asked about one at a time.
  */
-import { assert, assertEquals } from "@std/assert";
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { pidAlive, reapTree, unusedSleepSeconds } from "./spawned.ts";
 import { until } from "./poll.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
@@ -400,9 +400,10 @@ Deno.test("tmpdir sweep: a ps that cannot answer removes no run dir, and says so
   await Deno.mkdir(root + "/loom-run-0000deadbeef");
   const out = await valueIn("exit 1", "sweepStaleRunDirs", { root });
   assertEquals(out.removed, [], "nothing can be proved dead");
-  assertEquals(
-    out.kept,
-    [{ dir: root, why: "no ps snapshot: nothing can be proved dead" }],
+  assertEquals(out.kept.map((k: { dir: string }) => k.dir), [root]);
+  assertStringIncludes(
+    out.kept[0].why,
+    "ps",
     JSON.stringify(out),
   );
 });

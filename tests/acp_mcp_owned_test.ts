@@ -185,7 +185,9 @@ Deno.test("loom acp: nothing of the opening outlives it in the model's repl", as
 Deno.test("loom acp: a server loom cannot start is refused BY NAME in the opening, never sent as startWorker.mcp", async () => {
   const { msgs } = await acpRun([], ["sse1", "a"], [{ final: "done" }]);
   const summary = opening(msgs).results.get("loom_opening_1")!;
-  assertStringIncludes(summary, "sse1: not started — the SSE transport is not spoken by loom");
+  const sse = summary.split("\n").find((l) => l.includes("sse1:")) ?? "";
+  assertStringIncludes(sse, "sse1: not started", "refused BY NAME");
+  assertStringIncludes(sse, "SSE", "and the transport that is the reason");
   assertStringIncludes(summary, "a: started");
   assert(!codes(msgs).join("\n").includes('startWorker.mcp("sse1"'), "never sent");
 });

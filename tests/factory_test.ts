@@ -177,10 +177,13 @@ Deno.test("explainAuth: OpenAI's MID-STREAM bad-key error (no status, code inval
         () => undefined,
         (x) => x,
       );
-      assertStringIncludes(
-        String(e?.message),
-        `${url} rejected the request (401): loom sent no key.`,
-      );
+      for (const fact of [url, "401", "OPENAI_API_KEY"]) {
+        assertStringIncludes(
+          String(e?.message),
+          fact,
+          "where, the status, and the key that was not sent",
+        );
+      }
     });
   } finally {
     await server.shutdown();

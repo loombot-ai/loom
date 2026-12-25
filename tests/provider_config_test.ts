@@ -348,7 +348,7 @@ Deno.test("precedence: THE COLON IS THE DISCRIMINATOR — a bare name is an ENTR
   );
   assertStringIncludes(
     habit.message,
-    "Anything with an endpoint or a key of its own is an ENTRY: --provider NAME",
+    "--provider NAME",
     "and it says what to do instead",
   );
   assert(
@@ -869,10 +869,15 @@ Deno.test("noKeySentence: one sentence, the variable's name, and the door's own 
     "SILICONFLOW_API_KEY",
     "add it with `loom pii add SILICONFLOW_API_KEY <your key>`, then run loom again",
   );
-  assertEquals(
-    said,
-    "SILICONFLOW_API_KEY has no value in ~/.loom/pii.json, so there is no key to send - add it with `loom pii add SILICONFLOW_API_KEY <your key>`, then run loom again.",
-  );
+  for (
+    const fact of [
+      "SILICONFLOW_API_KEY",
+      "~/.loom/pii.json",
+      "add it with `loom pii add SILICONFLOW_API_KEY <your key>`, then run loom again",
+    ]
+  ) {
+    assertStringIncludes(said, fact);
+  }
   assert(!said.includes("keyEntry"), "the mechanism stays out of the sentence");
   assert(!said.includes("export"), "and so does the old shell-export advice");
 });

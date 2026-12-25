@@ -10,7 +10,7 @@ import { Repl } from "../loom/repl/repl.ts";
 import { type BridgeHost, type MountedTool, ToolBridge } from "../loom/worker/bridge.ts";
 import type { Worker } from "../loom/worker/worker.ts";
 
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import {
   agentSaw,
   js,
@@ -313,6 +313,11 @@ async function withOutsideRunRoot<T>(
 }
 
 const BIG = js("return Array.from({length: 5000}, (_, i) => 'line ' + i).join('\\n')");
+/** The truncation marker of a capped result: from "[output truncated" to its closing bracket. */
+const truncationMarker = (seen: string) => {
+  const at = seen.indexOf("[output truncated");
+  return at < 0 ? "" : seen.slice(at, seen.indexOf("]", at));
+};
 const readsLine = (path: string) =>
   js(`return (await read(${JSON.stringify(path)}, { numbers: false })).includes('line 2500')`);
 
@@ -329,7 +334,7 @@ Deno.test("e2e: the log the truncation marker names is readable from the repl, e
       "the log must be outside the workdir for this test to mean anything",
     );
     const seen = agentSaw(result.transcript);
-    assertStringIncludes(seen, `read the rest from ${stdout} with code`);
+    assertStringIncludes(truncationMarker(seen), stdout);
     assertEquals(
       metas(result.transcript)[1].returned,
       true,
@@ -372,7 +377,7 @@ Deno.test("e2e: a run folder outside the workdir: a sub-agent reads its own mark
     const kidStdout = join(kid.describe().logDir, "repl", "default", "stdout");
     // deno-lint-ignore no-explicit-any
     const kidSaw = agentSaw((kid as any).transcript);
-    assertStringIncludes(kidSaw, `read the rest from ${kidStdout} with code`);
+    assertStringIncludes(truncationMarker(kidSaw), kidStdout);
     assertStringIncludes(
       kidSaw,
       `${kidStdout} true`,
@@ -904,23 +909,21 @@ Deno.test("e2e: an image past the provider's limits is refused by read() and by 
     { final: "ok" },
   ]);
   const saw = agentSaw(result.transcript);
-  assertStringIncludes(
-    saw,
-    'read("big.png"): it is 4 MB, and Bedrock takes at most 3.75 MB per image',
-  );
-  assertStringIncludes(
-    saw,
-    'read("wide.png"): it is 9000×10 px, and Bedrock takes at most 8000 px per side',
-  );
-  assertStringIncludes(
-    saw,
-    'read("big.pdf"): it is 5 MB, and Bedrock takes at most 4.5 MB per document',
-  );
+  // Each refusal is the line naming its call: the file's size, the provider, and the provider's cap.
+  const refusal = (needle: string) => saw.split("\n").find((l) => l.includes(needle)) ?? "";
+  for (
+    const [call, facts] of [
+      ['read("big.png")', ["4 MB", "Bedrock", "3.75 MB"]],
+      ['read("wide.png")', ["9000×10 px", "Bedrock", "8000 px"]],
+      ['read("big.pdf")', ["5 MB", "Bedrock", "4.5 MB"]],
+    ] as const
+  ) {
+    for (const fact of facts) assertStringIncludes(refusal(call), fact, call);
+  }
   assert(!saw.includes("ATTACHED"), saw);
-  assertStringIncludes(
-    saw,
-    "attachment 1 (grows.png) was not sent: it is 4 MB, and Bedrock takes at most 3.75 MB",
-  );
+  for (const fact of ["4 MB", "Bedrock", "3.75 MB"]) {
+    assertStringIncludes(refusal("attachment 1 (grows.png)"), fact, "the attachment that grew");
+  }
   // deno-lint-ignore no-explicit-any
   const blocks = (result.transcript as any[]).filter((m) => Array.isArray(m.content)).flatMap((m) =>
     m.content
@@ -947,9 +950,9 @@ Deno.test("e2e: six documents in one return are refused, naming Bedrock's five p
     ),
     { final: "ok" },
   ], { maxInlineImages: 10 });
-  assertStringIncludes(
+  assertMatch(
     agentSaw(result.transcript),
-    "it carries 6 documents, and Bedrock takes at most 5 per request",
+    /\b6\b[^\n]*Bedrock[^\n]*\b5\b/,
   );
   // deno-lint-ignore no-explicit-any
   const blocks = (result.transcript as any[]).filter((m) => Array.isArray(m.content)).flatMap((m) =>
@@ -1025,7 +1028,11 @@ Deno.test("a repl child whose init line carries no attachment limits refuses to 
   for (const limits of [undefined, null, { provider: "Bedrock" }]) {
     const r = await start({ ...base, limits });
     assert(!r.success, "a child without limits must not run");
-    assertStringIncludes(r.stderr, "the init line carries no attachment limits");
+    assertStringIncludes(
+      r.stderr,
+      "limits: " + JSON.stringify(limits),
+      "the refusal names the init line's field and the value it carried",
+    );
   }
   const ok = await start({ ...base, limits: TEST_LIMITS });
   assert(!ok.success, "nothing listens on :1, so the channel is refused");

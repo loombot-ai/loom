@@ -23,6 +23,7 @@
 import {
   assert,
   assertEquals,
+  assertMatch,
   assertRejects,
   assertStringIncludes,
   assertThrows,
@@ -181,7 +182,7 @@ Deno.test("viewer files: a document's pictures are inlined through the workspace
     assertStringIncludes(here, 'src="' + data + '"');
     assertStringIncludes(up, 'src="' + data + '"', "a path through `..` is the same file");
     assertStringIncludes(away, "outside this viewer's workspace");
-    assertStringIncludes(text, "carries png, jpg, gif, webp and svg");
+    for (const ext of ["png", "jpg", "gif", "webp", "svg"]) assertStringIncludes(text, ext);
     assertStringIncludes(gone, "no such file");
     assertStringIncludes(big, "is all that is left");
     assertEquals(
@@ -219,7 +220,8 @@ Deno.test("viewer files: binary and oversize are not renderable; non-UTF-8 is no
     // which is what that frame states.
     await Deno.writeFile(d + "/bin", new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0, 1, 2]));
     const bin = await assertRejects(() => readForShow(d + "/bin"), Undisplayable);
-    assertStringIncludes(bin.reason, "not text: a NUL byte in the first 8.0 KiB");
+    assertStringIncludes(bin.reason, "NUL");
+    assertStringIncludes(bin.reason, "8.0 KiB");
     assertEquals(bin.bytes, 7);
     // PAST THE CAP IT IS NOT READ AT ALL, let alone truncated: the size, and the sentence the frame shows.
     await Deno.writeTextFile(d + "/big.txt", "123456789\n".repeat(11));
@@ -311,7 +313,9 @@ Deno.test("viewer files: a listing reads ONE folder, skips dotfiles and node_mod
     // A FILE where a folder was asked for, and a path outside ROOT: sentences, in both voices.
     const notDir = await assertRejects(() => listDir(root + "/z.txt", root), Refused);
     assertStringIncludes(notDir.message, root + "/z.txt is a file");
-    assertStringIncludes(notDir.human, "that is a file, not a folder");
+    // The human voice names no path, and says what was found against what was wanted: a file, not a folder.
+    assert(!notDir.human.includes(root), "the human voice is its own sentence: " + notDir.human);
+    assertMatch(notDir.human, /\bfile\b[^]*\bfolder\b/, "a file where a folder was asked for");
     const away = await assertRejects(() => listDir("/etc", root), Refused);
     assertStringIncludes(away.message, "outside this viewer's workspace");
     assertStringIncludes(away.human, "outside this viewer's workspace");
@@ -393,7 +397,7 @@ Deno.test("viewer files: a path the app never rendered is refused, and no page s
     ];
     for (const path of paths) {
       const e = assertThrows(() => renderedNode(path, rendered), Refused);
-      assertStringIncludes(e.message, "is not a path this viewer is showing you");
+      assertStringIncludes(e.message, "refused: " + (path || "(no path)"));
       assertStringIncludes(e.human, "not one the viewer showed you");
     }
     // AND THE SAME STRING OPENS once the app itself has rendered it: the string is the app's own word for
@@ -1097,9 +1101,11 @@ Deno.test("viewer server: a download's bytes come in chunks over the channel, an
     // AN OFFSET PAST THE END is refused in the file's own numbers rather than read off the disk.
     const past = page.got.length;
     page.send("download", { token: String(dl.token), offset: size + 1 });
-    assertStringIncludes(
-      (await page.next("error", (g) => g.from === "download", past)).reason,
-      "is " + size + " bytes, so there is nothing at offset " + (size + 1),
+    const pastReason = (await page.next("error", (g) => g.from === "download", past)).reason;
+    assertMatch(
+      pastReason,
+      new RegExp(`\\b${size}\\b[^]*\\b${size + 1}\\b`),
+      "the size, then the offset",
     );
 
     // ── 2. AN EMPTY FILE: one answer, nothing in it, and `done` on it ──
@@ -1117,9 +1123,10 @@ Deno.test("viewer server: a download's bytes come in chunks over the channel, an
     // ── 3. THE TOKEN IS THE WHOLE OF THE AUTHORISATION, AND IT IS NOT A PATH ──
     const stray = page.got.length;
     page.send("download", { token: "0123456789abcdef0123456789abcdef", offset: 0 });
+    // The unknown-token branch, with a file on show: it names the Download button, the one way to a token.
     assertStringIncludes(
       (await page.next("error", (g) => g.from === "download", stray)).reason,
-      "is not offering that download any more",
+      "Download",
     );
     // AND A LATER SHOW WITHDRAWS THE OLD ONE: what a page may ask for is what is in front of the person.
     await r.call({ path: "nothing.bin" });
@@ -1179,7 +1186,7 @@ Deno.test("viewer server: 'nobody is looking' comes from watching(), not from wh
     // as itself. This is the assertion that pins `watching()`.
     const first = await r.call({ path: "a.md" });
     assert(!first.isError, first.text);
-    assertStringIncludes(first.text, "No page has spoken to this app yet");
+    assertStringIncludes(first.text, "No page");
     // A PAGE SPEAKS: a browser is there, and there is nothing to add.
     const page = await r.page();
     page.send("ready");
@@ -4541,9 +4548,9 @@ Deno.test("viewer page: Download asks for the bytes in chunks and hands the brow
   q.el("download").disabled = false;
   q.el("download").onclick!();
   for (let i = 0; i < 20; i++) await q.settle();
-  assertStringIncludes(
+  assertMatch(
     q.el("status").textContent,
-    "decoded to 7 bytes, not the 2 it stated",
+    /\b7\b[^]*\b2\b/,
     "the page says what is wrong instead of saving a file that is not the one on disk",
   );
   assertEquals(await q.saved(), null, "and nothing was handed to the browser");

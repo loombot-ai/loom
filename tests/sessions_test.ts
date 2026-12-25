@@ -319,14 +319,16 @@ Deno.test("notice: which session a run is in, said at both ends of it", () => {
   // lines is built by one function, so the name a resume announces and the name the way out announces
   // cannot come out in two formats.
   const named = { name: "fix the flaky test", from: "derived" as const };
-  assertEquals(
-    resumeNotice(named, "20261001T035309", 12),
-    '[loom] resuming "fix the flaky test" (20261001T035309) — 12 message(s)',
-  );
-  assertEquals(
-    endingNotice(named, "20261001T035309"),
-    '[loom] was in "fix the flaky test" (20261001T035309) — resume it with: loom --resume 20261001T035309',
-  );
+  // Both lines are `[loom]` notices naming the session ONE way - its name, then its id - and the way out
+  // carries the command that resumes it.
+  const resumed = resumeNotice(named, "20261001T035309", 12);
+  const ending = endingNotice(named, "20261001T035309");
+  for (const line of [resumed, ending]) {
+    assert(line.startsWith("[loom] "), line);
+    assertStringIncludes(line, '"fix the flaky test" (20261001T035309)');
+  }
+  assertStringIncludes(resumed, "12 message", "the resume says how much it brought back");
+  assert(ending.endsWith("loom --resume 20261001T035309"), ending);
   // A session with no name YET still says which one it is: the id is the addressable half, and a line
   // with empty brackets in it would read as a bug.
   assertEquals(resumeNotice(undefined, "loom", 1), "[loom] resuming (loom) — 1 message(s)");

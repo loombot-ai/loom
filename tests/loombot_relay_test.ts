@@ -6,7 +6,7 @@
  * each other at all, against a real HTTP server on loopback so that "serves this browser's request" and
  * "stops serving it when the browser leaves" are things the server saw rather than things a fake said.
  */
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { until } from "./poll.ts";
 import { join } from "@std/path";
 import { FakeTime } from "@std/testing/time";
@@ -51,6 +51,12 @@ const CONFIG = {
 const HAND_WRITTEN_ID = "0123456789abcdef";
 
 const dec = (bytes: Uint8Array): string => new TextDecoder().decode(bytes);
+
+/** The relay line that names relay.url: what a loombot says when the address it was given is not its own. */
+function relayUrlLine(seen: string): string {
+  return seen.split("\n").find((l) => l.includes("[loombot] relay: ") && l.includes("relay.url")) ??
+    "";
+}
 
 Deno.test("loombot: a registered machine starts dialing, and stop() ends the link", async () => {
   const transport = new FakeTransport();
@@ -723,7 +729,7 @@ Deno.test("loombot: a workdir with a relay section and NO account says the lease
     );
     await until(
       "a line about the relay once the door is open",
-      () => seen.includes("no relay lease on this machine") || seen.includes("dialing out"),
+      () => /\[loombot\] relay: [^\n]*lease/.test(seen) || seen.includes("dialing out"),
       () => seen || "(none)",
     );
   } finally {
@@ -732,7 +738,8 @@ Deno.test("loombot: a workdir with a relay section and NO account says the lease
     await child.stderr.cancel().catch(() => {});
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
-  assertStringIncludes(seen, "[loombot] relay: no relay lease on this machine");
+  assertMatch(seen, /\[loombot\] relay: [^\n]*lease/);
+  assert(!/relay: [^\n]*expired/.test(seen), "a missing lease is said as an expired one:\n" + seen);
   assert(
     !seen.includes("no account on this machine"),
     "the absence of an account is not news:\n" + seen,
@@ -772,15 +779,13 @@ Deno.test("loombot: a url that names another device is not dialled, and the log 
   assertEquals(handle, null);
   assertEquals(transport.dials, [], "nothing may be dialled with the wrong id");
   assertEquals(lines.length, 1, "one line, so a terminal shows it once");
-  assertEquals(
-    lines[0],
-    "not dialling - relay.url names device " + HAND_WRITTEN_ID +
-      // THE PORT IS IN THE LINE (2026-11-10): the id is `H(key, port)`, so "this key belongs to another
-      // server" and "this key on THIS port is another id" are different diagnoses, and a person running
-      // two loombots has to be able to tell them apart from one line.
-      " but this key on port " + PORT + " belongs to device " +
-      ADMISSION.id + "; set relay.url to " + ADMISSION.url("device"),
-  );
+  // THE PORT IS IN THE LINE (2026-11-10): the id is `H(key, port)`, so "this key belongs to another
+  // server" and "this key on THIS port is another id" are different diagnoses, and a person running
+  // two loombots has to be able to tell them apart from one line.
+  for (const fact of ["relay.url", HAND_WRITTEN_ID, ADMISSION.id, ADMISSION.url("device")]) {
+    assertStringIncludes(lines[0], fact);
+  }
+  assertMatch(lines[0], new RegExp("\\b" + PORT + "\\b"));
   for (const secret of await secretsOf()) assert(!lines[0].includes(secret), "a secret was logged");
 });
 
@@ -882,7 +887,7 @@ Deno.test("loombot: a real process with a wrong id in its config says so in the 
     // serving and silent. THE ASSERTIONS INSIDE THE TEST ARE UNCHANGED — only the moment of looking is.
     await until(
       "what this loombot did with the relay, once its door on port " + port + " is open",
-      () => seen.includes("relay: not dialling") || eof,
+      () => relayUrlLine(seen) !== "" || eof,
       where,
     );
     // Let the rest of the boot lines arrive, so "dialing out" would be seen if it were printed — the pump
@@ -894,22 +899,21 @@ Deno.test("loombot: a real process with a wrong id in its config says so in the 
     await child.stderr.cancel().catch(() => {});
     await Deno.remove(root, { recursive: true }).catch(() => {});
   }
-  const line = seen.split("\n").find((one) => one.includes("relay: not dialling")) ?? "";
+  const line = relayUrlLine(seen);
   // EACH OF THESE READS THE CHILD'S OWN WORDS ON THE WAY OUT, so a red says what the process DID say
   // rather than only that the string was not in it.
   const said = "what loombot printed:\n" + (seen || "(nothing at all)");
-  assertStringIncludes(
-    line,
-    "[loombot] relay: not dialling - relay.url names device " + HAND_WRITTEN_ID,
-    said,
-  );
+  for (const fact of ["[loombot] relay: ", "relay.url", HAND_WRITTEN_ID]) {
+    assertStringIncludes(line, fact, said);
+  }
   // THE ID IS THE ONE THIS CHILD'S OWN PORT MAKES (2026-11-10): it was started on `port`, so `H(key, port)`
   // is what it would have dialled as - and the address it is told to set names that, not the 7777 one.
   const childId = await deviceIdOfKey(DEVICE_KEY, port);
-  assertStringIncludes(line, "on port " + port + " belongs to device " + childId, said);
+  assertMatch(line, new RegExp("\\b" + port + "\\b"), said);
+  assertStringIncludes(line, childId, said);
   assertStringIncludes(
     line,
-    "set relay.url to wss://relay.invalid/server/" + childId + "/device",
+    "wss://relay.invalid/server/" + childId + "/device",
     said,
   );
   assert(!seen.includes("dialing out"), "it claimed to dial:\n" + seen);

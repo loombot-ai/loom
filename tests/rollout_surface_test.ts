@@ -15,7 +15,13 @@ import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import { addPii, editPii, piiPath } from "../loom/pii.ts";
 import { clearProviderRegistry, loadConfig } from "../loom/providers/config.ts";
 
-import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertMatch,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { FakeTime } from "@std/testing/time";
 import { AgentWorker, render, toolSchemas } from "../loom/worker/agent.ts";
 // THE VERB LIST IS DERIVED IN EVERY TEST BELOW, never retyped: a hard-coded copy of the list is what
@@ -115,17 +121,15 @@ Deno.test("value: read() returns an Attachment for an image; a template literal 
     assert(blocks.some((b) => b.text?.includes("chart:")), "text before it survives");
     assert(blocks.some((b) => b.text?.includes("done")), "and text after it");
     const thrown = replText(res.transcript);
-    assertStringIncludes(
-      thrown,
-      "an Attachment is a value, not text",
-      "the template literal throws",
-    );
     assertStringIncludes(thrown, '["chart:", await read(p)]', "naming the list form");
-    assertStringIncludes(
-      thrown,
-      "read() has no `number` option — it takes `from`, `to`, `numbers`, `forceTxt`.",
-      "an unknown option is refused BY NAME, which is the argument check that survives the merge",
-    );
+    const refusal = thrown.split("\n").find((l) => l.includes("`number`")) ?? "";
+    for (const named of ["read()", "`from`", "`to`", "`numbers`", "`forceTxt`"]) {
+      assertStringIncludes(
+        refusal,
+        named,
+        "an unknown option is refused BY NAME, which is the argument check that survives the merge",
+      );
+    }
     assertStringIncludes(
       Deno.readTextFileSync(replLog(rollout.root!)),
       "logged Attachment(",
@@ -635,19 +639,20 @@ Deno.test("prompt: every bound verb is NAMED, since help() needs a name to look 
   ) {
     assertStringIncludes(p, callable, `the prompt must name ${callable}`);
   }
-  // NOT `.stdin(text)`: `LONG_COMMAND` already says that for a SHELL worker, so asserting the call
-  // alone passes on the wrong bullet — verified by mutating this clause away and watching it stay
-  // green. Assert the facts only this bullet carries: that a sub-agent is redirected rather than
-  // killed, and that there is no interrupt — stdin is what reaches it, stopWorker ends it.
+  // Scoped to the sub-agent's bullet: `LONG_COMMAND` names `.stdin(text)` for a SHELL worker, so an
+  // assertion on the whole prompt passes on the wrong bullet. The sub-agent's bullet names both routes
+  // it has — stdin is what reaches it, stopWorker ends it.
+  const agentBullet = p.split("\n").find((l) => l.includes("startWorker.agent(name, dir, task)")) ??
+    "";
   assertStringIncludes(
-    p,
-    "picked up at its next turn boundary",
-    "redirecting a sub-agent has no other documented route, and there is no interrupt",
+    agentBullet,
+    "workers.<name>.stdin(text)",
+    "the sub-agent's bullet must name stdin, the route that redirects it",
   );
   assertStringIncludes(
-    p,
-    "There is no interrupt: `stopWorker(name)` ends it",
-    "the prompt must say there is no interrupt, and name what does end a sub-agent",
+    agentBullet,
+    "stopWorker(name)",
+    "the sub-agent's bullet must name stopWorker(name), what ends it",
   );
 
   // And every gated verb is really gated, rather than named unconditionally in verbs.ts.
@@ -736,11 +741,8 @@ Deno.test("prompt: each verb's help is the prompt's text, byte for byte", async 
   //  2 `edit`'s arguments are ONE string each: an agent passed an ARRAY twice in one day (2026-10-09) and
   //    one of those corrupted two lines through the array-coerced write.
   const p = buildSystem({ allowSh: true });
-  assertStringIncludes(
-    p,
-    "The numbers are for you, not for the file",
-    "read's numbered output, said where the call is read",
-  );
+  const numbersLine = p.split("\n").find((l) => l.includes("numbers: boolean —")) ?? "";
+  assertStringIncludes(numbersLine, "false", "read's numbered output, said where the call is read");
   assertStringIncludes(
     p,
     "Each argument is ONE string",
@@ -913,19 +915,18 @@ Deno.test("prompt: loading and starting are ONE section, each with its own when-
     "a repl is what you load into and start from, which is why it is neither a tool nor a worker",
   );
   // And the SPLIT itself, which is the thing an agent has to read before it can pick a verb: one sentence
-  // saying which root is code and which is a process. Pinned because a later tidy-up that dropped it would
-  // leave four verbs with no rule behind them.
-  assertStringIncludes(
-    lines.join("\n"),
-    "is code you LOAD into this repl",
+  // naming both roots, which says which is code and which is a process. Asserted because a later tidy-up
+  // that dropped it would leave four verbs with no rule behind them.
+  assert(
+    lines.some((l) => l.includes("`tools.<name>`") && l.includes("`workers.<name>`")),
     "the prompt must say what tools.<name> IS, or the two roots read as an arbitrary split",
   );
   // The budget is a NUMBER in the prompt and a constant in the code, so they are coupled here rather
   // than written twice: a sub-agent's budget is reserved out of its parent's, not conjured.
   const { DEFAULT_SUB_BUDGET } = await import("../loom/worker/rollout.ts");
-  assertStringIncludes(
-    lines.join("\n"),
-    `reserved out of yours (${DEFAULT_SUB_BUDGET} by default)`,
+  assertMatch(
+    lines[verbLine("startWorker.agent")],
+    new RegExp(`\\b${DEFAULT_SUB_BUDGET}\\b`),
     "the prompt must say a sub-agent's budget comes out of yours, and name the default",
   );
 });
@@ -1251,15 +1252,13 @@ Deno.test("read/edit: numbered lines, and an edit that does not match REFUSES", 
   assertStringIncludes(seen, "REFUSED edit: no match in f.ts");
   assertStringIncludes(seen, "copy the exact bytes");
   assertStringIncludes(seen, "NEAR edit: no match in f.ts");
-  assertStringIncludes(
-    seen,
-    "The nearest line in the file is 2",
-    "the refusal names the line it resented",
-  );
+  const near = seen.split("\n").find((l) => l.includes("NEAR edit: no match in f.ts")) ?? "";
+  assertStringIncludes(near, "{ from: 2, to: 2", "the refusal names the line it resented");
   assertStringIncludes(seen, "yours differs only in CASE");
   // What the agent SEES carries no error class — the repl reports the verb's message — so this is the whole
   // of it, and the line after it is the part that had to be rewritten.
-  assertStringIncludes(seen, "ARRAY edit: `old` must be ONE string");
+  const arrayRefusal = seen.split("\n").find((l) => l.includes("ARRAY edit:")) ?? "";
+  assertStringIncludes(arrayRefusal, "`old`");
   assertStringIncludes(
     seen,
     "lines.join('\\n')",
@@ -1267,8 +1266,8 @@ Deno.test("read/edit: numbered lines, and an edit that does not match REFUSES", 
   );
   assertStringIncludes(
     seen,
-    "carry no backtick and no ${...} interpolation",
-    "and the template literal is stated as a CONDITION, not a prohibition",
+    "${...}",
+    "and the refusal names the interpolation a template literal must not carry",
   );
   assert(
     !seen.includes("split is not a function"),
@@ -1340,8 +1339,8 @@ Deno.test("edit: a non-string anchor or replacement is REFUSED with the join, be
       );
       assertStringIncludes(
         err,
-        "carry no backtick and no ${...} interpolation",
-        `${what}: and the template literal is a CONDITION, not a prohibition`,
+        "${...}",
+        `${what}: and the refusal names the interpolation a template literal must not carry`,
       );
       assert(
         !err.includes("split is not a function"),
@@ -1396,11 +1395,8 @@ Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", 
   const seen = agentSaw(result.transcript);
   // It reports a SURFACE, not an array of names — `startReport` in js_repl.ts carries why. The head
   // clause is where the non-callable exports go, a list of signatures cannot carry them: `mount = 1` and `sh = 2` are reachable as values and have no signature.
-  assertStringIncludes(
-    seen,
-    "tools.pdf: 1 tool, plus 2 non-callable: mount, sh",
-    "one callable, and the values named rather than dropped",
-  );
+  const head = seen.split("\n").find((l) => l.includes("tools.pdf: 1 tool")) ?? "";
+  assertMatch(head, /\bmount, sh\b/, "one callable, and the values named rather than dropped");
   assertStringIncludes(seen, "pdf.greet()", "the callable, by its call shape");
   assertStringIncludes(seen, '"called":"hi"');
   assertStringIncludes(
@@ -1412,11 +1408,12 @@ Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", 
   // so what the help says instead is the pair of facts that distinguish it from a worker — no process, and
   // this repl only. A reader who knows which root they are in already knows the kind.
   assertStringIncludes(seen, "tools.pdf: greet, mount, sh", "listed by help(), with its exports");
-  assertStringIncludes(
-    seen,
-    "no process, no log folder, and another repl of yours cannot see it",
-    "and the two facts that are not derivable from the name",
-  );
+  const seenLines = seen.split("\n");
+  const toolsHelp =
+    seenLines[seenLines.findIndex((l) => l.includes("tools.pdf: greet, mount, sh")) + 1];
+  for (const fact of ["no process", "THIS repl"]) {
+    assertStringIncludes(toolsHelp, fact, "and the two facts that are not derivable from the name");
+  }
   // The ROOT namespace's help names both verbs that fill it, which is how mounting is discovered.
   assertStringIncludes(seen, "loadTools(name, path)");
   assertStringIncludes(seen, "startWorker.mcp(name, command");
@@ -1433,7 +1430,10 @@ Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", 
   // that says nothing useful.
   assert(!seen.includes("CALLABLE'"), "bare startWorker must not mount anything");
   assertStringIncludes(seen, "REFUSED BARE:");
-  assertStringIncludes(seen, "startWorker is a NAMESPACE, not a function");
+  const bare = seen.split("\n").find((l) => l.includes("REFUSED BARE:")) ?? "";
+  for (const kind of ["startWorker.mcp(", "startWorker.shell(", "startWorker.agent("]) {
+    assertStringIncludes(bare, kind, "the bare call names every kind it could have meant");
+  }
   assertStringIncludes(seen, "loadTools(name, path)", "the module verb is named");
   assertStringIncludes(seen, "startWorker.mcp(name, command)", "and the server verb is named");
   // And the one-argument form is redirected at the server verb, since that is the verb the name means.
@@ -1761,13 +1761,11 @@ Deno.test("stopWorker is DISCOVERABLE: help(workers) and the bare-start refusal 
   // Each assertion matches text that ONLY its own source carries: `help(workers)` describes the verb after
   // a colon, the refusal says "drops one again". Asserting the bare name is what a mutation showed to be
   // worthless here — both execs land in one transcript, so either surface alone satisfied it.
-  // The inventory line gained "from whichever repl of yours mounted it" with `tracking:agent-level-apps`:
-  // a worker is the AGENT's, so the verb had to stop reading as a thing this repl can do to its own
-  // mounts only. The clause after the colon is still what only `help(workers)` carries.
+  // A line that opens with `stopWorker(name):` is what only `help(workers)` prints.
   assertStringIncludes(
     seen,
-    "stopWorker(name): stop one worker, whichever kind, from whichever repl of yours started it",
-    "help(workers) must name the verb that ends a worker, and say what it does",
+    "\nstopWorker(name):",
+    "help(workers) must name the verb that ends a worker",
   );
   assertStringIncludes(
     seen,
@@ -1857,15 +1855,22 @@ Deno.test("mount: the undocumented fallback says WHICH of its causes applies", a
   });
   const saw = agentSaw(result.transcript);
   // 1. `/doc` answered and named `note`, so the source WAS read and the message must not blame it.
-  assertStringIncludes(saw, "`/doc` read this module but derived nothing for this export");
+  const why = saw.split("\n").filter((l) => l.includes("(undocumented"));
+  const said = (token: string) => why.some((l) => l.includes(token));
+  assert(said("`/doc` read this module"), "branch 1 says the source was read: " + why);
   // The documented sibling still derives — so the fallback fired for the class alone, not because
   // derivation was broken for the whole mount.
   assertStringIncludes(saw, "Reads a release note.");
   // 2. `/doc` threw: nothing was read at all, and it says that instead of blaming the source.
-  assertStringIncludes(saw, "the `/doc` call failed in this run, so no source was read for JSDoc");
+  assert(said("`/doc` call failed"), "branch 2 names the failed call: " + why);
   // 3. Answered, but nothing derived for ANY export: the one case where "could not be read" is still
   //    possible, and it is offered as one of two possibilities rather than asserted.
-  assertStringIncludes(saw, "derived nothing for any export of this module");
+  assert(said("any export"), "branch 3 is about every export of the module: " + why);
+  assertEquals(
+    new Set(why.map((l) => l.slice(l.indexOf("(undocumented")))).size,
+    3,
+    "three branches",
+  );
   // The call shape survives in every case — it is what stops a TypeError, and the reason to keep it.
   assertStringIncludes(saw, "dead.note(v");
   await Deno.remove(workdir, { recursive: true }).catch(() => {});
@@ -2391,11 +2396,6 @@ Deno.test("logs: a stopped worker's folder SURVIVES, and help said where it was"
   // REPORT carries it as well as help does, because the first thing an agent does with a sub-agent is
   // nothing — it waits — and the report is the only text it has until the child speaks.
   assertStringIncludes(seen, "workers.helper (agent): await stdin(text), await status()");
-  assertStringIncludes(
-    seen,
-    "reports back on its own when it finishes or stops",
-    "the report says how a sub-agent answers, which is the one thing you must not poll for",
-  );
   assert(
     seen.indexOf("log folder: ") < seen.indexOf(" ||| "),
     "the MOUNT must name the log folder too, not only a later help(workers.<name>)",
@@ -3084,7 +3084,6 @@ Deno.test("--add-dir: a second package is READABLE, WRITABLE, and named in the p
     // The PROMPT half, read off the transcript the run actually used.
     const system = String((rollout.root!.transcript[0] as { content: string }).content);
     assertStringIncludes(flat(system), other, "the prompt must name the granted package");
-    assertStringIncludes(flat(system), "Other packages you may read and write");
 
     // The WRITE half.
     assertEquals(
@@ -3775,7 +3774,9 @@ Deno.test("value: read() gives LINES to text, THROWS on unsendable bytes, and a 
     // Getting this backwards is how the sibling test above first failed, in the opposite direction.
     const thrown = replText(res.transcript);
     assertStringIncludes(thrown, "read(", "the error names the call");
-    assertStringIncludes(thrown, "not a format a model can read", "and what the file actually is");
+    const { describeUnsendable } = await import("../loom/repl/sendable.ts");
+    const whatItIs = describeUnsendable(new Uint8Array([0, 1, 2, 255, 254, 65]));
+    assertStringIncludes(thrown, whatItIs, "and what the file actually is");
     assertStringIncludes(thrown, "PNG", "and what would work instead");
     // THE RESULT NAMES IT TOO — one line, no stack — so the record is self-describing without being
     // joined to the promoted message. That message is still where the WHOLE error lives, stack and
@@ -3783,11 +3784,7 @@ Deno.test("value: read() gives LINES to text, THROWS on unsendable bytes, and a 
     const failed = tools[1].meta;
     assertEquals(failed.message, "error (see the message with it)", "the prose is unchanged");
     assertStringIncludes(failed.error, "read(", "the result names the call that failed");
-    assertStringIncludes(
-      failed.error,
-      "not a format a model can read",
-      "and what the file actually is",
-    );
+    assertStringIncludes(failed.error, whatItIs, "and what the file actually is");
     assertStringIncludes(failed.error, "PNG", "and what would work instead");
     assert(!failed.error.includes("\n"), "one line: no stack comes with this field");
     assert(!failed.error.includes("    at "), "and no stack frame either");

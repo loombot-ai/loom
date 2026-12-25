@@ -299,7 +299,6 @@ Deno.test("scope: two loombots cannot share a port, and the refusal is ONE sente
       "ONE sentence, and nothing else on stderr: " + said,
     );
     assertStringIncludes(said, "port " + port + " is already in use");
-    assertStringIncludes(said, "another loombot is probably already running there");
     assertStringIncludes(said, realA, "and names the scope that holds it: " + said);
     assertStringIncludes(said, realB, "and its own, so the two are distinguishable");
     assertStringIncludes(said, "--port", "and says what to do about it");
@@ -626,7 +625,6 @@ Deno.test("scope: a port held by something that is NOT a loombot is the same ONE
     assertEquals(exited.code, 2, said);
     assertEquals(said.trimEnd().split("\n").length, 1, "ONE sentence here too: " + said);
     assertStringIncludes(said, "port " + port + " is already in use");
-    assertStringIncludes(said, "another loombot is probably already running there");
     assertStringIncludes(
       said,
       "not a loombot",

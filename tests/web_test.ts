@@ -3,7 +3,13 @@
 // Playwright drives the real browser end of this (see `~/.loom/library/web-ui-testing`), which is where the
 // image is proved to DECODE. What belongs in the suite is the part that must not silently rot: the
 // projection contract, and the one behavioural difference from the terminal.
-import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertMatch,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { PAGE, projectRich, welcomeItem } from "../loombot/web.ts";
 import { pairingRoute } from "../loombot/auth.ts";
 import { SHEET_TEXT } from "../shared/sheet_text.ts";
@@ -649,7 +655,7 @@ Deno.test("web: a new session is greeted, and the greeting is not the terminal's
   // THE AFFORDANCES ARE NAMED, NOT DESCRIBED — Enter sends, and the ⋯ menu stops a turn — and both are
   // verified against `PAGE` here rather than trusted, so the greeting cannot outlive the thing it describes.
   assertStringIncludes(text, "Enter sends", "it names how to send");
-  assertStringIncludes(text, "the ⋯ menu in the list stops a turn", "and how to stop");
+  assertMatch(text, /Enter sends · [^·\n]*⋯/, "and how to stop, as its own segment of that line");
   assertStringIncludes(SESSION_JS, 'e.key === "Enter"', "Enter really does send");
   assertStringIncludes(
     SESSION_JS,

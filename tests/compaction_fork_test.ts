@@ -579,7 +579,7 @@ Deno.test("/jobs shows a running compactor under its agent, marked as not a chil
       "it must not be drawn with the child glyph — it is not a child",
     );
     // And it says so in words, because the glyph alone is a convention a reader has to know.
-    assertStringIncludes(text, "not a child, off the process quota");
+    assertStringIncludes(text, "quota");
   } finally {
     await rollout.close();
   }

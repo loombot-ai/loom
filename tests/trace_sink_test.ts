@@ -12,7 +12,13 @@
 //
 // The server is `Deno.serve` in THIS process: a fake `fetch` would be a test of the test's own idea of HTTP,
 // and the headers, the path the key folds to and the body are exactly what this seam has to get right.
-import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import {
+  assert,
+  assertEquals,
+  assertMatch,
+  assertRejects,
+  assertStringIncludes,
+} from "@std/assert";
 import { basename, dirname, join, relative } from "@std/path";
 import {
   captureSegment,
@@ -1160,10 +1166,9 @@ Deno.test({
 
       // AND THE LINE NAMES WHAT HAPPENED, quoting the service's OWN code and sentence rather than a status
       // the sink chose — `refusalOf` reads the body for exactly this.
-      assertEquals(
-        await uploadLine(m.run),
-        "[loom] trace upload: failed - the trace store answered 500 — no_object_store: the object store said no",
-      );
+      const line = (await uploadLine(m.run)) ?? "";
+      assert(line.startsWith("[loom] trace upload: failed - "), line);
+      assertMatch(line, /\b500\b[^]*no_object_store: the object store said no$/);
     } finally {
       await service.close();
     }
@@ -1201,10 +1206,9 @@ Deno.test({
         [],
         "bytes were filed under a name the route refused",
       );
-      assertEquals(
-        await uploadLine(m.run),
-        "[loom] trace upload: failed - the trace store answered 403 — not_your_traces: not this machine's owner",
-      );
+      const line = (await uploadLine(m.run)) ?? "";
+      assert(line.startsWith("[loom] trace upload: failed - "), line);
+      assertMatch(line, /\b403\b[^]*not_your_traces: not this machine's owner$/);
     } finally {
       await service.close();
     }
@@ -1898,9 +1902,9 @@ Deno.test({
 
     // WHAT EXPIRES IS THE SEGMENT, AND ONE LINE NAMES IT: the run ended, the teardown ran, and the only
     // cost was that object. The trace itself is untouched.
-    assertStringIncludes(
+    assertMatch(
       await Deno.readTextFile(join(m.run, "root", "log", "handoff.log")),
-      "[loom] trace upload: gave up after 40 ms",
+      /^\[loom\] trace upload: [^\n]*\b40 ms\b/m,
     );
     assertStringIncludes(
       await Deno.readTextFile(join(m.run, "root", "log", "handoff.log")),

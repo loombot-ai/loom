@@ -198,7 +198,8 @@ Deno.test("withTurnDeadline: retries:0 opts out, and still reports the deadline"
     retries: 0,
   }).then(() => null, (e: Error) => e);
   assertEquals(p.calls, 1, "retries:0 means ONE attempt");
-  assertStringIncludes(err!.message, 'mcp server "x" did not respond within 60ms');
+  assertStringIncludes(err!.message, 'mcp server "x"', "the error names what did not answer");
+  assertStringIncludes(err!.message, "60ms", "and the deadline");
 });
 
 /**
@@ -1568,7 +1569,8 @@ Deno.test("an interrupt that lands while the turn's provider is being BUILT does
     await runToPark(rollout, "");
     assertEquals(calls, 0, "the turn failed before any call was sent");
     const all = said.join("\n");
-    assertStringIncludes(all, "provider error: could not build the adopted provider");
+    assertStringIncludes(all, "provider error:", "the turn ends on a provider error");
+    assertStringIncludes(all, "adopted", "naming the adopted provider as the one that failed");
     assert(!all.includes("interrupted by you"), `a build failure is not an interrupt; got ${all}`);
   } finally {
     await rollout.close();
@@ -1643,7 +1645,7 @@ Deno.test("a fired turn deadline says the request WAS sent when it was, and neve
   const sent = await fire(true);
   const silent = await fire(false);
   assertStringIncludes(sent!.message, "did not respond within");
-  assertStringIncludes(sent!.message, "the request was sent and no answer came back");
+  assertStringIncludes(sent!.message, "was sent", "a request that went out says it was sent");
   assertStringIncludes(silent!.message, "no answer came back");
   for (const e of [sent!, silent!]) assert(!e.message.includes("nothing was sent"), e.message);
   assert(
@@ -1709,11 +1711,10 @@ Deno.test("compaction: a refused compactor falls back to truncating like any fai
     const log = await Deno.readTextFile(join(logDir, "root", "log", "handoff.log"));
     // MUTANT: runCompaction without `if (w.refusal) throw w.refusal` — the generic "without an accepted
     // summary" failure, which does not say what happened.
-    assertStringIncludes(
-      log,
-      "compaction 1 failed (bedrock refused this content (stopReason: content_filtered) — a content refusal, " +
-        "not retried: the same history is refused again); truncating instead",
-    );
+    const failed = log.split("\n").find((l) => l.includes("compaction 1 failed")) ?? "";
+    for (const fact of ["stopReason: content_filtered", "not retried", "truncating"]) {
+      assertStringIncludes(failed, fact, "the failure line says what happened: " + log);
+    }
     // One model call per compaction attempted: nothing retried the refused one.
     const attempted = [...log.matchAll(/\[loom\] compaction \d+ failed/g)].length;
     assertEquals(compactorCalls, attempted);

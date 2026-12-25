@@ -199,6 +199,14 @@ function rowOf(answer: ListAnswer, id: string): Row {
   return found;
 }
 
+/** A notice's FACTS, and its size: every fact present, no "refused" growing back, at most two sentences. */
+function assertNotice(text: string | undefined, facts: string[], msg: string) {
+  const s = String(text ?? "");
+  for (const f of facts) assertStringIncludes(s, f, msg);
+  assert(!s.includes("refused"), "the row already says refused: " + s);
+  assert((s.match(/[.!?](?=\s|$)/g) ?? []).length <= 2, "one line plus the way back: " + s);
+}
+
 Deno.test("devices: with NO session the list and both revokes are refused, and a browser is sent to the door", async () => {
   await withServer(async (w) => {
     // THE LIST, from a JSON client: the plain 401 everything unauthenticated gets.
@@ -841,14 +849,14 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertStringIncludes(JSON.stringify(list.children[0].children), "no longer accepted");
   // THE CARD IS DOWN AGAIN, because the press that closed it is the one that answered it.
   assertEquals(card(d).shown, false, "the card goes with the press");
-  // ONE LINE, PLUS THE WAY BACK, AS AN EQUALITY (Xiaohu, 2026-10-06: "the side panel is not the log"). What
+  // ONE LINE, PLUS THE WAY BACK (Xiaohu, 2026-10-06: "the side panel is not the log"). What
   // changed, and - because the device just revoked was the one making this request - that the reader here is
   // signed out and a new code is the way back. WOULD BREAK: 'It is refused from now on' growing back
   // (devWarningOne says it before the press and the ROW goes on saying it afterwards), or the one sentence
   // about the way back being stretched out again.
-  assertEquals(
+  assertNotice(
     d.byId.get("devmsg")!.textContent,
-    "Revoked this browser — this page is logged out. loom prints a fresh code in the terminal it runs in.",
+    ["this browser", "logged out", "terminal"],
     "the notice is the change, and the one thing a person needs after it",
   );
 
@@ -865,7 +873,7 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   assertEquals(card(d).title!.textContent, "revoke every device");
   assertStringIncludes(
     d.byId.get("dialogloss")!.textContent,
-    "1 device can no longer open this machine",
+    "1 device ",
     "the number is in the sentence",
   );
   card(d).go!.onclick!({ preventDefault() {} });
@@ -876,9 +884,9 @@ Deno.test("devices panel: a press asks first, POSTs the id, and draws the list t
   // THE SAME SHAPE FOR THE WHOLE LIST, and here the way back is ALWAYS owed: 'all' includes the device reading
   // this, so a revoke-all always ends this session. The number is the ANSWER's, which is where the panel gets
   // it - and the notice is one line plus that sentence, nothing else.
-  assertEquals(
+  assertNotice(
     d.byId.get("devmsg")!.textContent,
-    "Revoked every device (1). This session is over — pair again with a fresh code from the terminal.",
+    ["every device", "(1)", "terminal"],
     "the whole-list notice, said once",
   );
 });

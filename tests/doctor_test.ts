@@ -1,4 +1,4 @@
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import {
   ageShort,
@@ -853,11 +853,15 @@ Deno.test("the question is ONE line about ORPHANED only: never PARKED, never UNK
   assertEquals(orphanOffer(findings, { tty: false }), null);
 
   // ONE QUESTION, and every number in it is the ORPHANED row's: one entry, its tree included, and the cost.
-  assertEquals(
-    orphanOffer(findings, { tty: true }),
-    "Kill 1 orphaned entry (2 processes, 4 MB) that nobody will ever reap? [y/N] ",
-    "the question must name how many entries, how many processes and how much memory",
-  );
+  const offer = orphanOffer(findings, { tty: true }) ?? "";
+  for (const fact of [/\b1 orphaned entry\b/, /\b2 processes\b/, /\b4 MB\b/]) {
+    assertMatch(
+      offer,
+      fact,
+      "the question must name how many entries, how many processes and how much memory",
+    );
+  }
+  assert(offer.endsWith("[y/N] "), offer);
   const question = orphanOffer(findings, { tty: true }) ?? "";
   for (const word of ["PARKED", "parked", "UNKNOWN", "unknown", "LIVE", "live"]) {
     assertEquals(

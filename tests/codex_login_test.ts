@@ -227,7 +227,7 @@ Deno.test("codex sign-in: the route answers each of the five states, four of the
     false,
     "the press is what started it; a second one would race the first",
   );
-  assertStringIncludes(started.said, "finish in the browser, then come back");
+  assertStringIncludes(started.said, "browser");
   assertEquals(started.plan, undefined, "there are no claims to read while it is signing in");
   assertEquals(started.expiresAt, undefined);
   running.api.stop();

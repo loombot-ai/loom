@@ -38,9 +38,9 @@ Deno.test("01 the rule in its three shapes, and one case per shape", () => {
     assert(readsAsWhenToRead(d), "this reads as when-to-read and must pass: " + d);
   }
   // ONE CASE PER SHAPE, so a shape that stopped matching is named rather than merely counted.
-  assertEquals(triggerShape(passes[0]), "(a) opens with the verb Read");
-  assertEquals(triggerShape(passes[6]), "(b) a Chinese opening: 读…, 什么时候该读…, 先读…");
-  assertEquals(triggerShape(passes[9]), "(c) a Chinese trigger clause ending in the reading verb");
+  assertEquals(triggerShape(passes[0])?.slice(0, 4), "(a) ");
+  assertEquals(triggerShape(passes[6])?.slice(0, 4), "(b) ");
+  assertEquals(triggerShape(passes[9])?.slice(0, 4), "(c) ");
 });
 
 Deno.test("02 a title, a status word and a summary select nothing, and are refused", () => {

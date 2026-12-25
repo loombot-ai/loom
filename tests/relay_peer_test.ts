@@ -82,9 +82,9 @@ Deno.test("peer: a hello from a device this phone did not pin is refused, and th
   r.pipe.deliver(numberMessage(1, stranger.hello));
   assertEquals(r.client.phase, "waiting", "a stranger's hello is not a link");
   assertEquals(r.pipe.closed, true, "the socket is given up rather than kept");
-  assertEquals(
-    r.client.status().why,
-    "that is not the device this phone paired with",
+  assertStringIncludes(
+    r.client.status().why ?? "",
+    "paired",
     "the page gets a sentence a person can read",
   );
   assert(

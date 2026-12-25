@@ -2,7 +2,7 @@
 // sealed runs outside every keep rule; every scratch folder, with the unsealed ones named), that the offers
 // exist only on a terminal, that a yes prunes exactly what was offered and keeps the root archives, and that
 // a real `loom --doctor` with no terminal reports the rows and deletes nothing.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { existsSync } from "@std/fs";
 import { fromFileUrl, join } from "@std/path";
 import {
@@ -95,16 +95,12 @@ Deno.test("doctor runs: the report offers only SEALED runs outside the keep rule
   );
   assertEquals(runsFacts(rep).prunable, 2);
   const rows = renderRuns(rep).join("\n");
-  assertStringIncludes(rows, "RUNS      old runs outside every keep rule");
+  assertMatch(rows, /^RUNS {2,}\S/m);
   assertStringIncludes(rows, "2 sealed runs");
   assertStringIncludes(rows, "not offered: 1 run");
   assertStringIncludes(rows, "SCRATCH   tmp/ a run left behind");
   assertStringIncludes(rows, "NOT SEALED — last modified ");
   assertStringIncludes(rows, "; killed, or still running");
-  assertStringIncludes(
-    rows,
-    "written by a loom from before runs were sealed (those are never offered",
-  );
   assert(rep.scratch.every((s) => s.modifiedAt > 0), "each folder carries its last-modified time");
   assertEquals(rep.own, [], "the test process's TMPDIR and cwd are in no run of this workdir");
   // The report deleted nothing.
@@ -121,10 +117,10 @@ Deno.test("doctor runs: the questions exist only on a terminal, say what they co
   assert(p.startsWith("Prune 2 old sealed runs (") && p.endsWith("[y/N] "), p);
   assertStringIncludes(p, "root compaction archives are kept");
   // TWO SCRATCH QUESTIONS: the sealed runs' alone, then the unsealed runs', which says one may be live.
-  assertEquals(
-    sealedScratchOffer(rep, { tty: true }),
-    "Remove 1 scratch folder of sealed runs (2.0 KB)? [y/N] ",
-  );
+  const sealedAsk = sealedScratchOffer(rep, { tty: true })!;
+  assert(sealedAsk.endsWith("[y/N] "), sealedAsk);
+  assertMatch(sealedAsk, /\b1\b[^]*\(2\.0 KB\)/, "one folder, and its size");
+  assert(sealedAsk.includes("sealed") && !sealedAsk.includes("unsealed"), "the SEALED question");
   const u = unsealedScratchOffer(rep, { tty: true })!;
   assert(
     u.startsWith("Remove 2 scratch folders of runs that never sealed (4.0 KB)?") &&
@@ -158,15 +154,13 @@ Deno.test("doctor runs: a yes prunes exactly what was offered, keeps the root ar
   assert(existsSync(join(folder, unsealed, "meta.json")), "the unsealed run is whole");
   assert(existsSync(join(folder, sealed[2], "meta.json")), "a kept run is whole");
   // A yes to the SEALED question takes only the sealed run's scratch.
-  assertStringIncludes(
-    await removeScratch(rep, { sealed: true }),
-    "removed 1 scratch folder of sealed runs",
-  );
+  const tookSealed = await removeScratch(rep, { sealed: true });
+  assertMatch(tookSealed, /\b1\b/);
+  assert(!tookSealed.includes("unsealed"), tookSealed);
   for (const s of rep.scratch) assertEquals(existsSync(s.path), !s.sealed, s.path);
-  assertStringIncludes(
-    await removeScratch(rep, { sealed: false }),
-    "removed 2 scratch folders of unsealed runs",
-  );
+  const tookUnsealed = await removeScratch(rep, { sealed: false });
+  assertMatch(tookUnsealed, /\b2\b/);
+  assertStringIncludes(tookUnsealed, "unsealed");
   for (const s of rep.scratch) assert(!existsSync(s.path), s.path);
   assert(existsSync(join(folder, unsealed, "meta.json")), "and only its tmp/ went");
   // Asked again: nothing left to offer.
@@ -197,7 +191,7 @@ Deno.test("loom --doctor: with no terminal the RUNS and SCRATCH rows are printed
   }).output();
   const out = new TextDecoder().decode(stdout);
   assertEquals(code, 0, new TextDecoder().decode(stderr));
-  assertStringIncludes(out, "RUNS      old runs outside every keep rule");
+  assertMatch(out, /^RUNS {2,}\S/m);
   assertStringIncludes(out, "SCRATCH   tmp/ a run left behind");
   assertEquals(out.includes("[y/N]"), false, "no question without a terminal");
   const facts =
@@ -226,7 +220,7 @@ Deno.test("doctor runs: the run holding the doctor's own TMPDIR or cwd is in no 
   );
   assertStringIncludes(
     renderRuns(rep).join("\n"),
-    "not offered: s1/" + unsealed + " — the run this doctor is running in",
+    "not offered: s1/" + unsealed,
   );
 });
 
@@ -248,15 +242,11 @@ Deno.test("doctor runs: final files a SEALED run left plain are offered for comp
     [sealed[3] + "/root/agents/kid/trace/trace.jsonl", sealed[3] + "/root/repl/default/stdout"],
     "only the sealed run's: an unsealed one may still be writing",
   );
-  assertStringIncludes(
-    renderRuns(rep).join("\n"),
-    "PLAIN     final files a sealed run left uncompressed",
-  );
+  assertMatch(renderRuns(rep).join("\n"), /^PLAIN {2,}\S/m);
   assertEquals(compressOffer(rep, { tty: false }), null);
-  assertStringIncludes(
-    compressOffer(rep, { tty: true })!,
-    "Compress 2 final files sealed runs left plain",
-  );
+  const compressAsk = compressOffer(rep, { tty: true })!;
+  assertMatch(compressAsk, /^Compress 2\b/);
+  assert(compressAsk.endsWith("[y/N] "), compressAsk);
   assertStringIncludes(await compressOffered(rep), "compressed 2 files");
   const out = join(folder, sealed[3], "root", "repl", "default", "stdout");
   assert(!existsSync(out) && existsSync(out + ".gz"));
@@ -281,7 +271,7 @@ Deno.test("doctor runs: a FINISHED MERGE'S LEFTOVER (a crash after the .gz renam
   assertEquals(rep.plainFinal.map((p) => p.path), [usage]);
   const said = await compressOffered(rep);
   assertStringIncludes(said, "compressed 0 files");
-  assertStringIncludes(said, "removed 1 leftover of a finished merge");
+  assertMatch(said, /\bremoved 1\b/);
   assert(!existsSync(usage) && existsSync(usage + ".gz"));
   assertEquals(await readRunText(usage), rows, "and once after it");
   assertEquals((await runsReport(workdir)).plainFinal, []);

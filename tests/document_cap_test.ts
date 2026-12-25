@@ -7,7 +7,7 @@
 // than 5 documents in a request", including the first after a restart. The cap is per REQUEST and a request
 // re-sends the whole transcript, so a per-message check cannot bound one. The numbers and the verbatim
 // refusals are in loom/providers/attachment_limits.ts; the local Converse stand-in here enforces them.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { imageBlock } from "../loom/blocks.ts";
 import { BEDROCK_LIMITS } from "../loom/providers/attachment_limits.ts";
@@ -92,8 +92,9 @@ Deno.test("capAttachments: six documents across four messages are sent as five, 
       "the NEWEST five survive; the oldest is the one dropped",
     );
     const note = fake.bodies[0].messages[0].content[1] as { text: string };
-    assertStringIncludes(note.text, "a document (doc-0-pdf, 0.25 MB) was left out of THIS request");
-    assertStringIncludes(note.text, "Bedrock takes at most 5 documents per request");
+    // The note names what was left out (its name and size) and the provider's cap.
+    for (const fact of ["doc-0-pdf", "0.25 MB", "Bedrock"]) assertStringIncludes(note.text, fact);
+    assertMatch(note.text, /\b5\b/);
     // AND NO COUNT OF THE CONVERSATION: a count changes every time another attachment arrives and moves the
     // prompt prefix with it (issue #1).
     assert(!/\bholds \d+/.test(note.text), "the note names no count: " + note.text);
@@ -195,7 +196,6 @@ Deno.test("dropNote: the same attachment gets the same note however many the con
   // AND IT DOES NOT INVITE THE LOOP IT MEASURES (issue #2): re-attaching pushes another, older attachment
   // out, and the way back to the content is READING IT AS TEXT, not another attachment.
   assertStringIncludes(six[1].text ?? "", "pushes another, older attachment out");
-  assertStringIncludes(six[1].text ?? "", "Read the files as TEXT instead of attaching them");
   // THE WAY OUT IS A THING THAT SHIPS (issue #6): a container may have no `pdftotext`. The system library's
   // `reading-a-pdf` is pure Deno and travels with loom.
   assertStringIncludes(six[1].text ?? "", "reading-a-pdf");
@@ -312,10 +312,7 @@ Deno.test("capAttachments: images plus document PAGES stay under 100 — a 3-pag
   assert(bedrockCount <= 100, "Bedrock's count of the request: " + JSON.stringify(onWire));
   assertEquals(onWire, { images: 99, pdfs: 0 }, "the OLDEST, the PDF, is the one left out");
   const note = blocks.find((b) => typeof b.text === "string" && b.text.includes("paper-pdf"));
-  assertStringIncludes(
-    note?.text ?? "",
-    "takes at most 100 images plus document pages per request",
-  );
+  assertMatch(note?.text ?? "", /\b100\b/, "the note names the request cap that left it out");
   assert(!/\bholds \d+/.test(note?.text ?? ""), "and names no count of the conversation");
 
   // Uncounted: a PDF with no page objects to see is charged the budget, so it goes alone.

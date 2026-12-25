@@ -2,7 +2,7 @@
 // `worker/agent.ts` `#repair`). End to end through the REAL adapters and SDKs against local endpoints that
 // refuse in the services' measured words. One test per refusal shape loom handles or has hit, plus the
 // two WebArena loops replayed, the cap, and "too long" going to compaction instead.
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { BedrockProvider, toConverse } from "../loom/providers/bedrock.ts";
 import { OpenAIProvider, toMessages } from "../loom/providers/openai.ts";
@@ -349,10 +349,10 @@ Deno.test("shape: an OLD poison (resumed session) — nothing new to rewrite, so
     assertEquals(fake.answers[1], "ok");
     assertEquals(run.status, "idle", run.handoff);
     assertEquals(archive(run.logDir, 1).from, 1, "the whole history was the unit");
-    assertEquals(
-      textOf(run.transcript[1]),
-      "what is in this picture?\n[loom] an image (image/png, 5176 KB) was here",
-    );
+    const described = textOf(run.transcript[1]);
+    assert(described.startsWith("what is in this picture?\n[loom] "), described);
+    assertStringIncludes(described, "image/png");
+    assertStringIncludes(described, "5176 KB");
     assertEquals(archive(run.logDir, 1).originals[0].message.content[1].data, big);
   });
 });
@@ -416,7 +416,10 @@ Deno.test("shape: a provider tightens a rule mid-session (no toolUse at all now)
 Deno.test("shape: blank text — prevented on the wire, and a rewrite never produces any", () => {
   const blank = human([{ type: "text", text: "  " }, image("AAAA")]);
   const m = asText(blank)!;
-  assertEquals(m.content, "[loom] an image (image/png, 3 KB) was here".replace("3 KB", "0 KB"));
+  const described = String(m.content);
+  assert(described.startsWith("[loom] ") && !described.includes("\n"), described);
+  assertStringIncludes(described, "image/png");
+  assertStringIncludes(described, "0 KB");
   assertEquals(asText(human([{ type: "text", text: "" }]))!.content, "[loom] (an empty message)");
   assertEquals(
     asText(said("", { tool_calls: [], reasoning: { text: "x" } }))!.content,
@@ -660,10 +663,8 @@ Deno.test("notice: the provider's words are QUOTED and capped; the archive keeps
     assert(text.length < QUOTE_MAX + 800, String(text.length));
     assertEquals(archive(run.logDir, 1).rejection, long, "the full text is in the archive");
     // What the model is told it lost — not "nothing".
-    assertStringIncludes(
-      text,
-      "a description in place of 1 attachment and 1 tool call (with its result)",
-    );
+    assertMatch(text, /\b1 attachment\b/);
+    assertMatch(text, /\b1 tool call\b/);
     assert(!text.includes("nothing was lost"));
   });
   assertEquals(quoteProvider("short"), '"short"');
@@ -747,10 +748,7 @@ Deno.test("adversarial: the bad picture is in the person's NEWEST message — on
     );
     assertEquals(uses.length, 1, "the earlier, accepted tool pair keeps its structure");
     assert(run.transcript.some((m) => textOf(m).includes("what is in this?\n[loom] an image")));
-    assertStringIncludes(
-      textOf(notices(run.transcript)[0]),
-      "a description in place of 1 attachment",
-    );
+    assertMatch(textOf(notices(run.transcript)[0]), /\b1 attachment\b/);
   });
 });
 
@@ -826,7 +824,9 @@ Deno.test("sinceAccepted: the last assistant turn — the answer to an accepted 
 
 Deno.test("asText: a call becomes a line, a result a user message (meta kept), an attachment a name", () => {
   const a = asText(said("look", { tool_calls: [call("x", "repl_run", '{"code":"1+1"}')] }))!;
-  assertEquals(a.content, 'look\n[loom] you called repl_run (x) with {"code":"1+1"}');
+  const line = String(a.content);
+  assert(line.startsWith("look\n[loom] "), line);
+  for (const fact of ["repl_run", "(x)", '{"code":"1+1"}']) assertStringIncludes(line, fact);
   assertEquals(a.tool_calls, undefined);
   const r = asText({
     ...result("x", "repl_run", [{ type: "text", text: "2" }, image("AAAA")]),
@@ -834,10 +834,11 @@ Deno.test("asText: a call becomes a line, a result a user message (meta kept), a
   })!;
   assertEquals(r.role, "user");
   assertEquals(r.tool_call_id, undefined);
-  assertStringIncludes(
-    r.content,
-    "[loom] the result of repl_run (x):\n2\n[loom] an image (image/png",
-  );
+  const content = String(r.content);
+  assert(content.startsWith("[loom] "), content);
+  for (const fact of ["repl_run", "(x)", "\n2\n[loom] ", "image/png"]) {
+    assertStringIncludes(content, fact);
+  }
   assertStringIncludes(r.content, "ok");
 });
 

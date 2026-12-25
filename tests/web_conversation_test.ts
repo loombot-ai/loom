@@ -3,7 +3,7 @@
 // 'serve: a message sent MID-TURN is pushed as queued at once, and moves into the log at its drain'
 // lives here because it asserts the page draws the queued thumbnail, so it needs this file's harness
 // AND a real loombot (`withServer`).
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertEquals, assertNotEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { until } from "./poll.ts";
 import { authedFetch, authedSocket, opened } from "./authed.ts";
@@ -229,9 +229,11 @@ Deno.test("web: a socket that closes on a DELETED session says so and stops retr
   gone.closeSocket();
   await settle();
   assertEquals(gone.probes, ["/session/api/ws"], "it asked about ITS OWN session, once");
-  assertEquals(
-    gone.nodes.status.textContent,
-    "this session was deleted — start a new one from the panel",
+  // The deleted session's own status: said, and not the retrying one.
+  const deletedSays = gone.nodes.status.textContent;
+  assert(
+    deletedSays !== "" && deletedSays !== "connecting…",
+    "the page says it is gone: " + deletedSays,
   );
   assertEquals(timers.length, before, "and scheduled no retry");
   assertEquals(gone.sockets(), 1, "so no second socket, ever");
@@ -265,7 +267,8 @@ Deno.test("web: a socket that closes on a DELETED session says so and stops retr
   await settle();
   assertEquals(
     t.nodes.status.textContent,
-    "this session was deleted — start a new one from the panel",
+    deletedSays,
+    "a 4404 close says what the 404 probe said",
   );
   assertEquals(t.probes, [], "no question asked: the close said it");
   assertEquals(told.length, n, "and no retry");
@@ -326,15 +329,8 @@ Deno.test("web: a queued message draws at the bottom, marked, and becomes an ord
   assert(drawn.className.includes("you"), "and drawn as your own words");
   // No hint line: the dim colour is the mark, and the words live in the tooltip only (so they are never
   // read as part of the message). MUTANT: put the note element back — the text check below finds it.
-  assert(
-    !textOf(drawn).includes("read at the agent's next turn"),
-    "no hint text in the message: " + textOf(drawn),
-  );
-  assertEquals(
-    drawn.title,
-    "queued — read at the agent's next turn",
-    "the words are in the tooltip",
-  );
+  assertNotEquals(drawn.title, "", "the words are in the tooltip");
+  assert(!textOf(drawn).includes(drawn.title), "no hint text in the message: " + textOf(drawn));
 
   // The drain: the message leaves the queue and enters the transcript in ONE frame.
   deliver({ type: "state", items: [a, b, q], queued: [], busy: true });

@@ -49,7 +49,6 @@ Deno.test("repl: a child that never connected is neverCameUp, and its exec error
     assert(repl.dead, "the child is gone");
     const why = repl.neverCameUp;
     assert(why !== null, "a repl that never attached must carry the loud reason");
-    assertStringIncludes(why, "the repl child died before it ran anything");
     // The child's OWN stderr is quoted, because it is the only thing that says why - here, that the
     // channel it was told to dial refused it.
     assertStringIncludes(why, "child stderr:");

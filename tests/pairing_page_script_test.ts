@@ -441,7 +441,7 @@ Deno.test("page: a resume that comes back refused puts the ask up, sentence and 
   assertEquals(d.get("ask").hidden, false, "the sentence is up: a code is the next move now");
   assertEquals(d.row().hidden, false, "with the box and the button");
   assertEquals(d.digits().focused, true, "and the caret in it");
-  assertEquals(d.note().textContent, "This device is not paired with that loombot any more.");
+  assertStringIncludes(d.note().textContent, "not paired", "the note says why a code is needed");
 });
 
 Deno.test("page: an insecure origin is SAID OUT LOUD, and nothing is attempted", async () => {
@@ -453,13 +453,11 @@ Deno.test("page: an insecure origin is SAID OUT LOUD, and nothing is attempted",
   });
   run(script, envFor(d, store, fn, {}));
   await until('d.note().textContent !== ""', () => d.note().textContent !== "");
-  // THE SENTENCE ITSELF CHANGED (2026-10-05, the UI pass): it said "Pairing needs a secure context: open this
-  // page over https, or on the machine loombot runs on." — a spec term at a person who only wants in. What this
-  // pair pins is unchanged: the page says out loud that THIS origin cannot pair, and names the one that can.
+  // The page says out loud that THIS origin cannot pair, and names the one that can.
   assertStringIncludes(d.note().textContent, "only works over https", "it names the problem");
   assertStringIncludes(
     d.note().textContent,
-    "or on the machine loombot runs on",
+    "machine loombot runs on",
     "and what to do about it",
   );
   assertEquals(d.row().hidden, true, "and offers nothing that cannot work");
@@ -618,5 +616,5 @@ Deno.test("page: a key the door REFUSES asks for a code too, after the refusal",
     "it tried the key, was refused, and then asked for a code",
   );
   assertEquals(d.row().hidden, false, "the box is up");
-  assertEquals(d.note().textContent, "This device is not paired with that loombot any more.");
+  assertStringIncludes(d.note().textContent, "not paired", "the note says why a code is needed");
 });

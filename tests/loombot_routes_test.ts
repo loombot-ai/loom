@@ -1385,10 +1385,9 @@ Deno.test("routes: a paste past the provider's image limits is refused at the pa
     pdfBig.set(new TextEncoder().encode("%PDF-1.4"));
     const doc = await upload(pdfBig, "paper.pdf");
     assertEquals(doc.status, 413);
-    assertStringIncludes(
-      doc.json.error,
-      "paper.pdf was not attached: it is 5 MB, and Bedrock takes at most 4.5 MB per",
-    );
+    for (const fact of ["paper.pdf", "5 MB", "Bedrock", "4.5 MB"]) {
+      assertStringIncludes(doc.json.error, fact, "the file, its size, the provider and its cap");
+    }
     const session = c.reg.sessions.get(id)?.agent;
     assert(session, "the paste opened the workspace");
     let staged = 0;

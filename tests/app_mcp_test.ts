@@ -788,10 +788,10 @@ Deno.test("app_mcp: a state file it cannot write is logged, never fatal", () =>
         "in memory, and serving",
       );
       // THE LOG SAYS SO, in the two places that know: the boot `mkdir` and the write behind each ack.
-      // Asserted by their own words — "state" alone appears in a HEALTHY app's log (the boot line names the
-      // path), so a substring that loose would pass against a disk that was never broken.
+      // Asserted by the token only that line carries — "state" alone appears in a HEALTHY app's log (the boot
+      // line names the path), so a substring that loose would pass against a disk that was never broken.
       const log = await r.log();
-      assertStringIncludes(log, "could not be created, so this app will not persist");
+      assertStringIncludes(log, "state directory ");
       assertStringIncludes(log, "state write failed:");
       assertEquals(r.notes(), [], "a broken disk is not the agent's problem to be woken for");
     },

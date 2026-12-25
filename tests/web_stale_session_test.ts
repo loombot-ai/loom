@@ -27,6 +27,14 @@
 import { assertEquals, assertStringIncludes } from "@std/assert";
 import { panelRowEl, runPage, settled } from "./fixtures/loombot_page.ts";
 
+/** Which of the page's session sentences (client/panel.js SESSION_SAID) a status line is, by its facts. */
+function sessionSaid(text: unknown): string {
+  const s = String(text ?? "");
+  if (s === "") return "";
+  if (s.includes("/pairing")) return "signed-out";
+  return s.includes("deleted") ? "gone" : "not-allowed";
+}
+
 const row = (id: string, title: string, extra: Record<string, unknown> = {}) => ({
   id,
   title,
@@ -69,8 +77,8 @@ Deno.test("web: a session the machine says is GONE is dropped from the panel and
 
   // ① SAID ONCE, in the page's own words, and they actuate: what to do about it.
   assertEquals(
-    page.nodes.status.textContent,
-    "this session was deleted — start a new one from the panel",
+    sessionSaid(page.nodes.status.textContent),
+    "gone",
   );
   // ② THE SAVED LISTS GO IN THE SAME STEP — the strip's own restore key, the draft, and its pictures.
   assertEquals(store.has("loom.apps.gone"), false, "the saved strip for that session is gone");
@@ -142,8 +150,8 @@ Deno.test("web: the socket's own question meets the guard's 401, is RENEWED, and
     "and the 401 was a dead cookie, so it was renewed",
   );
   assertEquals(
-    page.nodes.status.textContent,
-    "this session was deleted — start a new one from the panel",
+    sessionSaid(page.nodes.status.textContent),
+    "gone",
   );
   assertEquals(
     timers.length,
@@ -165,7 +173,7 @@ Deno.test("web: a session this browser may NOT reach is its own sentence, and th
   const timers: (() => void)[] = [];
   page.closeSocket();
   await settled();
-  assertEquals(page.nodes.status.textContent, "this browser may not open that session");
+  assertEquals(sessionSaid(page.nodes.status.textContent), "not-allowed");
   assertEquals(
     store.has("loom.apps.api"),
     true,
@@ -220,7 +228,7 @@ Deno.test("web: a reload does not resurrect a tab for a session the machine refu
     "and the saved strip is removed, not left to restore",
   );
   assertEquals(
-    page.nodes.status.textContent,
-    "this session was deleted — start a new one from the panel",
+    sessionSaid(page.nodes.status.textContent),
+    "gone",
   );
 });

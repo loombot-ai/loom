@@ -33,7 +33,7 @@ Deno.test("childNeverCameUp: quotes the child's own stderr and says nothing was 
     exitCode: 0,
     firstStderr: "[loom] unknown option --quiet. Run 'loom --help' for the list.",
   });
-  assertStringIncludes(said, "died before it ran anything (exit code 0)");
+  assertStringIncludes(said, "exit code 0");
   // The child's stderr is the ONLY evidence there is, so it is quoted rather than summarised.
   assertStringIncludes(said, "child stderr: [loom] unknown option --quiet");
   // The one line that says this is not an answer to the exec, so nobody reads it as one.

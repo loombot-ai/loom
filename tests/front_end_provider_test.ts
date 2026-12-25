@@ -293,9 +293,13 @@ cliTest(
   },
 );
 
-/** The actionable sentence for entry `e` at `url`, rejected with 401. */
-const rejected = (url: string, tail: string) =>
-  `${url} rejected the request (401): loom sent ${tail}`;
+/** The rejection at `url`: the first line naming that url and the 401, where the facts below are read. */
+const rejectionAt = (said: string, url: string) =>
+  said.split("\n").find((l) => l.includes(url) && /\b401\b/.test(l)) ?? "";
+/** Each name a rejection must carry: the key or option that is the fix. */
+const assertNames = (line: string, names: string[], msg?: string) => {
+  for (const name of names) assertStringIncludes(line, name, msg);
+};
 
 cliTest(
   "auth rejection, CLI: what loom sent, and the fix — entry, named-but-empty entry, and one-off",
@@ -307,21 +311,21 @@ cliTest(
         await entryHome({ baseUrl: llm.url }),
         "rejected the request",
       );
-      assertStringIncludes(
-        plain.said,
-        rejected(
-          llm.url,
-          "no key. Set keyEntry on provider entry e, or put OPENAI_API_KEY in pii.",
-        ),
-      );
+      assertNames(rejectionAt(plain.said, llm.url), [
+        "no key",
+        "keyEntry",
+        "OPENAI_API_KEY",
+        "pii",
+      ]);
       const named = await loom(
         [],
         await entryHome({ baseUrl: llm.url, keyEntry: KEY }),
         "rejected the request",
       );
-      assertStringIncludes(
-        named.said,
-        rejected(llm.url, `no key — keyEntry ${KEY} has no value in pii. Put ${KEY} in pii.`),
+      const namedLine = rejectionAt(named.said, llm.url);
+      assertNames(namedLine, ["no key", "keyEntry", KEY, "pii"]);
+      assert(
+        !namedLine.includes("OPENAI_API_KEY"),
         "a named key never falls back to the default, so the default is not offered",
       );
       const keyed = await loom(
@@ -329,12 +333,9 @@ cliTest(
         await entryHome({ baseUrl: llm.url, keyEntry: KEY }, { [KEY]: "sk-wrong-0123456789" }),
         "rejected the request",
       );
-      assertStringIncludes(
-        keyed.said,
-        rejected(
-          llm.url,
-          `the key ${KEY}. ${KEY} was refused: replace its value in pii, or set keyEntry on provider entry e to another key.`,
-        ),
+      assertNames(
+        rejectionAt(keyed.said, llm.url),
+        ["the key " + KEY, "pii", "keyEntry"],
         "the NAME of what was sent, and that its value is what to change",
       );
       assert(!keyed.said.includes("sk-wrong-0123456789"), "never its value");
@@ -343,10 +344,12 @@ cliTest(
         await scratchDir("front-end-home-"),
         "rejected the request",
       );
-      assertStringIncludes(
-        oneOff.said,
-        rejected(llm.url, "no key. Pass --provider-key NAME, or put OPENAI_API_KEY in pii."),
-      );
+      assertNames(rejectionAt(oneOff.said, llm.url), [
+        "no key",
+        "--provider-key",
+        "OPENAI_API_KEY",
+        "pii",
+      ]);
     } finally {
       await llm.close();
     }
@@ -373,10 +376,11 @@ Deno.test("auth rejection, loom acp: the first prompt answers what loom sent and
       prompt: [{ type: "text", text: "go" }],
     });
     assertEquals(done.error?.code, -32001, JSON.stringify(done));
-    assertStringIncludes(
-      String(done.error?.message),
-      rejected(llm.url, "no key. Set keyEntry on provider entry e"),
-    );
+    assertNames(rejectionAt(String(done.error?.message), llm.url), [
+      "no key",
+      "keyEntry",
+      "OPENAI_API_KEY",
+    ]);
   } finally {
     await c.close();
     await llm.close();
@@ -404,10 +408,11 @@ Deno.test("auth rejection, loombot: the first message shows what loom sent and t
       () => JSON.stringify(reg.items(made.sess.id)).includes("rejected the request (401)"),
       () => JSON.stringify(reg.items(made.sess.id)),
     );
-    assertStringIncludes(
-      JSON.stringify(reg.items(made.sess.id)),
-      rejected(llm.url, "no key. Set keyEntry on provider entry e"),
-    );
+    assertNames(rejectionAt(JSON.stringify(reg.items(made.sess.id)), llm.url), [
+      "no key",
+      "keyEntry",
+      "OPENAI_API_KEY",
+    ]);
   } finally {
     await reg.closeAll();
     clearProviderRegistry();
@@ -425,10 +430,7 @@ cliTest(
         await entryHome({ baseUrl: llm.url }),
       );
       assertEquals(r.code, 2, r.said);
-      assertStringIncludes(
-        r.said,
-        "--provider-key is for a one-off --provider spec; 'e' is a config entry",
-      );
+      assertNames(r.said, ["--provider-key", "'e'"]);
       assertEquals(llm.requests, [], "nothing sent");
     } finally {
       await llm.close();

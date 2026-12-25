@@ -140,7 +140,9 @@ Deno.test({
       "the SDK retried and said so: " + JSON.stringify(lines.slice(0, 5)),
     );
     for (const l of retries) {
-      assertStringIncludes(l, "bedrock (ServiceUnavailableException, HTTP 503) failed — attempt");
+      for (const fact of ["bedrock", "ServiceUnavailableException", "503", "attempt"]) {
+        assertStringIncludes(l, fact);
+      }
     }
   },
 });

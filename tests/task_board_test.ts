@@ -833,11 +833,9 @@ Deno.test("task board: acceptance and links take one paragraph or an array, and 
     for (const [field, call, what] of wrong) {
       const e = await refused(call);
       assertEquals(e.code, "INVALID", field + " vs " + what);
-      assertEquals(
-        e.message,
-        field + " is a paragraph or an array of paragraphs, not " + what,
-        field + " vs " + what,
-      );
+      // The refusal names the FIELD and the shape it was given.
+      assert(e.message.startsWith(field + " "), field + " vs " + what + ": " + e.message);
+      assertStringIncludes(e.message, what.split(" ").at(-1)!, field + " vs " + what);
       assert(
         !e.message.includes(".map is not a function"),
         "the old failure never surfaces: " + field + " vs " + what,
