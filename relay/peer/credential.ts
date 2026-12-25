@@ -13,7 +13,7 @@
 // is never used again is worth minutes, not a week.
 //
 // WHICH STORE IS THE CALLER'S, AND IT IS NOT THIS FILE'S ANSWER (`CredentialStore` below). A LEASE
-// IS AN AUTHORISATION FOR THE BROWSER AND NOT FOR A TAB (card t20261031-194335-9947): it is in
+// IS AN AUTHORISATION FOR THE BROWSER AND NOT FOR A TAB: it is in
 // `localStorage`, shared by every tab, and bounded by its own `exp` - because a tab's `sessionStorage` can
 // be lost overnight, and with it the means to ask for a new lease. The writer and the reader must agree on
 // the store, which is why it is a parameter at all.
@@ -24,19 +24,17 @@
 // that passes the browser in.
 
 /**
- * WHERE THE ACCOUNT LIVES IS AN ARGUMENT, AND IT HAS NO DEFAULT HERE ANY MORE (2026-10-19).
+ * WHERE THE ACCOUNT LIVES IS AN ARGUMENT, AND IT HAS NO DEFAULT HERE.
  *
- * It was a constant in this module - `https://loombot.ai` - and it was the wrong shape for a fact that
- * belongs to a DEPLOYMENT: the page is served from the relay's origin and the account is another one, so
- * the address has to travel with the document that was served, and a module that carried its own copy
- * carried it into the bundle as a string literal. The bundle is a content-hashed file with a year-long
- * immutable cache now (card t20261019-050119-d344), so the address is a LINE IN THE DOCUMENT and the page
+ * It is a fact that belongs to a DEPLOYMENT: the page is served from the relay's origin and the account is
+ * another one, so the address has to travel with the document that was served, and a module that carried its
+ * own copy would carry it into the bundle as a string literal. The bundle is a content-hashed file with a
+ * year-long immutable cache, so the address is a LINE IN THE DOCUMENT and the page
  * reads it there (`relay/peer/account_origin.ts` `documentAccountOrigin`).
  *
  * A REQUIRED OPTION AND NOT A FALLBACK, for the reason a `??` would hide: the one failure this whole
  * arrangement exists to prevent is a page that exchanges its ticket at an account that did not mint it
- * (MEASURED 2026-10-18, a locally-built relay client asking PRODUCTION, which the CORS preflight
- * refused). A caller that does not know which account it is talking to does not get to guess: it has to
+ * (a locally-built relay client asking PRODUCTION, which the CORS preflight refuses). A caller that does not know which account it is talking to does not get to guess: it has to
  * say, and the two callers that need an answer read the document's own line.
  *
  * IT IS NOT READ OUT OF THE URL EITHER, and never was: a page that took its account's origin out of the
@@ -61,9 +59,8 @@ export function credentialKeyFor(deviceId: string): string {
   return CREDENTIAL_KEY + ":" + deviceId;
 }
 
-// AND THERE IS NO KEY FOR WHICH DEVICE A TAB IS LOOKING AT. There were two (`LAST_KEY`, a pointer written by
-// every claim, and `TAB_KEY`, the session-scoped twin), and both are gone: THE ADDRESS NAMES THE DEVICE (card
-// t20261031-194335-9947), so a stored answer can only ever disagree with it. It is the one fact this design
+// AND THERE IS NO KEY FOR WHICH DEVICE A TAB IS LOOKING AT: THE ADDRESS NAMES THE DEVICE, so a stored answer
+// can only ever disagree with it. It is the one fact this design
 // keeps in no store at all.
 
 /**
@@ -105,7 +102,7 @@ interface Answer {
 
 /**
  * THE MACHINE A PANEL'S ADDRESS NAMES, or null when the address names none. `relay.loombot.ai/server/<id>/`
- * IS THE PANEL (card t20261031-194335-9947), and this is the ONLY way the page learns which machine it is for:
+ * IS THE PANEL, and this is the ONLY way the page learns which machine it is for:
  * the device id is in no store at all, so a tab the browser discarded overnight can always rebuild it.
  *
  * THE ALPHABET IS CHECKED, and it is the relay's own (`loom-hq` `apps/loom-relay/routing.ts` `isRoutingKey`):
@@ -122,16 +119,15 @@ export function deviceFromPanelPath(pathname: string): string | null {
  * THE TICKET A PAGE WAS OPENED WITH, or null. `?t=` and NOTHING ELSE: a page never guesses, and it does not
  * accept a second spelling of the one secret it is handed.
  *
- * IT WAS `?ticket=` UNTIL 2026-10-31 (card t20261031-194335-9947). Two spellings of one secret is two ways to
- * deliver it and one more string to keep honest, so the old one is not read at all - the account mints the
- * short one (`loom-hq` `apps/loom-account/src/clients.ts` `phoneLink`), and a page opened with `?ticket=`
- * holds no ticket and says so with the sentence every credential-less page uses.
+ * Two spellings of one secret is two ways to deliver it and one more string to keep honest - the account
+ * mints `?t=` (`loom-hq` `apps/loom-account/src/clients.ts` `phoneLink`), and a page opened with any other
+ * parameter holds no ticket and says so with the sentence every credential-less page uses.
  *
  * THE TRADE, SAID WHERE IT IS TAKEN: `?t=` is a secret in an address bar - and in a history entry, and in
  * whatever the browser syncs - for as long as it is there. It is one-time, five minutes, and spent by the first
  * exchange, and THE PAGE STRIPS IT AT ONCE (`client/platform.relay.js` `stripTicket`, before the exchange is
  * even awaited). A POST-only landing would keep the secret out of the address entirely and cost a form
- * submission inside an installed home-screen app, which is the worse trade (card t20261031-194335-9947).
+ * submission inside an installed home-screen app, which is the worse trade.
  */
 export function ticketFromSearch(search: string): string | null {
   const value = new URLSearchParams(search).get("t");
@@ -146,11 +142,7 @@ export function ticketFromSearch(search: string): string | null {
  * IT IS A CREDENTIAL FOR ONE DEVICE, and the device is what the tab got out of its own ADDRESS
  * (`deviceFromPanelPath` above): passing it is what keeps two tabs on two machines from reading each other's,
  * and it is now the ONLY way to ask - the parameter is required, because there is no store a nameless read
- * could be answered from and inventing one is how a tab came back as a different machine.
- *
- * (Two doc comments stood here for this one function, and two more below for `writeCredential` - an interrupted
- * edit, found by the review of card t20261020-0844 and folded together 2026-10-20. Both sentences are kept,
- * because both were about this function.)
+ * could be answered from and inventing one is how a tab comes back as a different machine.
  */
 export function readCredential(store: CredentialStore, deviceId: string): Credential | null {
   // A DEVICE NAMED IS A DEVICE ANSWERED, and NOTHING ELSE. The PLAIN key (`loom-relay-credential`, one
@@ -188,12 +180,10 @@ function readOne(store: CredentialStore, key: string): Credential | null {
 /**
  * Keep it, or say why not. Written under ITS DEVICE, which is what lets one browser hold several machines at
  * once - and NOTHING BESIDE IT: there is no "which device was last" to write, because the address is the only
- * thing that says which machine a tab is for (card t20261031-194335-9947). A browser that refuses to store (a
+ * thing that says which machine a tab is for. A browser that refuses to store (a
  * private window has its own rules) is a refusal the page can show rather than a crash: the phone still works
  * for as long as the record it just wrote is readable - which is also why the store is the CALLER's
  * (`CredentialStore`), and the page's is `localStorage`.
- *
- * (The second doc comment here was the same interrupted edit as the pair above - card t20261020-0844.)
  */
 export function writeCredential(store: CredentialStore, credential: Credential): boolean {
   try {
@@ -247,7 +237,7 @@ export interface Failure {
    * THE ACCOUNT'S OWN STATUS, WHEN THE ACCOUNT ANSWERED: 401 and 403 are the two refusals of a credential,
    * and they are the difference between "the account would not take this credential" and "the account could
    * not be reached". `client/platform.relay.js` reads exactly this to decide that a page has to go to the
-   * account rather than wait (card t20261022-032215-74eb) - the SENTENCE is for a person and is not a fact
+   * account rather than wait - the SENTENCE is for a person and is not a fact
    * anything may branch on. Absent when no answer came back at all (a fetch that threw).
    */
   readonly status?: number;
@@ -259,8 +249,7 @@ export type Claimed = { readonly ok: true; readonly credential: Credential } | {
 };
 
 /**
- * WHAT A PERSON IS TOLD WHEN THE ACCOUNT REFUSED AND ITS BODY COULD NOT BE READ (card
- * t20261024-050844-59c9).
+ * WHAT A PERSON IS TOLD WHEN THE ACCOUNT REFUSED AND ITS BODY COULD NOT BE READ.
  *
  * `readAnswer` above keeps a body that is not JSON out of this function, and a proxy's HTML 403, a cut-off
  * answer and a JSON body without a `message` all arrive here as an EMPTY sentence. The empty sentence is the
@@ -287,7 +276,7 @@ function failureFrom(status: number, body: Answer): Failure {
   }
   if (status === 403) {
     return {
-      // AND NO SENTENCE IS NOT AN OPTION HERE (card t20261024-050844-59c9): see UNREADABLE_REFUSAL above.
+      // AND NO SENTENCE IS NOT AN OPTION HERE: see UNREADABLE_REFUSAL above.
       why: said === "" ? UNREADABLE_REFUSAL : said,
       revoked: true,
       status: status,
@@ -321,7 +310,7 @@ export async function claimTicket(opts: {
   readonly deviceId: string | null;
   /**
    * THE CREDENTIAL THIS EXCHANGE REPLACES, if this tab already held one for that machine - and it is the
-   * whole of Xiaohu's option 2 (card t20261020-071636-ed90). The account revokes it as it issues the new
+   * whole of Xiaohu's option 2. The account revokes it as it issues the new
    * one, so ONE TAB HOLDS ONE SLOT however many times its Connect is pressed. Sent as "" when this tab has
    * none, which is the first Connect and needs no replacement.
    */
@@ -397,7 +386,7 @@ export async function renewCredential(opts: {
  * THE MINT WITH NOTHING PRESSED: a ticket for THIS machine, asked of the ACCOUNT with the cookie the browser
  * already has. It is the third call in this family and the only one that needs no credential at all.
  *
- * WHY IT HAS TO EXIST (card t20261031-194335-9947). A page knows which machine it is for from its ADDRESS, so
+ * WHY IT HAS TO EXIST. A page knows which machine it is for from its ADDRESS, so
  * a browser whose store was cleared - a new profile, a cleared history, a browser that dropped a sleeping tab's
  * storage - can still come back: no Connect press, no account page, no ticket in a link. What it cannot do is
  * RENEW, because a renewal names a credential it no longer holds; the account's own session is the entitlement
@@ -410,7 +399,7 @@ export async function renewCredential(opts: {
  * there once - which is the one thing this cannot do for a person.
  *
  * IT MINTS A TICKET AND NOT A LEASE, and that is not a hop for its own sake: the EXCHANGE is where the account
- * counts slots and replaces the row this browser used to hold (`exchangeTicket`, Xiaohu's option 2), so a mint
+ * counts slots and replaces the row this browser held (`exchangeTicket`), so a mint
  * that answered with a lease would be a second place that issues one.
  */
 export async function mintTicket(opts: {

@@ -35,7 +35,7 @@ import { PEER_TAG_PREFIX, RELAY_SUBPROTOCOL } from "./protocol.ts";
 /**
  * THE DOMAIN SEPARATION: the same key makes other things too, and none of them may collide with this.
  *
- * THE PORT IS PART OF IT (2026-11-10, card t20261110-214539-c416). A key admits a MACHINE; a SERVER is one
+ * THE PORT IS PART OF IT. A key admits a MACHINE; a SERVER is one
  * loombot on that machine, serving on one port, and a server is what the account lists and what the relay
  * gives a slot to. So the token is derived per `(key, port)` - `ADMISSION_DOMAIN + ":" + port` - and every
  * port gets its own id INCLUDING the default one. There is no carve-out for 7777 and no `instance` concept:
@@ -130,9 +130,7 @@ export async function deviceIdOfToken(token: string): Promise<string | null> {
  * own check, `/apis/server`, and the phone's mirror of the derivation, which is pinned to this one by
  * `tests/relay_peer_crypto_test.ts`. There is no second spelling and no stored id anywhere.
  *
- * A SERVER IS A LOOMBOT ON A PORT (2026-11-10, card t20261110-214539-c416, the owner's ruling):
- * `既然我们说loombot是server` - and `server是不是比instance更好？还需要instance这个概念吗？` The answer was
- * that `instance` is a word nobody needs: the port IS the discriminator, so the identity is the machine key
+ * A SERVER IS A LOOMBOT ON A PORT, and there is no `instance` concept: the port IS the discriminator, so the identity is the machine key
  * plus the port it serves on, for EVERY port including the default, with no migration path and no
  * persisted id. The machine (the key) stays the AUTHORIZATION unit; a server is what the account lists and
  * what the relay gives a slot to; a browser gets a ticket for one server.
@@ -179,7 +177,7 @@ export function admissionProtocols(token: string, lease?: string | null): string
  * the panel, a socket and a path OUTSIDE the class with the same seven credentials, and `relay/peer/dev_check.ts`
  * dials the same three on a raw handshake against real workerd.
  *
- * WHICH PATHS IS THE OTHER HALF OF THE SAME DECISION, and the owner NARROWED it (2026-10-17): a lease covers
+ * WHICH PATHS IS THE OTHER HALF OF THE SAME DECISION, and the owner NARROWED it: a lease covers
  * a NAMED CLASS and not everything below a device. The class is `loom-hq/apps/loom-relay/routing.ts` `isClientPath` -
  * the panel tunnel and a session's socket - and the edge checks it BEFORE this credential, with the SAME
  * refusal bytes, so a path outside the class is refused whether or not the lease is any good. The reason is

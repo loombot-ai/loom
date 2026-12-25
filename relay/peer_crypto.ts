@@ -75,7 +75,7 @@ export function browserKeyFromTranscript(transcript: Uint8Array): Uint8Array {
  * greeted it really is that one. A different device cannot pass - it would have to present a key whose hash is
  * this id.
  *
- * AND IT TAKES THE PORT (2026-11-10, card t20261110-214539-c416), because the id it mirrors is a SERVER's:
+ * AND IT TAKES THE PORT, because the id it mirrors is a SERVER's:
  * the hello carries the port the device serves on (`protocol.ts` `DeviceHello`, hello version 2), so the phone
  * is told it by the device it is checking rather than having to know it. A forger gains nothing from choosing
  * the port: the check is still `H(HKDF(key, info(port)))` equals an id it did not choose.

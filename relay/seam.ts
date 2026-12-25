@@ -1,12 +1,10 @@
 // THE PATHS THAT CROSS THE SEAM, WRITTEN ONCE.
 //
-// MEASURED 2026-11-09 (card t20261109-044153-2eba): one path was written three times, once per runtime - the
-// relay Worker (`apps/loom-relay/routing.ts`, `remote.ts`), the account Worker
-// (`apps/loom-account/src/*.ts`), and the browser (`client/panel.js`, `client/platform.relay.js`) - and each
-// side pinned its own copy with its own test. `/apis/presence`, `/apis/sockets`, `DELIVER_PATH` and
-// `CLIENT_PAGE_PATH` each cost THREE edits and THREE tests to move. The three runtimes are real: a Worker
-// cannot import another Worker's module (a service binding is `fetch`), a browser cannot import a Worker, and
-// one repository cannot import the other's private file. THE THREE SPELLINGS WERE NOT.
+// One path is read in three runtimes - the relay Worker (`apps/loom-relay/routing.ts`, `remote.ts`), the
+// account Worker (`apps/loom-account/src/*.ts`), and the browser (`client/panel.js`,
+// `client/platform.relay.js`). The three runtimes are real: a Worker cannot import another Worker's module (a
+// service binding is `fetch`), a browser cannot import a Worker, and one repository cannot import the other's
+// private file. Three hand-written spellings would make every path cost three edits and three tests to move.
 //
 // WHAT A SEAM PATH IS. Both ends of ONE request spell the string for themselves, and neither can read it off
 // the wire: the path IS the wire. So it is written here, once, and the three runtimes read a copy of THAT.
@@ -14,8 +12,8 @@
 //
 // IT IS IMPORTED BY NOTHING THAT RUNS. The generator (`tools/seam_paths.ts`) reads it, and the tests read it,
 // and no other module does - because `crosses` below is prose, it is DATA, and a module that runs at load
-// time cannot be tree-shaken away: MEASURED 2026-11-09, the panel's served bundle went 51,800 -> 66,299 bytes
-// when the browser's copy of this table was imported alongside it. So the three copies are what code reads
+// time cannot be tree-shaken away: measured, the panel's served bundle grows from 51,800 to 66,299 bytes when
+// the browser's copy of this table is imported alongside it. So the three copies are what code reads
 // (`SEAM.<NAME>`), and this file is the one place a VALUE and the argument for it are written.
 //
 // WHERE THIS FILE LIVES, AND WHY. In `loom`, because the client and the relay library are here and `loom-hq`
@@ -36,11 +34,11 @@
 // NOT HERE, AND WHY, because a list this narrow is only honest about what it left out:
 //
 //   - `/client/ws` IS ONE STRING AND ALREADY ONE FILE. It lives in `relay/protocol.ts`
-//     (`CLIENT_SOCKET_PATH`), and the edge re-exports it through `apps/loom-relay/wire_source.ts` - generated,
-//     checked, in the push gate since 2026-10-17. A fourth copy here would be the disease it names.
+//     (`CLIENT_SOCKET_PATH`), and the edge re-exports it through `apps/loom-relay/wire_source.ts` - generated
+//     and checked in the push gate. A fourth copy here would be the disease it names.
 //   - `/theme.css`, `/ws` and `/session/<session>/ws` ARE THE MACHINE'S OWN ROUTES, and both ends of
 //     them are in this repository (`loombot/routes.ts` and `client/*.js`): one edit, one test, no seam.
-//   - `/session/<id>` IS ONE RUNTIME'S WORD (2026-11-16). The relay serves ANY document below a server's
+//   - `/session/<id>` IS ONE RUNTIME'S WORD. The relay serves ANY document below a server's
 //     mount, so it never reads this segment; the browser builds it and parses it, and both ends of it are in
 //     `client/` - so it is a rule the two client homes share (`client/platform.shared.js` `SESSION_SEGMENT`
 //     and `sessionInPath`), not a seam path. A seam entry here would ship it to a Worker that has no use for it.
@@ -212,7 +210,7 @@ export const SEAM = Object.fromEntries(
   SEAM_PATHS.map((one) => [one.name, one.value]),
 ) as Readonly<Record<SeamName, string>>;
 
-// AND THE ACCOUNT'S REVOKE IS NOT IN THIS TABLE, WHICH IS A MEASURED DECISION AND NOT AN OMISSION (2026-11-11).
+// AND THE ACCOUNT'S REVOKE IS NOT IN THIS TABLE, WHICH IS A MEASURED DECISION AND NOT AN OMISSION.
 // `POST /apis/servers/:id/revoke` IS a string two runtimes write for themselves - the account registers it and
 // `loombot/account.ts` `revokeSelf` posts to it - so it looks exactly like an entry above. It is not one because
 // there are THREE copies and a runtime reads a WHOLE copy: `loom/relay/seam.generated.ts` is the BROWSER

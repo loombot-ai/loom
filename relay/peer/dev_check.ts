@@ -3,16 +3,12 @@
 //
 //     deno run -A relay/peer/dev_check.ts [--port 8789] [--loombot-port 7911] [--keep]
 //
-// WHERE THE WORKER IS, BECAUSE IT IS NOT IN THIS REPOSITORY ANY MORE (2026-10-17, commit `40e65a4`): the
-// Worker, its `wrangler.toml` and its assets moved to `loom-hq/apps/loom-relay`, so this rig spawns
-// `wrangler dev` THERE. `LOOM_RELAY_APP` names that directory (default the sibling checkout
+// WHERE THE WORKER IS: the Worker, its `wrangler.toml` and its assets live in `loom-hq/apps/loom-relay`, so
+// this rig spawns `wrangler dev` THERE. `LOOM_RELAY_APP` names that directory (default the sibling checkout
 // `~/Workspace/loombot-ai/loom-hq/apps/loom-relay`, which is the same shape `tools/account_e2e.ts`
 // uses for `apps/loom-account`) - and it is a PREREQUISITE, not an accident: with no directory there the rig
 // FAILS naming the repository, the commit and the variable, because a rig that skips itself reads exactly
-// like one that passed. Until 2026-10-20 this line named `relay/worker/`, which this repository has not had
-// since that commit: every run died in 0.4 s on `Failed to spawn ...: No such cwd .../relay/worker` and
-// NOTHING about the relay was measured while the file was still typed by the gate (card
-// `t20261019-114111-50c8`).
+// like one that passed.
 //
 // AND A GREEN HERE SPANS TWO CHECKOUTS, which is the boundary to know before trusting one: the PEER half
 // (this file's imports) and `loombot/main.ts` are read from THIS tree, while the Worker half - and, through
@@ -22,12 +18,11 @@
 // (`two-repo-change-through-an-import-map`), and this paragraph is here so nobody has to find that out
 // from a green run.
 //
-// WHY A SCRIPT AND NOT A TEST, and the edge's hand-run rig made the same argument before it went with the
-// Worker (`loom-hq/apps/loom-relay/tools/dev_stack.ts` is its survivor there): it needs `wrangler`, a Workerd process, the loom-hq checkout the Worker lives in, two free ports, a temporary HOME and about twenty seconds -
+// WHY A SCRIPT AND NOT A TEST (the edge's hand-run rig, `loom-hq/apps/loom-relay/tools/dev_stack.ts`, makes
+// the same argument): it needs `wrangler`, a Workerd process, the loom-hq checkout the Worker lives in, two free ports, a temporary HOME and about twenty seconds -
 // so a gate that ran it would fail on a machine without wrangler, and a version that SKIPPED would be a check
 // that measured nothing while printing green. What is asserted mechanically is in
-// `tests/relay_peer_http_test.ts` and `tests/relay_peer_test.ts`. (A third file, `tests/relay_peer_page_test.ts`,
-// asserted this client's own behaviour in a page and went with the phone page on 2026-10-19.)
+// `tests/relay_peer_http_test.ts` and `tests/relay_peer_test.ts`.
 //
 // WHAT IT PROVES, and what it does not, because the difference is the whole point of running it:
 //
@@ -47,8 +42,7 @@
 //     are `loom-hq/apps/loom-relay/routing.ts` `isClientPath` - the panel tunnel and a session's socket - and anything
 //     else below a device is refused (403 here; the same-response-bytes half is asserted in the fast suite).
 //   - NOT PROVEN, and no claim is made: THE BROWSER. This drives the client from Deno, so `document`, the
-//     fetch shim and the hand-off are covered by NOTHING now: `tests/relay_peer_page_test.ts` covered them
-//     with a fake DOM and went with the phone page on 2026-10-19. A real browser at a real page is the only
+//     fetch shim and the hand-off are covered by NOTHING. A real browser at a real page is the only
 //     thing that closes that gap, and `--keep` exists so somebody can point one at it.
 //
 // IT KILLS WHAT IT STARTED, BY PID, AFTER READING `ps` - including Workerd, which wrangler starts as a
@@ -85,8 +79,7 @@ function flagNumber(name: string, fallback: number): number {
 }
 
 /**
- * THE PAGE THE RELAY SERVES IS AT `https://relay.loombot.ai`, AND THIS RIG STANDS IN FOR IT. Since card
- * `t20261029-011050-96df` the edge requires a CLIENT dial to name a browser origin - `loom-hq/apps/loom-relay/
+ * THE PAGE THE RELAY SERVES IS AT `https://relay.loombot.ai`, AND THIS RIG STANDS IN FOR IT. The edge requires a CLIENT dial to name a browser origin - `loom-hq/apps/loom-relay/
  * origin.ts` holds the list, and the reason a page can be held to it and a script cannot - and Deno's WebSocket
  * client sends no `Origin` of its own. So every client dial below says which page it is, in the same way the rig
  * already says which device it is by minting that device's lease: it is a stand-in, and it declares what it
@@ -97,16 +90,15 @@ const PANEL_ORIGIN = "https://relay.loombot.ai";
 const RELAY_PORT = flagNumber("port", 8789);
 const LOOMBOT_PORT = flagNumber("loombot-port", 7911);
 const KEEP = Deno.args.includes("--keep");
-// The id is the key's AND THE PORT THIS RIG'S LOOMBOT SERVES ON (`LOOMBOT_PORT`, 7911 by default): since
-// 2026-11-10 a server's identity is `H(key, port)`, so a rig that dialled one id while its loombot derived
+// The id is the key's AND THE PORT THIS RIG'S LOOMBOT SERVES ON (`LOOMBOT_PORT`, 7911 by default): a
+// server's identity is `H(key, port)`, so a rig that dialled one id while its loombot derived
 // another would be measuring a refusal it made itself.
 const KEY_BYTES = new Uint8Array(32).fill(7);
 const ID = await deviceIdOfKey(KEY_BYTES, LOOMBOT_PORT);
 const TMP = (Deno.env.get("TMPDIR") ?? "/tmp") + "/loom-peer-devcheck-" + Date.now().toString(36);
 const HOME = TMP + "/home";
 // LOOMBOT'S SCOPE IS THE DIRECTORY IT IS STARTED IN - there is no --scope flag (`loombot/serve.ts`) - and the
-// workdir, not the machine, is the unit that holds a relay identity since 2026-10-18 (card
-// t20261018-201256-0912): `<scope>/.loom/relay.json` and `<scope>/.loom/lease.json`. So the rig starts
+// workdir, not the machine, is the unit that holds a relay identity: `<scope>/.loom/relay.json` and `<scope>/.loom/lease.json`. So the rig starts
 // loombot in a scratch workdir of its own under TMP rather than in THIS checkout, where a section would
 // hijack whatever identity that directory already has. See the block that writes them, below.
 const SCOPE = TMP + "/workdir";
@@ -278,8 +270,8 @@ async function until(what: () => boolean | Promise<boolean>, ms: number): Promis
  *
  * THE WRANGLER TREE GOES FIRST AND AS A TREE (`loom/devserver.ts`): `wrangler dev` is a node supervisor,
  * an esbuild and the workerd that binds, and killing the workerd is not a stop — the supervisor starts
- * another one on the same port, MEASURED 2026-11-08 twice on 8787 — so the port stayed bound while this
- * rig called itself finished. The tree stop ends all of them parents-first, escalates to SIGKILL, and
+ * another one on the same port (measured twice on 8787) — so the port stays bound while the rig calls
+ * itself finished. The tree stop ends all of them parents-first, escalates to SIGKILL, and
  * only answers once the port refuses a connection.
  *
  * The rest of this run's children (loombot, and anything else in `started`) are then killed by the same

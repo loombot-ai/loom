@@ -29,7 +29,7 @@ export interface DeviceSessionOptions {
   /** This machine's device key: the value a paired phone pins. Public by construction. */
   deviceKey: Uint8Array;
   /**
-   * THE PORT THIS SERVER SERVES ON, carried in every hello (2026-11-10, card t20261110-214539-c416). The id a
+   * THE PORT THIS SERVER SERVES ON, carried in every hello. The id a
    * peer pins is a function of `(key, port)`, so the port is what lets a phone verify the key it is greeted
    * with without knowing this machine's port in advance. It is the same number this server's URL names.
    */
