@@ -16,28 +16,26 @@ never touch them). **Only a task or a README turns most of them into a door some
 
 `deno.json` runs these, and the task name IS the documented door:
 
-    check          fmt, lint, check_tree.ts, probes, the gates, then test:changed
+    check          fmt, lint, check_tree.ts, probes, the gates, app_shape.ts, then test:changed
     typecheck      deno run -A tools/check_tree.ts          [--explain | --list]
     test           tools/test_changed.ts        (the DEFAULT: only the tests a change can affect)
     test:all       disk_gate.ts && run_tests.ts (the whole suite)
     test:changed   tools/test_changed.ts        audit:lists   tools/list_audit.ts
     test:range     tools/deno_range.ts           (the newest published 2.x: sections above, `--help`)
-    disk           tools/disk_gate.ts           traces:audit|segments   tools/trace_segments.ts
+    disk           tools/disk_gate.ts           traces:segments   tools/trace_segments.ts
     build          tools/page_build.ts
     package        tools/package.ts             release:r2    tools/release_r2.ts
     smoke, hooks:install
 
 Everything else here is hand-run on purpose, from its own header or its README: `account_e2e.ts`,
-`bedrock_cache_probe.ts`, `fake_store.ts` (imported by `tests/trace_upload_test.ts`), `client_build.ts`
-(imported by `page_build.ts`), and the two below.
+`bedrock_cache_probe.ts`, `client_build.ts` (imported by `page_build.ts`), and the one below.
 
-## The two hand-run files no task or README names
+## The hand-run file no task or README names
 
-    tools/trace_e2e.ts   tools/viewer_page_probe.ts
+    tools/trace_e2e.ts
 
-Only a comment names `trace_e2e.ts` (`shared/settings_view.ts`); nothing names `viewer_page_probe.ts`.
-They are the weakest of the hand-run set: deliberate only by location.
-If you keep one, put a usage line in its header; that is what makes it a rig and not a leftover.
+Only a comment names it (`shared/settings_view.ts`). It is the weakest of the hand-run set: deliberate only by
+location. If you keep it, put a usage line in its header; that is what makes it a rig and not a leftover.
 
 **A census will call these dead, and it is right about reachability and wrong about purpose.** The rule,
 paid for twice (2026-10-05 and again tonight): before deleting a candidate, ask WHO RUNS IT and whether it
@@ -141,8 +139,6 @@ marker for a member that has been reparented, and only answers once the port ref
 
 ## Verified stale tonight (kept as entries, corrected here)
 
-- `hand-run-rigs-are-not-dead-code`'s evidence column: `viewer_page_probe.ts` "cited in docs/release.md" -
-  no file outside `tools/` names it, with or without the `.ts` (2026-10-19).
 - `relay-phone-scroll-jump`: the scroll logic lives in `client/panel.js` and `shared/*.ts`.
 - `packaging-loom-artifacts`: the `TIMINGS` line it says a new test must add does not exist; there is no lane
   table.

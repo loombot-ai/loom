@@ -12,7 +12,7 @@
 // card, which is a decision being made above this one, and writing a second implementation here — with a
 // region, a signature, a retry — would be answering the question that card exists to ask.
 import { dirname, join, relative } from "@std/path";
-import type { Sink } from "../loom/trace_upload.ts";
+import type { Sink } from "../../loom/trace_upload.ts";
 
 /** A store whose objects are FILES under `root`, so that "gone" can be checked by looking. */
 export class FakeStore implements Sink {
