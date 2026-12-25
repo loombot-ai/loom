@@ -12,7 +12,8 @@
 //   deno test -A tests/search_test.ts < /dev/null
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { grepHint, HITS_PER_ROW, makeSearch } from "../loom/search.ts";
+import { DEFAULTS, grepHint, HITS_PER_ENTRY, HITS_PER_ROW, makeSearch } from "../loom/search.ts";
+import { DEFAULT_MAX_INLINE_BYTES } from "../loom/worker/output.ts";
 // `read` is here for ONE assertion — the read-vs-search line comparison below, which has to run the real
 // verb rather than a copy of its rendering.
 import { read } from "../loom/repl/js/fileverbs.ts";
@@ -769,4 +770,106 @@ Deno.test("a phrase that matches nothing as a literal comes back with a hint off
   assertEquals(grepHint("nothing-like-this"), undefined);
   // Punctuation is not part of a word it offers.
   assertStringIncludes(grepHint("retry, backoff")!, '["retry","backoff"]');
+});
+
+// A LIBRARY SEARCH FITS THE PREVIEW BY DEFAULT. The repl shows about DEFAULT_MAX_INLINE_BYTES of a value, half
+// head and half tail, so an agent that returns a result whole sees the top of it. A ranked search returns DEFAULTS.rankedRows rows by default and a
+// scored row carries its first HITS_PER_ENTRY matching lines — the front matter in `lib` is what picks an entry.
+// The fixture is sized like the real rows: a ~280-char description and a dozen matching body lines per entry.
+async function bigLibrary(): Promise<string> {
+  const d = await Deno.realPath(await scratchDir("searchbig-"));
+  const body = (i: number) =>
+    Array.from(
+      { length: 12 + (i % 7) },
+      (_, n) =>
+        `- line ${n}: a stream that stalls mid-turn is not the same as a slow stream, and the stall says why`,
+    ).join("\n");
+  for (let i = 0; i < 40; i++) {
+    const name = `entry-${String(i).padStart(2, "0")}`;
+    await Deno.mkdir(join(d, "lib", name), { recursive: true });
+    await Deno.writeTextFile(
+      join(d, "lib", name, "README.md"),
+      `---\nname: ${name}\ndescription: Read before changing how a ${
+        "stream ".repeat(i % 5 + 1)
+      }is read - what a stall looks like on the wire, the measured gap between the last event and the timeout, the two traps that cost a session to find, and which retry is safe after a partial answer was already shown to the person.\n---\n# ${name}\n${
+        body(i)
+      }\n`,
+    );
+  }
+  // A plain file in the library: not an entry, so not scored, and it keeps HITS_PER_ROW lines.
+  await Deno.writeTextFile(
+    join(d, "lib", "entry-00", "notes.txt"),
+    Array.from({ length: 30 }, (_, n) => `stream note ${n}`).join("\n"),
+  );
+  return d;
+}
+
+Deno.test("a ranked library search fits the repl's preview by default, in the ranking's own order", async () => {
+  const d = await bigLibrary();
+  const q = ["stream", "stall"];
+  const full = await inDir(d, (search) => search(q, { in: "lib", limit: 1000 }));
+  const fullBytes = new TextEncoder().encode(JSON.stringify(full.files.slice(0, 100))).length;
+  assert(
+    fullBytes > DEFAULT_MAX_INLINE_BYTES,
+    `the fixture is big enough to overflow: ${fullBytes} B`,
+  );
+  const r = await inDir(d, (search) => search(q, { in: "lib" }));
+  const bytes = new TextEncoder().encode(JSON.stringify(r)).length;
+  assert(
+    bytes < DEFAULT_MAX_INLINE_BYTES * 0.85,
+    `the default result fits the preview: ${bytes} B`,
+  );
+  assertEquals(
+    r.files.length,
+    DEFAULTS.rankedRows,
+    "a ranked search returns DEFAULTS.rankedRows rows",
+  );
+  assertEquals(r.truncated, true, "and says it cut");
+  assertEquals(
+    r.files.map((f) => f.path).join(" "),
+    full.files.slice(0, DEFAULTS.rankedRows).map((f) => f.path).join(" "),
+    "the rows are the TOP of the ranking, in its order",
+  );
+  for (const f of r.files) {
+    assert(f.score !== undefined && f.lib, `${f.path} is a scored entry row`);
+    assertEquals(f.hits.length, HITS_PER_ENTRY, `${f.path} carries its first HITS_PER_ENTRY lines`);
+    assertEquals(f.hits[0].line, 3, "from the top, the description line included");
+    assert(f.more! > 0, "and `more` counts the rest");
+  }
+  // A raised limit brings more ROWS back; a scored row still carries HITS_PER_ENTRY lines and an unscored file
+  // its HITS_PER_ROW.
+  const notes = full.files.find((f) => f.path.endsWith("notes.txt"))!;
+  assertEquals(notes.score, undefined);
+  assertEquals(notes.hits.length, HITS_PER_ROW);
+  assertEquals(notes.more, 30 - HITS_PER_ROW);
+  assert(
+    full.files.filter((f) => f.score !== undefined).every((f) => f.hits.length === HITS_PER_ENTRY),
+  );
+});
+
+// A CODE SEARCH (no row scored) returns DEFAULTS.rows rows by default, in path order, each with its hit lines;
+// a listing returns DEFAULTS.rows rows too.
+Deno.test("a code search and a listing return DEFAULTS.rows rows by default, every hit line kept", async () => {
+  const d = await Deno.realPath(await scratchDir("searchcode-"));
+  for (let i = 0; i < 30; i++) {
+    await Deno.writeTextFile(
+      join(d, `f${String(i).padStart(2, "0")}.ts`),
+      "const a = needle();\nconst b = 1;\nneedle(a);\nreturn needle;\n",
+    );
+  }
+  const r = await inDir(d, (search) => search("needle"));
+  assertEquals(r.files.length, DEFAULTS.rows, "a code search returns DEFAULTS.rows rows");
+  assertEquals(r.truncated, true);
+  assertEquals(r.files[0].path, "f00.ts", "in path order");
+  assertEquals(
+    r.files[DEFAULTS.rows - 1].path,
+    `f${String(DEFAULTS.rows - 1).padStart(2, "0")}.ts`,
+  );
+  assert(
+    r.files.every((f) => f.score === undefined && f.hits.map((h) => h.line).join() === "1,3,4"),
+  );
+  // A LISTING takes the same default.
+  const l = await inDir(d, (search) => search({}));
+  assertEquals(l.files.length, DEFAULTS.rows, "a listing returns DEFAULTS.rows rows");
+  assertEquals(l.truncated, true);
 });
