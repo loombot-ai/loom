@@ -8,7 +8,7 @@
 //
 //   score   present when the ENTRY ranking scored this file (the field was already optional on entry files);
 //           absent on every file the ranking did not score, which is every ordinary file
-//   hits    the file's first HITS_PER_ROW matching lines, for EVERY file kind — a library entry is a FILE,
+//   hits    the file's first HITS_PER_FILE matching lines, for EVERY file kind — a library entry is a FILE,
 //           so its matching lines are as real as any file's — one hit per LINE however many matches that
 //           line holds, and NEVER filtered: a match on a front-matter line is a SIGNAL (the file is about
 //           that thing), not a duplicate to hide
@@ -45,7 +45,7 @@
 // THE HIT CAP CAME BACK, as a fixed number per FILE and not an option, because the caller's program is not
 // the only reader: the agent reads the VALUE, and the repl shows about 8 KB of it. Measured on 0.3.20: a search of
 // a library entry folder holding a 300-case file returned 400 hit lines and 59 KB, so the agent got a
-// preview and a pointer to a log (the test's 300-case file: 38.7 KB before the cap, 2.9 KB after). HITS_PER_ROW says why it is 20; `more` keeps the count, and the
+// preview and a pointer to a log (the test's 300-case file: 38.7 KB before the cap, 2.9 KB after). HITS_PER_FILE says why it is 20; `more` keeps the count, and the
 // lines themselves are `read`'s, from the line numbers the hits already give.
 //
 // WHAT ELSE STAYS: the TIME bound (`budgetMs`/`stopped`), because it cannot be computed from the result and
@@ -121,11 +121,11 @@ export interface Hit {
  * `lib: null` is what says "not a library entry", so a caller never asks whether a field exists, and there
  * a file appears ONCE: an entry's lines and its front matter come back together.
  */
-export interface Row {
+export interface FileItem {
   path: string;
   /** Present when the entry ranking scored this file; absent on every file it did not score. */
   score?: number;
-  /** The first HITS_PER_ROW matching lines, in line order, one per line — `[]` when no line matched. */
+  /** The first HITS_PER_FILE matching lines, in line order, one per line — `[]` when no line matched. */
   hits: Hit[];
   /** Present when more lines matched than `hits` holds: how many were left out. */
   more?: number;
@@ -141,7 +141,7 @@ export interface Lib {
 }
 interface SearchResult {
   /** THE files: one array, one shape, one order — see the contract at the top of this file. */
-  files: Row[];
+  files: FileItem[];
   /** Something was left out (the file cap, a file's hit cap, or the time budget). Never a silent omission. */
   truncated: boolean;
   stopped?: string;
@@ -159,7 +159,7 @@ export const DEFAULTS = { files: 100, budgetMs: 10_000 };
 // — half of the ~8 KB the repl shows of a value, leaving the other half for the rest of the result. That bound
 // is for the hit lines alone: `context: n` asks for up to 2n more lines per hit, and gets them. And 20
 // lines are enough to see where a file matches and pick a narrower query or a `read` range.
-export const HITS_PER_ROW = 20;
+export const HITS_PER_FILE = 20;
 
 // ── tokens (library ranking and word queries) ─────────────────────────────────
 const STOP = new Set(
@@ -809,7 +809,7 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       res.truncated = cap < listed.length;
       const read: string[] = []; // the files whose front matter was read, for the `stopped` sentence
       res.files = await Promise.all(
-        shown.map(async (p): Promise<Row> => {
+        shown.map(async (p): Promise<FileItem> => {
           const named = ENTRY_FILES.has(basename(p));
           if (named) read.push(p);
           const doc = named
@@ -896,7 +896,7 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       const hitsOf = (x: Found): Hit[] => {
         const list: Hit[] = [];
         let reached = 0;
-        for (const line of x.hits.slice(0, HITS_PER_ROW)) {
+        for (const line of x.hits.slice(0, HITS_PER_FILE)) {
           const to = Math.min(x.lines.length, line + ctx);
           for (let n = Math.max(1, line - ctx); n <= to; n++) {
             if (n <= reached) continue;
@@ -909,10 +909,10 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       // The matching lines NOT in `hits`: past the last line the item returned, so a match that came back as a
       // later hit's `context` neighbour is never also counted as left out.
       const moreOf = (x: Found): number => {
-        const last = Math.min(x.lines.length, x.hits[HITS_PER_ROW - 1] + ctx);
+        const last = Math.min(x.lines.length, x.hits[HITS_PER_FILE - 1] + ctx);
         return x.hits.filter((n) => n > last).length;
       };
-      let rows: Row[] = found
+      let files: FileItem[] = found
         // A FILE HAS TO SAY SOMETHING: a matching line, or a ranking. An entry file that matched no line AND
         // that the ranking did not score has nothing to say and is not returned — without this it would come back
         // with `hits: []` and no score, i.e. every entry in the tree appearing in every search's answer.
@@ -923,13 +923,13 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
             path: shownPath(x.path, dir),
             ...(score === undefined ? {} : { score: Math.round(score * 100) / 100 }),
             hits: hitsOf(x),
-            ...(x.hits.length > HITS_PER_ROW ? { more: moreOf(x) } : {}),
+            ...(x.hits.length > HITS_PER_FILE ? { more: moreOf(x) } : {}),
             lib: x.doc ? libOf(x.doc) : null,
           };
         });
       // ONE ORDER, and a caller can predict it: a file the ranking SCORED comes first (by score, then path), and
       // every other file follows in path order.
-      rows.sort((a, b) => {
+      files.sort((a, b) => {
         if (a.score !== undefined || b.score !== undefined) {
           return (b.score ?? -Infinity) - (a.score ?? -Infinity) || byPath(a.path, b.path);
         }
@@ -940,13 +940,13 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       // would have seen them (scored first, then path order), so a cut cannot hide the best of them,
       // and a caller who needs every file raises `limit` and asks again.
       const cap = opts.limit ?? DEFAULTS.files;
-      if (cap < rows.length) {
-        rows = rows.slice(0, cap);
+      if (cap < files.length) {
+        files = files.slice(0, cap);
         res.truncated = true;
       }
-      res.files = rows;
-      if (rows.some((r) => r.more)) res.truncated = true;
-      if (typeof q === "string" && !rows.length && stop.at === undefined) {
+      res.files = files;
+      if (files.some((r) => r.more)) res.truncated = true;
+      if (typeof q === "string" && !files.length && stop.at === undefined) {
         const hint = grepHint(q);
         if (hint) res.hint = hint;
       }

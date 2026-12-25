@@ -7,12 +7,12 @@
 // THE CONTRACT (2026-10-19, card t20261019-055831-dbf5): EVERY matching file, in PATH order then LINE order (the
 // file-level BM25 and the per-file `defines` marker went with the reordering), a hit's `text` the line AS
 // `read` renders it, and `context` bringing the neighbouring lines back as further hits; one item holds one file's
-// first HITS_PER_ROW matching lines and `more` counts the rest. The ENTRY ranking
+// first HITS_PER_FILE matching lines and `more` counts the rest. The ENTRY ranking
 // stays, because it was measured working and the prompt's first instruction leans on it.
 //   deno test -A tests/search_test.ts < /dev/null
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
-import { grepHint, HITS_PER_ROW, makeSearch } from "../loom/search.ts";
+import { grepHint, HITS_PER_FILE, makeSearch } from "../loom/search.ts";
 // `read` is here for ONE assertion — the read-vs-search line comparison below, which has to run the real
 // verb rather than a copy of its rendering.
 import { read } from "../loom/repl/js/fileverbs.ts";
@@ -716,9 +716,9 @@ Deno.test("one shape: only `lib` and `score` differ between a code file, an entr
 
 // A 300-CASE FILE IN ONE ENTRY: measured on 0.3.20, a search of such an entry folder returned 400 hit lines and
 // 59 KB, past the ~8 KB the repl shows of a value, so the agent saw a preview and a pointer to a log. A file
-// carries its first HITS_PER_ROW matching lines and `more`, the count of the rest — so the file still says
+// carries its first HITS_PER_FILE matching lines and `more`, the count of the rest — so the file still says
 // how many matched — and `truncated` says a cap cut. MUTANT: return every hit and the size bound is red.
-Deno.test("a file with hundreds of matching lines: its first HITS_PER_ROW hits, `more` counting the rest, under 8 KB", async () => {
+Deno.test("a file with hundreds of matching lines: its first HITS_PER_FILE hits, `more` counting the rest, under 8 KB", async () => {
   const d = await Deno.realPath(await scratchDir("searchcases-"));
   const entry = join(d, "lib", "precedents-entry");
   await Deno.mkdir(entry, { recursive: true });
@@ -736,10 +736,10 @@ Deno.test("a file with hundreds of matching lines: its first HITS_PER_ROW hits, 
     ].join("\n"));
   await Deno.writeTextFile(join(entry, "precedents.md"), cases.join("\n"));
   const r = await inDir(d, (search) => search("refund", { in: "lib/precedents-entry" }));
-  const row = r.files.find((f) => f.path.endsWith("precedents.md"))!;
-  assertEquals(row.hits.length, HITS_PER_ROW, "the first HITS_PER_ROW matching lines");
-  assertEquals(row.hits[0].line, 2, "in line order, from the top");
-  assertEquals(row.more, 300 - HITS_PER_ROW, "and the file still says how many matched");
+  const file = r.files.find((f) => f.path.endsWith("precedents.md"))!;
+  assertEquals(file.hits.length, HITS_PER_FILE, "the first HITS_PER_FILE matching lines");
+  assertEquals(file.hits[0].line, 2, "in line order, from the top");
+  assertEquals(file.more, 300 - HITS_PER_FILE, "and the file still says how many matched");
   assertEquals(r.truncated, true, "a cut is never silent");
   const bytes = new TextEncoder().encode(JSON.stringify(r)).length;
   assert(bytes < 8_000, `the result fits the repl's ~8 KB preview: ${bytes} B`);
