@@ -18,7 +18,7 @@ page's behalf, and a Close is never refused on another page's behalf: what is op
 THAT page, and it gates nothing — not another page's action, not yours (`building-a-loom-app/README.md`, the
 page contract, rule 6). What a page typed is in the file already. **The show LANDS**: every page draws it.
 
-**A REFUSAL IS WRITTEN TWICE, because it has two readers** (t20261009-201706-c56d). You read the tool
+**A REFUSAL IS WRITTEN TWICE, because it has two readers**. You read the tool
 result and can run `ls`, call show again, copy a file into the workspace or restart the app with another
 `--root`; the HUMAN reads the page's status line verbatim, and a click on a broken markdown link lands
 there — so "Check the path with `ls` and call show again" would be shown to somebody who cannot. Each

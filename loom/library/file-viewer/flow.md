@@ -14,8 +14,8 @@ Part of the `file-viewer` entry: [README.md](README.md) says what to do and whic
 The menu is the same in both modes: **Back**, **Edit** (it reads **View** while editing), **Download** and
 **Close**; empty header spans take no room.
 
-**THE HEADER IS THE TITLE + THE PATH + ONE MENU BUTTON, AND THE FACTS ARE THE ROW UNDER IT** (card
-t20261020-181818-5573; Xiaohu's reason is visual: FOUR BUTTONS IS TOO MANY, and one menu is simpler to look
+**THE HEADER IS THE TITLE + THE PATH + ONE MENU BUTTON, AND THE FACTS ARE THE ROW UNDER IT**
+(Xiaohu's reason is visual: FOUR BUTTONS IS TOO MANY, and one menu is simpler to look
 at). `#head1` is the first row and takes the whole line (`flex: 1 0 100%`); it holds `#title` (the file's
 NAME, bold), `#path` (the dim path under it, one line cut at the LEFT — `direction: rtl`, the full path in
 its tooltip) and `#actions`, which holds exactly one thing: a native `<details>` whose `<summary>` is the

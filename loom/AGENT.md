@@ -106,7 +106,7 @@ wake the run. The two endings, and only the first is a success:
    so a run that never parks runs until the client stops it.
    That is why a wedged run shows a live repl child in `ps` rather than a stuck teardown.
 
-**And the strings that DESCRIBE this bound are part of it**, which is the whole of t20261019-112542-0602: the
+**And the strings that DESCRIBE this bound are part of it**: the
 `startWorker.shell` and `startWorker.agent` descriptions and `stdinReport` (`repl/js_repl.ts`) and the prompt's
 `startWorker.shell` bullet (`worker/system_prompt.ts`) all said "keeps the run alive until it exits" for three
 days after the grace shipped, so `tests/rollout_surface_test.ts` now asserts the phrase in all four AND that the
@@ -195,7 +195,7 @@ grace is over, because the fast one's answer settles `#answered`. `tests/answere
 - **CONSENT IS THE RUN'S FOLDER, not the agent's.** `Rollout` hands every agent `traceWorkdir: opts.workdir`
   and `AgentWorker.#upload` asks THAT for consent; asked of a sub-agent's own `dir` — a lane checkout, a
   worktree, `loom-hq` — the answer is `no-consent`, which is the ONE outcome `#upload` writes no line for.
-  Measured 2026-11-08 (`t20261109-004755-88af`): a run with 18 sub-agents answered ONE key in the store and
+  Measured 2026-11-08: a run with 18 sub-agents answered ONE key in the store and
   not one of the 18 logs held a `trace upload` line, while the root of the same run (whose `dir` IS the
   workdir) uploaded normally. A lane is a _working_ directory; it is not a scope for the person's consent.
 - **A run can reach a real compaction and upload nothing**: `Rollout`'s default run root is
@@ -236,8 +236,8 @@ afterwards.
   an entry to `search` is one to the listing and to the doctor.
 - **`subEntries(dir)` is the ONE walker** (`library.ts:530`): a folder IS an entry exactly when it holds an
   entry file, and it is ONE ROW however many entry files it holds - the shape the prompt's shipped-entries
-  section, `read(<folder>)` and the public library page's `In this entry` all render, from one function (card
-  `t20261108-222122-10d2`). It reads ONE level: an entry nested inside a folder of its own is invisible in
+  section, `read(<folder>)` and the public library page's `In this entry` all render, from one function.
+  It reads ONE level: an entry nested inside a folder of its own is invisible in
   every prompt and readable only by somebody who already knew its path - entry folders go directly in the root.
 - **Two roots and no third**: the SYSTEM ROOT (read-only) and the USER ROOT (`--library`, default
   `~/.loom/library`, the PERSONAL ROOT). The prompt line naming the system root - "THE SYSTEM LIBRARY: loom's own tree; its
@@ -358,7 +358,7 @@ afterwards.
   checkout). What it decides is the RELEASE's dev control and `/apis/close` (`loombot/serve.ts`), and
   NOTHING about the prompt: a checkout and a bundle build the same system prompt (pinned in `tests/rollout_surface_test.ts`). The
   `BUNDLED` default exists because without it a bundle with no `LOOM_PROD` reads as a checkout: a published
-  0.3.2 served the DEV page, TERMINATE LOOMBOT and all (card t20261029-013212-1c76).
+  0.3.2 served the DEV page, TERMINATE LOOMBOT and all.
 - **A message a person sees has a shape** (Xiaohu's rule): name the ACCEPTED form in one line, two or three
   real examples, STOP - no "used to be", no re-education, and a retired spelling only as the sentence's
   SUBJECT. `notATypeMessage`/`unknownNameMessage`/`noProviderMessage` live in `providers/config.ts`, the
@@ -369,8 +369,8 @@ afterwards.
 ## Compaction
 
 - The first message after a compaction is ONE template literal in `loom/compact.ts`
-  `summaryMessage(text, archivePath)`, and its ORDER is part of it (Xiaohu, 2026-11-08, card
-  t20261108-011917-9397): `[loom] Summary of what happened:` + the summary, and the pointer
+  `summaryMessage(text, archivePath)`, and its ORDER is part of it (Xiaohu, 2026-11-08):
+  `[loom] Summary of what happened:` + the summary, and the pointer
   (`The full text is in <archive> — read any of it with code if you need a detail this summary omits
   (read() opens it by this name once it is kept gzipped, as .gz beside it).`)
   as the LAST line. The summary first because a reader reads what happened and only then wants the

@@ -305,7 +305,7 @@ export function writeName(conversationFile: string, n: SessionName): void {
 /**
  * THE ROW, ON DISK: `row.json` beside `conversation.jsonl`, carrying the facts a LIST is made of.
  *
- * WHY IT EXISTS (card t20261109-144538-1c13, measured 2026-11-09): DERIVING a list row by parsing
+ * WHY IT EXISTS (measured 2026-11-09): DERIVING a list row by parsing
  * the conversation — every line of every session, for a name, a turn count and the latest request — made
  * one `listSessions` cost 34 ms over 14 sessions, and every listing paid it
  * again: a start-up with 200 sessions pays for 200 conversations before a row is drawn. **A closed
@@ -723,7 +723,7 @@ export function listSessions(workdir: string): SessionInfo[] {
       stamp = { bytes: st.size, mtimeMs: at };
     } catch { /* vanished between readDir and stat */ }
     // THE ROW, WHEN IT IS STILL ABOUT THIS FILE — and then not one line of the conversation is read.
-    // This is the owner's point (card t20261109-144538-1c13): a CLOSED session does not change, so its
+    // This is the owner's point: a CLOSED session does not change, so its
     // row is derived once and read from then on. The unconverted label is applied HERE, in the one place
     // that turns a stored row into a line; the row keeps the raw `lastRequest` text and the flag beside it.
     const kept = stamp ? freshRow(path, stamp) : undefined;

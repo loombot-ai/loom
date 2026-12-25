@@ -123,7 +123,7 @@ const num = (v: string | undefined) => v === undefined ? undefined : Number(v);
  *     dev/release answer, decided by the SHAPE of the thing that is running rather than by a variable
  *     somebody has to remember to export.
  *
- *     **THE BUG THIS RULE REPLACES** (card t20261029-013212-1c76, measured 2026-10-29 on the PUBLISHED
+ *     **THE BUG THIS RULE REPLACES** (measured 2026-10-29 on the PUBLISHED
  *     0.3.2 installed from `downloads.loombot.dev`): with no third rule, an installed loombot read as "no
  *     decision" and served the DEV page — TERMINATE LOOMBOT, its `/apis/close` route and all. The session
  *     script it served was 116,480 bytes carrying the control, while the 114,862-byte release half sat

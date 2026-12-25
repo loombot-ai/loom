@@ -45,7 +45,7 @@
  *
  * The app lives exactly as long as this process, and three things end it: `stopWorker("board")` on the
  * agent's side, a rule's own `close` answering the AGENT's `send`, or the session ending. The page's
- * Close button does NOT (this entry starts the app durable, card t20261025-061114-f6b7): it detaches
+ * Close button does NOT (this entry starts the app durable): it detaches
  * that page — the page is told — and the server stays registered for the next open of the tab.
  *
  * Start it BY HAND and there is no loombot to register with, so app_mcp.ts prints its usage line and
@@ -57,7 +57,7 @@ const defaults: string[] = [];
 if (!has("dir")) defaults.push("--dir", HERE + "assets");
 if (!has("app")) defaults.push("--app", "board");
 if (!has("rules")) defaults.push("--rules", HERE + "rules.ts");
-// **A FIXTURE, NOT A SESSION TOY** (card t20261025-061114-f6b7): the board's records are on disk and
+// **A FIXTURE, NOT A SESSION TOY**: the board's records are on disk and
 // outlive every page and every loombot life, so a page's Close DETACHES that page and ends nothing —
 // the server stays registered, the tab stays in the strip, and the next open needs nobody. See the
 // close-semantics section in `app_mcp.ts`'s header; the agent's own close still ends it.

@@ -19,8 +19,8 @@ body {
 /* A size container, for the narrow-header rule below: the panel is a slice of the window. */
 header {
   container-type: inline-size;
-  /* **THE HEADER IS A STACKING CONTEXT, AND THE MENU'S PANEL DEPENDS ON BEING ONE** (card
-     t20261105-225359-8b14, the owner's phone, 2026-11-08: `下拉菜单还是被盖住了` - the menu opening OVER a
+  /* **THE HEADER IS A STACKING CONTEXT, AND THE MENU'S PANEL DEPENDS ON BEING ONE**
+     (the owner's phone, 2026-11-08: `下拉菜单还是被盖住了` - the menu opening OVER a
      .ts file was COVERED by the code column, with `Back` half-visible under its text).
      MEASURED in real Chrome at 390x844 and 1280x800 with render.ts on show: EVERY row of the open panel
      failed `document.elementFromPoint` at its own centre - the hit was a `div.cm-line` - because
@@ -154,8 +154,8 @@ header > span:empty,
 /* WHY THE EDIT ITEM IS DISABLED, and it is ALWAYS here when there is a reason: too big, not UTF-8, or
    shown `readonly` by the agent. It used NOT to say the read-only case ("no Edit button says that",
    2026-10-01) -- but the button is inside a CLOSED menu now, where nothing is visible, so the absence of
-   an item cannot be the sentence any more and this line carries it instead (card
-   t20261020-181818-5573, and `draw` in app.js no longer drops it for a readonly show). */
+   an item cannot be the sentence any more and this line carries it instead
+   (and `draw` in app.js no longer drops it for a readonly show). */
 #noedit {
   color: var(--dim);
   font-size: 12px;
@@ -188,8 +188,8 @@ header button:hover {
 #notice.on {
   display: block;
 }
-/* THE CRUMB IS THE HEADER'S SECOND ROW (cards t20261027-025619-fb7e and t20261028-002834-882a, and
-   2026-10-29): the chain from the app's --root down — folder NAMES, root first — for a file AND for a
+/* THE CRUMB IS THE HEADER'S SECOND ROW: the chain from the app's --root down — folder NAMES, root first — for a
+   file AND for a
    listing, whose own head need not say where it is because this does. The header is two rows — the
    title, then this.
    Every segment is a control but the one naming where the person already is (app.js `drawCrumb`), which
@@ -314,8 +314,8 @@ body.cm main {
    and it is spent here rather than the number written again -- this page already links /theme.css.
    NOT the whole page: this is the entry a person TYPES into, which is what the iOS rule is about. The
    READING body beside it (.md) is text to read, and since 2026-10-09 it spends the same --type-body --
-   until then it carried its own 15px (tests/app_reading_size_test.ts holds that; card
-   t20261009-222533-ac85). */
+   until then it carried its own 15px (tests/app_reading_size_test.ts holds that).
+   */
 #editor {
   display: none;
   height: 100%;
@@ -357,9 +357,8 @@ body.pdf main {
    phone" (loombot/web.ts). It reads 900px because that is the shell's lane, not a column of this
    page's own -- see the note on `.md` below.
 
-   THE READING BODY IS var(--type-body): THE SAME TIER AS THE SHELL'S OWN CONVERSATION TEXT (2026-10-09,
-   card t20261009-222533-ac85). This rule used to name a size of its own -- 15px -- and it was the one
-   place on this page that did. The text you READ here sits beside the shell's conversation, which
+   THE READING BODY IS var(--type-body): THE SAME TIER AS THE SHELL'S OWN CONVERSATION TEXT, not a size
+   of its own. The text you READ here sits beside the shell's conversation, which
    loombot/web_shell_css.ts sizes with  body { font-size: var(--type-body) }  (16px, loombot/theme.ts, the
    audited tier for what you read and TYPE) -- so the prose was 1px under the conversation it is read
    next to. Xiaohu asked which of the two was right; the shell's is, and the size is now spent as the
@@ -452,7 +451,7 @@ body.pdf main {
   border-left: 3px solid var(--line);
   color: var(--dim);
 }
-/* THE SCROLL CONTAINER IS NOT HERE EITHER (card t20261108-043648-5961): the shared renderer puts every
+/* THE SCROLL CONTAINER IS NOT HERE EITHER: the shared renderer puts every
    table in a .tablewrap, and that class's scrollbar comes from shared/theme.ts, served to this document
    at /theme.css -- one statement for every panel document. What stays here is the table's own look. */
 .md table {

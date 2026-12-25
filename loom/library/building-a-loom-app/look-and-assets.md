@@ -13,8 +13,8 @@ stale `app.js` across a publish is the page-and-server drift registration exists
 
 **The version is what an open page is reloaded BY, and so it is the BYTES' number.** The panel reloads a
 frame whose app's version moved (`client/conversation.js`), which is right for new bytes and wrong for
-anything else — so a re-registration of the same files keeps the version it had (2026-10-25, card
-t20261025-051703-9964). An MCP server is restarted by things that never touched a file, and before that rule
+anything else — so a re-registration of the same files keeps the version it had.
+An MCP server is restarted by things that never touched a file, and before that rule
 every such restart threw away what every open page of that app was showing.
 
 **Types come from the extension, case-insensitively**: html, js/mjs, css, json/map, webmanifest, txt, md, csv,

@@ -11,7 +11,7 @@
 //   description: ends with a quote: say "hi"            <- not YAML at all
 //     --doctor ate the trailing quote and TRUNCATED the value — and that value fed its TF-IDF summary
 //     `search` kept it. Two answers to one question and no test compared them, which is why it did not
-//     go red; `tests/front_matter_read_test.ts` is that comparison now. Card t20261009-204752-d54d.
+//     go red; `tests/front_matter_read_test.ts` is that comparison now.
 //
 // WHAT IS LEFT OF OUR OWN CODE IS THE PART THAT IS NOT YAML: finding the block (a file whose FIRST line
 // is `---`), and putting a parsed node back as the ONE LINE a listing has room for. Everything about

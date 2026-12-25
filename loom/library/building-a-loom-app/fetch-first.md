@@ -12,7 +12,7 @@ WHY IT IS THIS AND NOT A SOCKET, in one paragraph: a published app is served thr
 edge, whose scope covers `/d/<device>/a/<session>/app/<name>/` — so its HTML, its CSS, its `app.js` and its
 DATA are one mechanism. Before this, the bytes had four carriages and the app's SOCKET had none: a socket
 through the edge got a `101` naming a subprotocol the page never offered, and then 99 bytes it could not
-answer (card `t20261024-000321-5391`, measured). An app that opens no socket cannot have that bug.
+answer (measured). An app that opens no socket cannot have that bug.
 
 ### The one call
 

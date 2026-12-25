@@ -2,7 +2,7 @@
 
 Part of the `building-a-loom-app` entry: [README.md](README.md) says what to do and which file holds what. Moved here verbatim from it.
 
-**8. THE LAST READ OUTLIVES THE DOCUMENT** (card t20261025-051703-9964, reported from a phone). Your page is
+**8. THE LAST READ OUTLIVES THE DOCUMENT** (reported from a phone). Your page is
 reloaded by something that is not a person finishing with it: the panel reloads an open frame when the app's
 version moves (`client/conversation.js` `drawTabs`), and a restart of your MCP re-registers — so the reload
 lands while somebody is reading. A page whose only copy of its data is a variable draws an EMPTY screen and

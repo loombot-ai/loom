@@ -2,7 +2,7 @@
 
 Part of the `task-board` entry: [README.md](README.md) says what to do and which file holds what. Moved here verbatim from it.
 
-**THE PAGE HAS NO SOCKET, AND BOTH OF THOSE REACH IT AS A RE-READ** (card t20261024-022904-fb60).
+**THE PAGE HAS NO SOCKET, AND BOTH OF THOSE REACH IT AS A RE-READ**.
 The page asks its own app one question at a time — `POST __event` under its own address — and the answer is
 the frame it draws. So `select` is not a frame the page receives: the tool folds it into STATE
 (`remember` — the same fold a page's own `showing` takes), loombot tells the panel the app said something, the
@@ -17,13 +17,13 @@ Every `board` frame carries `showing` beside the ROWS, which is the whole of how
 LATE, reloads, or is swapped back into the panel opens the same task rather than the list. A selection that
 is not on the board is not remembered: the id is checked against `board/` when the app is told, from either
 side. `state()` answers the other half of "has anyone been looking" too — `watching` is `true` once a page
-has spoken to the app and `null` before that, and there is no `false` (card t20261024-022904-fb60: a page
+has spoken to the app and `null` before that, and there is no `false` (a page
 is a request, loombot counts no pages, and the close that used to say the last one left went with the page's
 socket). `live` is the different fact: it is about the socket to loombot, and that stays up while nobody is
 watching.
 
-**A CLICK IN ONE PAGE DOES NOT MOVE ANOTHER PAGE**, and that is a decision rather than an omission (card
-t20261009-193432-d5f1; the `showing` event above answers with no action for exactly this reason). It is
+**A CLICK IN ONE PAGE DOES NOT MOVE ANOTHER PAGE**, and that is a decision rather than an omission
+(the `showing` event above answers with no action for exactly this reason). It is
 also not a move a rule HAS: a rule's frames are ANSWERS to the request that produced them — each carries
 that request's `reply` id and reaches the page that asked — so the only frame every open page answers is a
 PUSH, which is the agent's `select`/`refresh` and never a rule's reply. (The two kinds of frame are stated

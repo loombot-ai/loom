@@ -13,7 +13,7 @@
  *
  *     registration with loombot         `POST /app/register` — what it wants, and what re-registering means
  *     the one socket, and `?player`   the credential registration handed back; a wrong one is a plain 401
- *     the page's credential           GONE WITH THE PAGE'S SOCKET (card t20261024-022904-fb60): a page is
+ *     the page's credential           GONE WITH THE PAGE'S SOCKET: a page is
  *                                     one `POST __event` on its session cookie. THE PAGE CONTRACT below.
  *     clean close vs abnormal         a 1000 gets a straight redial (nothing failed); anything else = the ladder
  *     whether anyone is LOOKING       a page's request says yes, and NOTHING ever says no — `watching()`,
@@ -21,13 +21,13 @@
 
  *     the retry / backoff ladder      three dials — they ride out a socket that died under a loombot that
  *                                     is STILL THERE — then the app CLOSES WITH LOOMBOT: one log line,
- *                                     one `app/closed`, exit(0). Xiaohu's ruling (card
- *                                     t20261027-030142-88f8) reverses f6b7's re-registration ladder:
+ *                                     one `app/closed`, exit(0). Xiaohu's ruling
+ *                                     reverses f6b7's re-registration ladder:
  *                                     a restart takes the registration and the tab with it, so a
  *                                     process that outlived one kept a page on a strip nobody could see
 
  *     a page's Close                  the caller answers it, and SINCE 2026-10-27 IT ENDS THE APP under
- *                                     every kind (card t20261027-025619-fb7e): `durable` says what an
+ *                                     every kind: `durable` says what an
  *                                     app's records do, never whether its page may close it
 
  *     the run-dir log                 one sink, and the only place the layout is spelled
@@ -48,8 +48,8 @@
  *
  * ## THE PAGE CONTRACT — how an app's page talks to this channel, which is NOT over this socket
  *
- * Above is the SERVER half: registration, `?player`, the retry ladder. The page's half is one `fetch` now
- * (card `t20261024-022904-fb60`): `POST __event` under the page's own address, answered by the frame the
+ * Above is the SERVER half: registration, `?player`, the retry ladder. The page's half is one `fetch` now:
+ * `POST __event` under the page's own address, answered by the frame the
  * page draws, and `loom/app-changed` as the page's cue to read again. A page has NO SOCKET and no token
  * spliced into its bytes. `loombot/routes.ts` `appPageSnippet` injects ONE line, for the two jobs a page
  * cannot do for itself (the panel dismiss, and `loom/app-changed` as a document event).
@@ -280,7 +280,7 @@ export function closedText(f: ClosedFacts): string {
 /**
  * THREE, not for ever: a process dialling a loombot that is not answering is precisely the thing that outlives
  * interest in the app. When they run out, the app CLOSES WITH LOOMBOT (`bridgeGone` below) — Xiaohu's
- * ruling, 2026-10-27 (card t20261027-030142-88f8): a loombot restart takes the MCP and the app with it.
+ * ruling, 2026-10-27: a loombot restart takes the MCP and the app with it.
  *
  * **WHAT THREE DIALS CAN AND CANNOT DO, because "should they be longer?" is the obvious next question
  * (2026-10-10).** They ride out a socket that died under a loombot that is STILL THERE — an abnormal drop of
@@ -298,7 +298,7 @@ export const MAX_RETRIES = 3;
  */
 export const HANDSHAKE_MS = 5_000;
 /**
- * **HOW LONG AN ENDING WAITS FOR ITS UNREGISTER POST** (card t20261026-194612-b639).
+ * **HOW LONG AN ENDING WAITS FOR ITS UNREGISTER POST**.
  *
  * The order of a stop is the whole of this constant: the POST has to LAND before `Deno.exit`, or loombot
  * keeps a registration whose server is gone and the app's name is held by a corpse until loombot restarts,
@@ -376,7 +376,7 @@ export interface Channel {
   live(): boolean;
   /**
    * HAS A BROWSER EVER SPOKEN TO THIS APP? `undefined` until one has, then TRUE — and FALSE is not one of
-   * the answers (card t20261024-022904-fb60). A page is a request and loombot keeps no count of them; the type says
+   * the answers. A page is a request and loombot keeps no count of them; the type says
    * `true | undefined` so an assignment that says otherwise cannot compile.
    *
    * `live()` cannot answer this one, and the two facts are different: the socket to loombot stays up (and
@@ -444,7 +444,7 @@ export interface Channel {
    * stop. It does NOT exit the process — the caller has its own tail to flush (state, in `app_mcp`'s case)
    * and owns the exit. Two signals arriving together get ONE farewell and the same promise.
    *
-   * **AND IT UNREGISTERS** (card t20261026-194612-b639), bounded by `UNREGISTER_GIVE_UP_MS`, as the last
+   * **AND IT UNREGISTERS**, bounded by `UNREGISTER_GIVE_UP_MS`, as the last
    * thing it does. That is the fix for the ghost registration: `app_mcp`'s SIGTERM path and its
    * stdin-closed path both end HERE and nowhere else, so neither exits without telling loombot. The registration is loombot's memory of the
    * app, and the process that would have corrected it is the one going away.
@@ -583,7 +583,7 @@ export function channel(init: ChannelInit): Channel {
   }
 
   /**
-   * **THE APP'S STATE VERSION: ONE NUMBER FOR THE WHOLE APP** (card t20261024-061052-2740).
+   * **THE APP'S STATE VERSION: ONE NUMBER FOR THE WHOLE APP**.
    *
    * Every frame carries it, and a page keeps the one its last ANSWER carried. A change that is not newer
    * than that is one the page has already handled — which is what makes an edit cost one request instead
@@ -612,7 +612,7 @@ export function channel(init: ChannelInit): Channel {
   }
 
   /**
-   * **THE FRAME BEING WRITTEN NAMES THE PARTS OF THE APP'S STATE IT CHANGED** (card t20261024-061052-2740).
+   * **THE FRAME BEING WRITTEN NAMES THE PARTS OF THE APP'S STATE IT CHANGED**.
    *
    * `ch.named("list")` then whatever `toBrowsers` call follows carries `parts: ["list"]`, and a `POST`
    * whose handler names them and writes no frame at all gets them on the `ack` — which is how the board's
@@ -675,8 +675,8 @@ export function channel(init: ChannelInit): Channel {
       // for an event the app had taken perfectly. `ack` says "taken, and nothing to add", and a page draws
       // nothing for it.
       if (asked !== null && !answeredThisFrame && ws && ws.readyState === WebSocket.OPEN) {
-        // AND IT CARRIES THE NAMES LIKE EVERY OTHER FRAME A PAGE GETS (`toBrowsers`, card
-        // t20261024-061052-2740). An `ack` is the answer to an event that states something without saying
+        // AND IT CARRIES THE NAMES LIKE EVERY OTHER FRAME A PAGE GETS (`toBrowsers`).
+        // An `ack` is the answer to an event that states something without saying
         // anything — a board's `showing` is exactly that — so an app that names its parts would otherwise
         // have to invent a frame just to carry them.
         ws.send(JSON.stringify({ action: "ack", data: {}, rev, ...namedInFrame(), reply: asked }));
@@ -828,7 +828,7 @@ export function channel(init: ChannelInit): Channel {
     if (attempt >= maxRetries) {
       // THE LADDER RAN OUT, and a dial that cannot open on a channel whose credential was valid at
       // registration is the signature of a loombot that is gone — replaced under this process, or down.
-      // Xiaohu's ruling (card t20261027-030142-88f8) is that the app closes with it rather than trying
+      // Xiaohu's ruling is that the app closes with it rather than trying
       // to come back: the registration it would need died with the restart, and an app that
       // re-registered anyway would be a page on a strip nobody can see.
       void bridgeGone(why);
@@ -841,7 +841,7 @@ export function channel(init: ChannelInit): Channel {
 
   /**
    * THE END OF THE LADDER, AND OF THE PROCESS: loombot is gone, and this app closes with it (Xiaohu's
-   * ruling, card t20261027-030142-88f8): a registration lives in loombot's memory
+   * ruling): a registration lives in loombot's memory
    * and nowhere else (`loombot/registered.ts`), so a restart takes the registration and the tab with it,
    * and a process that outlived one would re-mount a page on a strip nobody can see — 'loombot restarts
    * and the MCP is gone with it, the app disappears'.
@@ -873,7 +873,7 @@ export function channel(init: ChannelInit): Channel {
       log("shutting down:", why);
       const sock = ws;
       if (sock && sock.readyState === WebSocket.OPEN) {
-        // **AN APP ENDING IS A CHANGE, AND THE LAST ONE** (card t20261024-061052-2740). The farewell moves
+        // **AN APP ENDING IS A CHANGE, AND THE LAST ONE**. The farewell moves
         // the number and names a part no page knows (`app`), and an unknown name means "read what you
         // draw" — so every page looks once more and finds its app gone (a page that ignored it would keep
         // looking alive and answering nobody, which is the one thing a version must never cause).
@@ -901,7 +901,7 @@ export function channel(init: ChannelInit): Channel {
         sock.close(1000, "player unmounted");
         await gone;
       }
-      // **THE REGISTRY IS TOLD, AND THE POST IS AWAITED** (card t20261026-194612-b639). A stop that only
+      // **THE REGISTRY IS TOLD, AND THE POST IS AWAITED**. A stop that only
       // told the PAGE leaves loombot holding the registration, because the process is about to end and
       // nothing else will ever say this app is gone: the harness may not have a record of it (it arrived
       // from a server somebody started), and a name held by a corpse is an app that can never be started
@@ -963,7 +963,7 @@ export function channel(init: ChannelInit): Channel {
       await tail();
       // THE UNREGISTER IS `unmount`'S NOW, not a second POST here: it is one ending, and the callers that
       // do not come through this function — a SIGTERM, stdin closing (`app_mcp.ts` `shutdown`) — need it
-      // just as much (card t20261026-194612-b639).
+      // just as much.
       await unmount(reason);
       await tail();
       if (opts.flush) await opts.flush();

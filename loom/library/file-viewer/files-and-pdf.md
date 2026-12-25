@@ -63,8 +63,8 @@ FRAMED it shows one dim line saying a PDF may not render here, with this page's 
 That line is **text and not a link**: the same sandbox grants no `allow-popups`, so a `target=_blank`
 click from inside the frame is blocked (measured with a real trusted click; Chrome logs the refusal and
 opens nothing). The URL is the one `show` already hands back to the agent, and it is drawn as SELECTABLE
-TEXT there. There is no longer any control that opens it: the panel's ↗ item went on 2026-10-24 (card
-t20261024-open-in-tab), so copying the URL and opening it by hand is what a reader has.
+TEXT there. There is no longer any control that opens it: the panel's ↗ item went on 2026-10-24,
+so copying the URL and opening it by hand is what a reader has.
 
 Relaxing the sandbox for app frames, or giving an app a capability that relaxes its own frame, would make
 Chrome render it in the panel. Both are policy decisions about every app and neither is this app's to

@@ -41,8 +41,8 @@
   <body>
     <header>
       <!--
-        THE HEADER IS THE TITLE + THE PATH + ONE MENU BUTTON, and the status sits on the row under it (card
-        t20261020-181818-5573). FOUR BUTTONS WERE TOO MANY: they are one menu now, and the look of its panel
+        THE HEADER IS THE TITLE + THE PATH + ONE MENU BUTTON, and the status sits on the row under it.
+        FOUR BUTTONS WERE TOO MANY: they are one menu now, and the look of its panel
         is shared/theme.ts's `.loom-menu` rather than a fifth copy of a button face — the same discipline
         `.loom-icons` already has. The disclosure is NATIVE (`<details>`/`<summary>`): this page writes no
         menu logic, and the only thing that opens or closes it is the browser.
@@ -63,7 +63,7 @@
                  them is here ALWAYS and is DISABLED when it cannot act, because inside a closed menu the
                  absence of an item cannot be the sentence it used to be. -->
             <div class="loom-menu-panel" role="menu">
-              <!-- BACK AND DOWNLOAD ARE THE CARD'S TWO ROWS (card t20261028-002834-882a) and they follow
+              <!-- BACK AND DOWNLOAD ARE TWO ROWS and they follow
                    this panel's one rule: PRESENT ALWAYS, DISABLED when they cannot act. Download is what
                    "offered when the current frame is downloadable" means here — the absence of a row
                    inside a closed menu cannot be the sentence, so the row is there and dim, and the

@@ -299,7 +299,7 @@ export function event(name: string, data: Rec, g: Game): Handled | null {
     // THE QUIT BUTTON, and it is one line: `close` ends the app with no server code — the agent is told
     // (`notifications/app/closed`, by "user"), the tab leaves the strip, the process exits. No state
     // change and no confirmation: the position is already on disk, so quitting loses nothing a restart
-    // does not bring back. THE EXAMPLE IS DELIBERATELY NOT DURABLE (card t20261025-061114-f6b7): the
+    // does not bring back. THE EXAMPLE IS DELIBERATELY NOT DURABLE: the
     // tab IS the app — a game is a session toy, so the Quit ends it, where the durable board's Close
     // would only detach the page.
     case "quit":

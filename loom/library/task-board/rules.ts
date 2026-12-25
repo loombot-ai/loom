@@ -42,15 +42,14 @@
  * moves — no fold, no frame, no parts broadcast, no notification; a board that cannot be re-read is
  * `refresh`'s error, and the pages keep the read they have. The generic `send` stays on the surface and
  * is not the board's door (`action()` below is what it finds): its answer is written before anyone asks
- * what the fold did, which is the two-audience lie an error result replaces (card t20261024-183002-8072,
- * audit 097b).
+ * what the fold did, which is the two-audience lie an error result replaces.
  *
  * ## A second page is a second READER, not a stale copy of the first
  *
  * A RULE'S FRAME IS AN ANSWER, AND AN ANSWER HAS ONE READER — `event()`'s own comment states the rule
  * once, so it is not restated here. What is worth having here is the DECISION behind `showing` answering
- * with no action: the human's own click is the one thing that must not move anyone (t20261009-193432-d5f1;
- * the argument in full is in README.md). The panel shows one app at a time, so a second page is a page
+ * with no action: the human's own click is the one thing that must not move anyone (the
+ * argument in full is in README.md). The panel shows one app at a time, so a second page is a page
  * somebody opened ON PURPOSE elsewhere (another device); moving one of them mid-read is an interruption
  * with no way back, while NOT moving it costs a disagreement that heals — `showing` is what the app
  * REMEMBERS, not a census of what each page draws. So `event("showing")` folds the state and returns NO
@@ -80,7 +79,7 @@ const BOARD = flag("board") ?? "board";
  * ONE READ OF THE LIST, as the page gets it: a ROW per record — never the record — and where and when it was
  * read.
  *
- * **THE BODY IS NOT IN HERE, AND THAT IS THIS FRAME'S WHOLE SHAPE** (card t20261024-052218-0bb3). Measured
+ * **THE BODY IS NOT IN HERE, AND THAT IS THIS FRAME'S WHOLE SHAPE**. Measured
  * on a 259-card board before the split: this frame was 1,977,123 bytes, and 1,854,085 of them — 93.8% — were
  * card text nobody had opened. Every re-read sent all of it, and a click did not ask for a row: the page drew
  * the detail from the frame it already had, so the list had to carry the corpus.
@@ -96,7 +95,7 @@ export interface Frame {
   /**
    * THE FILES THIS READ COULD NOT READ, one `{ path, state, reason }` each — and it is the reason the
    * page still draws the rows it HAS: until `readBoard` reported instead of throwing, one file with no
-   * front matter block failed the whole board (t20260710-000000-0720). Sent with the rows so the page
+   * front matter block failed the whole board. Sent with the rows so the page
    * says them, and never a substitute for them.
    */
   broken: Broken[];
@@ -111,7 +110,7 @@ export interface Frame {
   /**
    * Set when the board could not be read AT ALL — a directory that is not one, a folder nothing may read.
    * ONE corrupt record is `broken` above and not this: it used to be, and one stray file then emptied a
-   * page somebody was reading (t20260710-000000-0720).
+   * page somebody was reading.
    */
   error?: string;
 }
@@ -125,7 +124,7 @@ export interface Frame {
  * answered by the server with a sentence about app code being broken, which tells the reader nothing.
  * And it is not a decision either — there is nobody to ask.
  *
- * ONE RECORD IS NOT THE BOARD (t20260710-000000-0720): a file that cannot be read is named in `broken`
+ * ONE RECORD IS NOT THE BOARD: a file that cannot be read is named in `broken`
  * beside the rows that DID read, because a page that emptied itself over one stray file was the worse
  * half of that failure. `error` is left for a read that produced nothing at all.
  */
@@ -182,7 +181,7 @@ export function rowsOf(records: unknown[]): Rec[] {
 /**
  * DOES THIS RECORD MATCH A QUERY — over its ID, its TITLE and its BODY (why + acceptance criteria).
  *
- * **IT LIVES HERE, IN THE SERVER, AND THAT IS THE POINT** (t20261024-052218-0bb3). The page holds rows, so
+ * **IT LIVES HERE, IN THE SERVER, AND THAT IS THE POINT**. The page holds rows, so
  * a page that matched could only match a title — and the filter over the BODY is the thing that is not free
  * in this change, so it moved to the side of the wire the body is on. The app reads the records (through
  * `tasks.ts`, one parser) and answers the query with the IDS that match; the page draws those rows. That is
@@ -339,8 +338,7 @@ export interface BoardState {
 export const initial: BoardState = { showing: null };
 
 /**
- * **THIS APP'S PARTS, AND THE WHOLE OF THE ANSWER TO "DOES A STATUS CHANGE MOVE THE CARD?"**
- * (card t20261024-061052-2740).
+ * **THIS APP'S PARTS, AND THE WHOLE OF THE ANSWER TO "DOES A STATUS CHANGE MOVE THE CARD?"**.
  *
  *     list    the records — every task and its state. Written by the AGENT (`tasks.ts`), so the app
  *             learns of a write only when it is told: `workers.board.refresh()`, which moves this and
@@ -439,7 +437,7 @@ export function remember(id: unknown, state: BoardState, dir: string = BOARD): B
  *
  * `showing` is the human's own choice coming back — they opened a task, or went back to the list — and it
  * is why `state()` can be asked "which task is open in the page?" at any moment. It answers with NO
- * action, and THAT IS THE DECISION (t20261009-193432-d5f1, argued in README.md): a click is that reader's,
+ * action, and THAT IS THE DECISION (argued in README.md): a click is that reader's,
  * and moving a second tab — or another device — to the task this one clicked is an interruption with no
  * way back. Adding `actions` here would not even buy it: the frame would carry the clicking page's own
  * `reply`, so it would reach that page, which has already moved, and nobody else. So this branch names
@@ -484,7 +482,7 @@ export function event(name: string, data: Rec = {}, state: BoardState = initial)
   }
   if (name === "close") {
     // THE HUMAN'S Close, drawn by the page. What it ENDS is this server's call, not the rules': with
-    // `--durable` (this entry's default, card t20261025-061114-f6b7) the page detaches and the app
+    // `--durable` (this entry's default) the page detaches and the app
     // stays registered — the tab stays in the strip and the next open needs nobody. Without it the app
     // ends: the agent is told (`notifications/app/closed`, `by: "user"`), the tab leaves the strip and
     // the process exits. Either way the board is on disk, so nothing is lost.
@@ -533,7 +531,7 @@ export function action(name: string, data: Rec = {}, state: BoardState = initial
     // (`tasks.ts`), so the app cannot see a status change — it is told one happened. `shown` is
     // deliberately NOT in this list, and that is the whole answer to "does a status change force a page
     // to switch what it shows": the pointer is its own part, so a page with a card open is not even sent
-    // looking, and the card its reader is reading stays where it is (card t20261024-061052-2740).
+    // looking, and the card its reader is reading stays where it is.
     return {
       actions: [{ action: "board", data: boardFrame(BOARD, state.showing) }],
       parts: [LIST],
@@ -546,7 +544,7 @@ export function action(name: string, data: Rec = {}, state: BoardState = initial
   return { state: next, parts: next === state ? [] : [SHOWN, CARD] };
 }
 
-// ── the agent's door: the app's OWN tools (1aeb; card t20261024-183002-8072, audit 097b) ─────────────
+// ── the agent's door: the app's OWN tools ─────────────────────────────────────────────────────
 
 // The board failed the app-is-mcp principle in exactly the way it is written to fail it: `select` and
 // `refresh` — the two verbs an agent actually has against the page — had NO declaration, so they rode the

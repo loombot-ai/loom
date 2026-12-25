@@ -2,12 +2,12 @@
 
 Part of the `file-viewer` entry: [README.md](README.md) says what to do and which file holds what. Moved here verbatim from it.
 
-## Back, the download, and the crumb: one rule each (card t20261028-002834-882a)
+## Back, the download, and the crumb: one rule each
 
 Three changes that simplify each other, and the ways they are ONE thing rather than three:
 
-**BACK IS THE BROWSER'S HISTORY, AND THE STACK IS THE PAGE'S MODEL OF IT** (cards t20261105-225359-8b14 and
-t20261108-081151-a766). Every move (an agent `show`, a row, a crumb segment, a link) stamps a history entry
+**BACK IS THE BROWSER'S HISTORY, AND THE STACK IS THE PAGE'S MODEL OF IT**. Every move (an agent `show`, a row, a
+crumb segment, a link) stamps a history entry
 with `{loomView: <realpath>}` and pushes the view it came from onto `past`; a Back presses `history.back()`
 and lets `popstate` send the same `open_path` a row sends, so the menu's Back and the browser's cannot be two
 opinions. The item is DISABLED when `past` is empty (inside a closed menu the absence of a row cannot be the
@@ -26,7 +26,7 @@ asks the server, which is the walk `past` is. **A press that cannot move must no
 `popstate` that resolves to no move CLEARS `#status` instead of leaving the sentence standing.
 
 **AND THAT STILL WAS NOT ENOUGH, BECAUSE THE GUARD COUNTS THE PAGE'S PUSHES AND NOT THE BROWSER'S ENTRIES**
-(card t20261109-233720-26f0: the owner photographed `going back…` standing in a panel frame while nothing
+(the owner photographed `going back…` standing in a panel frame while nothing
 happened — his SECOND report of it). CHROME STOPS TAKING `pushState` AT FIFTY ENTRIES IN ONE DOCUMENT AND
 SAYS NOTHING: pushes 51..60 threw no error and left the count at 50 (measured 2026-11-09 through CDP, and
 pinned by the rig's `4k`), so `walkable` can count entries that are not there and `history.back()` then

@@ -1,5 +1,5 @@
 // The viewer page: VIEW a file, EDIT it in place — and one `fetch` to the MCP server that owns the file. THE
-// PAGE HAS NO SOCKET (card t20261024-022904-fb60): its data comes over the same carriage as its own bytes,
+// PAGE HAS NO SOCKET: its data comes over the same carriage as its own bytes,
 // `POST __event` under its own address, and the answer is a frame, `{action, data}`.
 //
 // The page never touches the disk and never picks a path. It is handed a file (`show`: the kind, and for a
@@ -64,7 +64,7 @@ let sent = Promise.resolve();
 
 // ── the last read, kept across a reload ─────────────────────────────────────────────────────────────
 //
-// **A RELOAD IS NOT THIS PAGE'S DECISION, AND IT MUST NOT BE A BLANK PAGE** (card t20261025-061113-3784).
+// **A RELOAD IS NOT THIS PAGE'S DECISION, AND IT MUST NOT BE A BLANK PAGE**.
 // The panel reloads an open frame when the app's version moves, and a restart of the app's MCP
 // re-registers, so the reload lands while a file is being read; with every byte only in `cur`, a reload
 // would be "Nothing shown yet" plus a fetch of the whole frame, and a failed fetch reported over nothing.
@@ -98,7 +98,7 @@ const KEPT_MAX = 2 * 1024 * 1024;
 const APPRAW = where ? decodeURIComponent(where[2]) : "viewer";
 const KEEP = where === null ? null : "app:" + WS + ":" + APPRAW + ":read";
 /**
- * **THE KEY THE WALK IS KEPT UNDER, IN THE SAME STORE AS THE READ** (card t20261118, the owner's "back 经常是
+ * **THE KEY THE WALK IS KEPT UNDER, IN THE SAME STORE AS THE READ** (the owner's "back 经常是
  * 灰色的"). `past` and `named` are this DOCUMENT's model of a walk the BROWSER owns: the entries behind it
  * survive a reload and `timeOrigin` does not, so a document that replaced another at the same address started
  * with an empty stack over a real one — a GREY Back with somewhere to go, and a browser's Back that asked
@@ -340,7 +340,7 @@ function paintStale(kept) {
   keptNow = kept;
   keptOnScreen = true;
   // THE HEADER IS `header`'s — a stale record carries the same fields a frame does, so this path does not
-  // write `#title` and `#path` a second time (card t20261028-022447-aa96).
+  // write `#title` and `#path` a second time.
   header(kept);
   skin();
   // AND THE CHAIN COMES BACK WITH IT, from the record's own `crumbs`: on a screen whose bytes could not be
@@ -369,7 +369,7 @@ async function ensureCode() {
   return code;
 }
 /**
- * **THE EDITOR IS CREATED ONLY WHERE ITS BOX IS VISIBLE** (card t20261028-022447-aa96): CodeMirror measures
+ * **THE EDITOR IS CREATED ONLY WHERE ITS BOX IS VISIBLE**: CodeMirror measures
  * the element it is given, and a box the page is hiding (`body:not(.cm) #editor`, index.html) measures
  * nothing — the blank editor a phone showed on iOS. Both callers put the box on screen FIRST: `drawText`
  * for a code file, whose view mode IS the editor, and `enterEdit` for everything else. A markdown file's
@@ -390,11 +390,11 @@ globalThis.loomViewer = {
     codeLoaded: code !== null,
     text: ed ? ed.text() : null,
   }),
-  // **THE BYTES THE LAST DOWNLOAD HANDED THE BROWSER** (card t20261028-010039-c7a2): a save is the one
+  // **THE BYTES THE LAST DOWNLOAD HANDED THE BROWSER**: a save is the one
   // thing a press does that leaves nothing on the page to look at, so a probe that has to know WHAT was
   // saved reads it here rather than trusting a filename in a download folder.
   lastSave: () => (lastSave ? { name: lastSave.name, bytes: lastSave.bytes } : null),
-  // **THE WALK AS THIS DOCUMENT MODELS IT** (the rig's column, card t20261111): `past`, `walkable` and
+  // **THE WALK AS THIS DOCUMENT MODELS IT** (the rig's column): `past`, `walkable` and
   // `named` are module bindings, and the served page is ONE MINIFIED LINE (`assets/app.js`), so a debugger
   // breakpoint at a `src/app.js` line number resolves against nothing — measured 2026-11-11, a rig that had
   // been reading `past` through two breakpoints got `capture: null` and `past: []` for every step of a run,
@@ -420,7 +420,7 @@ globalThis.loomViewer = {
 
 // ── the app: one request, one answer, and no socket ─────────────────────────────────────────────────
 //
-// THE PAGE HAS NO SOCKET (Xiaohu, 2026-10-24: "I want simple and efficient"; card t20261024-022904-fb60).
+// THE PAGE HAS NO SOCKET (Xiaohu, 2026-10-24: "I want simple and efficient").
 // Its data comes over the same carriage as its own bytes — ONE `fetch` — and the answer is a frame,
 // `{action, data}`. The contract, in the order it matters to this page:
 //
@@ -438,7 +438,7 @@ globalThis.loomViewer = {
 //     name and no protocol — the frame already knows what it is — and ONE NUMBER, `detail.rev`: the app's
 //     state version. This page remembers the number of every answer it draws and skips a change whose
 //     number it already holds, which is what turns an edit's own change into ONE request instead of two
-//     (card t20261024-061042-9b1e; `held`, below).
+//     (`held`, below).
 //   * SO A CHANGE IS A RE-READ, NOT A FRAME: the agent's `show`, a rename, another tab's reload. This page
 //     therefore never parses a pushed frame, never checks an origin, and has no reconnect of its own — the
 //     ladder below retries a READ.
@@ -471,7 +471,7 @@ const PAGE_ID = "pg-" + Date.now().toString(36) + "-" + Math.random().toString(3
  */
 async function ask(event, data = {}) {
   let res;
-  // **THE SHARED LAYER, WHEN THERE IS ONE** (card t20261027-145404-6a9e): loombot splices
+  // **THE SHARED LAYER, WHEN THERE IS ONE**: loombot splices
   // `loomApp.fetch` into every app page it serves, and that half adds ONE renewal and ONE retry when the
   // session cookie has run out — which is the fifteen-minute window in which every press in this page used
   // to die in silence. This page keeps its own `fetch` for a page opened outside loombot (a file:// copy, a
@@ -492,7 +492,7 @@ async function ask(event, data = {}) {
       const said = await res.json();
       why = said && said.reason ? String(said.reason) : "";
     } catch { /* a refusal with no body is still a refusal */ }
-    // **A 401 THAT SURVIVED THE RENEWAL IS SAID AS ITSELF** (card t20261027-145404-6a9e): it is not the
+    // **A 401 THAT SURVIVED THE RENEWAL IS SAID AS ITSELF**: it is not the
     // app refusing anything and not a server that will come back — this page is not signed in any more, and
     // no request it makes will land until it is paired again. Reloading is what pairs it.
     const err = new Error(
@@ -607,7 +607,7 @@ function renderChannel() {
 /**
  * A FRAME FROM THE APP: the channel is open (whatever it said), the ladder is back, and it is drawn.
  *
- * **AN ANSWER IS THE CONNECTION, BACK** (card t20261026-024522-fd4a): `over` is per CONNECTION, not per
+ * **AN ANSWER IS THE CONNECTION, BACK**: `over` is per CONNECTION, not per
  * for ever. The frame in hand is the app answering — the one fact a page without a socket can hold — so
  * whatever `over` the restart window said is spent HERE, before `handle` draws. The state still exists
  * and two things still bring it on (a `player_left` frame, a 404 to any request): what does not exist
@@ -731,8 +731,8 @@ function wake() {
 }
 
 /**
- * **THE PARTS THIS PAGE DRAWS, AND THE ONE RULE THAT MAKES NAMES SAFE** (card t20261024-061052-2740;
- * `building-a-loom-app/README.md`, THE PAGE CONTRACT, rule 7).
+ * **THE PARTS THIS PAGE DRAWS, AND THE ONE RULE THAT MAKES NAMES SAFE**
+ * (`building-a-loom-app/README.md`, THE PAGE CONTRACT, rule 7).
  *
  * A push names the parts of the app's state that changed — `["file"]`, `["listing", "shown"]` — and a page
  * reads the ones it is DRAWING among them. `DRAWN` is that set, `KNOWN` is every part this page has ever
@@ -820,10 +820,10 @@ function read() {
 
 document.addEventListener("loom/app-changed", (e) => {
   if (channel === "over") {
-    // THE CHANNEL RE-COVERS ITSELF (card t20261025-061114-f6b7: the dial ladder hands over to a
+    // THE CHANNEL RE-COVERS ITSELF (the dial ladder hands over to a
     // re-registration ladder, and an app outlives any loombot life), so the `over` this page said in the
     // restart window is often already stale when the next announcement lands. ONE read, here: the page
-    // looks again instead of staying deaf to an app that returned (card t20261026-024522-fd4a — the
+    // looks again instead of staying deaf to an app that returned (the
     // change-blind page was the whole of the dead clicks). A read already in flight is answered once more
     // (`again`) rather than doubled.
     if (reading > 0) {
@@ -837,7 +837,7 @@ document.addEventListener("loom/app-changed", (e) => {
   // THE EDIT THIS PAGE JUST MADE: the answer to its own POST carried this number, so the push that
   // follows the same change is the echo of a state already drawn. This is the one line the number buys.
   //
-  // **AND A NUMBER THAT WENT BACKWARDS IS NOT AN ECHO — IT IS A NEW LIFE** (card t20261027-145404-6a9e).
+  // **AND A NUMBER THAT WENT BACKWARDS IS NOT AN ECHO — IT IS A NEW LIFE**.
   // Within one instance `rev` only ever goes UP (`viewer_mcp.ts` `moved`), so `rev < held` cannot be
   // anything this page has drawn: it is a FRESH INSTANCE, counting from zero because nothing survives an
   // app's server (ruling 2). Only `rev === held` is the echo. The `<=` this replaces made the page deaf to
@@ -860,7 +860,7 @@ document.addEventListener("loom/app-changed", (e) => {
 
 document.addEventListener("visibilitychange", () => {
   if (backgrounded()) return;
-  // **A PAGE THAT IS LOOKED AT AGAIN READS ONCE** (card t20261027-145404-6a9e). A phone that slept is the
+  // **A PAGE THAT IS LOOKED AT AGAIN READS ONCE**. A phone that slept is the
   // case: while this page was away its app could be replaced, and NOTHING here says so — the strip is not
   // this document's, and a new life's numbers can land on a number this page has already handled (which
   // the comparison above drops as its own echo). One read answers it, and one read is what it costs.
@@ -872,7 +872,7 @@ document.addEventListener("visibilitychange", () => {
 globalThis.addEventListener("online", wake);
 
 /**
- * A SENTENCE THAT HAS TO OUTLIVE THE DRAW THAT FOLLOWS IT (card t20261109-233720-26f0). A refused
+ * A SENTENCE THAT HAS TO OUTLIVE THE DRAW THAT FOLLOWS IT. A refused
  * `open_path` is answered with the reason AND a refresh read, and that read's draw is the one writer of
  * #status — which says "" for every frame that is not a link. So the reason is handed over here and the
  * draw says it once, then it is spent. A reason on screen for one frame is the same silence the rule
@@ -909,7 +909,7 @@ function handle(action, data) {
     return;
   }
   if (action === "goto_anchor") {
-    // A `#fragment` IN THE FILE ON SHOW (t20261009-201706-c56d). The SERVER checked the id — the headings of
+    // A `#fragment` IN THE FILE ON SHOW. The SERVER checked the id — the headings of
     // the rendering carry the ids render.ts minted, and it is the one place that knows them — and this is
     // the scroll. Where in the file somebody is looking is THAT page's own business: the answer goes back
     // to the page that asked, so a second tab showing this file keeps its place instead of jumping under
@@ -917,8 +917,7 @@ function handle(action, data) {
     if (!cur || d.path !== cur.path) return;
     return jumpTo(d.anchor);
   }
-  // (the `children` frame is gone with the tree screen — card t20261026-023551-35ae: a folder is shown,
-  // not expanded, and the click that opens one is `open_path` like every other)
+  // (a folder is shown, not expanded, and the click that opens one is `open_path` like every other)
   if (action === "text") return adopt(d);
   if (action === "ack") {
     // THE APP TOOK IT AND HAS NOTHING TO SAY: `channel.ts` answers that silence itself so no request is
@@ -928,7 +927,7 @@ function handle(action, data) {
   if (action === "error") {
     // THE SERVER'S REFUSAL, said where the person is looking. An open_path refusal (`from` on the frame,
     // viewer_mcp.ts) is staleness evidence — this page named a path the server no longer remembers — so
-    // it is a refresh trigger, not silence: ONE read (card t20261026-024522-fd4a). A link's refusal is
+    // it is a refresh trigger, not silence: ONE read. A link's refusal is
     // not staleness, and says only.
     backSettled();
     const why = d.reason || "error";
@@ -937,7 +936,7 @@ function handle(action, data) {
     // would pop, so the flag goes with the refusal (`goBack`, `draw`).
     returningTo = "";
     if (d.from === "open_path") {
-      // **THE REASON HAS TO SURVIVE THE REFRESH THIS TRIGGERS** (card t20261109-233720-26f0): the read
+      // **THE REASON HAS TO SURVIVE THE REFRESH THIS TRIGGERS**: the read
       // below lands in `draw` and a draw has one line for #status, so the person was left with a screen
       // that did not move and no word about the press that did not either.
       sayAfterDraw = why;
@@ -960,19 +959,19 @@ function handle(action, data) {
 
 // ── the listing ──────────────────────────────────────────────────────────────────────────────────────
 //
-// THE FOLDER VIEW (card t20261026-023551-35ae): the folder is a showable object, and its listing is one of
+// THE FOLDER VIEW: the folder is a showable object, and its listing is one of
 // the TWO things this page draws — a file, or a folder's entries. The rows carry the path the SERVER drew
 // (`data-path`, the server's own realpath) and the click sends it back (`open_path`); the ".." row is a
-// row like any other, and the FILE view's crumb is the other way out (card t20261027-025619-fb7e). This
+// row like any other, and the FILE view's crumb is the other way out. This
 // page never reads a directory and never works out a path: what exists, what a click may open, and how
 // much of a huge directory is listed are all decided on the server (files.ts `listDir`, `renderedNode`).
 // An empty view is not a thing this page can draw.
 
 // ── the one clearing place every draw path begins at ────────────────────────────────────────────────
 //
-// **A DRAW ERASES EVERY KIND'S CHROME FIRST, THEN PAINTS ITS OWN** (card t20261027-025619-fb7e): the phone
+// **A DRAW ERASES EVERY KIND'S CHROME FIRST, THEN PAINTS ITS OWN**: the phone
 // that proved it stacked a file's chrome under a folder's listing. The four branches below then write only
-// their own, so NO ELEMENT HAS TWO WRITERS (card t20261028-022447-aa96). NOT HERE, because none of it is a
+// their own, so NO ELEMENT HAS TWO WRITERS. NOT HERE, because none of it is a
 // kind's chrome: `#title`/`#path` (`header`), `#status` (the channel's), the body's classes (`skin`), and
 // `#view`'s display (`setMode`).
 /** The generation of the paint in flight — a draw that awaits must not finish after a newer one. */
@@ -995,7 +994,7 @@ function resetPaint() {
 }
 
 /**
- * THE CRUMB, IN BOTH VIEWS, BY ONE RULE (cards t20261027-025619-fb7e and t20261028-002834-882a): the
+ * THE CRUMB, IN BOTH VIEWS, BY ONE RULE: the
  * frame's `crumbs` — the chain the SERVER built, root first, folder names — is drawn; every segment that
  * names somewhere else is a button; and THE SEGMENT WHOSE PATH IS THE THING ON SHOW IS INERT, because a
  * control that navigates to where you already are is a dead control.
@@ -1054,7 +1053,7 @@ function whenOf(ms) {
 }
 
 /** ONE ROW. A folder is a row that opens its own listing (the trailing "/" says which); a file SHOWS. There
-    is no ".." row: THE CRUMB IS THE WAY UP (card t20261108-084109 — Xiaohu, 有crumb就没必要了吧), and a second
+    is no ".." row: THE CRUMB IS THE WAY UP (Xiaohu, 有crumb就没必要了吧), and a second
     control for a move the chain above already offers is the duplication he pointed at. The name is what the
     person reads; the size and the date are the dim half of the row.
     The class is `row` and not bare `li` on purpose: a rendered markdown file has list items of its own,
@@ -1075,7 +1074,7 @@ function listRow(n) {
   return li;
 }
 
-// ── THE FOUR WAYS A FRAME IS DRAWN: ONE WRITER PER THING ON THE PAGE (card t20261028-022447-aa96) ───
+// ── THE FOUR WAYS A FRAME IS DRAWN: ONE WRITER PER THING ON THE PAGE ───
 //
 // `draw` writes the FRAME's chrome — the crumb, the header, the menu — and hands the frame to the ONE
 // branch that owns the rest of the screen:
@@ -1104,7 +1103,7 @@ const BRANCH = {
  * (`moreNote`) — where the rest of the entries would be. Rebuilt whole, like the file view is: what is on
  * screen is what the frame carried, nothing older.
  *
- * **THE LISTING SAYS ITS PATH ONCE, AND IT IS THE CRUMB** (card t20261108-084109). No head line
+ * **THE LISTING SAYS ITS PATH ONCE, AND IT IS THE CRUMB**. No head line
  * under the divider repeats `d.display` (页面元素重复): the TITLE above says which folder this is and the crumb
  * says where it sits, so such a line would restate both.
  */
@@ -1157,13 +1156,13 @@ async function draw(d, kept = false) {
   const gen = ++paintGen;
   resetPaint();
   // A DRAW IS A LANDING, so a Back waiting for the view to move is over — whatever moved, and even if what
-  // landed is a file the person opened some other way (card t20261109-233720-26f0).
+  // landed is a file the person opened some other way.
   backSettled();
   // WHAT PUT THIS FRAME THERE: the app speaking, or the kept read. `drewRev` is captured before the first
   // await, so the tail's keep cannot label this frame with a rev an answer that landed mid-draw carried.
   keptOnScreen = kept;
   const drewRev = lastRev;
-  // **THE PATH STACK, AND IT IS PATHS ONLY** (cards t20261028-002834-882a and t20261105-225359-8b14): a
+  // **THE PATH STACK, AND IT IS PATHS ONLY**: a
   // frame always comes from the server, so a Back is `open_path` with a path this page was at. A move records
   // where it came from AND the entry in the browser's history; the same path again (an edit, a re-read) is not
   // a move; `kept` is memory repainting, not a navigation; and a frame the Back asked for records nothing,
@@ -1174,7 +1173,7 @@ async function draw(d, kept = false) {
   // clearing `memoryOnScreen` at the top of it made `was` look like a view the app had put there — so it was
   // pushed onto `past` and the fresh document's row came back ENABLED, which is the defect unchanged.
   const wasMemory = memoryOnScreen;
-  // AND THE BROWSER'S HISTORY IS TOLD THE SAME THING (card t20261105-225359-8b14, `goBack` above): a view
+  // AND THE BROWSER'S HISTORY IS TOLD THE SAME THING (`goBack` above): a view
   // this document MOVED to is a history entry, the first view of the document REPLACES the one it arrived
   // on, and the view a Back is still landing on is not a move — the browser has already been there.
   if (here && here !== viewMarked) {
@@ -1186,7 +1185,7 @@ async function draw(d, kept = false) {
       // the app's frame looked like a MOVE and pushed that path onto `past` — which enabled the row and
       // made the press ask the server for a path that app life had never drawn.
     } else if (was === here) {
-      // NOT A MOVE, BUT STILL THE LANDING (card t20261108-081151-a766): the same view arriving again —
+      // NOT A MOVE, BUT STILL THE LANDING: the same view arriving again —
       // memory's after the app confirmed it, or a re-read. The entry this document ARRIVED on must
       // still be named with what is on screen — otherwise the first real move counts as the document's
       // FIRST view and REPLACES it, the browser is left with no entry of its own behind that move, and the
@@ -1289,7 +1288,7 @@ function drawUrl(d) {
 }
 
 /**
- * A FILE THAT CANNOT BE DISPLAYED (card t20261028-002834-882a): the server's sentence in `#notice` — the
+ * A FILE THAT CANNOT BE DISPLAYED: the server's sentence in `#notice` — the
  * band a frame's own sentence about the file has always gone to, which the truncation banner used — and NO
  * reading area at all (`setMode` hides `#view` for a kind that is not a text file). The reason it cannot be
  * rendered is the no-edit line, and the Download row the sentence names is `paintMenu`'s (`cur.download` —
@@ -1319,7 +1318,7 @@ function setMode(m) {
 async function enterEdit() {
   if (!cur || !cur.editable) return;
   // THE MODE FIRST, AND THE EDITOR AFTER IT: `setMode` is what puts the editor's box on screen, and
-  // CodeMirror measured in a hidden box is the blank editor a phone showed (card t20261028-022447-aa96).
+  // CodeMirror measured in a hidden box is the blank editor a phone showed.
   // For a MARKDOWN file this call is also where its editor comes into being at all.
   setMode("edit");
   const e = await editor();
@@ -1413,7 +1412,7 @@ function adopt(d) {
 }
 
 /**
- * **THE HEADER, IN ONE PLACE** (card t20261028-022447-aa96): `#title` is the name, `#path` is where it
+ * **THE HEADER, IN ONE PLACE**: `#title` is the name, `#path` is where it
  * sits, and the document's own title repeats the name. It had THREE writers — `draw` set the path from the
  * frame, `paint` set the title from `cur`, `paintStale` set both again from the kept record — so the last
  * one to run silently won and a fix at the path site never reached the screen. A frame and a kept record
@@ -1432,7 +1431,7 @@ function header(d) {
 }
 
 /**
- * **THE BODY'S CLASSES, ALL FOUR, FROM THE STATE** (card t20261028-022447-aa96). index.html's CSS decides
+ * **THE BODY'S CLASSES, ALL FOUR, FROM THE STATE**. index.html's CSS decides
  * which BOX is on screen from them, and one function sets them all, so one place says what the page is
  * wearing and no class outlives the file that set it.
  */
@@ -1461,9 +1460,9 @@ function paint() {
   paintMenu();
 }
 
-// ── BACK AND DOWNLOAD: the two rows this card added (card t20261028-002834-882a) ────────────────────
+// ── BACK AND DOWNLOAD: two rows ────────────────────────────────────────
 //
-// **BACK IS THE BROWSER'S HISTORY, AND THIS PAGE OWNS NOTHING OF ITS OWN** (card t20261105-225359-8b14).
+// **BACK IS THE BROWSER'S HISTORY, AND THIS PAGE OWNS NOTHING OF ITS OWN**.
 //
 // A private array of paths with a private Back button would be a second opinion about the same walk: the
 // browser would leave the page while the menu walked the app. Back to a FILE needs the server's half,
@@ -1494,7 +1493,7 @@ let viewMarked = "";
 /** Whether `history` takes entries here. A page that cannot push still walks with `past`. */
 let historyWorks = true;
 /**
- * WHETHER THE ENTRY THIS DOCUMENT ARRIVED ON HAS BEEN NAMED (card t20261108-081151-a766). It is NOT the same
+ * WHETHER THE ENTRY THIS DOCUMENT ARRIVED ON HAS BEEN NAMED. It is NOT the same
  * question as `viewMarked === ""`: a document that boots with a KEPT READ paints it before any fetch
  * (`paintLastRead` -> `draw(kept)`), so the view is already on screen — and recorded by nothing — when the
  * app's own frame lands with the same path. Measured in a fresh frame document over a file: the crumb press
@@ -1550,7 +1549,7 @@ function recordView(at, first) {
 }
 
 /**
- * HOW LONG A PRESS'S EFFECT MAY TAKE BEFORE THE PAGE STOPS SAYING IT IS GOING (card t20261109-233720-26f0).
+ * HOW LONG A PRESS'S EFFECT MAY TAKE BEFORE THE PAGE STOPS SAYING IT IS GOING.
  *
  * **THE BOUND IS ON THE EFFECT, NEVER ON THE PRESS.** `walkable` is this page's COUNT of the pushes it made,
  * and a count is not the browser's own entries: Chrome stops taking `pushState` at FIFTY entries in one
@@ -1632,8 +1631,8 @@ function goBack() {
     return;
   }
   going();
-  // ONLY WHERE THE BROWSER MAY HAVE AN ENTRY OF THIS DOCUMENT'S BEHIND THIS VIEW (card
-  // t20261108-081151-a766). It is not enough that `past` says there is one, and it is not enough that
+  // ONLY WHERE THE BROWSER MAY HAVE AN ENTRY OF THIS DOCUMENT'S BEHIND THIS VIEW.
+  // It is not enough that `past` says there is one, and it is not enough that
   // `walkable` does either — see `BACK_MS` — but an over-count now costs a WAIT, not the sentence.
   if (historyWorks && walkable > 0) {
     try {
@@ -1655,10 +1654,10 @@ async function walked(ev) {
   // WHAT WAS TYPED GOES FIRST, AND LANDS FIRST: the walk replaces the file on show, and the edit is for this one.
   await flush();
   // THE BROWSER WALKED, so whatever this page was saying about going is settled here — and the answer the
-  // walk sends below is a press of its own, with the bound on THAT (card t20261109-233720-26f0).
+  // walk sends below is a press of its own, with the bound on THAT.
   backSettled();
   const at = ev && ev.state && typeof ev.state.loomView === "string" ? ev.state.loomView : "";
-  // A BACK THAT MOVES NOTHING MUST NOT LEAVE "going back…" BEHIND IT (card t20261108-081151-a766): the page
+  // A BACK THAT MOVES NOTHING MUST NOT LEAVE "going back…" BEHIND IT: the page
   // said it was going, so it says nothing rather than a sentence about a move that is not happening. The
   // owner read that sentence for a minute as "it is working".
   if (!at) {
@@ -1674,7 +1673,7 @@ async function walked(ev) {
   // opened." A refusal is not a walk: the page asks nothing and moves no view.
   if (!named.includes(at)) {
     say("");
-    // **AND THE ENTRY IS LEFT AS IT STANDS — NOT RENAMED** (card t20261118, the owner's follow-up: "我担心
+    // **AND THE ENTRY IS LEFT AS IT STANDS — NOT RENAMED** (the owner's follow-up: "我担心
     // history 有没有被正确更新"). A `replaceState` of the view on screen into this entry "so the browser
     // agrees with the screen" — MEASURED 2026-11-18 in the page's own harness ("THE HISTORY TABLE",
     // `tests/app_viewer_edit_test.ts`) — would be the one thing this page does that the SCREEN does not do:
@@ -1772,8 +1771,8 @@ function rememberWalk() {
 }
 
 /**
- * **A DOCUMENT THAT ARRIVES ON AN ENTRY A VIEWER DOCUMENT NAMED IS THE SAME WALK, CONTINUED** (card
- * t20261118). The gate is `history.state`, read BEFORE this document renames the entry: a browser keeps an
+ * **A DOCUMENT THAT ARRIVES ON AN ENTRY A VIEWER DOCUMENT NAMED IS THE SAME WALK, CONTINUED**. The
+ * gate is `history.state`, read BEFORE this document renames the entry: a browser keeps an
  * entry's state across a reload, so an arrival whose state already names `here` is a document replacing one
  * at the same address — while a FRESH open is a frame NAVIGATION, whose entry has no state at all
  * (`client/conversation.js` `pointFrame`), and that one stays grey with nothing behind it, which is what the
@@ -1814,7 +1813,7 @@ function paintMenu() {
 }
 
 /**
- * **THE MENU GETS THE ROOM ITS BOX HAS, AND NEVER MORE** (card t20261105-225359-8b14).
+ * **THE MENU GETS THE ROOM ITS BOX HAS, AND NEVER MORE**.
  *
  * The panel hangs under its own button and nothing bounds it: measured 2026-11-05 in real Chrome, it is
  * 174.4px tall under a 54.4px anchor, so every box shorter than 228px CUTS it — at a 200px viewport the
@@ -1843,7 +1842,7 @@ addEventListener("resize", fitMenu);
 el("menu").addEventListener("toggle", fitMenu);
 
 /**
- * DOWNLOAD: the frame's TOKEN, and the bytes brought over the app's OWN channel (card t20261028-010039-c7a2).
+ * DOWNLOAD: the frame's TOKEN, and the bytes brought over the app's OWN channel.
  *
  * IT USED TO BE A NAVIGATION to an absolute `http://127.0.0.1:<port>/d/<token>` URL, and that URL is
  * resolved by THE BROWSER'S machine: on a phone reached through the relay, 127.0.0.1 is the PHONE, so the
@@ -2022,7 +2021,7 @@ const pick = (fn) => async () => {
 };
 // THE CRUMB'S SEGMENTS, ONE DELEGATED HANDLER: the chain is rebuilt on every file draw, so a listener per
 // segment would be a listener per draw. The path a segment sends is the one the SERVER drew (`data-path`,
-// the server's realpath) — the page works out nothing (card t20261027-025619-fb7e).
+// the server's realpath) — the page works out nothing.
 el("crumb").addEventListener("click", (e) => {
   const seg = e.target && e.target.closest ? e.target.closest("button[data-path]") : null;
   if (!seg) return;
@@ -2064,7 +2063,7 @@ function closeViewer() {
   requestClose();
 }
 function requestClose() {
-  // **THE SENTENCE SAYS WHAT THIS PAGE CANNOT DO** (card t20261027-025619-fb7e): the panel folds this
+  // **THE SENTENCE SAYS WHAT THIS PAGE CANNOT DO**: the panel folds this
   // frame NOW (the local half never waits for the app), so this page is detached from the viewer the
   // moment the button is pressed — and if the ask is answered (`player_left`), the app's own farewell
   // replaces this line. Said BEFORE `closeLocally`, because the panel reads `#status` at that post.
@@ -2072,7 +2071,7 @@ function requestClose() {
     "this page is detached from the viewer — it cannot edit; the panel closes it here",
     "",
   );
-  // **CLOSE ENDS THE APP, AND THE LOCAL HALF NEVER WAITS FOR IT** (card t20261027-025619-fb7e): the
+  // **CLOSE ENDS THE APP, AND THE LOCAL HALF NEVER WAITS FOR IT**: the
   // frame is deregistered and the panel folds NOW — whether the ask lands, is refused, or is answered
   // by an app that only detaches — and the ask goes too, so the app ends on the graceful path
   // (`ch.close`: the agent is told, the tab leaves the strip). A Close that needed the channel was a
@@ -2082,8 +2081,8 @@ function requestClose() {
 }
 
 /**
- * THE LOCAL HALF OF A CLOSE — the page contract's verb, and the ONE place this page calls it (card
- * t20261027-025619-fb7e). loombot splices `loomApp.close` into every app page: it tells the panel to
+ * THE LOCAL HALF OF A CLOSE — the page contract's verb, and the ONE place this page calls it.
+ * loombot splices `loomApp.close` into every app page: it tells the panel to
  * deregister this frame and fold, and answers whether there was a panel to tell. In a STANDALONE tab there
  * is none, so the sentence is what the press produces — and nothing pretends otherwise.
  */
@@ -2141,7 +2140,7 @@ function jumpTo(id) {
  */
 let lastTapAt = 0;
 /**
- * WHICH ROW THE TAP WAS ON — and the mark is the ROW, not a moment in time (card t20261105-225359-8b14).
+ * WHICH ROW THE TAP WAS ON — and the mark is the ROW, not a moment in time.
  *
  * The synthesized click that follows a handled tap is on the SAME row, so the row is the whole of what has
  * to be recognised. A clock alone was too broad: any click in the next 500ms was dropped, and measured in
@@ -2203,7 +2202,7 @@ addEventListener("click", (e) => {
   // A URL FIRST (`render.ts` gives one a real href and no data-href), because it is not the server's to open.
   const ext = t && t.closest ? t.closest("a[href]") : null;
   if (ext) {
-    // **AN ANCHOR CARRYING `download` IS A SAVE, NOT A LINK** (card t20261109-172208-f444; found by
+    // **AN ANCHOR CARRYING `download` IS A SAVE, NOT A LINK** (found by
     // `test/browser-test/folder_check.ts` 7h). `handToBrowser` saves a file by pressing an anchor it made —
     // `href` the blob, `download` the file's own name — and the frame branch below cancels EVERY anchor's
     // default action. So in the panel, the one place a human presses Download, the bytes arrived, the blob
@@ -2251,7 +2250,7 @@ function fail(what, e) {
   say(what + ": " + (e && e.message ? e.message : e), "bad");
 }
 /**
- * **A DRAW THAT DIED MUST NOT LEAVE THE BOOT LINE UNDER A DRAWN HEADER** (card t20261028-033140-b374; Xiaohu:
+ * **A DRAW THAT DIED MUST NOT LEAVE THE BOOT LINE UNDER A DRAWN HEADER** (Xiaohu:
  * "Nothing shown yet — ask loom to show you a file or a folder" appearing WITH the file's title and crumb
  * drawn above it). \`draw\` puts the title, the crumb and \`paint()\` on screen BEFORE its first await, and that
  * await is \`drawText\`'s \`ensureCode()\` = the dynamic import of \`./code.js\` — so a module that never arrives leaves

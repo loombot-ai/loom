@@ -20,8 +20,8 @@
            the record format anywhere in a browser. This page has no path, and its only request is its
            own `__event`:
              board   a ROW per record — id, title, state, tags, owner, worktree, updated. The only
-                     thing that travels unasked, and it carries no card's body (card
-                     t20261024-052218-0bb3: on a 259-card board that frame was 1,977,123 bytes, 93.8%
+                     thing that travels unasked, and it carries no card's body
+                     (on a 259-card board that frame was 1,977,123 bytes, 93.8%
                      of it text nobody had opened).
              card    ONE whole card, asked for when somebody opens it, rendered beside its own words.
              search  the IDS a query matched, asked for as it is typed — the filter still reaches the
@@ -47,7 +47,7 @@
       variables, and the app cannot disagree.
     -->
     <!--
-      THIS PAGE'S OWN RULES ARE board.css BESIDE IT, not a <style> block (card t20261109-233649-9f35): src/ is
+      THIS PAGE'S OWN RULES ARE board.css BESIDE IT, not a <style> block: src/ is
       hand-written, assets/ is what `deno task build` writes, and the page links what the build produced.
       board_mcp.ts hands loombot assets/, so what a browser gets is exactly what a build made.
     -->
@@ -59,7 +59,7 @@
       <div class="bar top">
         <h1>Tasks</h1>
         <div class="icons loom-icons">
-          <!-- ONE MENU, THE SAME TREATMENT THE VIEWER'S HEADER GOT (card t20261020-181818-5573): two buttons
+          <!-- ONE MENU, THE SAME TREATMENT THE VIEWER'S HEADER GOT: two buttons
                became one, and the panel's look is shared/theme.ts's `.loom-menu` — one border on the panel,
                plain rows inside it, hover as the affordance. The disclosure is NATIVE, so this page writes no
                menu logic; it closes the panel when an item is picked, which is state and not a component.

@@ -5,7 +5,7 @@
 // failure surfaced in a test's type-check, not at the change (2026-10-18). A list that answers the same
 // question for three callers belongs in one file.
 //
-// TWO NAMES, AND THE LIBRARY HAS ONE OF THEM (card `t20261108-193153-57a1`, owner 2026-11-08). An
+// TWO NAMES, AND THE LIBRARY HAS ONE OF THEM (owner 2026-11-08). An
 // entry's own file is `README.md` - what it is and how to USE it - read by a person and by an agent, since
 // an agent using an entry is using it. `AGENT.md` sits beside the code it is about and is the file to read
 // before CHANGING it. Both are entries to the same search, the same listing and the same doctor.

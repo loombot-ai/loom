@@ -64,8 +64,8 @@ moves nothing twice. The watcher is replaced by every show and ends with the pro
 file it is editing — REPLACES the editor's text as a NEW undo history (`code.js` `replace`), so Ctrl-Z undoes
 what this page typed and never somebody else's write.
 
-**Close** is in the menu in both modes and closes at once (`ch.close`). **A CLOSE ENDS THE VIEWER** (2026-10-27,
-card t20261027-025619-fb7e): the ask is a real request, the agent is told (`notifications/app/closed`, by
+**Close** is in the menu in both modes and closes at once (`ch.close`). **A CLOSE ENDS THE VIEWER**: the ask is a
+real request, the agent is told (`notifications/app/closed`, by
 "user"), the page gets its farewell, the tab leaves the strip, and the next `show` starts it again — the same
 path `stopWorker` takes. The menu sends what is still waiting to be typed BEFORE the close, so it is in the
 file.

@@ -10,7 +10,7 @@ app is just an MCP server it starts and stops, so an app that may be closed by i
 itself and ends itself. The
 convention, so apps feel alike without loombot enforcing it:
 
-**FIRST, WHOSE CLOSE ENDS WHAT (card t20261025-061114-f6b7).** A page's Close is an event, and what
+**FIRST, WHOSE CLOSE ENDS WHAT.** A page's Close is an event, and what
 answers it is the app — two semantics, and the registration carries the choice (`RegisterOptions.durable`
 in `channel.ts`; `--durable` for an `app_mcp` app):
 
@@ -46,7 +46,7 @@ How, in the two kinds of app:
 `player_left` + socket 1000, then the `POST /app/unregister` that takes the tab out of the strip, then your
 `flush`, then `exit(0)`. The example's Quit is ONE line of `example-ttt/rules.ts` and no server code.
 
-**THE UNREGISTER IS EVERY ENDING'S, NOT THE CLOSE BUTTON'S** (card t20261026-194612-b639). It lives in
+**THE UNREGISTER IS EVERY ENDING'S, NOT THE CLOSE BUTTON'S**. It lives in
 `unmount`, bounded at 2s, so a SIGTERM, a stdin close and a rule's close all tell loombot the app is gone
 BEFORE the process ends — the order is the whole point, because the process that would have corrected the
 registry is the one going away, and a registration left behind refuses the app's own name to every server

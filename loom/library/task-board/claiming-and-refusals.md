@@ -4,7 +4,7 @@ Part of the `task-board` entry: [README.md](README.md) says what to do and which
 
 ## One unreadable file does not fail the board
 
-**A record the reader cannot parse is REPORTED, never fatal** (card t20260710-000000-0720). The reader
+**A record the reader cannot parse is REPORTED, never fatal**. The reader
 answers a `Board` — `{ broken, records }` — for `readBoard(dir)` and for `list({ dir })`, and `broken`
 comes FIRST because a rendered answer should open with what could not be read:
 

@@ -7,8 +7,8 @@ Part of the `file-viewer` entry: [README.md](README.md) says what to do and whic
 The panel reloads an open frame when the app's version moves, and an MCP restart re-registers — so the
 reload lands while somebody is reading. The page keeps its last read in **localStorage under
 `app:<workspace>:viewer@<agent>:read`** and paints it before the first fetch, so a reload comes back as the
-file somebody was reading: the file, the screen they were on, and how far down they were (card
-t20261025-061113-3784; the rule is `building-a-loom-app/README.md` rule 8, which this page is the second
+file somebody was reading: the file, the screen they were on, and how far down they were
+(the rule is `building-a-loom-app/README.md` rule 8, which this page is the second
 worked example of). A failed read never empties the screen — the failure is said in `#status` beside the
 file, which is what makes the channel sentence ("the file on screen is the last one read") true. The key
 keeps the `@agent` suffix: a kept read has nothing to check itself against, so two agents' viewers of one

@@ -27,7 +27,7 @@
  * with every specifier left as written, and the module graph in `assets/` is the module graph in `src/` —
  * asserted below, because a build that quietly rewrote `./code.js` would still pass a size check.
  *
- * THE PAGE'S OWN CSS IS A SOURCE FILE NOW (card t20261109-233649-9f35). `src/index.html` used to carry
+ * THE PAGE'S OWN CSS IS A SOURCE FILE NOW. `src/index.html` used to carry
  * 24.6 KB of `<style>`; it carries a `<link href="viewer.css">` and the sheet is built and minified into
  * `assets/` like every other byte. That is what makes the page 8.3 KB instead of 32.9 KB, and it is what
  * lets `deno task app-shape` read this page's rules and refuse one that re-answers a class /theme.css
