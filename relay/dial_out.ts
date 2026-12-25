@@ -10,8 +10,8 @@
 // counters, told apart by a tag the relay puts in front of its messages. A session starts when the relay
 // says a browser joined and ends when it says the browser left, when one of its own frames breaks the session's
 // protocol (then only that session is ended, here), or when the connection goes - the one thing that ends them
-// all. THIS END NEVER ASKS THE RELAY TO CLOSE A BROWSER: it has no vocabulary for that (`drop` is deleted,
-// 2026-11-03) and no basis for it - the relay counts the sockets, and a browser it introduced is live.
+// all. THIS END NEVER ASKS THE RELAY TO CLOSE A BROWSER: it has no vocabulary for that and no basis for it -
+// the relay counts the sockets, and a browser it introduced is live.
 // Nothing about a browser's coming or going touches the connection or the backoff, so there is no "reset"
 // close and no failure to count for one.
 //
@@ -53,8 +53,7 @@ import type { DeviceSession } from "./device.ts";
 import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
 
 /**
- * HOW MANY BROWSER SESSIONS THIS END KEEPS A ROUTE FOR. A CACHE BOUND, NOT A PRODUCT LIMIT - and the
- * difference is the whole of card t20261103-162746-54c1.
+ * HOW MANY BROWSER SESSIONS THIS END KEEPS A ROUTE FOR. A CACHE BOUND, NOT A PRODUCT LIMIT.
  *
  * THE PRODUCT LIMIT IS THE RELAY'S AND IT IS 3 (`MAX_CLIENT_SOCKETS_PER_DEVICE`, enforced where the sockets
  * are: `apps/loom-relay/object.ts` `browserArrives` closes a real surplus with `TOO_MANY_SOCKETS_CLOSE` 4006,
@@ -66,8 +65,7 @@ import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
  *
  * SO ITS BOUND IS SET BY HOW MANY LOST `leave`s IT TAKES TO FILL, NOT BY HOW MANY BROWSERS A MACHINE SERVES.
  * 16 is five times the relay's three, and a place over: a live browser can only lose its route after FIVE
- * browsers have gone without their `leave` arriving, where the old bound of two lost the second one. It is still
- * small enough that the map is sixteen numbers and a closure each - nothing to hold - and being wrong about it
+ * browsers have gone without their `leave` arriving. It is still small enough that the map is sixteen numbers and a closure each - nothing to hold - and being wrong about it
  * costs one browser's route, never a refusal: at the bound the OLDEST entry is evicted (`evictOldest`) and the
  * join proceeds.
  *
@@ -77,32 +75,19 @@ import { refusalLine, RelayStreams, type SessionHandler } from "./stream.ts";
 export const SESSION_CACHE_BOUND = 16;
 
 /**
- * THE RELAY'S OWN CODE FOR "A NEWER CONNECTION TOOK THIS SERVER'S SLOT" - AND NOT A REASON TO STOP.
- *
- * A relay holds ONE slot per device id, and an id is derived from the KEY AND THE PORT
- * (`relay/admission.ts` `deviceIdOfKey`). Two loombots on one machine are therefore two servers - two ids,
- * two slots - and a close of this kind can only mean a DUPLICATE of this very server took its place (a
- * second dial of the same server, or a redial that won a race). It is exported here because the log line
- * that names it is this file's, and because the tests drive it by name; the one thing it must NOT do is park - a parked link is the one close nothing recovers from (`closed` below says why).
- *
-  * IT IS THE CODE ALONE: a sentence nobody thinks of as an interface must not decide anything, and `1000` means
-  * "normal closure", which says nothing. The reason travels for a person reading a log, and NOTHING ON THIS END
-  * COMPARES IT.
-
-/**
  * One open connection, as this end uses it. The caller owns the socket underneath.
  *
- * **`send` ANSWERS WHETHER THE WRITE HAPPENED, AND IT DOES NOT THROW** (2026-11-11). A throw on the way out lands
+ * **`send` ANSWERS WHETHER THE WRITE HAPPENED, AND IT DOES NOT THROW.** A throw on the way out would land
  * in its caller, every push that moves a session's state (`loombot/routes.ts` `nudge` → `stateTick`), and
- * abandons the rest of that push. An implementation therefore reports the write it could not make as `false`,
- * which is the transport saying the socket is not open any more; `loombot/relay.ts` `connectionFor` is the one place a
+ * abandon the rest of that push. An implementation therefore reports the write it could not make as `false`,
+ * which is the transport saying the socket is not open; `loombot/relay.ts` `connectionFor` is the one place a
  * real WebSocket is translated into that answer. What `false` MEANS to the link — death, and not a retry — is
  * `write`'s, below.
  */
 export interface RelayConnection {
   /**
    * One message: bytes are a frame, text is the relay's own channel. `false` = it was NOT written, and the
-   * socket is not open any more.
+   * socket is not open.
    */
   send(data: Uint8Array | string): boolean;
   close(): void;
@@ -203,8 +188,8 @@ export class DialOut {
    *
    * ONE DialOut LIVES FOR THE WHOLE PROCESS AND MAKES EVERY DIAL, so without a number there is nothing to say
    * WHICH SOCKET an event is about - and a socket this end has given up on reports its own end a moment later,
-   * onto a link that is now somebody else's (2026-11-07: the flap after a laptop woke, where a stale socket's
-   * close parked the live one and nothing dialled again). Zero means no dial is this link's.
+   * onto a link that is now somebody else's (after a laptop wakes, a stale socket's close would end the live
+   * one). Zero means no dial is this link's.
    */
   private dials = 0;
   private dialNow = 0;
@@ -280,7 +265,7 @@ export class DialOut {
   }
 
   /**
-   * WHAT THE NEXT DIAL OFFERS, REPLACED (2026-10-19, card t20261019-030658-bf89).
+   * WHAT THE NEXT DIAL OFFERS, REPLACED.
    *
    * The list this was built with has two halves and they do not age the same way: the admission token is
    * derived from a key that does not change while this process runs, while THE LEASE INSIDE IT IS A SIGNED
@@ -304,16 +289,13 @@ export class DialOut {
       this.note(err);
       return;
     }
-    // *** ONE LISTENER PER DIAL, AND IT KNOWS WHICH DIAL IT IS (2026-11-07). ***
+    // *** ONE LISTENER PER DIAL, AND IT KNOWS WHICH DIAL IT IS. ***
     //
-    // This used to hand the transport `this` - the whole DialOut - for every dial it ever made, and the identity
-    // of the socket an event was about was then nowhere in the event: `closed(code)` says what happened, not
-    // WHO it happened to. A dial this end gave up on a second ago is still a live WebSocket in the runtime until
-    // it finishes closing, and its close arrives AFTER the next dial is live - so the old socket ended the new
-    // link. Before 2026-11-10 that was `stop()` on a `DEVICE_REPLACED_CLOSE` - a park with nothing dialling
-    // after it, which is a machine that flaps once and is then gone until somebody restarts it (the park is
-    // deleted, but the rule that a close about a socket this end gave up on is not news stays). The relay has this line
-    // (`object.ts` `webSocketClose`: a replaced socket's late close "means nothing"); this end did not.
+    // `closed(code)` says what happened, not WHO it happened to. A dial this end gave up on a second ago is still
+    // a live WebSocket in the runtime until it finishes closing, and its close arrives AFTER the next dial is live -
+    // so without the dial's number the old socket would end the new link. A close about a socket this end gave up
+    // on is not news. The relay has the same line (`object.ts` `webSocketClose`: a replaced socket's late close
+    // "means nothing").
     const gen = ++this.dials;
     this.dialNow = gen;
     try {
@@ -338,15 +320,14 @@ export class DialOut {
   /**
    * THE ONE THING THE CALLER'S TIMER DOES. It retries a waiting dial once the backoff has elapsed, gives up on a
    * dial that never answered, asks whether the process itself was stopped since the last call (`wokeAfter`), and
-   * asks whether this socket is still there. NOTHING IS SENT ON A BEAT (2026-11-12): the machine has no
-   * presence ping any more, and the reasons - and the hole that leaves - are where the branch used to be, below.
+   * asks whether this socket is still there. NOTHING IS SENT ON A BEAT: the machine has no presence ping, and
+   * the hole that leaves is written down at the end of this method.
    *
-   * *** THE GAP COMES FIRST, AND IT IS NOT A LIVENESS QUESTION (2026-11-07). *** A sleeping laptop runs no timer,
+   * *** THE GAP COMES FIRST, AND IT IS NOT A LIVENESS QUESTION. *** A sleeping laptop runs no timer,
    * and on the way back every missed interval collapses into ONE firing - so this method, the only thing that
    * advances this link, is where a machine that was not running can be seen at all. Everything below reasons
-   * about SILENCE, and the silence of a suspended process is silence that never happened: measured on the owner's
-   * machine, a laptop closed for a minute left the tunnel corpse-like for the whole probe budget afterwards, and
-   * the phone said his machine was not connected while nothing on it was even trying.
+   * about SILENCE, and the silence of a suspended process is silence that never happened: without this, a laptop
+   * closed for a minute leaves the tunnel corpse-like for the whole probe budget afterwards.
    */
   tick(): void {
     const skipped = this.gapSinceLastTick();
@@ -356,14 +337,11 @@ export class DialOut {
       if (at - this.waitingSince >= this.reconnect.delayMs) this.connect();
       return;
     }
-    // *** A DIAL THAT NEVER FINISHED IS A FAILED DIAL (2026-11-17, measured). *** `open` and `closed` are the
+    // *** A DIAL THAT NEVER FINISHED IS A FAILED DIAL. *** `open` and `closed` are the
     // only two events that end a dial, and a socket that reaches the edge and whose upgrade is never answered
     // sends neither: `liveness()` answers nothing while the state is not `live`, and the retry above belongs to
-    // `waiting`. Measured on real sockets against a frozen peer: the corpse was concluded at 45 s, the socket
-    // taken down, the first rung waited 442 ms, the redial went out - and the link sat in `dialing` for the rest
-    // of the run (104 s, not one frame, not one line) with `/apis/server` reading it as "reconnecting" and a
-    // `since` that never moved again. This is the deadline the attempt never had, and it is a DEADLINE rather
-    // than a poll: it is read on the tick this link already runs, once per attempt, and an attempt that lands
+    // `waiting`. Without a deadline such a link sits in `dialing` for good, with `/apis/server` reading it as
+    // "reconnecting" and a `since` that never moves. It is a DEADLINE rather than a poll: it is read on the tick this link already runs, once per attempt, and an attempt that lands
     // inside it costs one comparison.
     if (this.reconnect.state === "dialing" && at - this.reconnect.since >= this.dialTimeoutMs) {
       this.log(
@@ -378,12 +356,10 @@ export class DialOut {
     }
     this.clock.read();
 
-    // *** THE SOCKET'S OWN EXISTENCE IS ASKED ABOUT WHOEVER IS LOOKING (2026-11-06). *** This is FIRST, before
+    // *** THE SOCKET'S OWN EXISTENCE IS ASKED ABOUT WHOEVER IS LOOKING. *** This is FIRST, before
     // anything about sessions, because the failure it catches has nothing to do with a browser: a relay deploy
     // replaces the Durable Object, the peer is gone, no close frame arrives, and a socket whose peer vanished
-    // raises no error, ever. Measured on a real loombot against a frozen peer with nobody attached: 160 s, not one
-    // frame sent, no redial, both sockets still ESTABLISHED - and the owner's machine sat in exactly that state
-    // until he restarted loombot himself.
+    // raises no error, ever - both sockets stay ESTABLISHED and nothing redials.
     //
     // THE WORD IS `LINK_ALIVE` AND NOT `LINK_PING`, and the difference is the whole cost argument: the edge's
     // RUNTIME answers it (`setWebSocketAutoResponse`) without waking the object and without a billable request,
@@ -397,41 +373,26 @@ export class DialOut {
       return;
     }
     if (alive === "probe") this.probe();
-    // *** AND THEN THERE WAS NO BEAT AT ALL (2026-11-12, owner: `删`). *** What stood here was a presence ping
-    // on `HEARTBEAT_MS` while a browser was attached - one every 30 s, each one answered by the relay's OBJECT,
-    // 120 durable-object requests per attached panel-hour and the largest line on the bill. It was kept on the
-    // theory that its verdict would catch a dead link, and the daemon's own log measured that theory: ONE run,
-    // 38 hours, 324 lines, 117 `connected` links. Of the links that died, 5 were caught by the free,
-    // runtime-answered liveness probe above and 6 by the dial deadline - and NOT ONE by the beat's own verdict
-    // (`dead: no traffic for <idleTimeoutMs>`, 0 occurrences in the whole log). So the beat is gone, and this
-    // tick now says three things and nothing else: retry a waiting dial, give up on a dial that never answered,
-    // and ask the free question about this socket's existence.
+    // *** NO BEAT. *** This tick says three things and nothing else: retry a waiting dial, give up on a dial
+    // that never answered, and ask the free question about this socket's existence. A presence ping answered by
+    // the relay's OBJECT would cost a billable request every 30 s per attached panel, and the free probe and the
+    // dial deadline catch the deaths it would.
     //
-    // WHAT STILL SENDS `ping`, AND WHO ANSWERS: the relay's OBJECT asks THIS machine - `apps/loom-relay/object.ts`
-    // `presence()` writes `LINK_PING` on this socket at the moment a page needs to know - and this end answers
-    // `LINK_PONG` in `text()` below. That is the other direction (edge to machine), it is drawn only while
-    // somebody is looking, and it is untouched. The PEER end's beat (`relay/peer.ts` `tick`) is untouched too:
-    // `Reconnect.keepalive()` is that end's method now, which is why it and `IDLE_TIMEOUT_MS` survive.
+    // WHO SENDS `ping`: the relay's OBJECT asks THIS machine - `apps/loom-relay/object.ts` `presence()` writes
+    // `LINK_PING` on this socket at the moment a page needs to know - and this end answers `LINK_PONG` in
+    // `text()` below. The PEER end's beat (`relay/peer.ts` `tick`) is `Reconnect.keepalive()`.
     //
-    // `this.sessions` IS NOT PART OF THIS DELETION. The join/leave bookkeeping is still what `peers` counts,
-    // what `endSessions` ends and what the cache bound evicts; it simply no longer decides whether to send.
-    //
-    // *** THE HOLE THIS LEAVES, WRITTEN DOWN SO NOBODY HAS TO REDISCOVER IT (owner's decision, 2026-11-12). ***
-    // THE DELETED BEAT WAS THE ONLY FRAME THIS SIDE SENT THAT THE RELAY'S OBJECT ITSELF HAD TO ANSWER. The probe
-    // above does not replace it: `LINK_ALIVE` is answered by the edge's RUNTIME (`setWebSocketAutoResponse`),
-    // which outlives the object, so a socket whose object is gone is acked for as long as the runtime holds it -
-    // measured 2026-11-17, 145 s on real sockets and 600 s on a hand clock, 41 probes, 41 acks, not one
-    // transition, and `tests/relay_dial_out_test.ts` pins an hour of exactly that ("a link the edge's runtime
-    // keeps answering is never redialled"). NOR DOES THE OBJECT ANNOUNCE ITSELF: the edge's `loom-new` greeting is
-    // deleted too (owner, the same day - `object.ts` says why: a constructor runs on every wake out of
-    // hibernation, so it made machines redial into the cold window a page draws as "no answer"). The arm in
-    // `text()` below is kept for a newer edge and is INERT today.
+    // *** THE HOLE THIS LEAVES. *** `LINK_ALIVE` is answered by the edge's RUNTIME (`setWebSocketAutoResponse`),
+    // which outlives the object, so a socket whose object is gone is acked for as long as the runtime holds it
+    // (`tests/relay_dial_out_test.ts`: "a link the edge's runtime keeps answering is never redialled"). The
+    // object does not announce itself either: its constructor runs on every wake out of hibernation, so a
+    // greeting would make machines redial into the cold window a page draws as "no answer". The `loom-new` arm
+    // in `text()` below answers an edge that does announce itself.
     //
     // SO: A MACHINE WHOSE OBJECT WAS REPLACED WHILE ITS SOCKET STAYED OPEN IS NOT DETECTED BY ANYTHING FROM THIS
-    // SIDE. It keeps a live state, keeps probing, keeps being answered, and WAITS FOR THE OWNER'S RESTART. The
-    // tell is the machine's own log (`relay/log_file.ts`): `connected` and no `waiting` for hours is a link that
-    // has concluded nothing. Accepted deliberately - the beat was the only wake-up that could have asked, and it
-    // bought nothing: it was 120 billable requests an hour for a case it never once caught.
+    // SIDE. It keeps a live state, keeps probing, keeps being answered, and waits for a restart. The tell is the
+    // machine's own log (`relay/log_file.ts`): `connected` and no `waiting` for hours is a link that has
+    // concluded nothing. Accepted deliberately: the only frame that could ask costs a billable request each time.
   }
 
   /**
@@ -457,7 +418,7 @@ export class DialOut {
 
   /**
    * THE PROCESS ITSELF WAS NOT RUNNING - a closed lid, a suspended process, a kernel that froze this one for a
-   * minute - and the socket cannot be trusted for it (2026-11-07, the owner's report).
+   * minute - and the socket cannot be trusted for it.
    *
    * NOT "PROBABLY FINE", AND THE POINT IS THAT NOTHING HERE CAN TELL: while no code of this process ran, the relay
    * may have reaped the socket, the edge may have dropped it, or the object behind it may have been replaced by a
@@ -486,8 +447,7 @@ export class DialOut {
   }
 
   /**
-   * THE ONE FRAME A MACHINE SAYS OF ITS OWN ACCORD (2026-11-12: the presence beat that used to join it is
-   * deleted). It is `LINK_ALIVE` and never `LINK_PING`: the edge's RUNTIME answers it for free, without waking
+   * THE ONE FRAME A MACHINE SAYS OF ITS OWN ACCORD. It is `LINK_ALIVE` and never `LINK_PING`: the edge's RUNTIME answers it for free, without waking
    * the object. Its own clock (`probed()`), not `sent()`: what `liveness()` must know is when the last QUESTION
    * went out, which is not the same fact as when this end last said anything to anybody. Two questions, two
    * clocks.
@@ -500,8 +460,8 @@ export class DialOut {
   // --- the transport's events, one listener per dial (`connect`) ------------------------------------
   //
   // EVERY ONE OF THESE IS ABOUT ONE SOCKET, and the socket is named by the dial it was made for. An event from a
-  // dial that is not `dialNow` is news about a socket this end has given up on, and the whole of the 2026-11-07
-  // flap is what happens when it is treated as news about the link.
+  // dial that is not `dialNow` is news about a socket this end has given up on, and treating it as news about
+  // the link makes the link flap.
 
   private open(conn: RelayConnection, gen: number): void {
     if (gen !== this.dialNow || this.reconnect.state !== "dialing") {
@@ -549,7 +509,7 @@ export class DialOut {
    */
   private closed(code?: number, reason?: string, gen: number = this.dialNow): void {
     if (gen !== this.dialNow) {
-      // *** A CLOSE ABOUT A SOCKET THIS END GAVE UP ON IS NOT NEWS ABOUT THIS LINK (2026-11-07). ***
+      // *** A CLOSE ABOUT A SOCKET THIS END GAVE UP ON IS NOT NEWS ABOUT THIS LINK. ***
       //
       // THE RELAY'S RULE, SAID HERE IN THIS END'S WORDS. A newer device socket is accepted first and every older
       // one is then hung up with `DEVICE_REPLACED_CLOSE` (`object.ts` `deviceArrives`), and the relay answers the
@@ -571,26 +531,16 @@ export class DialOut {
     // This dial's socket is gone, so no dial is this link's until the next one is made.
     this.dialNow = 0;
     this.endSessions();
-    // **THE PARK IS GONE, AND THIS IS THE CLOSE IT USED TO CATCH** (2026-11-10, card t20261110-214539-c416,
-    // the owner's ruling: `767f就不需要了。没有互踢之后就没必要保留这个逻辑了`).
+    // **A REPLACED SLOT IS NOT A REASON TO STOP.** A server's id is the key PLUS the port it serves on
+    // (`relay/admission.ts` `deviceIdOfKey`), so two loombots on one machine are two ids, two relay slots and two
+    // Durable Objects that cannot close each other's sockets. A `DEVICE_REPLACED_CLOSE` means ONE thing - another
+    // CONNECTION took this SERVER's slot (a duplicate of this very server, or a redial that won a race) - and the
+    // answer to it is the answer to every other close: wait the backoff out and dial again. This end says so in
+    // one line, because a person reading a log should know why the link went away; stopping here would make a
+    // transient duplicate permanent.
     //
-    // WHAT IT WAS: two loombots on one device key took one relay slot from each other, so the relay closed the
-    // older socket with `DEVICE_REPLACED_CLOSE` and this end PARKED - `stop()`, nothing dialling, for ever -
-    // because a redial took the slot back and the two evicted each other, a backoff apart (measured
-    // 2026-10-28). That was the right answer to a question the identity was asking wrongly: THE ID WAS THE
-    // KEY, so every server on one machine was the same device.
-    //
-    // WHAT REPLACED IT: a server's id is the key PLUS the port it serves on (`relay/admission.ts`
-    // `deviceIdOfKey`), so two loombots on one machine are two ids, two relay slots and two Durable Objects
-    // that cannot close each other's sockets. A `DEVICE_REPLACED_CLOSE` now means ONE thing - another
-    // CONNECTION took this SERVER's slot (a duplicate of this very server, or a redial that won a race) - and
-    // the answer to it is the answer to every other close: wait the backoff out and dial again. The relay
-    // still sends it and this end still says so in one line, because a person reading a log should know why
-    // the link went away; what it must not do is refuse to come back. `stop()` HERE was the one thing that
-    // made a transient duplicate permanent.
-    //
-    // THE CODE IS STILL THE WHOLE MESSAGE (2026-10-29) and `reason` is still only prose: nothing compares a
-    // sentence on this end, which `tests/relay_dial_out_test.ts` asserts over five different reasons.
+    // THE CODE IS THE WHOLE MESSAGE and `reason` is only prose: nothing compares a sentence on this end, which
+    // `tests/relay_dial_out_test.ts` asserts over five different reasons.
     if (code === DEVICE_REPLACED_CLOSE.code) {
       this.log("another connection took this server's slot; dialling again after the wait");
     }
@@ -621,8 +571,7 @@ export class DialOut {
       this.log("refused PEER_REJOIN (peer=" + peerId + " already had a session; replaced)");
       this.endSession(peerId, old);
     }
-    // AT THE BOUND, THE OLDEST ENTRY GOES FIRST - AND THE JOIN PROCEEDS EITHER WAY (2026-11-03, card
-    // t20261103-162746-54c1). The entry here longest is the one whose browser has had the most time to vanish
+    // AT THE BOUND, THE OLDEST ENTRY GOES FIRST - AND THE JOIN PROCEEDS EITHER WAY. The entry here longest is the one whose browser has had the most time to vanish
     // without its `leave` arriving, and the arrival in hand is a browser the relay has just introduced. See
     // `SESSION_CACHE_BOUND` for why this is a cache's bound and not a limit anybody could be refused by.
     if (this.sessions.size >= SESSION_CACHE_BOUND) this.evictOldest();
@@ -634,10 +583,7 @@ export class DialOut {
       device = this.makeSession();
     } catch (err) {
       this.note(err);
-      // NOTHING IS SAID ABOUT IT, AND THAT IS THE WHOLE OF THIS ARM NOW (2026-11-03). It used to answer a session
-      // it could not build with `drop`, which the relay turned into a terminal close for that browser - a sentence
-      // about the pairing, said about a machine whose RNG was stuck. A session that cannot be built has one honest
-      // outcome: no hello goes out, so the relay's own join deadline closes that browser with
+      // NOTHING IS SAID ABOUT IT. A session that cannot be built has one honest outcome: no hello goes out, so the relay's own join deadline closes that browser with
       // `DEVICE_UNANSWERED_CLOSE` (4005), whose words are retryable. Named here so a log reader can find it.
       this.log("refused PEER_NO_NONCE (peer=" + peerId + ", no session built)");
       return;
@@ -656,9 +602,8 @@ export class DialOut {
         },
         fail: () => {
           // A FRAME THAT BROKE THIS SESSION'S PROTOCOL ENDS THIS SESSION, HERE, AND NOTHING IS SAID TO THE RELAY
-          // ABOUT IT (2026-11-03). This used to send `drop`, and at the relay that frame became a terminal 1008 -
-          // "the device ended this session" - put in front of a person for one browser's bad frame. There is no
-          // word for this now: the session stops writing (its `send` is guarded by `live`), this browser's further
+          // ABOUT IT: a terminal close would put "the device ended this session" in front of a person for one
+          // browser's bad frame. The session stops writing (its `send` is guarded by `live`), this browser's further
           // frames meet `PEER_UNKNOWN` below, and the relay closes it on its own liveness rules. The refusal that
           // broke it is already one log line (`log:` below), which is where this end's evidence lives.
           this.endSession(peerId, session);
@@ -691,7 +636,7 @@ export class DialOut {
   }
 
   /**
-   * THE MAP IS AT ITS CACHE BOUND, SO THE ENTRY THAT HAS BEEN HERE LONGEST GOES (2026-11-03). Oldest-first by
+   * THE MAP IS AT ITS CACHE BOUND, SO THE ENTRY THAT HAS BEEN HERE LONGEST GOES. Oldest-first by
    * insertion order, because an entry's age is the only evidence this end has: the browser that joined longest
    * ago is the one whose `leave` has had the most chances to be lost, and the join that prompted this is a
    * browser the relay has just introduced. It is a routing entry, so ending it costs that browser its route and
@@ -715,11 +660,9 @@ export class DialOut {
   /**
    * The connection is gone, and with it every session on it.
    *
-   * IT SAYS HOW MANY (2026-10-28, card t20261028-192549-c4a9). This used to be silent, and that silence is
-   * why a browser that arrived in the last seconds of a dying link read, from the log alone, exactly like a
-   * browser the relay had never introduced: the sessions disappeared with no line at all, so 'joined' with
-   * no 'left' was indistinguishable from 'the join never arrived'. The number is the one fact the card
-   * needed and the code already had.
+   * IT SAYS HOW MANY. Without this line a browser that arrived in the last seconds of a dying link reads, from
+   * the log alone, exactly like a browser the relay never introduced: 'joined' with no 'left' would be
+   * indistinguishable from 'the join never arrived'.
    */
   private endSessions(): void {
     const all = [...this.sessions.values()];
@@ -737,16 +680,12 @@ export class DialOut {
    * about this machine (answered below), `join` / `leave` for a browser, and an answer to this end's own
    * liveness probe - and the last two are the whole of the peer vocabulary (`PeerControl`), so there is no
    * fourth arm to write. A text that decodes as no control is somebody else's and is ignored like any other
-   * text this end did not ask for, which is also what a `{"peer":"drop"}` from an older or stranger relay
-   * becomes: not a word, and no line pretending it was one.
+   * text this end did not ask for.
    *
-   * *** THE QUESTION IS ANSWERED HERE, AND IT IS THE MACHINE'S HALF OF THE CARD (2026-11-04,
-   * t20261104-064308-d5a4). *** The relay asks this machine whether it is there at the moment somebody needs
-   * the answer (`apps/loom-relay/object.ts` `presence()` writes `LINK_PING` on this socket) and reads the
-   * answer off the socket with a short budget; this is the answer. THE TWO BYTES ARE THE WIRE'S OWN and no
-   * vocabulary was added for it: `relay/protocol.ts` has said since 2026-10-29 that "either end may send it
-   * and either end answers it", and until today only one end did - a `ping` from the relay was ignored here,
-   * so the sentence was a promise the code did not keep.
+   * *** THE QUESTION IS ANSWERED HERE. *** The relay asks this machine whether it is there at the moment
+   * somebody needs the answer (`apps/loom-relay/object.ts` `presence()` writes `LINK_PING` on this socket) and
+   * reads the answer off the socket with a short budget; this is the answer. THE TWO BYTES ARE THE WIRE'S OWN
+   * (`relay/protocol.ts`: "either end may send it and either end answers it").
    *
    * IT GOES OUT THROUGH `sendText`, which stamps `reconnect.sent()`: an answer is traffic, so a machine that
    * has just been asked does not also ping on the beat.
@@ -798,8 +737,8 @@ export class DialOut {
   }
 
   /**
-   * SAY ONE SESSION'S STATE UP THE LINK (cards t20261026-050930-1717, t20261101-035251-6387 and
-   * t20261104-060017-0253): ONE FRAME, and the whole of what this machine says about a session's state.
+   * SAY ONE SESSION'S STATE UP THE LINK: ONE FRAME, and the whole of what this machine says about a session's
+   * state.
    *
    * THE ARGUMENT IS THE FRAME, ALREADY WRITTEN (`relay/protocol.ts` `encodeStateFrame`), because the same bytes
    * are handed to this machine's own pages and to this socket: a string rather than a structure is what makes
@@ -824,7 +763,7 @@ export class DialOut {
   }
 
   /**
-   * ONE WRITE OUT, AND WHAT A FAILED ONE CONCLUDES (2026-11-11).
+   * ONE WRITE OUT, AND WHAT A FAILED ONE CONCLUDES.
    *
    * Every frame this end sends goes through here — the presence ping, a session's bytes,
    * a session's state — so there is one place that has to be right about a socket that will not take one.
@@ -865,7 +804,7 @@ export class DialOut {
   private dropConnection(): void {
     const conn = this.conn;
     this.conn = null;
-    // NO DIAL IS THIS LINK'S ANY MORE: a socket given up on here can still report its own end a moment later, and
+    // NO DIAL IS THIS LINK'S NOW: a socket given up on here can still report its own end a moment later, and
     // whatever it says is about a socket nobody is on (the `gen` guards above).
     this.dialNow = 0;
     this.endSessions();

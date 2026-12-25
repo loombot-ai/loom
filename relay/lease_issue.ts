@@ -18,13 +18,13 @@
 //
 //     <scope>/.loom/lease.json:  { "origin": "https://loombot.ai", "lease": "<the line above>" }
 //
-// A MACHINE THAT HAS SIGNED INTO AN ACCOUNT DOES NOT NEED THIS (2026-10-15): sign-in and renewal write that
+// A MACHINE THAT HAS SIGNED INTO AN ACCOUNT DOES NOT NEED THIS: sign-in and renewal write that
 // same file themselves, and `leasePathOf` is the one answer to where it lives. This hand-run form is for a
 // machine with no account at all.
 //
-// THE CONFIG'S `relay.lease` SLOT IS NOT A PLACE TO PUT IT: it has not been read since 2026-10-18, and since
-// 2026-11-04 it is refused as an unknown field of the relay section - so a hand-pasted lease now dies where
-// it is written, by name, instead of sitting in a file looking like a source of something.
+// THE CONFIG HAS NO `relay.lease` SLOT: it is refused as an unknown field of the relay section, so a
+// hand-pasted lease dies where it is written, by name, instead of sitting in a file looking like a source of
+// something.
 
 import {
   CLIENT_PREFIX,

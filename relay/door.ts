@@ -124,7 +124,7 @@ interface Pending {
   /**
    * CLOSES THE RESPONSE BODY THIS END IS STILL READING: `relayBody` sets it and `cancel` calls it.
    *
-   * THE SIGNAL ABOVE IS NOT ENOUGH ON ITS OWN (measured 2026-11-11, below in `relayBody`): an abort does not
+   * THE SIGNAL ABOVE IS NOT ENOUGH ON ITS OWN (measured, below in `relayBody`): an abort does not
    * always interrupt a read that is already pending on the body, and nothing else would ever close that body.
    */
   stop?: () => void;
@@ -400,13 +400,12 @@ export class StreamDoor implements SessionHandler {
   /**
    * ONE RESPONSE BODY, WRITTEN BACK TO THE PEER CHUNK BY CHUNK - AND **CLOSED** WHEN THE PEER LEAVES.
    *
-   * MEASURED 2026-11-11 (this Mac, Deno 2.9.7, a real loopback HTTP/1.1 server, 300 rounds): `entry.abort`
+   * MEASURED (Deno 2.9.7, a real loopback HTTP/1.1 server, 300 rounds): `entry.abort`
    * does NOT always interrupt a read that is already pending on the body. In 8 rounds of 60 the AbortSignal
    * fired 1 ms after the leave and the pending read never settled - no chunk, no error - so this loop stayed
    * awaiting for ever: `lsof` showed the loopback connection still ESTABLISHED ten seconds later, and the
    * request went on being served with nobody to answer it. A run that leaves a browser mid-request therefore
-   * leaks that request permanently, which is what the test at `tests/loombot_relay_test.ts` was seeing when it
-   * said "the request was not aborted" - it was not LATE, it never arrived.
+   * leaks that request permanently.
    *
    * So three things here, and each has a job. `stop` is what `cancel` calls to close the body, and it is a
    * READER's `cancel` rather than the iterator's `return` - the one thing `for await` cannot do at all, and the
@@ -423,8 +422,8 @@ export class StreamDoor implements SessionHandler {
     // A READABLE STREAM IS READ THROUGH A READER, AND THAT IS NOT A STYLE CHOICE: the stream's own async
     // iterator - what `for await` uses - CANNOT cancel a stream that has a read pending. `iterator.return()`
     // hung for the whole 300 ms it was given, never reached the source's `cancel`, and left the read
-    // unsettled; `reader.cancel()` closed the stream and settled that read on the same turn (both measured
-    // 2026-11-11). So the stream case gets a reader, and an arbitrary AsyncIterable keeps its iterator.
+    // unsettled; `reader.cancel()` closed the stream and settled that read on the same turn (both measured).
+    // So the stream case gets a reader, and an arbitrary AsyncIterable keeps its iterator.
     const stream = body instanceof ReadableStream ? body as ReadableStream<Uint8Array> : null;
     const reader = stream === null ? null : stream.getReader();
     const iterator = stream === null ? body[Symbol.asyncIterator]() : null;

@@ -3,7 +3,7 @@
 // WHY THIS FILE HAS TO EXIST. `relay/peer_crypto.ts` imports `@noble/ciphers/chacha.js` and two `@noble/hashes`
 // paths, and `deno.json` declares both as JSR (`jsr:@noble/ciphers@^2`). The CLIENT's bundle is built by
 // esbuild, which is a Node tool and reads no import map, so it cannot resolve a bare `@noble/...` at all
-// (measured 2026-10-17: `Could not resolve "@noble/ciphers/chacha.js"`).
+// (measured: `Could not resolve "@noble/ciphers/chacha.js"`).
 //
 // SO DENO RESOLVES IT AND esbuild IS HANDED THE ANSWER: `tools/client_build.ts` runs `deno bundle` over this
 // file into its scratch directory and points the three specifiers at the result with `alias`, so the

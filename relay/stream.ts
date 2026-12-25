@@ -1,12 +1,10 @@
 // THE SEAM UNDER THE STREAM PROTOCOL, ON EITHER END: frames in, stream bytes out, and back.
 //
-// It was the DEVICE's half only, until slice four (the phone). The peer is the side that OPENS streams and
-// the device is the side that serves them, so what this file needed to become is not a direction but a
-// SYMMETRY: `open()` allocates a stream here, `StreamHandler` serves one that arrived, and every frame in
+// The peer is the side that OPENS streams and the device is the side that serves them, so this file is not a
+// direction but a SYMMETRY: `open()` allocates a stream here, `StreamHandler` serves one that arrived, and every frame in
 // either case is built by the same `frameFor`.
 //
-// `protocol.ts` owns the two state machines and the nonce discipline. This file is the SEAM the relay
-// slice had to add around them, and the seam is where the security of the whole thing is either kept or
+// `protocol.ts` owns the two state machines and the nonce discipline. This file is the SEAM around them, and the seam is where the security of the whole thing is either kept or
 // lost: every frame this end sends is built by `Link.nextFrame`, so the counter it seals under was
 // allocated here and can never have come off the wire. That is not a check, it is the absence of an API
 // for the other thing - and the test named for it drives a relay that owns the wire and asserts that no

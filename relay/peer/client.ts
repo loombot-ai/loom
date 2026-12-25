@@ -48,12 +48,12 @@ function withPeerTag(protocols: string[], peerTag?: string): string[] {
 /**
  * Where the client dials, given the origin it was served from: its OWN name, so the handshake is same-origin.
  *
- * SAME-ORIGIN IS NOW A FACT THE EDGE USES AND NOT ONLY A DESCRIPTION (card `t20261029-011050-96df`). A page's
+ * SAME-ORIGIN IS A FACT THE EDGE USES AND NOT ONLY A DESCRIPTION. A page's
  * WebSocket handshake carries `Origin`, the browser picks it from the document that opened the socket, and the
  * relay refuses a CLIENT dial whose origin is not one of its own pages (`loom-hq/apps/loom-relay/origin.ts`,
  * `CLIENT_ORIGINS`). So this line's promise is what makes the dial admissible: a panel served from somewhere
  * else would dial with THAT origin and be refused - which is why the list names both `relay.loombot.ai` and
- * `loombot.ai` ahead of the move (card `t20261028-234824-2a90`), and why a caller must never pass an origin
+ * `loombot.ai`, and why a caller must never pass an origin
  * the page was not served from.
  */
 export function clientSocketUrl(origin: string): string {
@@ -82,8 +82,8 @@ export interface ClientOptions {
   /**
    * THIS TAB'S REDIAL TAG (`protocol.ts` `PEER_TAG_PREFIX`), offered on every dial beside the lease, or
    * nothing. The object behind the device id uses it to retire the socket this same tab opened before it -
-   * a redial is positive evidence that twin is gone - and a dial with no tag is admitted or refused exactly
-   * as before. The page makes it (`client/platform.relay.js`); the transport only carries it.
+   * a redial is positive evidence that twin is gone - and a dial with no tag is admitted or refused on the
+   * lease alone. The page makes it (`client/platform.relay.js`); the transport only carries it.
    */
   readonly peerTag?: string;
 
@@ -142,7 +142,7 @@ export class LoomClient {
         this.tunnel.lost(why);
         // AND THE PAGE IS TOLD AT ONCE, not on its next tick. `onStatus` is otherwise written by `tick()`
         // alone, once a second - which would make the relay's answer wait up to a second for a reader, and
-        // "the redirect happens ON the answer" (card t20261022-032215-74eb) is the property being kept. The
+        // "the redirect happens ON the answer" is the property being kept. The
         // status is this peer's own state at the moment the link was declared lost, so it is exactly the
         // fact the caller would have read a moment later.
         this.onStatus?.(this.peer.status());
@@ -150,9 +150,8 @@ export class LoomClient {
       log: (line) => this.write(line),
       now: opts.now,
       random: opts.random,
-      // THE CLIENT'S OWN PATIENCE, AND IT IS SHORTER THAN THE WIRE'S ON PURPOSE (finding 9 of card
-      // t20261020-191350-4a16, pinned by `tests/relay_peer_client_test.ts` - the first test under this file in
-      // this repository).
+      // THE CLIENT'S OWN PATIENCE, AND IT IS SHORTER THAN THE WIRE'S ON PURPOSE (pinned by
+      // `tests/relay_peer_client_test.ts`).
       //
       // `relay/protocol.ts` `IDLE_TIMEOUT_MS` is 90_000, three heartbeat intervals of silence, and that is
       // the DAEMON's patience: the end whose link carries every browser attached to the device, so the relay
@@ -166,18 +165,12 @@ export class LoomClient {
       // timeout is concluded from THE RELAY's silence - the same fact the machine's dial-out concludes from.
       // The heartbeat stays the wire's `HEARTBEAT_MS`: no end pings faster to make itself look alive.
       //
-      // TWO HEARTBEATS, AND NOT 75_000 (2026-10-28, finding R7 of `docs/relay-review-2026-10-28.md`). There is
+      // TWO HEARTBEATS. There is
       // ONE idle timeout for this wire and it is `IDLE_TIMEOUT_MS` - three missed heartbeats, the machine's
       // patience, because a machine's link carries every browser on the device. What this end has instead of a
       // SECOND idle timeout is a POINT ON THE SAME GRID, one beat less patient: `HEARTBEAT_MS * 2`. So the wire
       // has three numbers, each a whole number of its own heartbeat - ping at one (`keepalive` below), a page
-      // that stops waiting at two, a machine at three - and none of them is on no grid at all.
-      //
-      // WHAT CHANGED AND WHY IT IS A CHANGE. The figure was 75_000 and no comment, test or commit message
-      // recorded a decision for it: 2.5 intervals, 15 seconds short of the wire's own point, arrived with this
-      // file on 2026-10-17. The paragraph above settles WHICH END is impatient (this one), so the move to a grid
-      // point could only be DOWN to two beats - and it is a behaviour change with a number: a page now stops
-      // waiting after 60_000 ms of the relay's silence rather than 75_000, i.e. 15 seconds sooner.
+      // that stops waiting at two, a machine at three - and none of them is off the grid.
       // `tests/relay_peer_client_test.ts` pins both numbers and the order between them.
       heartbeatMs: opts.heartbeatMs ?? HEARTBEAT_MS,
       idleTimeoutMs: opts.idleTimeoutMs ?? HEARTBEAT_MS * 2,
@@ -190,7 +183,7 @@ export class LoomClient {
 
   /**
    * THE PRESENCE BEAT, AND THE ONE LIVENESS QUESTION THERE IS, both passed through because this class is the
-   * whole surface the page is allowed to hold (cards t20261028-042133-a642, and 2026-11-08).
+   * whole surface the page is allowed to hold.
    *
    * THEY ARE TWO METHODS AND NOT ONE PARAMETER, because the two words are answered by two different things and
    * only one of them on a BROWSER socket: `ping` is answered by the edge's object on the MACHINE's socket and
@@ -253,10 +246,8 @@ export class LoomClient {
     body?: Uint8Array | null,
     headers?: Record<string, string> | null,
   ): Promise<TunnelResponse> {
-    // THE BODY IS BYTES AND THE CALLER'S HEADERS RIDE ALONG (2026-10-18). This used to
-    // `JSON.stringify(body)` whatever it was handed, which turned a pasted File into `{}` - two bytes,
-    // which the machine refused for looking like nothing - and it took no headers at all, so a paste's
-    // file name never arrived (loombot's label fell back to "the pasted file"). A caller that
+    // THE BODY IS BYTES AND THE CALLER'S HEADERS RIDE ALONG: serialising whatever it is handed would turn a
+    // pasted File into `{}`, and a paste's file name travels in a header. A caller that
     // MEANS json serialises at its own call site (`json` below): bytes are bytes, and only the caller
     // knows what its body is.
     return await this.tunnel.request({

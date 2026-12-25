@@ -1,9 +1,8 @@
 // THE RUNTIME'S OWN CHACHA20-POLY1305 AND HKDF, behind the interfaces `protocol.ts` injects.
 //
-// Slice one refused to hand-roll either primitive and said why: the one piece of this design that cannot
-// be checked by reading it is the cipher, and a second implementation of it is the thing that must not
-// exist. It also said where they come from - "ChaCha20-Poly1305 arrives from the runtime" - and this is
-// that: `node:crypto`, which Deno ships and which `loom/shown.ts` already uses for a hash. Nothing here is
+// Neither primitive is hand-rolled: the one piece of this design that cannot be checked by reading it is the
+// cipher, and a second implementation of it is the thing that must not exist. They come from the runtime -
+// `node:crypto`, which Deno ships and which `loom/shown.ts` already uses for a hash. Nothing here is
 // an algorithm; it is the plumbing an algorithm needs, and the nonce and the AAD - the parts that actually
 // go wrong - are still built by `protocol.ts` and passed in.
 //

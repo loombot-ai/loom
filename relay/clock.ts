@@ -10,8 +10,8 @@
 // at one heartbeat. Real time still counts, one tick at a time - which is the only way it ever should, because
 // liveness is concluded from traffic and traffic is 1 Hz.
 //
-// WHY IT MOVED OUT OF `client.ts`: it was written there for the dial-out, and slice four's phone needs the
-// same eight lines for exactly the same reason - a phone sleeps more than a laptop does. Two copies of a guard
+// WHY IT IS SHARED: the dial-out and the phone need the same eight lines for exactly the same reason - a
+// phone sleeps more than a laptop does. Two copies of a guard
 // that is ABOUT the difference between wall-clock time and elapsed time is how the two ends drift apart.
 export class GuardedClock {
   private readonly now: () => number;

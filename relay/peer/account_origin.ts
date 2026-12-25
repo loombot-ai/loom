@@ -52,7 +52,7 @@ export function accountOriginLine(origin: string): string {
  *
  * IT THROWS WHEN NOTHING NAMED ONE, and that is the only honest answer: a page that invented a default
  * would send a ticket to an account that did not mint it, which is exactly the failure the substitution
- * exists to prevent (MEASURED 2026-10-18: a locally built client asked PRODUCTION to exchange a ticket
+ * exists to prevent (MEASURED: a locally built client asked PRODUCTION to exchange a ticket
  * only the local account had signed, and the page sat at "the account could not be reached").
  */
 export function documentAccountOrigin(): string {

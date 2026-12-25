@@ -47,14 +47,12 @@ export interface PeerConnection {
    * One message: bytes are a frame (or the hello), text is the relay's own channel.
    *
    * **`send` ANSWERS WHETHER THE WRITE HAPPENED, AND IT DOES NOT THROW - the same contract
-   * `RelayConnection.send` states** (`relay/dial_out.ts`, 2026-11-11). It answered NOTHING on this end until
-   * 2026-11-12, and the disagreement was not cosmetic: `loom-hq` `05a5dde` had a rig whose fake transport
-   * answered `undefined`, which under the shared contract means "refused", so the machine killed its own link
-   * on frame #1 and seven tests were red. A declared `void` is what let that type-check - TypeScript accepts a
-   * boolean-returning function wherever `void` is declared, and reads nothing at all from the one that returns
-   * nothing - so the answer is DECLARED here and READ by `PeerClient.write` below.
+   * `RelayConnection.send` states** (`relay/dial_out.ts`). A declared `void` would let a fake transport that
+   * answers `undefined` type-check - TypeScript accepts a boolean-returning function wherever `void` is
+   * declared - and under the shared contract `undefined` means "refused", so the answer is DECLARED here and
+   * READ by `PeerClient.write` below.
    *
-   * `false` = it was NOT written, and the socket is not open any more. An implementation reports a write it
+   * `false` = it was NOT written, and the socket is not open. An implementation reports a write it
    * could not make as `false` rather than throwing, because its caller runs inside a page's message handler,
    * where an uncaught throw is a dead tab; `webSocketTransport` below is the one place a real WebSocket is
    * translated into that answer. What `false` MEANS to the link - death, and NOT a retry - is `PeerClient`
@@ -95,7 +93,7 @@ export interface PeerSessionOptions {
   pinnedDeviceId?: string;
   /**
    * Required with `pinnedDeviceId`: the synchronous id derivation the phone takes from `peer_crypto.ts`, over
-   * `(deviceKey, port)` - the port being the one the device's own hello carries (2026-11-10).
+   * `(deviceKey, port)` - the port being the one the device's own hello carries.
    */
   deviceIdOf?: (deviceKey: Uint8Array, port: number) => string | null;
   /**
@@ -125,10 +123,9 @@ export function peerSessions(opts: PeerSessionOptions): () => Session {
  * The phase the caller draws: `Reconnect`'s state, plus the two things it cannot know about the machine -
  * whether its join was answered, and whether its hello has been accepted.
  *
- * `joined` IS THE POSITIVE HALF OF A FACT THE RELAY STARTED REPORTING ON 2026-10-29, and it is a phase of its
- * own for the same reason `handshaking` is: `handshaking` is a socket the relay is HOLDING, which is what a page
- * sees for a machine that is not there at all AND for a machine that has just been introduced to it. The relay
- * now says which of those it is (`relay/protocol.ts` `encodePeerAck`), so the page does not have to guess, and
+ * `joined` IS THE POSITIVE HALF OF A FACT THE RELAY REPORTS, and it is a phase of its own for the same reason
+ * `handshaking` is: `handshaking` is a socket the relay is HOLDING, which is what a page sees for a machine that
+ * is not there at all AND for a machine that has just been introduced to it. The relay says which of those it is (`relay/protocol.ts` `encodePeerAck`), so the page does not have to guess, and
  * `joined` is that answer with the hello still in flight.
  *
  * IT IS NOT `ready` AND IT MUST NOT BE. Nothing may be sealed on a link whose key is not made, so `ready` stays
@@ -153,8 +150,7 @@ export interface PeerStatus {
   /** Why the last thing that happened happened, in a sentence a person can read. Never a key or a payload. */
   readonly why: string | null;
   /**
-   * THE CLOSE THE TRANSPORT REPORTED, AS IT REPORTED IT - and the one place the far end's OWN WORDS survive
-   * (card t20261028-195314-6256, finding R11).
+   * THE CLOSE THE TRANSPORT REPORTED, AS IT REPORTED IT - and the one place the far end's OWN WORDS survive.
    *
    * `why` above is a sentence for a LOG: it builds 'socket closed: code=1008 reason="..."' out of the code so
    * an operator can tell a refused dial from a network drop. That is the wrong string to put in front of a
@@ -229,11 +225,11 @@ export class PeerClient implements PeerSocketEvents {
   private readyWaiters: Array<() => void> = [];
   /**
    * WHO IS WAITING FOR THE RELAY TO TALK TO THIS END - a caller that asked `alive` and wants the answer the
-   * moment it arrives (card t20261028-042133-a642; `onRelayText` below).
+   * moment it arrives (`onRelayText` below).
    *
    * THE RELAY'S CHANNEL CARRIES TWO KINDS OF TEXT AND BOTH ARE IT TALKING: the page's `ping` and the edge's
    * `pong` (`loom-hq/apps/loom-relay` `object.ts` property 2 - the edge answers in its own runtime, so a pong
-   * says the RELAY is there, never anything about the machine), and `{"peer":"joined"}` (2026-10-29), the
+   * says the RELAY is there, never anything about the machine), and `{"peer":"joined"}`, the
    * relay saying a machine answered this link's join. Neither is a frame from the machine, so a count of text
    * messages is still "the relay answered", and a caller that hears one after its question has its answer.
    */
@@ -304,7 +300,7 @@ export class PeerClient implements PeerSocketEvents {
   }
 
   /**
-   * THE PRESENCE BEAT, AND NOT A QUESTION WITH AN ANSWER (card t20261028-042133-a642).
+   * THE PRESENCE BEAT, AND NOT A QUESTION WITH AN ANSWER.
    *
    * It sends the word the wire's own heartbeat sends (`relay/protocol.ts` `HEARTBEAT_MS` 30s). WHAT ANSWERS IT
    * IS THE MACHINE'S HALF ONLY: the edge's object answers `ping` on the DEVICE socket
@@ -313,9 +309,9 @@ export class PeerClient implements PeerSocketEvents {
    * is worth sending - the object stamps the page's place on every frame it hears (`spoke`), which is what keeps
    * a live tab's slot from being released as silent - and it is NOT something to ask a question with.
    *
-   * `alive` BELOW IS THE ONE TO ASK. Measured 2026-11-08: a page that asked THIS word and waited
-   * `LINK_PING_MS` (4 s) was told the link was dead by its own probe, on a healthy tunnel, and re-dialled - a
-   * new browser socket, a `join`, a `leave`, every time a tab came back to the screen.
+   * `alive` BELOW IS THE ONE TO ASK. A page that asks THIS word and waits `LINK_PING_MS` (4 s) is told the link
+   * is dead by its own probe, on a healthy tunnel, and re-dials - a new browser socket, a `join`, a `leave`,
+   * every time a tab comes back to the screen.
    */
   ping(): boolean {
     if (this.conn === null) return false;
@@ -329,8 +325,8 @@ export class PeerClient implements PeerSocketEvents {
    * ============ ASK THE LINK WHETHER IT IS A LINK, WITH THE WORD THE EDGE'S RUNTIME ANSWERS ============
    *
    * THE QUESTION `ping` CANNOT BE ASKED WITH, and the difference is one registration on the other side:
-   * `LINK_ALIVE` is answered by the edge's RUNTIME (`apps/loom-relay/object.ts` `setWebSocketAutoResponse`,
-   * 2026-11-06), so a BROWSER's question is answered by the runtime itself - no object wake, no request, no code
+   * `LINK_ALIVE` is answered by the edge's RUNTIME (`apps/loom-relay/object.ts` `setWebSocketAutoResponse`),
+   * so a BROWSER's question is answered by the runtime itself - no object wake, no request, no code
    * path - while a browser's `ping` is answered by nothing at all.
    *
    * WHY THAT MATTERS TO A PAGE AND NOT TO A MACHINE: a machine's socket is `/device`, whose branch of
@@ -481,7 +477,7 @@ export class PeerClient implements PeerSocketEvents {
     if (typeof data === "string") {
       // WHAT THE RELAY SAYS IN TEXT: `notice` parses and refuses notices it does
       // not like, a `pong` is not JSON at all - it is the edge's answer to a `ping` - and the third word is
-      // `{"peer":"joined"}` (2026-10-29), the relay saying this link's join was answered. A page that asked
+      // `{"peer":"joined"}`, the relay saying this link's join was answered. A page that asked
       // hears all three (`onRelayText` above) - AFTER this end has handled it, so a hearer reads the phase the
       // text moved, and a hearer that throws cannot cut the handling short. EACH HEARER IS GUARDED ON ITS OWN:
       // one that throws must not stop the hearers after it, nor escape this method into the socket's handler.
@@ -516,11 +512,9 @@ export class PeerClient implements PeerSocketEvents {
       this.linkRefused(err as RelayProtocolError);
       return;
     }
-    // A MACHINE'S FRAME FOR THIS PEER IS THE ANSWER TOO, and this sentence is the compatibility path: a relay
-    // built before 2026-10-29 never sends `{"peer":"joined"}`, and a frame from the machine is exactly what
-    // its join was waiting for - the same fact, taken from the party that actually answered it. It is taken in
-    // whichever order the two arrive, and only once (`markAnswered`), so an old relay and a new one produce
-    // the same state and neither can move it twice.
+    // A MACHINE'S FRAME FOR THIS PEER IS THE ANSWER TOO: it is exactly what the join was waiting for - the same
+    // fact as the relay's `{"peer":"joined"}`, taken from the party that actually answered it. Whichever of the
+    // two arrives first answers the join, and only once (`markAnswered`), so neither can move the state twice.
     this.markAnswered();
     if (!session.established) {
       // THE FIRST BINARY MESSAGE IS THE HELLO, and this is the whole of the peer's handshake: there is no
@@ -541,7 +535,7 @@ export class PeerClient implements PeerSocketEvents {
     // THE FAR END'S OWN WORDS, KEPT BEFORE ANY OF THEM IS TURNED INTO PROSE FOR A LOG (`why` below).
     this.closeCode = typeof code === "number" ? code : null;
     this.closeReason = typeof reason === "string" && reason.trim() !== "" ? reason : null;
-    // NO MACHINE, AND THAT IS AN ANSWER RATHER THAN A FAILURE TO RETRY (card t20261022-032215-74eb). The relay
+    // NO MACHINE, AND THAT IS AN ANSWER RATHER THAN A FAILURE TO RETRY. The relay
     // accepted this page's socket, then said the one thing it knows and this page cannot work out for itself:
     // there is no device here. The difference from `DEVICE_GONE_CLOSE` twenty lines down is the whole point -
     // that one is a device that will be back, and this one is a device that is not there - so the reconnect
@@ -555,7 +549,7 @@ export class PeerClient implements PeerSocketEvents {
       this.onLinkLost(this.why);
       return;
     }
-    // THE MACHINE IS THERE AND IS NOT ANSWERING (2026-10-29, `DEVICE_UNANSWERED_CLOSE` 4005). The relay holds a
+    // THE MACHINE IS THERE AND IS NOT ANSWERING (`DEVICE_UNANSWERED_CLOSE` 4005). The relay holds a
     // LIVE socket for this device and the machine said nothing about this page's join inside `JOIN_ANSWER_MS`
     // (10 s), so neither of the sentence above is true: there IS a machine (its socket took a beat a second ago),
     // and this is not "the link dropped" either (nothing dropped - the relay hung this browser up on purpose).
@@ -571,7 +565,7 @@ export class PeerClient implements PeerSocketEvents {
     }
     // THE DEVICE WENT AWAY AND THE RELAY SAYS SO: that is not this phone's link failing, and the machine is
     // back in a moment, so the redial is at once and is not counted. Any other close is a failure.
-    // THE FOURTH TAB (2026-10-31, `TOO_MANY_SOCKETS_CLOSE` 4006, card t20261031-233723-823b). The relay accepted
+    // THE FOURTH TAB (`TOO_MANY_SOCKETS_CLOSE` 4006). The relay accepted
     // this page's socket and then closed it with a count and a door: this machine already has its
     // `MAX_CLIENT_SOCKETS_PER_DEVICE` client sockets open, and the person can close one on the account page.
     //
@@ -698,14 +692,14 @@ export class PeerClient implements PeerSocketEvents {
 
   /**
    * ONE WRITE OUT, AND WHAT A FAILED ONE CONCLUDES - the conclusion `relay/dial_out.ts` `write` draws, because
-   * the two ends of this wire answer one fact and must do the same thing with it (2026-11-12).
+   * the two ends of this wire answer one fact and must do the same thing with it.
    *
    * **A REFUSED WRITE IS THE SOCKET'S DEATH, AND IT IS THE SAME DEATH `tick` CONCLUDES.** After `idleTimeoutMs`
    * of silence `tick` does `dropConnection(); closed();` and nothing else, and a write that could not be made is
    * that fact arrived at sooner: the runtime saying the socket is not open, which is the one close event a
-   * half-open peer never sends. That is what this arm exists for - a browser's frame on a half-open socket
-   * used to be lost in silence, and the page only found out from its own liveness probe a whole probe-window
-   * later. Now the link goes here, the backoff owns the next dial, and `onLinkLost` tells the page, which
+   * half-open peer never sends. That is what this arm exists for - without it a browser's frame on a half-open
+   * socket is lost in silence, and the page only finds out from its own liveness probe a whole probe-window
+   * later. The link goes here, the backoff owns the next dial, and `onLinkLost` tells the page, which
    * fails its in-flight requests instead of waiting.
    *
    * IT IS NOT RETRIED, and there is no queue and no timer behind this: a frame is a TRANSITION ("this stream
@@ -777,7 +771,7 @@ export function webSocketTransport(Socket: typeof WebSocket = WebSocket): PeerTr
         events.open({
           // THE TRANSPORT SEAM, AND WHERE A WRITE THAT CANNOT HAPPEN IS TOLD APART FROM ONE THAT CAN: the
           // browser's half of `loomdb/relay.ts` `connectionFor`, and it asks the same two questions for the
-          // same MEASURED reason (Deno, 2026-11-12) - `ws.send` answers nothing, DISCARDS the bytes in silence
+          // same MEASURED reason (Deno) - `ws.send` answers nothing, DISCARDS the bytes in silence
           // once the socket is CLOSING or CLOSED, and throws `InvalidStateError` while it is still CONNECTING.
           // So the readyState is ASKED rather than assumed, and the throw is caught, because a runtime that
           // chooses to throw must not reach the page's frame writer.

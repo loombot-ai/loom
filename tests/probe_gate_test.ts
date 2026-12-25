@@ -95,10 +95,10 @@ Deno.test("probe gate 01: the tree is green, and the ten capability probes are n
   assertStringIncludes(kindOf("door.press").join(" "), "allowed");
   assertStringIncludes(kindOf("press.press").join(" "), "allowed");
   assertStringIncludes(kindOf("store.removeItem").join(" "), "optional");
-  // `credential.ts:93` AND NOT `:100`: the seam's import moved the declaration down two lines (2026-11-09,
+  // `credential.ts:90` AND NOT `:100`: the seam's import moved the declaration down two lines (2026-11-09,
   // card t20261109-044153-2eba), which is what this assertion is for - it names the line the OPTIONAL
   // declaration is on, so a moved or deleted one goes red here rather than being excused.
-  assertStringIncludes(kindOf("store.removeItem").join(" "), "credential.ts:93");
+  assertStringIncludes(kindOf("store.removeItem").join(" "), "credential.ts:90");
 
   // AND THE FIVE THE AUDIT FOUND DEAD ARE GONE, not excused: three `client.stop`, one `client.status` (the
   // mirrored `!== "function"` spelling the card's scan did not include) and one `socket.carriedOn`.

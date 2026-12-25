@@ -1,26 +1,24 @@
 // THE RELAY LINK'S OWN FILE: `<scope>/.loom/loombot/relay.log`, beside `shutdown.log`.
 //
-// WHY IT EXISTS (Xiaohu, 2026-11-18: `log会放哪里？`). His machine was unreachable for a night and only a restart
-// fixed it, and afterwards there was NO LOG TO READ: every line this end writes - `connected`, `dead: ...`,
-// `woke: ...`, `waiting Nms after K failures`, `stale: ...` - went to the daemon's STDERR,
-// which is whatever terminal happened to start it, and a terminal that has scrolled is a log that is gone.
-// `shutdown.log` beside it holds shutdown records only, so "which link broke" could not be answered after the
-// fact. The tell for the case that hurt is precisely that there is NOTHING AT ALL to read: a link sitting on a
+// WHY IT EXISTS: a machine that was unreachable for a night needs a log to read afterwards. Every line this
+// end writes - `connected`, `dead: ...`, `woke: ...`, `waiting Nms after K failures`, `stale: ...` - would
+// otherwise go to the daemon's STDERR, which is whatever terminal happened to start it, and a terminal that
+// has scrolled is a log that is gone. `shutdown.log` beside it holds shutdown records only, so "which link
+// broke" could not be answered after the fact. The tell for an unreachable machine is precisely that there is NOTHING AT ALL to read: a link sitting on a
 // peer that is not there writes ONE line in six measured hours (`relay/AGENT.md`, `relay-liveness-numbers`).
 //
 // EVENTS ONLY, AND THAT IS A PROPERTY RATHER THAN A STYLE. One line per thing that HAPPENED. There is no
 // heartbeat here and no timer in this file at all, and `DialOut` logs nothing on a grid - its `tick()` is silent
 // while a link is healthy - so this file stays empty exactly when nothing happened, which is what makes
-// "nothing since yesterday" a fact a person can read instead of a hole they have to interpret. The owner has
-// refused a heartbeat twice; a file that proves the daemon is up is worth less than one that proves the LINK
-// changed.
+// "nothing since yesterday" a fact a person can read instead of a hole they have to interpret. NO HEARTBEAT
+// LINE, on purpose: a file that proves the daemon is up is worth less than one that proves the LINK changed.
 //
 // ONE WRITER. `relaySink` is the only thing that appends, and `loombot/serve.ts` builds exactly ONE of them per
 // daemon and hands it to the DialOut as its `log`; the DialOut's own `log` is the one place a link line exists.
 // A second caller appending the same text is the duplicate this file must never have.
 //
-// STDERR IS UNCHANGED: the file is an ADDITION, not a move. The sink prints the line where it has always gone
-// and then writes the same text here, so a person watching the terminal sees exactly what they saw before.
+// STDERR TOO: the file is an ADDITION, not a move. The sink prints the line to stderr and then writes the
+// same text here.
 //
 // ROTATION, AND EXACTLY WHAT HAPPENS WHEN IT DOES. `RELAY_LOG_BYTES` x `RELAY_LOG_FILES` - 1 MB x 2 files, so
 // this file never holds more than 2 MB plus one line. When the next line would push `relay.log` past the bound,
