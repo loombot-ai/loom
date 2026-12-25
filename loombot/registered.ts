@@ -1,18 +1,12 @@
 /**
  * REGISTERED APPS: the ones loombot was HANDED rather than found.
  *
- * **This is the ONLY way an app exists, as of 2026-09-24.** It was the second one for a day: `apps.ts`
- * held an `AppStore` that scanned `.loom/apps`, served a file per request and minted a `.player` into the
- * directory, and that whole path is deleted (`tracking:apps-register-themselves`, Xiaohu: "delete the
- * scan") — two answers to "what apps exist" is one too many, and the scanned one had no process behind it.
- * A loom app is an MCP server, and when it starts it registers itself with loombot through the bridge
- * credential its owning agent already has. A directory may still be where the app's SOURCE lives; loombot
- * simply never looks. Xiaohu,
- * 2026-09-24: "Loom app is a special mcp. When the mcp start, it takes the loombot url as input. the loom
- * app mcp will register itself to loombot. This way, loombot does not need to scan the .loom/apps folder.
- * Since it is a mcp, it can be anywhere."
+ * **This is the ONLY way an app exists** — two answers to "what apps exist" is one too many, and a scanned
+ * directory has no process behind it. A loom app is an MCP server, and when it starts it registers itself
+ * with loombot through the bridge credential its owning agent already has. A directory may still be where
+ * the app's SOURCE lives; loombot simply never looks, and since it is an MCP, it can be anywhere.
  *
- * Four properties, and every one of them is a decision recorded in that document:
+ * Four properties, and every one of them is a ruling:
  *
  *  1. **loombot HOLDS THE BYTES** (ruling 1). The assets travel WITH the registration, so the page and the
  *     server that answers it arrive in one act and cannot drift — the failure a registered PATH would
@@ -20,13 +14,13 @@
  *     file-serving surface stays shut: the key space is the manifest's own keys, so there is no `..`, no
  *     realpath-and-under-scope rule and no dotfile hazard in a directory loombot does not own.
  *  2. **AN APP LIVES EXACTLY AS LONG AS ITS MCP** (ruling 2). In memory, nothing on disk, no
- *     last-registration cache: "loombot should remove the app once the app mcp is stopped." Kept assets
+ *     last-registration cache: an app is removed once its MCP is stopped. Kept assets
  *     with no server is the live-looking page with nothing behind it that ruling 1 exists to prevent.
  *  3. **TWO AGENTS MAY REGISTER ONE NAME** (ruling 4), so a registration is keyed by the pair (owner,
  *     name) and the URL segment carries the agent when the owner is not the root — see `servedId`.
- *  4. **THE REFINE LOOP IS BOTH HALVES** (ruling 3): "do both restart and push new assets". A restart
+ *  4. **THE REFINE LOOP IS BOTH HALVES** (ruling 3): restart, and push new assets. A restart
  *     re-registers and a running app can `register` again, and either way the swap is ATOMIC. `version`
- *     moves ONLY WHEN THE BYTES DO (2026-10-25, card t20261025-051703-9964): it is what tells an open page
+ *     moves ONLY WHEN THE BYTES DO: it is what tells an open page
  *     it is looking at old bytes, so a re-registration of the same bytes must leave it alone — see
  *     `register`, where the whole argument is.
  *
@@ -43,7 +37,7 @@ import type { AppCaller, AppLayer, AppRegistered, AppRegistration } from "../loo
  * WHY `given` is or is not this registration's credential - the comparison `samePlayer` makes,
  * answered as the WAY it failed instead of only yes or no.
  *
- * Added 2026-10-09 for board card t20261009-213743-5340: a refusal that reports `mismatch` and a refusal
+ * A refusal that reports `mismatch` and a refusal
  * that reports `no-registration` are DIFFERENT findings - the first says a token was compared and was not
  * this app's, the second says no token was ever compared against anything - and the app socket's routes
  * record which one happened (`loombot/admissions.ts`). The words live here, once, beside the comparison that
@@ -57,14 +51,12 @@ export type CredentialVerdict =
   | "mismatch";
 
 /**
- * THE CAP IS A STOPGAP WITH A NUMBER IN IT, not a principle, and the number moved on 2026-10-02.
+ * THE CAP IS A STOPGAP WITH A NUMBER IN IT, not a principle.
  *
  * Why there is one at all: the bytes travel INSIDE the registration (ruling 1), so a registered app holds its
- * whole self in loombot's memory for as long as its server lives. 64 files and 2 MiB measured about 190x the
- * largest app that shipped (the two library examples are 7.7 KB and 10.9 KB of browser assets), which made it a
- * guard rail rather than a limit — until a REAL app arrived and was refused: the spelling-bee practice app is
- * 107 files and 5.0 MB (5 pages, 14 ES modules, 107 JSON word files). The numbers below are roughly 3x that app
- * on both axes.
+ * whole self in loombot's memory for as long as its server lives. The numbers below are roughly 3x the
+ * largest real app on both axes — a spelling-bee practice app of 107 files and 5.0 MB (5 pages, 14 ES
+ * modules, 107 JSON word files) — where the two library examples are 7.7 KB and 10.9 KB of browser assets.
  *
  * WHAT IT COSTS, measured rather than assumed: the registration is ONE JSON POST carrying text or base64, so an
  * app at this cap is about 21 MB on the wire and in the posting process; loombot keeps the decoded bytes per app
@@ -77,13 +69,8 @@ export type CredentialVerdict =
  * contract worth freezing: the bytes a browser loads are the artifact whose server is running, so the page and
  * the server cannot drift. DATA HAS NO SUCH CONTRACT (a word list edited by hand is normal), so data belongs in
  * the app's own directory, where the page asks for it over the player socket and the app reads and answers —
- * which is what `file-viewer` does with a file's bytes today. THAT NEEDS NO PORT, NO CACHE, NO MANIFEST, AND NO
+ * which is what `file-viewer` does with a file's bytes. THAT NEEDS NO PORT, NO CACHE, NO MANIFEST, AND NO
  * CHANGE HERE.
- *
- * (The manifest design this comment used to name — `tracking:app-assets-on-demand`, loombot pulling files through
- * with a bounded cache and a hash manifest — STOPPED BEING THE PLAN once the channel turned out to be enough: it
- * adds a cache, a manifest and a fetch path to buy a property the channel already has. Xiaohu, 2026-10-20: the
- * wish is 简化不是复杂化.)
  */
 export const MAX_APP_FILES = 256;
 export const MAX_APP_BYTES = 16 * 1024 * 1024;
@@ -101,7 +88,7 @@ function sameFiles(a: Map<string, Uint8Array>, b: Map<string, Uint8Array>): bool
 /**
  * THE APP'S OWN ETAG: the identity of a registration's BYTES, quoted like the per-file tags are.
  *
- * A SECOND identity beside `version` (card t20261025-201529-5968). The version says "the bytes moved" only
+ * A SECOND identity beside `version`. The version says "the bytes moved" only
  * WITHIN one life of loombot: it counts up from 1 at registration and loombot keeps no memory across a restart
  * (ruling 2), so a restart that arrives with CHANGED bytes resets the count below where an open page's frame
  * is standing — the direction then lies, and a page that reloads on an upward move strands the frame on the
@@ -111,7 +98,7 @@ function sameFiles(a: Map<string, Uint8Array>, b: Map<string, Uint8Array>): bool
  * reloads whatever the count did).
  *
  * WHY A CRYPTOGRAPHIC HASH — the same answer `etagOf` gives below: a collision here is a frame that misses
- * a real change, the stale frame this card is about, and it would be silent. SHA-256 makes it 2^128-work.
+ * a real change - a stale frame - and it would be silent. SHA-256 makes it 2^128-work.
  *
  * WHY SYNCHRONOUS, and so computed AT REGISTRATION rather than on first ask like `etagOf`: the strip's
  * answer is built synchronously (`routes.ts` `appEntries` — the nudge compares the serialized bytes, and
@@ -149,12 +136,12 @@ interface Registration {
   server: string;
   /**
    * 1 on the first registration, and +1 ONLY when the bytes change: it is the number of the app's ASSETS,
-   * not of its registrations (`register` below says why, card t20261025-051703-9964).
+   * not of its registrations (`register` below says why).
    */
   version: number;
   /**
    * THE BYTES' IDENTITY (`appEtagOf` below), quoted like the per-file tags: what the strip carries so a
-   * page can tell "the bytes moved" from "the version moved" (card t20261025-201529-5968). Equal across a
+   * page can tell "the bytes moved" from "the version moved". Equal across a
    * restart iff the bytes are equal — the property `version` has only within one life of loombot.
    */
   etag: string;
@@ -258,11 +245,9 @@ function toBytes(file: string, value: unknown): Uint8Array {
  * back to an app that puts it in a URL query and logs it: no percent encoding, no `+` or `/` to argue with
  * a parser about, and no case to normalise.
  *
- * **It is never written down.** This lived in `apps.ts` beside a `.player` file at mode 0600 until
- * 2026-09-24, and the file was the compromise the design named out loud: anything that could READ the
- * session's agent could play the app. Minted here, it exists in this process and in the registration
- * response,
- * and it goes when the app does.
+ * **It is never written down.** A credential in a file would be readable by anything that could READ the
+ * session's agent, and anything that could would play the app. Minted here, it exists in this process and
+ * in the registration response, and it goes when the app does.
  */
 function newPlayerToken(): string {
   const bytes = new Uint8Array(16);
@@ -421,7 +406,7 @@ export class RegisteredApps {
     // worth naming: it would take over a page whose channel is somewhere else, and the socket would then
     // answer with the wrong app's rules.
     //
-    // **UNLESS THE HOLDER IS A CORPSE** (card t20261026-194612-b639). A restart is a person waiting for a
+    // **UNLESS THE HOLDER IS A CORPSE**. A restart is a person waiting for a
     // tab, and the registration a SIGTERM'd server left behind has no channel for anyone to answer on — so
     // the "wrong app's rules" hazard below is not merely small, it is absent: there is no page being
     // answered at all. `corpse` is narrow on purpose (its own doc has the three conditions), and a LIVE
@@ -446,13 +431,13 @@ export class RegisteredApps {
           '" of agent "' + had.agent + '". Stop that server, or register under another name.',
       );
     }
-    // **THE VERSION IS THE BYTES' NUMBER, AND ONLY THE BYTES MOVE IT** (card t20261025-051703-9964). A
-    // registration that hands loombot the SAME files keeps the version it had — under a new title (a rename is
-    // not new assets) and, since 2026-10-25, under the same title too. What a moving version DOES is reload
-    // every open page (`client/conversation.js` `drawTabs`), and a re-registration happens for reasons that
-    // are not new bytes: the refine loop's restart half re-registers on every start, and an MCP server is
-    // restarted by things that never touched a file. Measured on a phone: a byte-identical re-registration
-    // reloaded a task board out from under the person reading it.
+    // **THE VERSION IS THE BYTES' NUMBER, AND ONLY THE BYTES MOVE IT**. A registration that hands loombot
+    // the SAME files keeps the version it had — under a new title (a rename is not new assets) or the same
+    // one. What a moving version DOES is reload every open page (`client/conversation.js` `drawTabs`), and a
+    // re-registration happens for reasons that are not new bytes: the refine loop's restart half
+    // re-registers on every start, and an MCP server is restarted by things that never touched a file.
+    // Measured on a phone: a byte-identical re-registration that moved the version reloaded a task board out
+    // from under the person reading it.
     //
     // NOTHING IS LOST BY HOLDING IT STILL. Every file is served `cache-control: no-cache` with a strong ETag
     // (`loombot/apps.ts`), so a reload revalidates and takes only what actually changed — which means a page
@@ -478,8 +463,7 @@ export class RegisteredApps {
       version,
       // THE BYTES' IDENTITY, computed now because the strip answers synchronously (`appEtagOf` says why):
       // the same manifest registered again — a rename, or an MCP restart that touched no file — hashes to
-      // the SAME tag, so a page holding a frame can tell "the bytes moved" from "the version did" (card
-      // t20261025-201529-5968).
+      // the SAME tag, so a page holding a frame can tell "the bytes moved" from "the version did".
       etag: appEtagOf(files),
       // THE HUMAN ASKED, carried from this one registration and added to the app's own tally. A push with
       // the flag unset leaves the count exactly where it was, so an app that refines itself in a loop
@@ -522,9 +506,8 @@ export class RegisteredApps {
     if (!mine) return false;
     const id = servedId(who, String(name ?? "").trim());
     const had = mine.get(id);
-    // **THE SERVER AS WELL AS THE OWNER, and the server is the half that was missing** (card
-    // t20261026-194612-b639). A stop is now AWAITED before its process exits (`channel.ts` `unmount`),
-    // which is what removes the ghost — and it also means this POST can arrive AFTER the same agent has
+    // **THE SERVER AS WELL AS THE OWNER.** A stop is AWAITED before its process exits (`channel.ts`
+    // `unmount`), which is what removes the ghost — and it also means this POST can arrive AFTER the same agent has
     // mounted the app's successor. Owner alone would then delete a LIVE registration with the corpse's
     // dying breath: the app would vanish from the strip under a server that is running fine. A
     // registration is one server's own (`register`'s ONE SERVER PER APP ID), so only that server may
@@ -537,8 +520,7 @@ export class RegisteredApps {
   }
 
   /**
-   * **IS THIS REGISTRATION A DEAD SERVER'S?** — the question the reap and a takeover both ask (card
-   * t20261026-194612-b639).
+   * **IS THIS REGISTRATION A DEAD SERVER'S?** — the question the reap and a takeover both ask.
    *
    * Three conditions, and every one of them is the difference between a corpse and a live app:
    *
@@ -568,7 +550,7 @@ export class RegisteredApps {
   /**
    * **RULING 2'S OTHER DOOR: DROP ONE REGISTRATION WHOSE SERVER IS GONE**, by the pair the routes hold
    * rather than by a credential — a dead server has nothing left to speak with, and `serverGone` needs the
-   * harness to still have a record of it (card t20261026-194612-b639).
+   * harness to still have a record of it.
    *
    * Answers whether it went. Called by the reap, AFTER `corpse` has answered yes, and it re-checks nothing:
    * "what makes a corpse" is stated once, above, and a second opinion here is a second thing to keep in
@@ -612,10 +594,10 @@ export class RegisteredApps {
 
   /**
    * The registrations of one session IN REGISTRATION ORDER — the order the tab strip shows, left to
-   * right (Xiaohu, 2026-09-25: "keep the order stable (registration order)"). A Map iterates in insertion
-   * order and `register` replaces with `set` on the existing key, so a re-registration or a rename keeps its
-   * place; only an app that went away and came back (its server restarted) moves to the end. It was sorted
-   * by id until then, which put an app registered later anywhere in the strip.
+   * right, and stable. A Map iterates in insertion order and `register` replaces with `set` on the existing
+   * key, so a re-registration or a rename keeps its place; only an app that went away and came back (its
+   * server restarted) moves to the end. Sorted by id, an app registered later would land anywhere in the
+   * strip.
    */
   list(sessionId: string): Registration[] {
     return [...(this.#byWs.get(sessionId)?.values() ?? [])];
@@ -642,10 +624,10 @@ export class RegisteredApps {
 
   /**
    * THE COMPARISON ITSELF, ANSWERED AS WHICH WAY IT FAILED. The boolean above is this with
-   * `=== match` on it; they are kept because their callers only want the answer, and every word of their
-   * reasoning still holds. This form exists because a REFUSAL has to be reported WITH A REASON - the app
-   * socket's routes keep one per decision and a test asserts on it - so `a credential that did not match`
-   * stops being the same finding as `a credential that was never presented`.
+   * `=== match` on it; they are kept because their callers only want the answer. This form exists because a
+   * REFUSAL has to be reported WITH A REASON - the app socket's routes keep one per decision and a test
+   * asserts on it - so `a credential that did not match` is not the same finding as `a credential that was
+   * never presented`.
    */
   verdict(sessionId: string, id: string, given: string): CredentialVerdict {
     const held = this.#byWs.get(sessionId)?.get(id);

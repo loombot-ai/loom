@@ -86,9 +86,8 @@ export function providerBootLine(state: unknown): string {
  * without its document has to write it too -- and it has to go FIRST: `client/boot.js` reads the name when
  * the bundle's body runs, which is the top of the text it is handed.
  *
- * It used to REPLACE a marker line inside the string (`var PROVIDER_BOOT = null;`), which is what
- * `withoutBootLines` did for the served file. There is no marker in the bytes any more, so prepending is
- * the whole of it, and a rig cannot accidentally keep a stale value.
+ * There is no marker line in the bytes, so prepending is the whole of it, and a rig cannot accidentally
+ * keep a stale value.
  */
 export function embedProviderBoot(script: string, state: unknown): string {
   return providerBootLine(state) + "\n" + script;

@@ -1,13 +1,12 @@
 // `loombot` — many agents, many people, over HTTP.
 //
-// **The scope boundary is the point of a second binary** (Xiaohu, 2026-09-17): `loom` is one agent, one
+// **The scope boundary is the point of a second binary**: `loom` is one agent, one
 // conversation, your terminal; `loombot` is many agents served over HTTP. Keeping them separate decides a
 // class of argument in advance — multi-tenancy, auth, listing, idle collection all belong here and never
 // muddy `loom` — and it keeps `loom` a small single-agent tool rather than one growing server flags.
 //
 // Everything below the entry point is SHARED: `Agent`, the renderer, the projection. Two binaries, one
-// library. Two binaries, one library, and the tests exercise `serveRegistry` directly rather than through a
-// second entry point — `loom --serve` is GONE, and a comment promising it was stale.
+// library, and the tests exercise `serveRegistry` directly rather than through a second entry point.
 import { type HomeArg, homeOf } from "../loom/home.ts";
 import { chooseProvider, type SpecResult } from "../loom/providers/config.ts";
 import { dirname, join, resolve } from "@std/path";
@@ -72,9 +71,9 @@ const UNNAMED = "(unnamed)";
  * What a row says when the conversation HAS substance in it and none of it can name the session: the first
  * thing somebody said was a throwaway, and so was everything after it (`hasSubstance`).
  *
- * NOT `UNNAMED`: that one is the honest word for a session nobody has typed into, and it was being read as
- * the same thing on a forty-five-turn session (the owner's screenshot, 2026-11-09). Two different facts, two
- * different words — one says "not started", this one says "in progress, and nothing yet names it".
+ * NOT `UNNAMED`: that one is the honest word for a session nobody has typed into, and on a forty-five-turn
+ * session it reads as the same thing. Two different facts, two different words — one says "not started",
+ * this one says "in progress, and nothing yet names it".
  */
 const NAMELESS = "(no name yet)";
 
@@ -102,7 +101,7 @@ const DELETE_PRUNE_BUDGET_MS = 2000;
  */
 export function sessionDir(dir: string, homeArg?: HomeArg): string {
   if (!dir.startsWith("~")) return resolve(dir);
-  // No HOME means no `~`: it used to fall back to "/", so registering `~` registered the machine's root.
+  // No HOME means no `~`: a fallback to "/" would make registering `~` register the machine's root.
   const home = homeOf(homeArg);
   if (home === undefined) {
     throw new Error(`no HOME, so ${dir} names nothing — give the path in full`);
@@ -113,14 +112,12 @@ export function sessionDir(dir: string, homeArg?: HomeArg): string {
 /**
  * THE RETIRED IDS, IN THE DIRECTORY THEY BELONG TO: `<workdir>/.loom/sessions/retired.json`.
  *
- * **THE SESSION LIST IS THE DISK; THIS IS THE ONE FACT A FOLDER CANNOT CARRY** (2026-11-08, card
- * t20261108-160047-11f1). A session IS its folder under `.loom/sessions/`, so the panel needs no index and
- * nothing can empty it by going missing — which is exactly what happened when the daemon's directory under
- * `~/.loom` became `loombot/`: the index was not at the new path, loombot wrote an empty one over the old, and
- * a workspace list vanished with nothing able to warn anybody, because a machine-level file is invisible to
- * every workdir that could have held a copy.
+ * **THE SESSION LIST IS THE DISK; THIS IS THE ONE FACT A FOLDER CANNOT CARRY.** A session IS its folder
+ * under `.loom/sessions/`, so the panel needs no index and nothing can empty it by going missing — a
+ * machine-level index can be lost or written over empty with nothing able to warn anybody, because a
+ * machine-level file is invisible to every workdir that could have held a copy.
  *
- * What a folder cannot say is that its id is DEAD. An id is issued once and never reused (2026-09-25): a
+ * What a folder cannot say is that its id is DEAD. An id is issued once and never reused: a
  * browser tab holds one in its URL, its socket and its localStorage, so an id that came to name a second
  * session would send a tab that is already open to a different agent. A deleted session's folder is a
  * tombstone holding its archive, not a row — so the fact is written down, once, and this is the file.
@@ -128,8 +125,7 @@ export function sessionDir(dir: string, homeArg?: HomeArg): string {
  * **IT LIVES INSIDE THE WORKDIR**, beside the folders it describes: a moved or removed workspace takes its
  * retired ids with it, and no rename or absence under `~/.loom` can reach it. The shape is
  * `{"retired":["<id>", ...]}` — ids only, sorted. There is no `path` in it and there cannot be: the file is
- * only ever about its own directory, which is the `path` field's whole reason for existing in the index this
- * replaces.
+ * only ever about its own directory.
  */
 export const RETIRED_FILE = "retired.json";
 
@@ -142,14 +138,14 @@ export function retiredPath(dir: string): string {
  * THE SESSIONS A DIRECTORY HOLDS, read off the disk — one id per folder under `<dir>/.loom/sessions/` that
  * holds a conversation.
  *
- * **THIS IS THE LIST.** Nothing here consults a file (2026-11-08): a session that exists is a folder, and a
+ * **THIS IS THE LIST.** Nothing here consults a file: a session that exists is a folder, and a
  * folder is a session. It is also `listSessions`' own rule — a folder with a `conversation.jsonl` in it is a
  * conversation `loom --resume` can reach — so the panel and the CLI cannot disagree about which sessions
  * exist, because there is one rule and both read it.
  *
  * A FOLDER THAT HOLDS NOTHING USABLE IS SKIPPED RATHER THAN DRAWN as a row with a blank name and no history:
  * an empty directory, a tombstone a delete left behind (its archive is a `deleted-*.jsonl` and its
- * conversation is gone), a folder left under a name from before the daemon was renamed, a file somebody
+ * conversation is gone), a folder under a stale name, a file somebody
  * dropped in here. A folder whose
  * conversation is old-format or torn is NOT skipped — `listSessions` lists it with `turns: 0` and
  * `summary()` says what is wrong with it, because hiding a file a person can see on disk is worse than
@@ -157,7 +153,7 @@ export function retiredPath(dir: string): string {
  *
  * A MISSING `.loom/sessions` IS NO SESSIONS: a directory that has never run one, which is the one absence
  * that is not a mistake. Every other failure THROWS instead — an unreadable folder answering "there are
- * none" is how a panel comes up quietly empty, which is the defect this design exists to delete.
+ * none" is how a panel comes up quietly empty, which is the defect this design exists to prevent.
  */
 export function sessionFolders(dir: string): string[] {
   const sessions = join(dir, SESSIONS_DIR);
@@ -181,9 +177,8 @@ export function sessionFolders(dir: string): string[] {
   }
   // **ITS ORDER IS CREATION ORDER, AND THAT IS NOT THE PANEL'S ORDER** (an id is a stamp). This answers
   // "which folders are sessions", and `adopt` walks it once at startup; the order a PERSON reads is
-  // `list()`'s — one place, sorted by last use, which the sidebar and the picker's welcome both draw
-  // (card t20261123-213253-de24). Sorting this by mtime would stat every conversation to answer a question
-  // nobody displays.
+  // `list()`'s — one place, sorted by last use, which the sidebar and the picker's welcome both draw.
+  // Sorting this by mtime would stat every conversation to answer a question nobody displays.
   return out.sort();
 }
 
@@ -198,17 +193,15 @@ function there(path: string): boolean {
 }
 
 /**
- * A DIRECTORY'S RETIRED IDS, read as one shape and refused by name in any other — the discipline the session
- * index had before it was deleted, now applied to the one file a workdir keeps.
+ * A DIRECTORY'S RETIRED IDS, read as one shape and refused by name in any other.
  *
  * A MISSING FILE IS THE EMPTY SET: a directory that has never deleted a session has nothing to retire, and
  * that absence is not a mistake. A file in another shape THROWS, naming the path, the shape expected and what
  * the file actually holds, so loombot refuses to start rather than reissue an id it was told is dead.
  *
- * **A ROW THAT NAMES A PATH IS REFUSED WHEN THE PATH IS NOT THIS DIRECTORY**, and that is the answer to what
- * happens to a `path` that is not the daemon's workdir. Nothing can write one any more — this file is per
- * workdir, and `create` refuses a directory that is not it — so one can only be a hand edit or a file from
- * between the two designs. Refusing by name is right where dropping it would be wrong in both directions:
+ * **A ROW THAT NAMES A PATH IS REFUSED WHEN THE PATH IS NOT THIS DIRECTORY.** Nothing writes one — this
+ * file is per workdir, and `create` refuses a directory that is not it — so one can only be a hand edit or a
+ * file from an older layout. Refusing by name is right where dropping it would be wrong in both directions:
  * adopted, it retires an id this directory never issued; ignored, it lets a dead id be handed out again. The
  * refusal names the file, the id, the path, and the directory.
  */
@@ -239,7 +232,7 @@ export function readRetiredFile(file: string, workdir: string): string[] {
   const ids: string[] = [];
   for (const row of rows) {
     // A bare id is the spelling this writes; `{id}` is tolerated because it is what a person copying a row
-    // out of the old index would write, and it says exactly as much. A row with no id retires nothing.
+    // out of an older index would write, and it says exactly as much. A row with no id retires nothing.
     const id = typeof row === "string" ? row : (row as { id?: unknown } | null)?.id;
     if (typeof id !== "string" || !id) continue;
     const path = (row as { path?: unknown } | null)?.path;
@@ -283,13 +276,10 @@ function describeShape(raw: unknown): string {
 /**
  * A SESSION: where it works, and the conversation loombot has been having there.
  *
- * **THE SESSION IS THE ENTITY; THE DIRECTORY IS ONE OF ITS FIELDS** (2026-10-01, replacing the workspace).
- * A session used to BE a directory — one agent per folder, `register` idempotent on the path, and one fixed
- * conversation name inside it — which made `clear` the only way to begin something new and made two
- * projects in one directory indistinguishable in the panel. Now two sessions may work in one directory,
- * each with its OWN transcript folder named after its id, and starting a new session is the honest version
- * of clearing. **A session still CARRIES a directory**, and that is not a compromise: the directory IS the
- * grant boundary (see `sessionDir`).
+ * **THE SESSION IS THE ENTITY; THE DIRECTORY IS ONE OF ITS FIELDS.** Two sessions may work in one
+ * directory, each with its OWN transcript folder named after its id, so starting a new session is the honest
+ * version of clearing and two projects in one directory stay apart in the panel. **A session still CARRIES a
+ * directory**, and that is not a compromise: the directory IS the grant boundary (see `sessionDir`).
  *
  * `path` is the agent's `workdir`, which is the CAPABILITY GRANT — read and write scope, and what the
  * prompt tells the agent it has. loombot's own cwd (`~`) must never be handed to a session for that reason:
@@ -323,9 +313,9 @@ interface Session {
    * default. Nullish means "no choice of its own" and is the ordinary case.
    *
    * WHATEVER `--provider` TAKES: an entry name from the config file (what the picker offers - `GET
-   * /apis/provider` lists those entries), or a whole one-off spec (`NAME:MODEL[@URL]`). Measured 2026-10-11:
-   * `setModel` accepts `openai:switched@http://127.0.0.1:9/v1` and returns ok, so this is the flag own
-   * grammar and not just a name - my earlier comment here said "an entry name" and was too narrow.
+   * /apis/provider` lists those entries), or a whole one-off spec (`NAME:MODEL[@URL]`). `setModel` accepts
+   * `openai:switched@http://127.0.0.1:9/v1` and returns ok, so this is the flag own grammar and not just a
+   * name.
    *
    * It resolves through `chooseProvider`, the one function every door resolves a provider with; the doors
    * differ in which spellings REACH it, which is why this is stored in the flag own spelling rather than the
@@ -362,8 +352,8 @@ export interface SessionSummary {
   /**
    * The same directory, absolute: what a person would type to get there, and what the delete confirmation
    * names as the place the archive is written. Every row of one loombot carries the same value, which is why
-   * it is NOT on screen any more — and, since 2026-11-08, it is not STORED anywhere either: it is computed
-   * from the session's folder, so there is no second copy of it to disagree with the workdir.
+   * it is NOT on screen — and it is not STORED anywhere either: it is computed from the session's folder, so
+   * there is no second copy of it to disagree with the workdir.
    */
   path: string;
   /**
@@ -388,7 +378,7 @@ export interface SessionSummary {
    */
   running: boolean;
   /**
-   * THE MODEL THIS SESSION NAMED FOR ITSELF, when it has named one (Xiaohu, 2026-10-11): the spec stored
+   * THE MODEL THIS SESSION NAMED FOR ITSELF, when it has named one: the spec stored
    * beside its conversation (`modelFile`, read in `adopt`), which its NEXT start will be built with.
    *
    * **THE CHOICE, NOT THE RUNNING TRUTH, and the two are different fields on purpose.** A session that is
@@ -410,7 +400,7 @@ export interface SessionSummary {
    * "the string that its NEXT start will be built with" -- and this is what `model(id)` answers off the live
    * root. The two differ for exactly as long as a choice has not been taken up, and a dialog that marks the
    * PICK as if it were running tells a person their session is on a model it has never called: the confusion
-   * the picker exists to prevent (card t20261109-101443-b052).
+   * the picker exists to prevent.
    *
    * ABSENT, NOT EMPTY, WHEN NOTHING IS RUNNING. `model(id)` answers "what a restart would use" for a closed
    * session, and putting THAT in a field named running would be the same lie the other way round. Absence is
@@ -422,23 +412,21 @@ export interface SessionSummary {
    */
   runningModel?: string;
   /**
-   * THE STATE THIS SESSION IS IN, as one of four words: @@idle@@, @@parked@@, @@busy@@, or @@closed@@ for one
-   * with no worker (card t20261104-060017-0253).
+   * THE STATE THIS SESSION IS IN, as one of four words: `idle`, `parked`, `busy`, or `closed` for one
+   * with no worker.
    *
-   * IT IS A SNAPSHOT AND IT IS NOT AN ANNOUNCEMENT. The frame is how a CHANGE is said (@@relay/protocol.ts@@
-   * @@encodeStateFrame@@, sent once per transition, with the @@since@@ that says when it began); this field is
+   * IT IS A SNAPSHOT AND IT IS NOT AN ANNOUNCEMENT. The frame is how a CHANGE is said (`relay/protocol.ts`
+   * `encodeStateFrame`, sent once per transition, with the `since` that says when it began); this field is
    * how a page that has just LOADED, or one that has no socket at all, learns the state of the rows it is about
-   * to draw. The word comes from @@state.ts@@ @@stateOf@@ — the same function behind every frame — so the two
+   * to draw. The word comes from `state.ts` `stateOf` — the same function behind every frame — so the two
    * cannot spell a status differently.
    *
-   * EXCLUDED FROM @@stamp@@'s FORM on purpose, and that line is the change: a field in the form is a field that
-   * bumps a @@rev@@, and a @@rev@@ that moves on a status flip sends the row — the content frame this change
-   * exists to stop sending.
+   * EXCLUDED FROM `stamp`'s FORM on purpose: a field in the form is a field that bumps a `rev`, and a
+   * `rev` that moves on a status flip sends the row — a content frame to say a status word.
    */
   state: SessionState | "closed";
   /**
-   * **THE ROW'S OWN VERSION, AND IT IS A COUNTER RATHER THAN A CLOCK** (2026-10-22, card
-   * t20261022-t20261023-031657-add6).
+   * **THE ROW'S OWN VERSION, AND IT IS A COUNTER RATHER THAN A CLOCK.**
    *
    * A page that is told about a row has to answer one question before it draws: is this newer than what I
    * am holding? A TIMESTAMP CANNOT ANSWER IT. Two changes inside one millisecond tie, and the case that
@@ -461,8 +449,8 @@ export interface SessionSummary {
  *
  * THE STATE IS ADDED WHERE THE ROW IS ANSWERED, not where it is built (`routes.ts` `withStates`), and that
  * placement is the whole of the rule: `stamp` below turns a row's form into its `rev`, so a field built HERE
- * would bump a version on a status flip and re-send a content frame - exactly the duplicate this change
- * deletes. Added afterwards, it rides every snapshot and can never cause one.
+ * would bump a version on a status flip and re-send a content frame - a duplicate of the state frame.
+ * Added afterwards, it rides every snapshot and can never cause one.
  *
  * IT IS A SNAPSHOT AND NOT AN ANNOUNCEMENT. A page that reads gets the state as of that read; a page that is
  * CONNECTED hears the control frame (`relay/protocol.ts` `encodeStateFrame`), and `since` is what the two
@@ -511,7 +499,7 @@ function idLast(a: string, b: string): number {
  * conversation file's mtime and the row's own `at` (the same number the CLI orders `--resume` by), or its
  * creation when nothing has been written in it yet.
  *
- * ONLY WORK MOVES A ROW (Xiaohu, 2026-12-23: a finished turn moves its row up; a click never does). Opening,
+ * ONLY WORK MOVES A ROW: a finished turn moves its row up; a click never does. Opening,
  * viewing, selecting and stopping a session write no message, so none of them changes this number.
  */
 function lastUsed(wroteAt: number, created: number): number {
@@ -522,11 +510,10 @@ function lastUsed(wroteAt: number, created: number): number {
  * THE SESSION REGISTRY: id -> Session, each holding at most one Agent, opened on demand and closed only
  * when something explicitly stops it.
  *
- * **THERE IS NO AUTOMATIC COLLECTION, deliberately** (Xiaohu, 2026-09-17). An agent stays open until it is
- * explicitly stopped. Three bugs turned up in one attempt at LRU collection — a `busy` check that raced the
- * turn finishing, LRU ordered by open-time rather than by attention, and `Date.now()` ties leaving
- * `Array.sort` in insertion order so a just-touched agent was still the victim — but none of those is the
- * real argument.
+ * **THERE IS NO AUTOMATIC COLLECTION, deliberately.** An agent stays open until it is explicitly stopped.
+ * LRU collection is easy to get wrong — a `busy` check that races the turn finishing, LRU ordered by
+ * open-time rather than by attention, `Date.now()` ties leaving `Array.sort` in insertion order so a
+ * just-touched agent is still the victim — but none of those is the real argument.
  *
  * The real argument is that **`Agent.busy` cannot see the work that matters.** It reflects the model
  * turn. An agent can have a repl exec mid-command, a shell worker holding a port, or a sub-agent running,
@@ -583,7 +570,7 @@ export class Registry {
   /**
    * RETIRED IDS: every id a delete let go of, for THIS directory. Never written here — the file is
    * `retiredPath`, and it is the one thing a session folder cannot say (`RETIRED_FILE`). A `Set` rather than
-   * the map of id -> path it used to be, because the path was always this one directory's.
+   * a map of id -> path, because the path is always this one directory's.
    */
   private readonly retired = new Set<string>();
   /**
@@ -637,12 +624,12 @@ export class Registry {
       /**
        * THE ONE DIRECTORY EVERY SESSION WORKS IN: loombot's own, from where it was started.
        *
-       * **THE BOUNDARY IS THE LOOMBOT WORKDIR** (Xiaohu, 2026-10-01). A session does not choose a directory:
+       * **THE BOUNDARY IS THE LOOMBOT WORKDIR**. A session does not choose a directory:
        * there is nothing to choose, so nothing asks — no picker page, no `{path}` on POST /sessions, and no
        * per-session folder to make. Start loombot in `~` and every session in it may read and write the home
-       * directory; start it in a repository and every session is confined to that. THIS IS THE SCOPE, and
-       * since 2026-10-05 it is the only place it can come from -- there is no flag to disagree with it -- so
-       * the confinement and the boundary are one resolution rather than two that can drift apart.
+       * directory; start it in a repository and every session is confined to that. THIS IS THE SCOPE, and it
+       * is the only place it can come from -- there is no flag to disagree with it -- so the confinement and
+       * the boundary are one resolution rather than two that can drift apart.
        *
        * It is what a session's agents get as their `workdir`, what its transcript folder sits under, and the
        * sentence the new-session page says out loud: "this session may read and write <here>".
@@ -702,7 +689,7 @@ export class Registry {
   }
 
   /**
-   * THE RETIRED IDS, WRITTEN. There is no session list to persist any more — the folders are the list — so a
+   * THE RETIRED IDS, WRITTEN. There is no session list to persist — the folders are the list — so a
    * delete is the one thing that writes, and it writes the one fact the folders cannot say.
    */
   private persistRetired(): void {
@@ -711,22 +698,19 @@ export class Registry {
   }
 
   /**
-   * START A SESSION in `dir`, and return it: **a new one every time**, which is what replaced both "new
-   * workspace" and `clear`.
+   * START A SESSION in `dir`, and return it: **a new one every time**.
    *
-   * NOT IDEMPOTENT ON THE DIRECTORY any more, and that is the change rather than an oversight. It used to
-   * return the row a directory already had, because a workspace WAS a directory and two rows would have
-   * meant two agents sharing one conversation file. Two sessions in one directory is now the FEATURE: each
-   * has its own id and therefore its own folder under `.loom/sessions/`, so "I am done with this
-   * conversation, start me a clean one" is one click instead of a destructive verb — and the conversation
-   * you leave stays on the panel, with its transcript, to come back to.
+   * NOT IDEMPOTENT ON THE DIRECTORY, on purpose: two sessions in one directory is the FEATURE. Each has its
+   * own id and therefore its own folder under `.loom/sessions/`, so "I am done with this conversation, start
+   * me a clean one" is one click instead of a destructive verb — and the conversation you leave stays on the
+   * panel, with its transcript, to come back to.
    *
    * Refuses what cannot be a session's directory rather than making a row that fails on click.
    */
   create(dir?: string): { ok: true; sess: Session } | { ok: false; reason: string } {
     // THE LOOMBOT WORKDIR, unless a caller named one — and loombot's routes pass NOTHING: there is no path on
-    // the wire any more, because a session does not choose a directory. The argument survives for the lower
-    // layer's own sake and for a test.
+    // the wire, because a session does not choose a directory. The argument is there for the lower layer's
+    // own sake and for a test.
     const asked = dir ?? this.workdir ?? "";
     // EMPTY IS NOT "HERE". `resolve("")` is loombot's own cwd, which is not a directory anybody chose — and
     // when a caller passes one of its own it need not even be inside the scope.
@@ -741,11 +725,9 @@ export class Registry {
       return { ok: false, reason: `no such directory: ${path}` };
     }
     if (!stat.isDirectory) return { ok: false, reason: `not a directory: ${path}` };
-    // **A DIRECTORY THIS DAEMON DOES NOT WORK IN IS REFUSED BY NAME** (2026-11-08). Such a row used to be
-    // possible: a machine-wide index could hold any directory, and its `path` was how the list reached it.
-    // A session is now a folder under ONE directory's `.loom/sessions/`, so a session made anywhere else
-    // would be one nothing lists — created and immediately invisible, which is the failure this design
-    // deletes rather than reproduces. NOTHING can create one any more: this is the only door.
+    // **A DIRECTORY THIS DAEMON DOES NOT WORK IN IS REFUSED BY NAME.** A session is a folder under ONE
+    // directory's `.loom/sessions/`, so a session made anywhere else would be one nothing lists — created and
+    // immediately invisible. This is the only door.
     if (this.workdir !== undefined && path !== this.workdir) {
       return {
         ok: false,
@@ -844,12 +826,6 @@ export class Registry {
    * server, the app state of every app it ran — and `prune_runs` already knows how to sweep those. So this
    * deletes the ROW, keeps the bytes as `deleted-<stamp>.jsonl` inside the session's own folder, and prunes
    * what an archived session has no use for. There is no delete policy to invent here.
-   *
-   * **THERE IS NO `forget` ANY MORE**, and its absence is the point of the change rather than a tidy-up:
-   * forgetting was the undoable half of a pair whose other half was `clear`, and both existed because a
-   * workspace WAS a directory — the conversation belonged to the folder, so a row could be dropped and
-   * picked back up. A session is not a directory: `create` makes a new one every time, so a dropped row
-   * would never come back and the only honest pair is "stop" and "delete".
    */
   async delete(id: string): Promise<{ ok: boolean; archived?: string }> {
     const sess = this.sessions.get(id);
@@ -906,7 +882,7 @@ export class Registry {
    * A SESSION FOR A FOLDER THAT IS ON THE DISK: `stored` is the name the folder already has, or a fresh
    * stamp when this is a session being created.
    *
-   * **AN ID IS NEVER HANDED OUT TWICE** (2026-09-25): it is a browser tab's address, so an id that came to
+   * **AN ID IS NEVER HANDED OUT TWICE**: it is a browser tab's address, so an id that came to
    * name a second session would send a tab that is already open to a different agent. The check is against
    * the live set, the retired set, AND THE FOLDERS — the last one arrives with the disk list and is the
    * ground truth: a folder nobody lists (an empty one, or a tombstone whose id was not retired) still holds
@@ -919,8 +895,8 @@ export class Registry {
    * place is in the closed group; without a seed every row would come back at zero and the group would be in
    * folder order, which is nobody's idea of recent. The last write to its OWN conversation is when its agent
    * last worked, which is as close to "when it stopped" as the disk knows. Read HERE, at adopt, and never
-   * again: `list()` used to fold the disk time in on every call, which put a running agent's own saves in
-   * charge of the order.
+   * again: folding the disk time in on every `list()` would put a running agent's own saves in charge of the
+   * order.
    */
   private adopt(path: string, stored?: string): Session {
     let id = stored && !this.sessions.has(stored) ? stored : undefined;
@@ -975,8 +951,8 @@ export class Registry {
   }
 
   /**
-   * CHOOSE THE MODEL THIS CONVERSATION RESUMES ON (Xiaohu, 2026-10-11: the middle path - a session may name
-   * its own model, and it takes effect at its NEXT START).
+   * CHOOSE THE MODEL THIS CONVERSATION RESUMES ON: a session may name its own model, and it takes effect at
+   * its NEXT START.
    *
    * NOTHING RUNNING CHANGES: this writes the choice and drops the resolved memo (`sessionOptions.forget`) so
    * the next START resolves afresh, and deliberately does not touch an open agent - its provider is fixed for
@@ -1001,7 +977,7 @@ export class Registry {
     await Deno.writeTextFile(file, spec.trim() + "\n");
     sess.model = spec.trim() || undefined;
     this.opts.sessionOptions.forget?.(id);
-    // HAND IT TO THE WHOLE TREE (Xiaohu, 2026-10-11), to take effect at each worker own next turn: a worker
+    // HAND IT TO THE WHOLE TREE, to take effect at each worker own next turn: a worker
     // in flight is never interrupted, so a parked or busy one keeps its old model until it runs again. A
     // worker that STARTS later needs nothing here - `#childModel` reads `providerSpec` and `maxContext` off
     // the parent, so a child spawned after this inherits the new model by itself.
@@ -1011,9 +987,9 @@ export class Registry {
     // AND THE SESSION OWN NUMBER FOLLOWS THE WORKERS. The state frame draws
     // `ctx <used>/<Session.contextLimit>` (loombot/routes.ts), which is the window the session was
     // OPENED with; the workers above were just told the new one. Without this line the header and the
-    // compaction side disagree for the rest of the session (Xiaohu, 2026-10-15).
+    // compaction side disagree for the rest of the session.
     sess.agent?.adoptContextLimit(given.maxContext);
-    // THE RECORD (Xiaohu, 2026-10-11): one line in the conversation, and ONLY a record - a notice lives in
+    // THE RECORD: one line in the conversation, and ONLY a record - a notice lives in
     // `notices.jsonl` beside the transcript and never in it, so the model never reads it (`loombot/notices.ts`).
     // It says WHICH boundary, because that is the whole difference between this and the settings page.
     appendNotices(noticesFile(this.conversationFile(sess)), [
@@ -1092,7 +1068,7 @@ export class Registry {
    * A MEMO, not state, for the reason `diskItems` gives: the key is the path plus mtime plus size, so the
    * only thing it can hand back is what the current bytes say. Read for an OPEN session too — the file is
    * the single record, so the page a reload draws and the page a restart draws come from the same bytes,
-   * which is what `live-only` could not give and what Xiaohu lost an evening to.
+   * which a live-only read cannot give.
    */
   notices(id: string): NoticeRecord[] {
     const sess = this.sessions.get(id);
@@ -1109,9 +1085,8 @@ export class Registry {
   }
 
   /**
-   * PARKED BECAUSE THE LAST TURN FAILED — which is not `idle`, and is the second half of the 2026-09-25
-   * report: the page said `idle` while every turn was being refused, and idle is the one word that tells a
-   * reader there is nothing to see.
+   * PARKED BECAUSE THE LAST TURN FAILED — which is not `idle`: a page that says `idle` while every turn is
+   * being refused tells a reader there is nothing to see.
    *
    * DERIVED, not stored, and deliberately NOT a new `WorkerStatus`. The status axis is one question — what
    * is this worker doing, and can it progress without me — and `idle` answers it correctly: nothing will
@@ -1124,8 +1099,8 @@ export class Registry {
    *
    *  - nothing is in flight (`session.busy`) — while a turn is running `thinking` is the truth;
    *  - the newest notice is at least as new as the newest message (`newestAt`), so nothing has been said
-   *    since. By TIME: an index anchor read "at or past the end" after every compaction, which rewrites the
-   *    transcript shorter — a two-day-old interrupt parked a working root that way (`NoticeRecord.at`).
+   *    since. By TIME: an index anchor reads "at or past the end" after every compaction, which rewrites the
+   *    transcript shorter, so an old interrupt would park a working root (`NoticeRecord.at`).
    *
    * That covers the class rather than the provider error: an interrupt, a TTL expiry, a quarantine, a
    * compaction failure all park the root the same way and all say so through the same field. And it heals
@@ -1156,7 +1131,7 @@ export class Registry {
    * never goes looking for conversations to show you. What it reads per row is that session's OWN ROW —
    * `row.json` beside its conversation, which carries `title`, `turns` and `at` — so a row says what the
    * session is about and when it last did anything, not only where it works, and a CLOSED session's
-   * conversation is not parsed at all (card t20261109-144538-1c13, `sessions.ts`). A LIVE session is the
+   * conversation is not parsed at all (`sessions.ts`). A LIVE session is the
    * exception and stays one: its transcript is in memory a turn ahead of its file, so this reads the
    * transcript for the conversation you are having and the row for every other.
    *
@@ -1168,9 +1143,9 @@ export class Registry {
   private listings = new Map<string, { at: number; list: ReturnType<typeof listSessions> }>();
 
   list(): SessionSummary[] {
-    // TWO GROUPS, AND WITHIN EACH ONE THE MOST RECENTLY USED FIRST (card t20261123-213253-de24).
-    // Running first, then — below the panel's divider — the closed ones, because that is the one grouping
-    // Xiaohu asked for on 2026-09-25 and a person reads "what is up" before "what was". Inside a group the
+    // TWO GROUPS, AND WITHIN EACH ONE THE MOST RECENTLY USED FIRST.
+    // Running first, then — below the panel's divider — the closed ones, because a person reads "what is
+    // up" before "what was". Inside a group the
     // key is `lastUsed`: the last message, or creation for a session nobody has written in. Sorted on the
     // sessions rather than on the summaries,
     // because the summary a browser is sent carries no timestamp of its own: the order IS the information,
@@ -1180,14 +1155,13 @@ export class Registry {
     // written into the page as `PANEL_BOOT`), and the picker's welcome draws those same rows — so the panel
     // and the picker cannot order one list two ways. `sessionFolders` is a different question (which
     // folders exist, for `adopt`) and its id order is creation order, deliberately and for that job only.
-    // **THE ORDER IS TOTAL, AND THE LAST WORD IS THE ID** (2026-11-11). A stamp is a millisecond and a
-    // conversation file's mtime is a millisecond, so two rows CAN tie: two agents that finished inside one
-    // millisecond, or two files pinned to the same instant. A tie used to leave the order to `Array.sort`'s
-    // stability, and therefore to the order the rows went INTO this map - the order `create` was called in, or,
-    // after a restart, whatever `sessionFolders` listed. That is a promise nothing in this file made: the panel
-    // would come back in one order and be free to come back in another, from the same disk. The id is the one
-    // per-session fact that is unique, is never reused, and sorts (§ `idLast`), so the comparator ends on it and
-    // the same set of sessions always comes back in the same order.
+    // **THE ORDER IS TOTAL, AND THE LAST WORD IS THE ID.** A stamp is a millisecond and a conversation
+    // file's mtime is a millisecond, so two rows CAN tie: two agents that finished inside one millisecond, or
+    // two files pinned to the same instant. A tie left to `Array.sort`'s stability would follow the order
+    // the rows went INTO this map - the order `create` was called in, or, after a restart, whatever
+    // `sessionFolders` listed - so the panel could come back in another order from the same disk. The id is
+    // the one per-session fact that is unique, is never reused, and sorts (§ `idLast`), so the comparator
+    // ends on it and the same set of sessions always comes back in the same order.
     const rows = [...this.sessions.values()]
       // ONE ROW READ PER SESSION, built here rather than after the sort: the key needs the row's own `at`
       // and `created` (see `lastUsed`), and the sort needs the row. The count of `summary()` calls is
@@ -1222,18 +1196,16 @@ export class Registry {
    * THE SESSIONS IN ONE DIRECTORY, READ AT MOST ONCE A SECOND RATHER THAN ONCE PER ROW PER PUSH, and again at once
    * when a row moved (`rowsChanged`).
    *
-   * MEASURED 2026-11-09 while the daemon sat at 100% CPU with a panel open: `listSessions(workdir)` takes
-   * 34 ms over the 14 sessions in `/Users/xxie/Workspace`, and `summary()` called it ONCE PER SESSION on
-   * every panel push - six sessions meant six identical reads, and on the 250 ms timer of the time that
-   * alone spent 814 ms of every second re-reading the same directory. A fresh daemon with no browser attached
-   * measured 3.4% CPU, which is what says the cost is in this path and not in idling.
+   * MEASURED with the daemon at 100% CPU and a panel open: `listSessions(workdir)` takes 34 ms over 14
+   * sessions, and calling it ONCE PER SESSION on every panel push - six sessions meant six identical reads,
+   * on a 250 ms timer - spent 814 ms of every second re-reading the same directory. A fresh daemon with no
+   * browser attached measured 3.4% CPU, which is what says the cost is in this path and not in idling.
    *
    * A SECOND IS THE RIGHT WINDOW: a row's times and turn count are prose about a conversation, not a
    * real-time signal, and the panel's own push is the only reader of this.
    *
-   * AND THE LISTING ITSELF NO LONGER PARSES ANYTHING: since `row.json` (card t20261109-144538-1c13) a
-   * closed session is read from its row, so what this cache now bounds is a scroll of a few hundred small
-   * files rather than a parse of a few hundred conversations.
+   * AND THE LISTING ITSELF PARSES NOTHING: a closed session is read from its `row.json`, so what this cache
+   * bounds is a scroll of a few hundred small files rather than a parse of a few hundred conversations.
    */
   private listingOf(path: string): ReturnType<typeof listSessions> {
     const cached = this.listings.get(path);
@@ -1253,8 +1225,8 @@ export class Registry {
     let info: ReturnType<typeof listSessions>[number] | undefined;
     let unreadable = "";
     try {
-      // THIS SESSION'S OWN conversation, found by its id — which is its folder's name. It used to look
-      // for the one fixed name every directory shared; two sessions in one directory is why it cannot.
+      // THIS SESSION'S OWN conversation, found by its id — which is its folder's name. Two sessions in one
+      // directory is why it cannot be one fixed name.
       info = this.listingOf(sess.path).find((i) => i.id === sess.id);
     } catch (e) {
       unreadable = "(cannot read the sessions in " + join(sess.path, SESSIONS_DIR) + ": " +
@@ -1276,17 +1248,17 @@ export class Registry {
     // cannot disagree about what a session is called. A LIVE transcript is passed in rather than
     // letting it read the file, which lags a turn behind; a closed session is answered from the
     // listing, which read the file once already and derived the same name from it.
-    // **A ROW CREATED AND NOT YET SPOKEN IN STILL HAS ITS NAME** (2026-10-22, card
-    // t20261022-043219-09eb). Creation and the first message are two events (see `routes.ts` POST
+    // **A ROW CREATED AND NOT YET SPOKEN IN STILL HAS ITS NAME**. Creation and the first message are two
+    // events (see `routes.ts` POST
     // /apis/sessions), so for as long as a picture takes to upload the row has a name file and an EMPTY
     // conversation — and a conversation with no message in it derives no name, so the title would read
     // "(unnamed)" until the message landed. The name file is one small read, taken ONLY when the listing
     // gave no name; `info.name` is used otherwise, off the conversation that was already read.
     // AND A NAME THAT WAS ONLY EVER DERIVED IS A CACHE, so this reads the file through `storedName`: an
     // authored name (a rename, a summary) answers, and a `derived` one only while it still passes the rule
-    // that produced it. That is the second half of the throwaway bug — a `session.json` written before the
-    // substance rule holds "ok", the listing has no name to give (there is nothing to derive one from), and
-    // a row that trusted the file would put "ok" on screen for the rest of the session's life.
+    // that produced it: a `session.json` derived under a looser rule may hold "ok", the listing has no name
+    // to give (there is nothing to derive one from), and a row that trusted the file would put "ok" on screen
+    // for the rest of the session's life.
     const stored = info?.name ? undefined : storedName(readName(this.conversationFile(sess)));
     const name =
       (live
@@ -1296,15 +1268,13 @@ export class Registry {
     const turns = live ? requestCount(live) : info?.turns ?? 0;
     return {
       id: sess.id,
-      // NO "(nothing said yet)" ANY MORE, and its absence is part of the change rather than tidying:
-      // what is left is the two real failures: a transcript that cannot be read (a torn line, an
-      // old-format file), which says so, and a folder with a conversation in it and no human message
-      // yet. (A row with NO conversation is not a failure — it is the space between creating a session
-      // and sending its first message — and it answers with the name its request gave it.)
+      // TWO REAL FAILURES: a transcript that cannot be read (a torn line, an old-format file), which says
+      // so, and a folder with a conversation in it and no human message yet. (A row with NO conversation is
+      // not a failure — it is the space between creating a session and sending its first message — and it
+      // answers with the name its request gave it.)
       // AND WHEN THERE IS NO NAME, THE ROW SAYS WHICH KIND OF NO-NAME IT IS (`UNNAMED`/`NAMELESS`): a
       // session nobody has said anything in yet is unfinished, and one with turns that never said anything
-      // with substance HAS NO NAME YET — the difference the owner's screenshot could not see, where a
-      // forty-five-turn session read `(unnamed)` as if it were brand new.
+      // with substance HAS NO NAME YET — a forty-five-turn session reading `(unnamed)` would look brand new.
       title: name || unreadable || (turns > 0 ? NAMELESS : UNNAMED),
       last: (live ? lastRequest(live) : info?.last) ?? "",
       path: sess.path,
@@ -1319,20 +1289,18 @@ export class Registry {
       created: idTime(sess.id) ?? info?.created ?? 0,
       turns,
       open: Boolean(sess.agent),
-      // AND THE STATUS WORD IS NOT HERE ANY MORE (card t20261104-060017-0253). It left with `stalled`
-      // beside it, and both left for the same reason: a session's STATE is said ONCE now, by the control
-      // frame that states it on every transition (`relay/protocol.ts` `encodeStateFrame`, written by
-      // `routes.ts` `stateTick`), and this row is the CONTENT a panel draws. That is not a tidiness
-      // rule: the row's form is what a `rev` is bumped for (`stamp` below), so a status word living here
-      // made every turn end re-send a panel frame - the duplicate the change exists to delete. A reader
-      // that wants the state asks `routes.ts` for the row as IT sends it, which carries
-      // `state: {state, since}` from `state.ts`, or hears the frame.
+      // NO STATUS WORD AND NO `stalled` IN THE ROW'S CONTENT: a session's STATE is said ONCE, by the
+      // control frame that states it on every transition (`relay/protocol.ts` `encodeStateFrame`, written by
+      // `routes.ts` `stateTick`), and this row is the CONTENT a panel draws. That is not a tidiness rule: the
+      // row's form is what a `rev` is bumped for (`stamp` below), so a status word in it would make every
+      // turn end re-send a panel frame. A reader that wants the state asks `routes.ts` for the row as IT
+      // sends it, which carries `state: {state, since}` from `state.ts`, or hears the frame.
       //
-      // AND `closed` IS A STATE, the fourth one (2026-11-04): a session with no worker says so in the word the panel
-      // draws, rather than the panel inferring it from `open` - a page and a machine spelling one fact two ways is
-      // exactly the drift the word is here to stop.
+      // AND `closed` IS A STATE, the fourth one: a session with no worker says so in the word the panel
+      // draws, rather than the panel inferring it from `open` - a page and a machine spelling one fact two
+      // ways is exactly the drift the word is here to stop.
       //
-      // **A ROW ALWAYS CARRIES IT, WHICH IS THE SPLIT THE OWNER CHOSE** (card t20261104-060017-0253, 2026-11-04): the
+      // **A ROW ALWAYS CARRIES IT**: the
       // BINARY frame is full - a snapshot, authoritative for the moment it is sent, sent on attach and when content
       // changes - and the CONTROL frame is incremental, one session's transition. So a panel that has just opened reads
       // every state off its own rows and needs no frame it missed, and an open panel patches from the state frames. A
@@ -1342,7 +1310,7 @@ export class Registry {
       // are where a panel gets the dots it never saw a frame for. It is the SAME function that produces every
       // state frame (`state.ts` `stateOf`), so the two cannot spell a status differently, and it is the one
       // field `stamp` below deliberately drops: a status flip must not bump a `rev`, or the row would be a
-      // content frame announcing a state — the duplicate this change deletes.
+      // content frame announcing a state.
       state: stateOf({
         status: sess.agent ? root?.status ?? "idle" : "closed",
         stalled: !!this.stalled(sess.id),
@@ -1352,7 +1320,7 @@ export class Registry {
       // this is the stored choice and not a resolution).
       ...(sess.model ? { chosenModel: sess.model } : {}),
       // AND WHAT IT IS ON NOW, beside it, because the two are different facts and the picker marks them
-      // as such (card t20261109-101443-b052). Absent - never resolved - when no worker holds this session.
+      // as such. Absent - never resolved - when no worker holds this session.
       ...(runningModel ? { runningModel: runningModel } : {}),
     };
   }
@@ -1361,9 +1329,9 @@ export class Registry {
    * ONE ROW, STAMPED — exactly what `GET /apis/sessions` would say about this session at this moment,
    * with the same `rev` it would get in the list.
    *
-   * FOR A ROUTE THAT ANSWERS ABOUT ONE SESSION (POST /session/<id>/open, `routes.ts`), which used to be a read
-   * of the whole list: `list()` reads every session's conversation file to say what each row is, and a
-   * press that starts one session wants one row rather than the cost of the panel.
+   * FOR A ROUTE THAT ANSWERS ABOUT ONE SESSION (POST /session/<id>/open, `routes.ts`): `list()` reads every
+   * session's conversation file to say what each row is, and a press that starts one session wants one row
+   * rather than the cost of the panel.
    *
    * UNDEFINED IS THE HONEST ANSWER for an id this registry does not hold; the caller decides what that
    * means on the wire, and every route that reaches here has already answered 404 for it.
@@ -1410,9 +1378,9 @@ export class Registry {
    * Concurrent calls for one closed session share ONE start: the page request and its socket both open,
    * and two sessions over one conversation file is the thing this registry exists to prevent.
    *
-   * No fixed `traceDir`: trace directories are per RUN, and `session.ts` is explicit that sharing one is
-   * what made each run overwrite the previous one's traces. `Agent.open` derives its own, under the
-   * session — so a run's logs sit beside the conversation they belong to.
+   * No fixed `traceDir`: trace directories are per RUN, and `session.ts` is explicit that sharing one makes
+   * each run overwrite the previous one's traces. `Agent.open` derives its own, under the session — so a
+   * run's logs sit beside the conversation they belong to.
    */
   async open(id: string): Promise<Agent> {
     const sess = this.sessions.get(id);
@@ -1438,7 +1406,7 @@ export class Registry {
     // A dead session is torn down first. `teardown` and NOT `close()`: this start is already in `starting`,
     // and `close()` waits for the start in `starting` — so calling it here would be this start waiting for itself.
     if (sess.agent) await this.teardown(sess);
-    // **THE SESSION'S OWN MODEL GOES IN HERE** (2026-10-11), or a choice made for this conversation reaches
+    // **THE SESSION'S OWN MODEL GOES IN HERE**, or a choice made for this conversation reaches
     // nothing: `sessionOptions` is the ONE door a start resolves its provider through (`serve.ts`
     // `sessionOptionsFor` -> `sessionProvider`), and the choice is what makes `setModel` a setting rather
     // than a note. `sess.model` is read off the disk at `adopt` and kept in step by `setModel`, so this is
@@ -1447,9 +1415,9 @@ export class Registry {
     const agent = await (this.opts.openSession ?? Agent.open)({
       ...given,
       // The two the WORKSPACE decides, applied LAST so no caller's spelling can win: the directory the
-      // agent may read and write, and the one conversation file for it. The old code let the call site
-      // spell the session path while `list()` spelled another, which is how a CLI-made conversation came
-      // to be listed, opened at a path that did not exist, projected empty and greeted as new.
+      // agent may read and write, and the one conversation file for it. A call site that spelled the session
+      // path while `list()` spelled another would list a CLI-made conversation, open it at a path that does
+      // not exist, project it empty and greet it as new.
       workdir: sess.path,
       sessionFile: this.conversationFile(sess),
       // This loombot's home unless the caller named one: the personal library the session's prompt names and
@@ -1495,12 +1463,11 @@ export class Registry {
     root.done.then(() => {
       if (sess.agent !== agent) return;
       this.rowsChanged();
-      // **WHAT WAS STILL QUEUED IS NOT HANDED BACK** (owner, 2026-11-29: `消息丢了也就丢了` - a message sent to an
-      // agent that then ended is lost, and that is the accepted answer). The handback existed to put those words
-      // back in the composer, and it was a second path for pictures, order and an acknowledgement to get wrong.
-      // What the owner DOES want kept is already guaranteed on the other side: the composer is cleared only when
-      // the machine's own `sent` arrives (`client/conversation.js` `theMessageIsTaken`), so words the daemon
-      // never received stay in the box by construction.
+      // **WHAT WAS STILL QUEUED IS NOT HANDED BACK**: a message sent to an agent that then ended is lost,
+      // and that is the accepted answer - a handback would be a second path for pictures, order and an
+      // acknowledgement to get wrong. Words the daemon never received stay in the box by construction: the
+      // composer is cleared only when the machine's own `sent` arrives (`client/conversation.js`
+      // `theMessageIsTaken`).
     });
     return agent;
   }
@@ -1583,9 +1550,8 @@ export class Registry {
     this.opts.sessionOptions.forget?.(id);
     const record = report?.run(id, id);
     try {
-      // `Agent.close` writes the run's files (`meta.json`, `prompt/`) from the rollout's own result:
-      // there is no result to forget any more (round-2 D1). This used to pass `undefined` while close
-      // wrote only when given one, so no loombot close wrote them (tracking:session-review-2026-09).
+      // `Agent.close` writes the run's files (`meta.json`, `prompt/`) from the rollout's own result, so
+      // there is no result to pass.
       await s.close(undefined, record);
     } finally {
       // In a `finally` so a session that threw on its way down is still a run with a duration and a
@@ -1636,13 +1602,11 @@ export class Registry {
    * genuine difference from the terminal, and it is the right side of the trade: the greeting exists to
    * answer "is this thing pointed at the right model" on an empty page, which is the only time it is asked.
    *
-   * **A CLOSED agent projects its FILE, and still gets no greeting.** Those were two halves of one
-   * sentence and only one half was load-bearing. The greeting must stay away for the reason it always
-   * had to: with no session there is no provider, and a banner naming one would lie. But projecting
-   * NOTHING was never that same claim. The conversation is on disk, `list()` above is already reading
-   * it through `listSessions` to label the row you clicked, and showing a blank page for a row that
-   * says "40 turns" is the bug Xiaohu reported — `/stop` used to blank the transcript of the agent you
-   * had just been talking to, though nothing had been lost.
+   * **A CLOSED agent projects its FILE, and still gets no greeting.** With no session there is no
+   * provider, and a banner naming one would lie. But projecting NOTHING is not that same claim. The
+   * conversation is on disk, `list()` above is already reading it through `listSessions` to label the row
+   * you clicked, and a blank page for a row that says "40 turns" — `/stop` blanking the transcript of the
+   * agent you had just been talking to — reads as a loss where nothing was lost.
    *
    * **This is not the second account, and it is one line away from being one, so: nothing is stored and
    * nothing is merged.** `openConversation` is the same reader a resume goes through (`Session.open`),
@@ -1655,7 +1619,7 @@ export class Registry {
   /**
    * THE MODEL THIS SESSION RUNS ON, asked through the SAME door the greeting and the panel row use
    * (`sessionOptions`, resolved once per session and remembered). One answer for the whole session, because
-   * the choice is resolved per SESSION (Xiaohu, 2026-10-11): it is what the root, and any child that names
+   * the choice is resolved per SESSION: it is what the root, and any child that names
    * no provider of its own, run on. A child MAY carry its own provider - `startWorker.agent` takes one, and
    * a child that names none inherits its PARENT rather than the root (`tests/subagent_provider_test.ts`) - so
    * this is the SESSION model, not a claim about every row a card draws. A session still running gets the
@@ -1670,23 +1634,22 @@ export class Registry {
     // asked what a restart would use, which is that choice when there is one. Answering the first question
     // with the second is how a card comes to say a model the session is not on.
     //
-    // A RUNNING SESSION IS ASKED THE LIVE ROOT, NOT `sess.agent.spec` (Xiaohu, 2026-10-11). That accessor
+    // A RUNNING SESSION IS ASKED THE LIVE ROOT, NOT `sess.agent.spec`. That accessor
     // is `opts.provider` - the string the session was BUILT with - so it goes stale the moment a handover
     // is adopted at a turn boundary, and the card would name the model the session left. The root own
-    // `providerSpec` moves with its provider (measured on card a844: the wrong answer is exactly this one).
+    // `providerSpec` moves with its provider.
     if (sess.agent) return sess.agent.rollout.root?.providerSpec ?? sess.agent.spec;
     return this.opts.sessionOptions({ id: sess.id, path: sess.path, model: sess.model }).provider;
   }
 
   /**
-   * THE CONFIG ENTRY THIS SESSION RUNS ON, FOR A PERSON TO READ (Xiaohu, 2026-10-12): `deepseek-4-1-flash`,
-   * not `deepseek-4-1-flash:deepseek-ai/DeepSeek-V4.1-Flash@https://api.siliconflow.com/v1`. He sent a
-   * screenshot of the long form wrapping onto three lines in a phone-width status row: "just the config name,
-   * the model id and url are not needed".
+   * THE CONFIG ENTRY THIS SESSION RUNS ON, FOR A PERSON TO READ: `deepseek-4-1-flash`, not
+   * `deepseek-4-1-flash:deepseek-ai/DeepSeek-V4.1-Flash@https://api.siliconflow.com/v1`, which wraps onto
+   * three lines in a phone-width status row.
    *
    * A SPEC IS `NAME:MODEL[@URL]` - `SpecChoice.spec` says so in those words - and NAME is the config entry
    * (or a built-in protocol, when a file `default` names one). So the part before the FIRST colon is the
-   * name and everything after it is what he does not need. The first colon, because the URL after `@` has one
+   * name and everything after it is what a person does not need. The first colon, because the URL after `@` has one
    * too. Nothing is cut when the spec has no colon at all: the whole spec beats an empty label.
    *
    * DERIVED FROM `model()`, so it follows a session that adopted a model at a turn boundary - the label is a
@@ -1755,8 +1718,7 @@ export class Registry {
    * next append fixes it.
    */
   /**
-   * THE CHEAP KEY THAT SAYS "NOTHING CHANGED" — what `routes.ts` asks before it projects a frame at all
-   * (2026-10-24, card `a1e2`).
+   * THE CHEAP KEY THAT SAYS "NOTHING CHANGED" — what `routes.ts` asks before it projects a frame at all.
    *
    * WHY THIS EXISTS. `pushFrame` projects the whole conversation, and a push runs for every open socket; so
    * without this a page with 294 items would pay a full projection of all 294 on every push, whether anything

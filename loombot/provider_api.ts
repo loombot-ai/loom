@@ -18,25 +18,24 @@
 //   POST /apis/provider/delete  remove an entry, and the default with it when the default names it
 //   POST /apis/provider/verify  the minimal live call, on demand
 //
-// **THOSE FIVE ARE THE WHOLE SURFACE, AND A ROUTE WITH NO CALLER IS NOT A SEAM** (the owner's ruling,
-// 2026-10-17: 'a route that nothing calls is not a seam, it is a surface with nobody looking at it'). A
-// sixth one is added when a caller exists, not before.
+// **THOSE FIVE ARE THE WHOLE SURFACE, AND A ROUTE WITH NO CALLER IS NOT A SEAM** - it is a surface with
+// nobody looking at it. A sixth one is added when a caller exists, not before.
 //
 // TWO OF THEM DELIBERATELY END IN NO LIVE CALL: /apis/provider/delete and /apis/provider/default. Removing an entry
 // changes nothing to verify, and POINTING the default at an entry is a pointer write - the entry is untouched,
-// and it was verified when it was saved. That second one matters to a person: 'make this the model' used to
-// travel through POST /provider, so it spent the ADAPTER'S TIMEOUT (~20s against an address nothing answers,
-// measured 2026-10-05) before the row moved. A pointer needs no verification to be honest.
+// and it was verified when it was saved. That second one matters to a person: a pointer write sent through
+// POST /provider would spend the ADAPTER'S TIMEOUT (~20s against an address nothing answers, measured)
+// before the row moved. A pointer needs no verification to be honest.
 //
-// NO RESPONSE HERE CONTAINS A KEY, AND SINCE 2026-10-05 THERE IS NO KEY VALUE IN loombot TO SEND (Xiaohu's
+// NO RESPONSE HERE CONTAINS A KEY, AND THERE IS NO KEY VALUE IN loombot TO SEND:
 // ruling): `~/.loom/config.json` holds a pii entry NAME (`keyEntry`) and the secret lives in
 // `~/.loom/pii.json`. What crosses this API is which entry, which protocol, which endpoint, which pii
 // entry - and whether that entry RESOLVED: `key: { set, source, entry, where }`, which is what lets the
 // page say "key set - pii (SILICONFLOW_API_KEY)" without ever holding the thing itself.
-// `publicEntry` below still names every field it sends ONE BY ONE, precisely so a field added to the config
+// `publicEntry` below names every field it sends ONE BY ONE, precisely so a field added to the config
 // later cannot start travelling.
 //
-// THE VERIFY'S FAILURE MESSAGE IS STILL SCRUBBED (`redact`). A key read from the PII LIST can be echoed
+// THE VERIFY'S FAILURE MESSAGE IS SCRUBBED (`redact`). A key read from the PII LIST can be echoed
 // back by a provider exactly as easily as one read from a file - an error body that repeats the
 // Authorization header is a real thing - and this particular string goes into a web page.
 //
@@ -45,8 +44,8 @@
 // this file invents a scheme of its own, and `config.ts` owns the 0600 file and its atomic write.
 //
 // SAVING ENDS IN A LIVE CALL (DECIDED 4), so the answer is verified rather than saved. BOTH write routes do
-// it, through the one function, and **THE SUBJECT IS THE ENTRY THAT WAS JUST WRITTEN** (2026-10-21) - not the
-// file's default, which is what this used to check and what made a save of beta answer about alpha. So a key
+// it, through the one function, and **THE SUBJECT IS THE ENTRY THAT WAS JUST WRITTEN** - not the file's
+// default, which would make a save of beta answer about alpha. So a key
 // that is wrong is learned while the person is still looking at the page, about the entry they are editing.
 // It is a MINIMAL call - one short user message, no tool schemas, a small output cap - and its failure
 // does NOT undo the write: the config is on disk and the response says so, because a machine with no network
@@ -111,8 +110,8 @@ interface PublicEntry {
   model: string;
   /**
    * THE MODEL WINDOW AND ONE TURN'S CAP, as the ENTRY carries them - both optional, and both absent when the
-   * entry does not name one (Xiaohu, 2026-10-05: they are properties of a MODEL, so the entry that names the
-   * model may carry them, and `--max-context` / `--max-tokens` override either for one run).
+   * entry does not name one: they are properties of a MODEL, so the entry that names the model may carry
+   * them, and `--max-context` / `--max-tokens` override either for one run.
    *
    * ABSENT IS NOT 0 AND NOT A DEFAULT: absent means 'this entry does not choose', and what then applies is
    * `DEFAULT_MAX_CONTEXT` below for the window and the ADAPTER'S OWN default for the cap. The sheet has to be
@@ -158,9 +157,7 @@ export interface ProviderState {
   /**
    * THE SPEC A NEW SESSION WOULD GET, or null when the file names no model.
    *
-   * NO `source`: it existed to tell the page that the COMMAND LINE was beating the file,
-   * which loombot can no longer do - so it would have read 'config' forever, and the panel's own wording had a
-   * branch for a state nothing can reach.
+   * NO `source`: no command line can beat the file, so it would read 'config' forever.
    */
   running: { spec: string } | null;
   entry: PublicEntry | null;
@@ -202,11 +199,10 @@ export interface ProviderState {
    */
   defaults: { maxContext: number };
   /**
-   * MACHINE-LEVEL NOTICES, drawn one line each under the form. EMPTY TODAY, and that is a fact about the
-   * config rather than a gap: the two notices that used to be pushed here were states of a key VALUE sitting
-   * in the file next to a `keyEntry` name - "the file's key wins", "a `keyEntry` the entry names beats it" -
-   * and the file holds no value any more, so neither state is expressible. The lane stays because the page
-   * draws it and the next fact about the MACHINE (as opposed to about one entry) belongs here.
+   * MACHINE-LEVEL NOTICES, drawn one line each under the form. EMPTY, and that is a fact about the config
+   * rather than a gap: the file holds no key VALUE beside a `keyEntry` name, so no question of which one
+   * wins is expressible. The lane stays because the page draws it and the next fact about the MACHINE (as
+   * opposed to about one entry) belongs here.
    */
   notices: string[];
   /** bedrock: the static half of the diagnostics. Whether the chain RESOLVES is the verify call's answer. */
@@ -309,12 +305,10 @@ function publicEntry(
  * THE PICKER'S LIST: every entry in the file, in NAME order, in the shape the form itself is drawn from.
  *
  * **THE MODEL IS THE ENTRY'S OWN** (`ProviderEntry.model`, written by the save below and read back by the
- * form). It used to come from the half of a SPEC that named the entry - the file's `default`, or the spec
- * loombot was started with - and that is the shape this round removed: the model and the endpoint live in the
- * entry, and the file's `default` is the bare NAME (`defaultSpec` below), so there is no spec half left to
- * read a model out of and nothing to fall back to.
+ * form): the model and the endpoint live in the entry, and the file's `default` is the bare NAME
+ * (`defaultSpec` below), so there is no spec half to read a model out of and nothing to fall back to.
  *
- * STILL NOTHING IS GUESSED: an entry with no model is `""`, and the sheet asks for one rather than
+ * NOTHING IS GUESSED: an entry with no model is `""`, and the sheet asks for one rather than
  * inventing it.
  *
  * ONE FIELD AT A TIME, through `publicEntry`: a spread here would be the line that leaks a key the day
@@ -331,11 +325,11 @@ function savedList(config: LoomConfig): PublicEntry[] {
 /**
  * THE DEFAULT ONE ENTRY MAKES: THE BARE NAME, which is also exactly what `--provider` takes.
  *
- * IT USED TO WRITE `NAME:MODEL@URL`, and that was right while a model lived only in a SPEC. The model and
- * the endpoint are the ENTRY's now - the save writes both there and the picker reads them from there - so
- * the spec's halves would be a SECOND copy of the same facts, and a stale one: an endpoint edited on the
- * entry would lose to the `@URL` still sitting in the file. A colon in the FILE means the one-off spelling
- * an older file carries (`config.ts` `fromDefault` still reads it); nothing here writes one.
+ * NOT `NAME:MODEL@URL`: the model and the endpoint are the ENTRY's - the save writes both there and the
+ * picker reads them from there - so the spec's halves would be a SECOND copy of the same facts, and a stale
+ * one: an endpoint edited on the entry would lose to the `@URL` sitting in the file. A colon in the FILE
+ * means the one-off spelling an older file carries (`config.ts` `fromDefault` reads it); nothing here
+ * writes one.
  *
  * ONE PLACE, because TWO routes write `config.default` - `save` when
  * it makes an entry the running one, and `setDefault` when a row is picked. Two copies of
@@ -679,10 +673,10 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
       if (wrote.code !== 0) return bad(wrote.err ?? "the key was refused");
       entry.keyEntry = piiName;
     }
-    // THE MODEL GOES ON THE ENTRY TOO, and that is what makes the picker work (Xiaohu, 2026-10-04). A model
-    // lived only in the file's ONE `default` spec, so every other configured provider was remembered as
-    // having no model - choosing it filled the form with an empty box and the save refused. The entry now
-    // remembers what it was last saved with (a memory, not a decision: the SPEC is still what runs).
+    // THE MODEL GOES ON THE ENTRY TOO, and that is what makes the picker work: a model kept only in the
+    // file's ONE `default` spec would leave every other configured provider remembered as having no model -
+    // choosing it would fill the form with an empty box and the save would refuse. The entry remembers what
+    // it was last saved with (a memory, not a decision: the SPEC is what runs).
     entry.model = model;
     // **THE CONFIG HOLDS A PII ENTRY NAME AND NEVER A VALUE.** A value that arrived with this save went to
     // `~/.loom/pii.json` above (0600); nothing written here holds key material. An entry's existing key
@@ -702,15 +696,14 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
     // THE REGISTRY IS PROCESS-WIDE (`config.ts`), so what this wrote is not resolvable until it is loaded -
     // and the live call below goes through the very factory a session does.
     loadConfig({ home: o.home });
-    // **THE ENTRY THIS SAVE WROTE IS THE ONE VERIFIED** (Xiaohu, 2026-10-21), which is the rule `verifyRoute`
-    // was fixed to on 2026-10-16, one route over. Somebody editing beta is asking whether BETA works: the form
-    // they just filled in is about that entry, and the write above just made it the file's word on it.
+    // **THE ENTRY THIS SAVE WROTE IS THE ONE VERIFIED**, the same rule `verifyRoute` follows one route over.
+    // Somebody editing beta is asking whether BETA works: the form they just filled in is about that entry,
+    // and the write above just made it the file's word on it.
     //
-    // IT USED TO TAKE THE RUNNING MODEL AND FALL BACK TO THIS ONE. `running(config)` is the file's DEFAULT, so
-    // a save of beta answered about alpha whenever a default existed - and the page drew alpha's health under
-    // beta's row, which is why a save could be 'verified' and the next session on beta still fail. The fallback
-    // line was the tell: `callSpec(name, entry)` can answer, and it was only demoted because `running` went
-    // first. A FALLBACK TO THE DEFAULT IS THE BUG, not the safety net.
+    // NOT THE RUNNING MODEL. `running(config)` is the file's DEFAULT, so verifying it would answer about
+    // alpha whenever a default existed - and the page would draw alpha's health under beta's row, a save
+    // 'verified' while the next session on beta still fails. A FALLBACK TO THE DEFAULT IS THE BUG, not the
+    // safety net.
     //
     // THE ENTRY AND NOT A LOOKUP: it is the object this request produced and the write stored, so the answer
     // is about what was written - not about whatever the file would say after a reload.
@@ -721,20 +714,19 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
   // POST /apis/provider/verify - the call both writes end with, on its own
   // -------------------------------------------------------------------------------------------------
   /**
-   * **THE BUTTON SITS INSIDE THE FORM, SO THE FORM IS WHAT IT VERIFIES** (Xiaohu, 2026-10-16).
+   * **THE BUTTON SITS INSIDE THE FORM, SO THE FORM IS WHAT IT VERIFIES**.
    *
-   * It used to take the running model and nothing else: `running(config)` is the file's default, so a form
-   * open on entry B answered about entry A — and the page drew the answer without saying whose it was, which
-   * made the result look like it was about the entry on screen. The placement was a promise this route could
-   * not keep.
+   * NOT THE RUNNING MODEL ALONE: `running(config)` is the file's default, so a form open on entry B would get
+   * an answer about entry A — and a page that drew it without saying whose it was would make it look like it
+   * was about the entry on screen.
    *
    * WHERE THE SUBJECT COMES FROM, when the request carries one: the page sends the fields it is SHOWING, and
    * `formEntry` above says what that means for a saved entry, an unsaved edit, and an entry no save has ever
    * written. THIS ROUTE WRITES NOTHING either way — it is the one route here that answers about a config
    * rather than changing one, so pressing verify cannot save, and a draft is not a write.
    *
-   * NO BODY IS THE DOOR THAT WAS ALREADY OPEN — 'what would a new session run on' — kept for the callers that
-   * used it. An empty object is not a form and takes the same door.
+   * NO BODY asks 'what would a new session run on' — kept for the callers that use it. An empty object is
+   * not a form and takes the same door.
    */
   async function verifyRoute(req: Request): Promise<Response> {
     const picked = read();
@@ -833,10 +825,10 @@ export function providerApi(o: ProviderApiOpts): ProviderApi {
   }
 
   /**
-   * **POST /apis/provider/default - POINT THE DEFAULT AT AN ENTRY THAT IS ALREADY IN THE FILE** (Xiaohu,
-   * 2026-10-05). It answers AT ONCE, and that is the whole reason it is a route of its own: POST /apis/provider
-   * would do this too, but it ends in a live call, so picking a row whose endpoint is unreachable made the
-   * sheet sit on 'making X the model…' for the ADAPTER'S TIMEOUT (~20s, measured) before the row moved.
+   * **POST /apis/provider/default - POINT THE DEFAULT AT AN ENTRY THAT IS ALREADY IN THE FILE**. It answers
+   * AT ONCE, and that is the whole reason it is a route of its own: POST /apis/provider would do this too,
+   * but it ends in a live call, so picking a row whose endpoint is unreachable would make the sheet sit on
+   * 'making X the model…' for the ADAPTER'S TIMEOUT (~20s, measured) before the row moved.
    *
    * NOTHING HERE IS VERIFIED, and nothing here needs it: the entry is not touched, and it was verified (or
    * refused) when it was saved. This route writes ONE field - the spec a new session will be handed - and

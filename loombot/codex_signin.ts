@@ -14,7 +14,7 @@
 //   expired     "Codex's sign-in has expired" + the press
 //   refused     what Codex said, in a sentence a person can act on, + the press
 //
-// **THE ORACLE IS `codex login status`, NOT A FILE SHAPE** (the owner's measurement, 2026-11-06). The CLI
+// **THE ORACLE IS `codex login status`, NOT A FILE SHAPE.** The CLI
 // knows what its own credential file means, so this module ASKS it and translates the answer:
 //
 //   exit 0, "Logged in using ChatGPT"    a ChatGPT sign-in      -> ready / expired, from the claims
@@ -45,7 +45,7 @@
 //
 //   - NO REFRESH, AND THE CLI HAS NONE TO CALL: `codex login`'s only subcommands are `status` and `help`. The
 //     CLI renews a token by DOING WORK - a real call refreshes it and writes the file back - so a refresh is
-//     `codex exec` with a tiny prompt, not a route. That is a follow-up, not this card (see the providers'
+//     `codex exec` with a tiny prompt, not a route. That is a separate piece of work (see the providers'
 //     README), and `codex exec --ephemeral` has to be measured first: a variant that does NOT write back would
 //     leave the file holding a spent token, which is the failure this whole section exists to avoid.
 //   - NO WRITE of `auth.json`: it is Codex's file and `codex login` writes it.
@@ -81,7 +81,7 @@ const CODEX_EXE = "codex";
 const SIGNING_IN_SAID = "signing in — finish in the browser, then come back";
 
 /**
- * **THE HOW, WHERE THE STATE LEAVES A QUESTION** (Xiaohu, 2026-11-06): the block's line says what is TRUE, and
+ * **THE HOW, WHERE THE STATE LEAVES A QUESTION**: the block's line says what is TRUE, and
  * these say what a person can DO about it - nothing about how any of it works, so no file, no route, and no
  * name of anything inside this tree. There are two questions, so there are two:
  *
@@ -90,7 +90,7 @@ const SIGNING_IN_SAID = "signing in — finish in the browser, then come back";
  *   - what to do when the program the button would run is not on this machine. THEN the install command is
  *     the actionable half of "install Codex CLI".
  *
- * THE INSTALL COMMAND IS THE CLI'S OWN, and it is the npm form out of its README (fetched 2026-11-06), where
+ * THE INSTALL COMMAND IS THE CLI'S OWN, and it is the npm form out of its README, where
  * the standalone installer is ONE script PER PLATFORM (`install.sh`, `install.ps1`). The npm form is the same
  * line on all three - and nothing here knows what machine the reader is on, so the one that does not have to
  * guess is the one to print. The alternatives are `brew install --cask codex`, or that platform script.
@@ -353,10 +353,10 @@ export function codexSignInApi(o: CodexSignInOpts): CodexSignInRoute {
       // AN API KEY IS A CREDENTIAL AND NOT A SUBSCRIPTION: this protocol calls the plan's endpoint, so a key
       // here would quietly spend a metered account while the person believes they are using their plan.
       //
-      // **AND ITS WORDS ARE PARAPHRASED, NOT QUOTED** - measured the hard way (2026-11-06, in a real browser):
-      // `codex login status` on an `apikey` file does NOT print `***`. It prints the key's own
-      // ends — `API key configured - sk-rig-n***l-key` — and this block would have put a fragment of somebody's
-      // credential on a phone screen, in a sentence whose whole job is to be shown. So this one state is worded
+      // **AND ITS WORDS ARE PARAPHRASED, NOT QUOTED** - measured in a real browser: `codex login status` on
+      // an `apikey` file does NOT print `***`. It prints the key's own ends — `API key configured -
+      // sk-rig-n***l-key` — so quoting it would put a fragment of somebody's credential on a phone screen, in
+      // a sentence whose whole job is to be shown. So this one state is worded
       // by this module: the fact (an API key, not a sign-in) is Codex's, the sentence is ours, and no part of a
       // key can travel through it.
       return answer({

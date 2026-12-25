@@ -5,9 +5,8 @@
 // `worker/output.ts` `notice`): nothing is appended, so saying "continue" retries with a byte-identical
 // transcript and the prompt cache still hits. The TUI shows them because a root handoff reaches its driver
 // live (`cli/mod.ts` `onHandoff`, `Handoff.notices`). loombot's page is projected from MESSAGES, so a notice
-// that is not a message could not reach it at all — and a live-only banner would not have helped the case
-// this exists for, which was six turns refused in a row, a page that said `idle`, and nothing left after a
-// restart of loombot.
+// that is not a message could not reach it at all — and a live-only banner would not survive a restart:
+// six turns refused in a row would leave a page that says `idle` and nothing to read.
 //
 // **Why a file beside the conversation, and not the run's handoff log.** The handoff log already records
 // these lines (`<session>/run-<ts>/root/log/handoff.log`), and it was the obvious candidate. Four things
@@ -19,8 +18,8 @@
 //     to it. The conversation file has ONE spelling (`Registry.conversationFile`) and this sits beside it.
 //  2. It is not a notice log. It holds every `[loom] turn N: model …ms` line and everything the root said
 //     upward, so a reader would have to re-derive which lines are notices from the `[loom]` prefix — the
-//     exact mistake `Handoff.notices` exists to remove (the TUI used to dim any line of the agent's own
-//     reply that started with it). This is written FROM that field.
+//     exact mistake `Handoff.notices` exists to remove (a renderer that dims any line of the agent's own
+//     reply that starts with it). This is written FROM that field.
 //  3. A log line carries no time, so notices could not be placed in arrival order among the messages.
 //     A record carries `at`, the messages carry `at` too, and the projection puts it where it happened.
 //  4. It is prose of unbounded size, and the page's push asks for the projection on every change.
@@ -78,7 +77,7 @@ export function appendNotices(file: string, recs: readonly NoticeRecord[]): void
  * How many records the page is given, newest kept.
  *
  * A bound because this is re-read on the push loop and drawn into the DOM. 200 is far past the number of
- * notices any real conversation has (Xiaohu's evening of refusals produced six) and far below the size at
+ * notices any real conversation has (an evening of refusals produced six) and far below the size at
  * which either cost matters.
  */
 const MAX_SHOWN = 200;
@@ -88,7 +87,7 @@ const MAX_SHOWN = 200;
  *
  * They describe turns of the transcript that was just archived, so leaving them behind would pile every
  * one of them into an empty conversation (each is newer than every message in it), describing turns nobody
- * can see any more.
+ * can see.
  *
  * Archived beside the conversation's own archive rather than deleted, for the reason `clearSession`
  * archives: a clear is the one command in loom you can undo. Without an archive path — nothing was on disk

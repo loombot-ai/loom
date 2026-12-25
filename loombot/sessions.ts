@@ -2,16 +2,15 @@ import { b64urlEncode } from "./b64.ts";
 // THE SESSION TABLE, and the nonces a device signs to get one.
 //
 // A session is an OPAQUE ID whose sha256 is all this process keeps (`loom-hq/docs/remote-access.md` section 3.3,
-// decided 2026-10-05). Two consequences worth stating, because both were argued rather than assumed:
+// with the decision recorded there). Two consequences worth stating, because both were argued rather than assumed:
 //
 //  1. NOTHING HERE CAN BE FORGED INTO A SESSION. There is no signing key to steal: the only value that
 //     works is a 32-byte random id, and the table holds its hash. So a leaked table (a memory dump, a
-//     future sessions.json) hands nobody a usable id. This is why the earlier proposal of a SIGNED
-//     cookie was dropped: it needed a long-lived key whose theft would mint a session for any device.
+//     future sessions.json) hands nobody a usable id. This is why the cookie is not SIGNED: a signature
+//     needs a long-lived key whose theft would mint a session for any device.
 //  2. MEMORY ONLY, and a restart logging everyone out is NOT a cost. The device holds a private key, so
-//     re-establishing a session is one signature that no human has to participate in. The master key
-//     lived in a FILE precisely because a process-random key logged everyone out on every restart; with
-//     device keypairs that problem is gone, and a file here would put a usable id on disk for no gain.
+//     re-establishing a session is one signature that no human has to participate in, and a file here
+//     would put a usable id on disk for no gain.
 //
 // The lookup is by hash, so there is no constant-time comparison to make: an attacker who could measure
 // the lookup time would have to already know an id that IS in the table. (A shared secret is compared

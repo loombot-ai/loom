@@ -33,7 +33,7 @@ import {
   type AccountView,
   SIGNED_OUT,
 } from "../shared/account_line.ts";
-// THE SETTINGS PAGE IS IN EVERY DOCUMENT THIS DAEMON SERVES (2026-11-24): it is a view of the app, and the two
+// THE SETTINGS PAGE IS IN EVERY DOCUMENT THIS DAEMON SERVES: it is a view of the app, and the two
 // things a REQUEST fills in it rather than a build are here - the account's own line and this workdir's traces
 // record. The slots and their spellings come from the module the build inserts the markup from, so the two cannot
 // disagree about what "closed" or "unread" looks like.
@@ -85,12 +85,12 @@ export interface LibAsset {
 }
 
 /**
- * **THE TWO SHEETS, AND THE ORDER A PAGE NAMES THEM** (2026-12-05). `product` is the vocabulary every page
+ * **THE TWO SHEETS, AND THE ORDER A PAGE NAMES THEM**. `product` is the vocabulary every page
  * draws its rows with and `panel` is the panel's shell. The ORDER is the cascade: the vocabulary first, the
  * shell after it, which is what lets the shell's own rules win. One declaration, so the type and the order
  * cannot disagree.
  */
-// **THE ONE DECLARATION OF THE TWO SHEETS** (2026-12-05): `shared/sheets.ts` names them and their URLs, and
+// **THE ONE DECLARATION OF THE TWO SHEETS**: `shared/sheets.ts` names them and their URLs, and
 // this file only says what the build WROTE. Re-exported rather than restated, so the two cannot disagree.
 import { SHEET_ORDER, type SheetName } from "../shared/sheets.ts";
 export { SHEET_ORDER, type SheetName };
@@ -98,33 +98,31 @@ export { SHEET_ORDER, type SheetName };
 /** What `tools/page_build.ts` writes and this file reads. */
 export interface PageAssets {
   /**
-   * **THE TWO SHEETS A PAGE LINKS, BY NAME** (2026-12-05). `product` is the vocabulary every page draws its
+   * **THE TWO SHEETS A PAGE LINKS, BY NAME**. `product` is the vocabulary every page draws its
    * rows with and `panel` is the panel's shell; each is its own file with its own hash, so a change to one
-   * does not invalidate the other in a browser's cache. They used to be one file, inlined into the document.
+   * does not invalidate the other in a browser's cache.
    */
   css: Record<SheetName, Asset>;
   /**
-   * **`/theme.css`: THE PALETTE PLUS THE CHROME AN APP PAGE DRAWS** (2026-12-09, card e768).
+   * **`/theme.css`: THE PALETTE PLUS THE CHROME AN APP PAGE DRAWS**.
    *
    * The one sheet with a FIXED name, because the document that links it is an app page - bytes loom did not
    * build, handed to a browser from loom's origin - so it can never name a content hash. It is built here
-   * anyway: the RELAY's asset layer and the homepage's snapshot both ship `minifyStyle(THEME_CSS)`, and the
-   * daemon served `THEME_CSS` raw until this field existed, so the same stylesheet was 12,058 bytes on one
-   * origin and 2,702 on the other two.
+   * anyway: the RELAY's asset layer and the homepage's snapshot both ship `minifyStyle(THEME_CSS)`, so the
+   * daemon serves the same bytes rather than `THEME_CSS` raw (12,058 bytes against 2,702).
    */
   theme: Asset;
   /**
-   * **`/loom.js`, THE MODULE AN APP PAGE IMPORTS** (2026-12-11, card 89b0): loom's components, ESM with the
-   * exports kept, at a fixed name for the reason `theme` has one - the page that names it is bytes loom did
-   * not build. Measured before this field: neither app imported loom's components at all (file-viewer 0,
-   * task-board 0), so each drew `.block` with its own code.
+   * **`/loom.js`, THE MODULE AN APP PAGE IMPORTS**: loom's components, ESM with the exports kept, at a fixed
+   * name for the reason `theme` has one - the page that names it is bytes loom did not build - so an app
+   * draws `.block` with loom's code rather than its own.
    */
   loom: Asset;
   scripts: Record<PageKind, { dev: Asset; release: Asset }>;
   /**
    * THE LIBRARIES A PAGE LOADS BESIDE ITS OWN SCRIPT, by name -- `BEFORE` below says which page wants
    * which. They are built like the pages are and served from the same hashed URLs, and they are the reason
-   * a page's own script no longer carries someone else's bytes: editing the page does not change these, and
+   * a page's own script does not carry someone else's bytes: editing the page does not change these, and
    * a new library does not change the page.
    */
   libs: Record<string, LibAsset>;
@@ -176,7 +174,7 @@ export const ENTRIES: Record<PageKind, string> = {
 };
 
 /** THE ONE DOCUMENT'S NAME IN THE ARTIFACT'S MAPS, spelled once: `servedPage` reads `pages`, `scripts` and
- * the asset URL from it, and it is the reason none of them needs a kind argument any more. */
+ * the asset URL from it, and it is the reason none of them needs a kind argument. */
 const DOCUMENT: PageKind = "session";
 
 /** Where the files are served; the route in `routes.ts` and the URLs in the documents both come from here. */
@@ -187,19 +185,18 @@ function assetPath(name: string, ext: "js" | "css"): string {
 }
 
 /**
- * **THE ONE CACHE POLICY FOR EVERY ASSET** (2026-12-12, card `d2a8`, the owner's decision A).
+ * **THE ONE CACHE POLICY FOR EVERY ASSET**.
  *
  * A stable name cannot be cached for a year - the bytes change under it - so every asset answers
  * `must-revalidate` with the content hash AS ITS VALIDATOR, and a request that already holds that copy gets a
- * 304 with no body. `apps.ts` `noneMatch` is the comparison, and the app route next door has used it for app
- * files since long before this: the daemon was the one surface still shipping hashes in URLs while its own app
- * pages revalidated.
+ * 304 with no body. `apps.ts` `noneMatch` is the comparison, the same one the app route next door uses for
+ * app files.
  *
- * WHY NOT A HASH IN THE NAME - the question that cost this repository a week of designs. A hashed name is
+ * WHY NOT A HASH IN THE NAME. A hashed name is
  * immutable and costs ZERO requests; a stable name costs ONE conditional request per navigation (measured: the
  * panel's document names four assets). The cost of the hashed name is everything else: the document that names
  * it must be built by the same build, so a page loom did not build cannot name one - and that single fact
- * produced `?v=<hash>`, an import map, link rewriting and a transition door where two names answer. ONE
+ * demands `?v=<hash>`, an import map, link rewriting and a transition door where two names answer. ONE
  * MECHANISM IS WORTH ONE ROUND TRIP, and `must-revalidate` is what keeps it honest: a stable name plus a stale
  * cache is a page with yesterday's bytes.
  */
@@ -259,10 +256,10 @@ for (const [name, lib] of Object.entries(LIBS)) {
     hash: lib.asset.hash,
   });
 }
-// **AND THE TWO SHEETS AN APP PAGE NAMES, AT THEIR CONTENT-ADDRESSED URLS** (2026-12-11, card 5a4f):
+// **AND THE TWO SHEETS AN APP PAGE NAMES, AT THEIR CONTENT-ADDRESSED URLS**:
 // `/assets/theme.<hash>.css` and `/assets/loom.<hash>.js`. They are served here like every other built file -
-// `immutable`, a year - while `/theme.css` and `/loom.js` stay as the FIXED NAMES the design is replacing,
-// because an app page served by an older loom still asks for those (the transition door in that card).
+// `immutable`, a year - while `/theme.css` and `/loom.js` stay as FIXED NAMES, because an app page served
+// by an older loom still asks for those.
 FILES.set(assetPath("theme", "css"), {
   type: "text/css; charset=utf-8",
   text: ASSETS.theme.text,
@@ -375,7 +372,7 @@ export interface ServeOptions {
    */
   onRelay?: boolean;
   /**
-   * **THIS WORKDIR'S UPLOAD CONSENT, READ AT RENDER TIME** (card t20261022-t20261023-042640-be0c): the
+   * **THIS WORKDIR'S UPLOAD CONSENT, READ AT RENDER TIME**: the
    * settings page's traces block states it in the bytes, so a page whose script never runs still reads
    *
    * The value comes from `consent_api.ts` `consentView`, the SAME projection `GET /apis/consent` answers,
@@ -417,7 +414,7 @@ function accountTracesHref(origin: string | undefined): string {
 export function pageSlots(
   o: { account?: AccountView; onRelay?: boolean; accountOrigin?: string },
 ): { account: string } {
-  // THE ACCOUNT PAGE'S ADDRESS TRAVELS WITH THE SETTINGS LINK, (2026-11-27): the phone's
+  // THE ACCOUNT PAGE'S ADDRESS TRAVELS WITH THE SETTINGS LINK: the phone's
   // row (`onRelay`) goes to `/` - the servers page on the origin its own document is served from - so it needs no
   // origin at all. `o.accountOrigin` is here for the settings sheet's traces link (`accountsAt` in `routes.ts`,
   // read once at boot) - one answer, and a staging stack's link does not point at production.
@@ -431,9 +428,9 @@ export function servedPage(o: ServeOptions): string {
   // WHICH HALF OF THE BUILD THIS DOCUMENT LINKS — one boolean, from `routes.ts`'s `closeable`, so the control
   // and the route it calls cannot disagree. The halves are two FILES built by `tools/page_build.ts` (the
   // release's `LOOM_DEV_ONLY` is false, so the control and the functions only it reaches are gone from its
-  // bytes); this is a choice between two artifacts and never a cut made in these bytes. A published 0.3.2
-  // made this choice wrong — it served the dev half, 116,480 bytes with the control in it, and the release
-  // half sat unused in the same artifact (card t20261029-013212-1c76).
+  // bytes); this is a choice between two artifacts and never a cut made in these bytes. Choosing wrong
+  // serves the dev half - 116,480 bytes with the control in it - while the release half sits unused in the
+  // same artifact.
   const boot = panelBootLine(o.rows) + "\n" + providerBootLine(o.provider) + "\n";
   // THE SKETCH'S ONE HOLE: the account line (`ACCOUNT_SLOT`, `account_line.ts`), filled per request because
   // which account a machine holds is not a fact of the build. THE VALUE COMES FROM `pageSlots` ABOVE.
@@ -449,7 +446,7 @@ export function servedPage(o: ServeOptions): string {
     .replace(CONSENT_DEFAULT, () => consentState(o.consent ?? { state: "unread" }))
     .replace(CONSENT_ACCOUNT_SLOT, () => accountTracesHref(o.accountOrigin))
     .replace(ACCOUNT_SLOT, () => slots.account);
-  // **TWO LINKS, IN THE ORDER THE CASCADE NEEDS** (2026-12-05): the vocabulary first, the shell after it.
+  // **TWO LINKS, IN THE ORDER THE CASCADE NEEDS**: the vocabulary first, the shell after it.
   const link = SHEET_ORDER
     .map((name) => '<link rel="stylesheet" href="' + assetPath(name, "css") + '">')
     .join("");
@@ -462,9 +459,9 @@ export function servedPage(o: ServeOptions): string {
   const before = scriptsBefore()
     .map((s) => '<script src="' + s.url + '"></script>')
     .join("");
-  // **THE LINKS GO INSIDE THE HEAD** (2026-12-05): `skeleton.head` now ends at `</head>` on a page that names
+  // **THE LINKS GO INSIDE THE HEAD**: `skeleton.head` ends at `</head>` on a page that names
   // its sheets, so a link appended after it lands in the body. It is inserted before the close tag instead.
-  // **THE PAGE'S OWN LINKS ARE TAKEN OUT FIRST** (2026-12-05): `shared/web_page_html.ts` names the two sheets
+  // **THE PAGE'S OWN LINKS ARE TAKEN OUT FIRST**: `shared/web_page_html.ts` names the two sheets
   // by their SOURCE paths so the document reads as what it is, and this build replaces them with the hashed
   // files it wrote. A document that kept both would fetch each sheet twice, once from a URL nothing serves.
   const bare = skeleton.head.replace(/<link rel="stylesheet" href="[^"]+">/g, "");

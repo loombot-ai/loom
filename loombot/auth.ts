@@ -48,8 +48,8 @@ import { head } from "../shared/document_shell.ts";
  * "every interface", and which one to name is a question this function cannot answer. Loopback is the one
  * that always works from the machine running it, and a remote user needs a hostname we do not know.
  *
- * It no longer carries `?token=`: the token is the one the operator passed, the page asks for it, and a URL
- * is the one place a secret must not be. So this is an address and the login form is the way in.
+ * It carries no `?token=`: a URL is the one place a secret must not be. So this is an address and the door
+ * is the way in.
  */
 export function startupUrl(port: number, host = "127.0.0.1"): string {
   const shown = host === "0.0.0.0" || host === "::" || host === "[::]" ? "127.0.0.1" : host;
@@ -405,9 +405,9 @@ export function safeNext(next: string | null | undefined): string {
   return n;
 }
 /**
- * THE DEVICE'S OWN HALF OF THE DOOR, ONCE, FOR BOTH PAGES THAT NEED IT (2026-10-06).
+ * THE DEVICE'S OWN HALF OF THE DOOR, ONCE, FOR BOTH PAGES THAT NEED IT.
  *
- * A constant rather than a call at each use site, and ONE SOURCE (2026-10-15): these bytes are the build's
+ * A constant rather than a call at each use site, and ONE SOURCE: these bytes are the build's
  * output for `client/device.js` (`loombot/page_assets.ts` `INLINE.device`, from `tools/page_build.ts`
  * `inlineDevice`), and the panel imports that same module -- so the pairing page and the panel cannot
  * drift about what a device signs, which is the whole reason this code has one copy.
@@ -529,9 +529,9 @@ export function isLoopback(host: string): boolean {
  * the guard has to exempt, which is what the one-prefix rule exists to prevent.
  *
  * **Self-contained on purpose.** The published sheet is inlined - as THE BUILD MINIFIED IT, not as it was
- * authored (2026-12-11): the authored string carries CARD IDS in its comments (`t20261021-063446-f637`), and this
- * page's own test refuses any run of six digits on it, correctly, because a card id is exactly the shape a person
- * could mistake for a pairing code. Inlining the built bytes keeps the property and the sheet is four times
+ * authored: the authored string's comments can carry ids with long runs of digits, and this page's own test
+ * refuses any run of six digits on it, correctly, because that is exactly the shape a person could mistake
+ * for a pairing code. Inlining the built bytes keeps the property and the sheet is four times
  * smaller. It is inlined rather than linked, exactly as `serve.ts` and `web.ts` each inline their
  * own, rather than pulled from a stylesheet route — a stylesheet this page loaded would have to be reachable
  * WITHOUT auth too, and one unauthenticated route is a smaller surface to reason about than two. There is
@@ -565,20 +565,20 @@ export function isLoopback(host: string): boolean {
  * **THE PAGE SAYS WHAT TO DO, AND NOTHING ABOUT HOW IT WORKS**: the design is described ABOVE; what the
  * page keeps is the instruction and the two facts that change what a person does - five minutes, once.
  *
- * **THE INSTRUCTION IS HIDDEN IN THE SERVED BYTES, AND THE SCRIPT PUTS IT UP** (Xiaohu's flash, 2026-10-05).
- * Every time he reopened loom on his phone, this page appeared for under a second before the chat page did. The
- * page RESUMES correctly - the script reads the device key out of IndexedDB, POSTs /pairing/challenge, signs the
- * nonce and POSTs /pairing/session - but the sentence was static markup that painted in the meantime: a
- * perfectly good door, held open in front of somebody whose key was already in the lock. So `#ask` and `#row`
- * are `hidden` in the bytes below and `askForCode()` is the only thing that reveals them, because only the
- * script knows whether a code is this device's next move. The `<h1>` stays: it is true either way.
+ * **THE INSTRUCTION IS HIDDEN IN THE SERVED BYTES, AND THE SCRIPT PUTS IT UP.** The page RESUMES - the
+ * script reads the device key out of IndexedDB, POSTs /pairing/challenge, signs the nonce and POSTs
+ * /pairing/session - and a sentence in static markup would paint in the meantime: on every reopen on a phone
+ * this page would show for under a second before the chat page, a perfectly good door held open in front of
+ * somebody whose key was already in the lock. So `#ask` and `#row` are `hidden` in the bytes below and
+ * `askForCode()` is the only thing that reveals them, because only the script knows whether a code is this
+ * device's next move. The `<h1>` stays: it is true either way.
  *
  * **THE CODE BOX IS `min-width:0` TO STOP IT OVERFLOWING A PHONE.** Measured in Safari at 390x844: the box ran
  * 61px past the right edge and the button was off screen (see the rule below). The font-size is untouched at
  * 20px (--type-title), well above the 16px below which iOS zooms a focused text-entry field. Everything else
  * on the page inherits body's --type-body (16px), which is the body size this page is read at.
  *
- * **AND IT IS TOLD WHETHER THE DOOR SHOWED A CODE, RATHER THAN GUESSING** (2026-11-08). That is the one
+ * **AND IT IS TOLD WHETHER THE DOOR SHOWED A CODE, RATHER THAN GUESSING**. That is the one
  * fact the script cannot read for itself: a request the guard sent here is served WITHOUT a code, because
  * this browser may well sign itself in (`pair_code.ts` `pairDoor`). So the server says which arrival this
  * was, and the page asks for a code (`codeRoute` below) only when there is none behind it AND its own
@@ -820,7 +820,7 @@ function doorResponse(req: Request, body: string, status: number): Promise<Respo
 }
 
 /**
- * `GET /pairing` shows the page, and that is ALL this route does now.
+ * `GET /pairing` shows the page, and that is ALL this route does.
  *
  * **NOTHING IS SUBMITTED HERE**, and there is no body to read: the page drives three exchanges in JavaScript
  * (`enrollRoute`, `challengeRoute`, `sessionRoute`), and the only credential this server accepts is a
@@ -851,13 +851,13 @@ export function pairingRoute(req: Request, codeShown: boolean): Promise<Response
  *   a browser that cannot             sends it once, when its key is gone or refused, and the six digits
  *                                    appear on the terminal then.
  *
- * That second caller is the cleared-site-data case the door serves deliberately (card
- * t20261021-003315-7b45): a person whose storage was wiped has no key and no cookie, arrives here by the
+ * That second caller is the cleared-site-data case the door serves deliberately: a person whose storage was
+ * wiped has no key and no cookie, arrives here by the
  * guard's redirect, and must still get in. It is also why the door may not simply assume that every request
  * carrying a `next` is somebody who can sign itself in.
  *
  * IT IS `showPairCode` AND NOTHING ELSE: showing re-prints the LIVE code and never replaces it
- * (`pair_code.ts`), so this is the same bounded, non-rotating act a request for the page always was. The
+ * (`pair_code.ts`), so this is the same bounded, non-rotating act a request for the page is. The
  * denial of service that rule prevents is a caller able to ROTATE the digits on somebody's terminal; a
  * caller able to print the code that is already there gains nothing, and `GET /pairing` prints it anyway.
  *
@@ -906,7 +906,7 @@ function jsonResponse(value: unknown, status: number): Response {
  * scoped to `/pairing` is not sent to `/` or to the `/ws` upgrade, and the symptom is "I logged in and the
  * page did not change" - there is a test that pins exactly this.
  *
- * `SameSite=Lax`, matching the old cookie: a paired device arrives by navigation (a link, the address bar),
+ * `SameSite=Lax`: a paired device arrives by navigation (a link, the address bar),
  * so `Strict` would drop the cookie on the very navigation that proves it worked.
  */
 export function sessionCookie(id: string, cookie: string, secure = false): string {
@@ -918,10 +918,10 @@ export function sessionCookie(id: string, cookie: string, secure = false): strin
 /**
  * `POST /pairing/enroll` - A CODE AND A PUBLIC KEY, and what comes back is a session for a NEW DEVICE.
  *
- * This is the only place a code is redeemed now, and the shape of the exchange is the whole of the design:
+ * This is the only place a code is redeemed, and the shape of the exchange is the whole of the design:
  * the page generated a P-256 keypair ON THE DEVICE (`extractable: false`, so the private half cannot leave
  * it) and sends the PUBLIC half. loombot stores a public key, which means there is nothing on this machine
- * worth stealing to become somebody's device - and nothing on the wire worth replaying (2026-10-05).
+ * worth stealing to become somebody's device - and nothing on the wire worth replaying.
  *
  * The same throttle as the old form: a code is a credential guess and costs what a wrong key costs. A table
  * that cannot be read refuses here rather than writing over itself (`DeviceRepo`), and a table that cannot be

@@ -1,19 +1,17 @@
 // THE HTTP SURFACE: every route loombot answers, and the push loop behind every open page.
 //
-// Split out of `loombot/serve.ts` with no route, no status code and no header changed. The seam is what a
-// thing is FOR: `serve.ts` is loombot as a PROCESS (argv in, a bound server out), and this is loombot as a
-// SERVER (a request in, a response out). Nothing here reads argv, and nothing in serve.ts knows a path.
+// The seam is what a thing is FOR: `serve.ts` is loombot as a PROCESS (argv in, a bound server out), and
+// this is loombot as a SERVER (a request in, a response out). Nothing here reads argv, and nothing in
+// serve.ts knows a path.
 //
 // `serveRegistry` is one function on purpose. Its routes CLOSE OVER the state of one server — the cookie
 // name computed once, the token, the scope, the sockets map, the push loop — so a route group lifted out of
 // that closure would need a context object invented for it to be handed. That is a refactor with a
-// behaviour question in it (what is per-server, what is per-request), not a move, so it was not done here.
-// The two things that ARE separable came out: the home page as a document (`home_page.ts`) and the app
-// channel's bookkeeping (`app_channel.ts`).
+// behaviour question in it (what is per-server, what is per-request), not a move. The two things that ARE
+// separable live apart: the home page as a document (`home_page.ts`) and the app channel's bookkeeping
+// (`app_channel.ts`).
 import { type HomeArg, homeOf } from "../loom/home.ts";
 import { VERSION } from "../loom/version.ts";
-// NO `@std/path` IMPORT ANY MORE: the picker and the foldername check that built paths are gone, and the
-// one path this file compares is the workdir the registry already resolved.
 import { Registry } from "./registry.ts";
 import { agentStats } from "./agent_stats.ts";
 import { ASSET_PREFIX, assetResponse, servedPage } from "./page_assets.ts";
@@ -23,7 +21,7 @@ import { CAPABILITIES, PROTOCOL } from "./version.ts";
 import { compressResponse, gzipText } from "./compress.ts";
 
 import { readSnapshot } from "../loom/shown.ts";
-// THE SENSITIVE VALUES' ONE PLACE OF RULES (2026-11-24): `loom/pii.ts` is what `loom pii add` validates with,
+// THE SENSITIVE VALUES' ONE PLACE OF RULES: `loom/pii.ts` is what `loom pii add` validates with,
 // and `/apis/pii` asks the same functions rather than re-deriving the skeleton, the length table and the
 // duplicate check. `pii_api.ts` decides only what travels, and nothing it answers can carry a value.
 import { piiPath } from "../loom/pii.ts";
@@ -99,10 +97,9 @@ import { noteAdmit, noteRefuse, refusalCount } from "./admissions.ts";
 import { etagOf } from "./registered.ts";
 import { pastedInput, saveUpload, tooBig, uploadCap, uploadPath } from "./uploads.ts";
 import { sniffImage } from "../loom/repl/sendable.ts";
-// THE NOTIFICATIONS (card t20261025-042734-8733): the pure decision layer (`notify.ts` - the three
-// states, the grace, the dedupe, the one trigger) and the ONE road a notification takes off this
-// machine, which is THE RELAY LINK THIS MACHINE ALREADY HOLDS (card
-// t20261101-035251-6387): one intent frame up the device socket, and the relay's Durable Object decides
+// THE NOTIFICATIONS: the pure decision layer (`notify.ts` - the three states, the grace, the dedupe, the
+// one trigger) and the ONE road a notification takes off this machine, which is THE RELAY LINK THIS
+// MACHINE ALREADY HOLDS: one intent frame up the device socket, and the relay's Durable Object decides
 // from its own sockets whether anybody is looking while the account does the delivering. Mounted HERE
 // because this file owns the push (`nudge`): the machine decides on every change, and says what it decided.
 //
@@ -117,11 +114,6 @@ import {
 import { encodeStateFrame } from "../relay/protocol.ts";
 
 /** The HTTP surface: an agent list, a page per agent, and a socket per agent. */
-
-// `underScope` AND `folderNameProblem` ARE GONE with the picker, and neither has a caller left:
-// confinement is now a fact about the PROCESS — every session works in the loombot workdir, resolved once at
-// startup — so no request carries a path to compare against the scope, and no request makes a directory.
-// A check with nothing to check is dead code that reads like a safeguard, which is worse than no check.
 
 /**
  * Is this request a SPECULATIVE load — a prefetch or a prerender the browser made on its own guess, which no
@@ -162,12 +154,9 @@ function isSpeculative(headers: Headers): boolean {
  * exactly the bytes the app handed over) and the served copy differs from it by ONE added line, first thing
  * in the head.
  *
- * **IT CARRIED FOUR JOBS, IT CARRIED TWO, AND IT CARRIES THREE** (cards t20261024-022904-fb60 and
- * t20261027-025619-fb7e). An app's page had a socket, so loombot spliced in the token that admitted it
- * (`window.loomApp.token`), a REDIAL for it, and a DECODER for frames that crossed the relay as bytes. A
- * page has no socket now: its data is one `fetch` to `__event` under its own address, a `fetch` needs no
- * credential loombot mints, and nothing is ever pushed at it. The three jobs went with the socket, and what
- * is left is the three things a page cannot do for itself — none of them about data:
+ * **IT CARRIES THREE JOBS.** A page has no socket: its data is one `fetch` to `__event` under its own
+ * address, a `fetch` needs no credential loombot mints, and nothing is ever pushed at it. What is left is
+ * the three things a page cannot do for itself — none of them about data:
  *
  *   1. THE PANEL DISMISS. A pointer down in this document never reaches the panel's window (a different
  *      document), so the panel is TOLD. Nothing is prevented, stopped or swallowed — the click still
@@ -181,23 +170,18 @@ function isSpeculative(headers: Headers): boolean {
  *      showing. It becomes a DOCUMENT EVENT here, so an app listens with
  *      `document.addEventListener("loom/app-changed", reRead)` and nothing else. Validated on both halves
  *      (the parent window, and this page's own origin), because any window can post to a page.
- *      **AND IT NOW CARRIES ONE FACT, `rev`, which is a VERSION and not an id** (card
- *      t20261024-061042-9b1e): the app's state version, handed over as `detail.rev`. A page that has
- *      already drawn that state may skip the read — that is what turns a save's own change into ONE
- *      request instead of two — and a page that ignores it, or an app that keeps no number, reads on
- *      every notice exactly as before. It is the one thing that can be carried without being understood.
+ *      **AND IT CARRIES ONE FACT, `rev`, which is a VERSION and not an id**: the app's state version,
+ *      handed over as `detail.rev`. A page that has already drawn that state may skip the read — that is
+ *      what turns a save's own change into ONE request instead of two — and a page that ignores it, or an
+ *      app that keeps no number, reads on every notice. It is the one thing that can be carried without
+ *      being understood.
  *   3. THE LOCAL CLOSE. A page's Close is a REQUEST to its app (`__event` `close`), and the app may not be
  *      reachable at all. Either way the human pressed Close, and the panel can deregister this frame and fold: it is the PARENT,
  *      so only a message can ask it. `window.loomApp.close()` is that one verb: it posts
  *      `{type:"loom/app-close"}`, answers whether there WAS a panel to tell (a standalone tab has none),
  *      and never asks the app anything. A page that cannot reach its app is exactly the case it exists
  *      for. **ONE VERB, EVERY APP**: the page contract, not the app's page, is where a Close that works
- *      with the channel down lives — the viewer and the board both inherit it (card t20261027-025619-fb7e).
-
- * AND THE FRAME DECODER IS SAID HERE RATHER THAN LEFT AS A GAP: it existed because every page did
- * `JSON.parse(ev.data)` and through the relay the wire carries bytes (`relay/protocol.ts`), which was
- * measured on 2026-10-22 (card t20261022-040459-37bd — the board's `#list` holding 1 child through the relay
- * against 5 on loombot's own origin). A page receives no frame at all now, so there is no type to correct.
+ *      with the channel down lives — the viewer and the board both inherit it.
  */
 export function appPageSnippet(tag?: string): string {
   return [
@@ -369,9 +353,9 @@ function methodNotAllowed(allow: string): Response {
 /**
  * **WHO ASKED FOR THE DOOR**, as half a line of log: the `Referer` and the device the request carried.
  *
- * It exists because an unexpected `GET /pairing` should leave evidence behind rather than a question (Xiaohu,
- * 2026-10-06), and it is a function rather than an interpolation at the call so that the two things worth
- * seeing are named in one place: which page sent the browser here, and which device it was holding.
+ * It exists because an unexpected `GET /pairing` should leave evidence behind rather than a question, and
+ * it is a function rather than an interpolation at the call so that the two things worth seeing are named
+ * in one place: which page sent the browser here, and which device it was holding.
  *
  * **NOTHING HERE CAN CARRY A CODE**, by construction: this file never holds one (`serve.ts` owns the store
  * and the printer), and both fields are quoted and length-capped because the stored label and the `Referer`
@@ -387,8 +371,8 @@ function whoAsked(req: Request, device: Device | undefined): string {
  * ONE LOG LINE'S WORTH OF A VALUE SOMEBODY ELSE SUPPLIED: no CR, LF or tab, and capped.
  *
  * The `Referer` and the path in a request line are both text another party chose, and a newline in either
- * forges a line in loombot's log - the rule `whoAsked` already carried, in one place now that the guard's
- * redirect leaves a line of its own (card t20261021-003315-7b45).
+ * forges a line in loombot's log - one rule for `whoAsked` and for the guard's redirect, which leaves a line
+ * of its own.
  */
 function oneLine(text: string, max = 200): string {
   return text.replace(/[\r\n\t]+/g, " ").slice(0, max);
@@ -403,12 +387,12 @@ export interface RelayBox {
   /** Whether the link is dialing right now. This is what the panel's account line states. */
   isOn(): boolean;
   /**
-   * THE TUNNEL'S OWN STATE, AND SINCE WHEN (2026-11-06) - what lets the account line say "remote access is
+   * THE TUNNEL'S OWN STATE, AND SINCE WHEN - what lets the account line say "remote access is
    * reconnecting since 12:04" instead of a hollow dot with no explanation.
    *
-   * IT IS A SECOND QUESTION AND NOT A REPLACEMENT FOR `isOn`: "is the link dialing" is the yes/no the panel has
-   * always drawn, and this says WHICH of the ways it is answering that - a link that is trying and a link that
-   * has given up both drew as "off" before, which is exactly the difference a person restarting loombot needed.
+   * IT IS A SECOND QUESTION AND NOT A REPLACEMENT FOR `isOn`: "is the link dialing" is the yes/no the panel
+   * draws, and this says WHICH of the ways it is answering that - without it a link that is trying and a link
+   * that has given up both draw as "off", which is exactly the difference a person restarting loombot needs.
    *
    * OPTIONAL, like `state`: a server with no relay has nothing to say, and `null` is its answer.
    */
@@ -421,7 +405,7 @@ export interface RelayBox {
     readonly why?: string;
   } | null;
   /**
-   * **THE ID THIS SERVER DIALS AS** (2026-11-10, card t20261110-214539-c416): derived from this workdir's
+   * **THE ID THIS SERVER DIALS AS**: derived from this workdir's
    * key plus the port this process serves on, so `GET /apis/server` can answer "which server is this"
    * with the identity the relay and the account both know it by. `null` when this workdir has no relay
    * section - a server nobody has bound has no id yet, which is a state rather than a failure.
@@ -439,14 +423,14 @@ export interface RelayBox {
   /** End the link, if there is one. Idempotent, and it is what Sign out does to the machine's half. */
   stop(): void;
   /**
-   * SEND ONE SESSION'S STATE UP THE LINK (card t20261104-060017-0253): the already-encoded control frame, and
+   * SEND ONE SESSION'S STATE UP THE LINK: the already-encoded control frame, and
    * `false` when there is no socket to put it on. It is a STRING rather than an object because the frame is
    * written ONCE (`relay/protocol.ts` `encodeStateFrame`) and three readers take those same bytes: the relay's
    * gate, the relay's browsers it forwards them to, and this machine's own pages.
    *
    * THE ARGUMENT IS THE WHOLE OF WHAT CROSSES: a session id, one of three state words and the instant the
    * state began. No name, no title, no row - the panel's content rides the binary frame the tunnel already
-   * carries, and that is what makes a status change stop costing one.
+   * carries, which is why a status change costs no binary frame.
    *
    * OPTIONAL, because a server with no relay is an ordinary server: the push asks with `?.` and a box that
    * cannot send says nothing. Whether it becomes a phone's banner is the RELAY's question (a socket, and what
@@ -487,9 +471,9 @@ function seeOther(location: string): Response {
 }
 
 // WHICH ACCOUNT THIS MACHINE TALKS TO IS `accountOrigin()` (`loombot/account.ts`), and this server reads it
-// ONCE, below: `ACCOUNT_ORIGIN`, default https://loombot.ai. The reader moved there on 2026-10-15 because
-// the storage that turns on it - one credential file and one lease PER STACK - is that file's, and a second
-// spelling of the rule is a second answer the day the two disagree (the argument `opts.prod` is passed by).
+// ONCE, below: `ACCOUNT_ORIGIN`, default https://loombot.ai. The reader lives there because the storage
+// that turns on it - one credential file and one lease PER STACK - is that file's, and a second spelling of
+// the rule is a second answer the day the two disagree (the argument `opts.prod` is passed by).
 /**
  * THE CLIENT'S OWN SOCKET: ONE PATH AT TWO LAYERS, AND A TEST PINS THE TWO TOGETHER.
  *
@@ -502,20 +486,20 @@ export const CLIENT_WS = "/client/ws";
 
 /**
  * THE WORDS THESE SOCKETS SAY: two of them on every page socket, and a third only on a CONVERSATION socket,
- * which is the one that is on a session at all (2026-10-19, card t20261019-213042-a6d0).
+ * which is the one that is on a session at all.
  *
  * AN EVENT CARRIES NOTHING THAT A SNAPSHOT DOES NOT ALSO CARRY, which is 1.6's constraint: every event's
  * consequence must be readable from a full snapshot, so a client that missed one is LATE and never WRONG.
- * The test for a word stays what it was — DELETE it and ask whether a client that never heard it would be
- * wrong or merely late.
+ * The test for a word: DELETE it and ask whether a client that never heard it would be wrong or merely
+ * late.
  *
- * **`sessions` NOW CARRIES ITS ROWS, AND THAT IS A COST FIX RATHER THAN A RELAXATION** (2026-10-22, card
- * t20261022-t20261023-031657-add6). A name and nothing else was never the safety property; it was the
- * expense: the page answered it by reading the whole list, so ONE status flip cost O(N) bytes, O(N) DOM and
- * — on a relayed machine — a round trip through a durable object. So the frame now carries exactly what the
- * snapshot carries, the rows that moved and the ids that are gone, each row with the `rev` that says which
- * account of it is newer. The rule survives in its own words: a page that missed a frame reads the snapshot
- * and is LATE, never WRONG — the snapshot carries the same rows and the same numbers (`Registry.list`).
+ * **`sessions` CARRIES ITS ROWS, AND THAT IS A COST FIX RATHER THAN A RELAXATION.** A name and nothing else
+ * is not the safety property, only the expense: the page would answer it by reading the whole list, so ONE
+ * status flip would cost O(N) bytes, O(N) DOM and — on a relayed machine — a round trip through a durable
+ * object. So the frame carries exactly what the snapshot carries, the rows that moved and the ids that are
+ * gone, each row with the `rev` that says which account of it is newer. The rule holds in its own words: a
+ * page that missed a frame reads the snapshot and is LATE, never WRONG — the snapshot carries the same rows
+ * and the same numbers (`Registry.list`).
  *
  * AND THAT IS WHY THERE IS NO `lease` EVENT, which is the case the rule bites on. A credential revoked while
  * the client is closed cannot be announced to a socket nobody holds, and no snapshot answers it either: the
@@ -531,7 +515,7 @@ export const CLIENT_EVENT_PROVIDER = "provider";
  * closed. The snapshot is `GET /session/<id>/apps` (`client/conversation.js` `refreshTabs`).
  *
  * THE THIRD WORD, AND THE ONLY ONE NOT SAID ON EVERY PAGE SOCKET: a strip belongs to ONE session, so this is
- * spoken on a CONVERSATION socket alone (`pushClients` above, 2026-10-19, card t20261019-213042-a6d0).
+ * spoken on a CONVERSATION socket alone (`pushClients` above).
  *
  * THE "DELETE IT AND SEE" TEST APPLIED RATHER THAN ASSUMED, which is the rule the two above are stated with:
  * a page that never heard this one would be LATE — its strip moves at the next open or reload — and not
@@ -540,7 +524,7 @@ export const CLIENT_EVENT_PROVIDER = "provider";
 export const CLIENT_EVENT_APPS = "apps";
 /**
  * THE APP ITSELF SAID SOMETHING NOBODY ASKED FOR: a push. The word carries the app's NAME and nothing else,
- * because there is nothing else a page can use: an app is fetch-first (card t20261024-022904-fb60), so what
+ * because there is nothing else a page can use: an app is fetch-first, so what
  * the app's server sent is NOT delivered as data - the page holding the frame is TOLD, it says so to the
  * frame with one `postMessage`, and the frame re-reads.
  *
@@ -551,8 +535,8 @@ export const CLIENT_EVENT_APPS = "apps";
  * SPOKEN ON A CONVERSATION SOCKET ONLY, like `CLIENT_EVENT_APPS`: an app belongs to one session, and a page
  * showing another session's app must not reload a frame it is not showing.
  *
- * **IT NAMES THE PARTS THE APP CHANGED WHEN THE APP NAMED THEM** (card t20261024-061052-2740):
- * `{event:"app", app, parts:["list"]}`. The word's meaning is unchanged — "this app changed, look" — and
+ * **IT NAMES THE PARTS THE APP CHANGED WHEN THE APP NAMED THEM**:
+ * `{event:"app", app, parts:["list"]}`. The word still means only "this app changed, look" — and
  * the names let a page keep its place: a page reads the parts it is DRAWING among those named, and the page
  * contract's rule 7 is what makes a name safe rather than an instruction (a name a page does not know, and
  * a push that names none, both mean READ EVERYTHING — so a wrong or forgotten name costs a read and never
@@ -570,13 +554,13 @@ export const CLIENT_EVENT_APPS = "apps";
  * has avoided.
  *
  * ABSENT IS NORMAL AND SAFE in both directions: an app that names nothing sends no `parts`, one that keeps
- * no counter sends no `rev`, a page in front of a loombot that carries neither reads on every notice, and all
- * of that is exactly how things behaved before either field existed.
+ * no counter sends no `rev`, a page in front of a loombot that carries neither reads on every notice, and
+ * every one of those is a correct page.
  */
 export const CLIENT_EVENT_APP = "app";
 
 /**
- * **HOW LONG A REGISTRATION MAY OUTLIVE ITS SERVER'S SOCKET** (card t20261026-194612-b639).
+ * **HOW LONG A REGISTRATION MAY OUTLIVE ITS SERVER'S SOCKET.**
  *
  * An app's own socket is the only first-hand evidence loombot has that its server is alive. The harness's
  * table of MCP servers is a SECOND account of the same fact (`Session.#clients`), and the ghost this bound
@@ -595,22 +579,21 @@ export const CLIENT_EVENT_APP = "app";
 export const APP_REAP_MS = 10_000;
 
 /**
- * **A REPEATED SEND ID IS A REPEAT, NOT A SECOND MESSAGE** (2026-10-28, card t20261028-195314-b561; finding
- * R1 in `docs/relay-review-2026-10-28.md`).
+ * **A REPEATED SEND ID IS A REPEAT, NOT A SECOND MESSAGE.**
  *
  * THE ID HAS TWO JOBS IN ONE PROTOCOL, and this is the paragraph that stops the next reader deleting one
  * half:
  *
- *   1. **THE PAGE'S CORRELATION** (2026-10-22, card t20261022-030129-84c5). `newSendId` makes it, both
+ *   1. **THE PAGE'S CORRELATION**. `newSendId` makes it, both
  *      answers carry it back, and `answersOurSend` refuses an answer whose id is not the one it made -- the
  *      page holds its composer until that answer lands, so an echo that differs by a character leaves the
  *      page waiting for ever. That is why it is echoed, and why it is read from the wire only to be bounded
  *      (a client's own string, at most 64 characters) and sent back.
- *   2. **THE MACHINE'S DEDUPE** (this card). Since the 4 s send timeout the page deliberately RE-SENDS the
- *      same message under the SAME id when the link was dead (`client/conversation.js`, `retryTheSend`,
+ *   2. **THE MACHINE'S DEDUPE**. After the 4 s send timeout the page deliberately RE-SENDS the same
+ *      message under the SAME id when the link was dead (`client/conversation.js`, `retryTheSend`,
  *      `armSendTimeout`): the same string on purpose, because a new id would be a new message to the
- *      machine and a duplicate a person reads twice. Until this, `rid` was echoed and forgotten, so the
- *      agent got the message twice -- two turns in the transcript, two bills for the same words.
+ *      machine and a duplicate a person reads twice. An id echoed and forgotten hands the agent the
+ *      message twice -- two turns in the transcript, two bills for the same words.
  *
  * Both halves are the same string by necessity, so BOTH must survive: delete the echo and the page never
  * clears its composer; delete the record below and a retried message arrives twice.
@@ -677,7 +660,7 @@ export function serveRegistry(
      */
     close?: () => void | Promise<void>;
     /**
-     * **THE RELAY, AS ONE MUTABLE BOX** (Xiaohu, 2026-10-12). `serve.ts` owns the link; this file's account
+     * **THE RELAY, AS ONE MUTABLE BOX**. `serve.ts` owns the link; this file's account
      * routes are what press on it, and `page()` is what states it. ONE object with three methods rather than
      * a callback per verb, because the three answers must be about the SAME link: `isOn` is what the panel
      * says, and `start`/`stop` are what a sign-in and a sign-out do. It is mutated, not replaced, so a
@@ -704,11 +687,11 @@ export function serveRegistry(
      * service that needs no credential at all). Omitted, a page request shows nothing, which is what most
      * tests want.
      *
-     * **IT IS NOT CALLED FOR A CALLER THAT IS ALREADY PAIRED** (Xiaohu, 2026-10-06): a request carrying a
+     * **IT IS NOT CALLED FOR A CALLER THAT IS ALREADY PAIRED**: a request carrying a
      * live device is sent into the app below, and never reaches this call. That browser is through the door
      * already, so a code shown for it is one nobody is going to type - see the route for the whole reason.
      *
-     * **AND IT HAS TWO CALLERS, BOTH OF THEM A BROWSER AT THE DOOR** (2026-11-08): the `GET` for a person
+     * **AND IT HAS TWO CALLERS, BOTH OF THEM A BROWSER AT THE DOOR**: the `GET` for a person
      * who opened the address (`pairDoor` says a request with no `next` earns one), and `POST /pairing/code`,
      * which the page itself sends when its sign-in failed - the second caller `pair_code.ts`'s header names,
      * and the one that keeps a browser whose session merely expired from printing a code on its way in. None
@@ -716,7 +699,7 @@ export function serveRegistry(
      */
     showPairCode?: () => void;
     /**
-     * THE DEVICE TABLE, AND THE TWO TABLES THAT HANG OFF IT (2026-10-05). `main` opens the table once
+     * THE DEVICE TABLE, AND THE TWO TABLES THAT HANG OFF IT. `main` opens the table once
      * (`DeviceRepo.open`, so the file is read at startup and the fail-closed answer is known before the first
      * request) and passes it here. Omitted, a server has an UNREADABLE table, which refuses every device
      * credential AND every enrollment rather than admitting anybody - see `devices.ts`.
@@ -759,11 +742,11 @@ export function serveRegistry(
   // (`opts.accountAt`, which `loombot/serve.ts` read for the relay too), or the environment here for a caller
   // that passed none. ONE value for the guard, the panel, the sign-in and the sign-out.
   const accountsAt = opts.accountAt ?? accountOrigin();
-  // HOME — not the picker's root any more (the SCOPE is), but still what a typed `~` means. Read ONCE per
-  // server, not per request, and a caller may pass it (`opts.home`): a loombot does not change HOME while it
-  // runs, and a per-request read let any other code in the process that moved HOME change the answer
-  // (tests/loombot_routes_test.ts, "/dirs takes its home once"). REQUIRED, like the scope: it used to fall
-  // back to ".", so with no HOME a typed `~` meant loombot's cwd. `loombot/serve.ts` refuses to start first.
+  // HOME — what a typed `~` means. Read ONCE per server, not per request, and a caller may pass it
+  // (`opts.home`): a loombot does not change HOME while it runs, and a per-request read would let any other
+  // code in the process that moved HOME change the answer (tests/loombot_routes_test.ts, "/dirs takes its
+  // home once"). REQUIRED, like the scope: a fallback to "." would make a typed `~` mean loombot's cwd.
+  // `loombot/serve.ts` refuses to start first.
   // Omitted, the REGISTRY's home — one loombot has one home, and the `~` this server resolves must be the one the
   // registry registers — and the process's HOME only for a registry that carries none.
   const found = opts.home !== undefined
@@ -784,11 +767,10 @@ export function serveRegistry(
    * `resolveProd` through the shared flag mapping (`loom/flags.ts`) — the same value every session option
    * is built from — so a checkout is off and a BUNDLE is on, with one rule and one reading.
    *
-   * THAT CLAUSE USED TO BE FALSE FOR THE PAGE (card t20261029-013212-1c76, measured on the published 0.3.2):
-   * `resolveProd` read `LOOM_PROD` and nothing else, and nothing sets that on an installed machine, so a
-   * release read as a checkout here and served the dev page — the control drawn, the route registered and
-   * live. The rule now asks the artifact its own shape (`BUNDLED`, `loom/root.ts`) when the environment is
-   * silent; `resolveProd` says why at length.
+   * AND `resolveProd` ASKS THE ARTIFACT ITS OWN SHAPE (`BUNDLED`, `loom/root.ts`) when the environment is
+   * silent: nothing sets `LOOM_PROD` on an installed machine, so a rule that read it alone would serve a
+   * release the dev page — the control drawn, the route registered and live. `resolveProd` says why at
+   * length.
    *
    * **NOT MERELY DISABLED: NOT REGISTERED.** In prod the route falls through to the 404 at the bottom of
    * this handler, and the page is the RELEASE half of the build — a separate file, with the control and the
@@ -858,34 +840,33 @@ export function serveRegistry(
     // THE ACTIVE STACK'S CREDENTIAL AND NOBODY ELSE'S: a prod credential on a machine running the dev
     // stack reads back as null here, so the panel says "bind" - which is true, for this stack.
     const account = await readAccount({ scope: opts.scope, origin: accountsAt });
-    // **WHO THIS MACHINE IS BOUND TO** (2026-10-15). The credential names its account only when a loombot that
-    // knew to keep one wrote it, so a file from before that borrows the name from the LEASE this machine
-    // renews - the statement the account service signed, which carries the account it was issued to
-    // (`accountOnLease`). Both are the same id out of the same service, and the fallback is there so that a
-    // machine bound yesterday does not have to be bound again today to say who it belongs to.
+    // **WHO THIS MACHINE IS BOUND TO**. The credential names its account only when a loombot that knew to
+    // keep one wrote it, so a file without it borrows the name from the LEASE this machine renews - the
+    // statement the account service signed, which carries the account it was issued to (`accountOnLease`).
+    // Both are the same id out of the same service, and the fallback is there so that a machine bound by an
+    // older loombot does not have to be bound again to say who it belongs to.
     const bound = account === null ? null : account.account ??
       await accountOnLease({ scope: opts.scope, origin: accountsAt });
     const link = relay.link?.() ?? null;
     return {
       signedIn: account !== null,
       ...(bound === null ? {} : { account: bound }),
-      // **AND THE ADDRESS THE MACHINE IS BOUND TO** (2026-11-27), read off the same credential and nothing else:
+      // **AND THE ADDRESS THE MACHINE IS BOUND TO**, read off the same credential and nothing else:
       // no call, no cookie, no second source. It is here for ONE reader - the phone's row, which a request that
       // came down the relay link draws (`account_line.ts` `phoneRow`) - and it is ABSENT rather than empty when
-      // this machine's credential predates the field, so the row falls back to the word it always drew and asks
-      // the account service the way it always did.
+      // this machine's credential lacks the field, so the row falls back to its plain word and asks the
+      // account service.
       ...(account?.accountEmail === undefined ? {} : { email: account.accountEmail }),
       relayOn: relay.isOn(),
       // AND THE TUNNEL'S OWN STATE, when this server has a link at all: read at the moment the document is
       // built, so a page loaded while the link is reconnecting says so - with the instant it began trying, which
       // is the half that tells "it is working on it" from "it has been stuck for an hour".
       ...(link === null ? {} : { relayLink: link }),
-      // AND NOT `Deno.hostname()` (owner's ruling, 2026-11-09, card `t20261109-232902-a23b`): this server IS
-      // the machine and could name it without asking anybody, but the row printed that name in the place a
-      // sentence belongs - and on the owner's machine it is a container's hex id, `c0c7db018bed`, which
-      // nobody can act on. The row states whether the machine is REACHABLE now; the account is the identity
-      // both homes agree about, and the edge's document gets it from the lease, so nothing here is asked for
-      // and nothing has to be kept in step.
+      // AND NOT `Deno.hostname()`: this server IS the machine and could name it without asking anybody, but
+      // that name does not belong where a sentence does - in a container it is a hex id, `c0c7db018bed`,
+      // which nobody can act on. The row states whether the machine is REACHABLE now; the account is the
+      // identity both homes agree about, and the edge's document gets it from the lease, so nothing here is
+      // asked for and nothing has to be kept in step.
     };
   };
 
@@ -921,13 +902,12 @@ export function serveRegistry(
         // is handed to it: everything the panel says afterwards - "bound to loom: <account>" - is read off
         // this file, with no call and no browser.
         account: got.account,
-        // **AND THE ADDRESS, FROM THE SAME ANSWER** (2026-11-27): `POST /apis/device/token` carries
-        // `account_email` beside the account id, and a credential written here holds it from its first write -
-        // which is the whole point of the field arriving while almost no install exists to backfill.
+        // **AND THE ADDRESS, FROM THE SAME ANSWER**: `POST /apis/device/token` carries `account_email`
+        // beside the account id, and a credential written here holds it from its first write.
         accountEmail: got.accountEmail,
         session: got.session,
       }, { scope: opts.scope, origin: o.origin });
-      // **AND IF THE SERVICE NAMED ANOTHER SERVER, SAY SO** (2026-11-11). The credential just written is the
+      // **AND IF THE SERVICE NAMED ANOTHER SERVER, SAY SO**. The credential just written is the
       // service's own answer (`pollDeviceToken` keeps its `device_id` when it sends one), and this machine
       // dials as `o.code.deviceId`. When those differ, every phone ticket issued for the account's row reaches
       // a relay with no machine behind it - the owner's error, one level up - and the machine's own log is the
@@ -972,13 +952,12 @@ export function serveRegistry(
   const sent = new Map<WebSocket, string>();
 
   /**
-   * THE FRAME EACH SESSION IS DRAWN FROM, AND THE PEERS THAT CAN INFLATE ONE (2026-10-24, cards `a1e2` and
-   * `f41b`). Both are the socket side of one function — the frame — so they live beside `sent`, which is the
-   * per-socket half of it.
+   * THE FRAME EACH SESSION IS DRAWN FROM, AND THE PEERS THAT CAN INFLATE ONE. Both are the socket side of
+   * one function — the frame — so they live beside `sent`, which is the per-socket half of it.
    *
-   * `held` is keyed by SESSION and not by socket, and that is the whole of `a1e2`: the frame is a function of
-   * the session (`pushFrame` takes an id and nothing else), so two tabs on one conversation were paying for
-   * two projections a push to get one answer. `push` below carries the argument.
+   * `held` is keyed by SESSION and not by socket: the frame is a function of the session (`pushFrame` takes
+   * an id and nothing else), so two tabs on one conversation pay for one projection. `push` below carries
+   * the argument.
    */
   type Held = { key: string; frame: string; gz?: Uint8Array; compressing?: boolean };
   const held = new Map<string, Held>();
@@ -990,11 +969,11 @@ export function serveRegistry(
   const inflate = new Set<WebSocket>();
 
   /**
-   * THE APP STRIP AS THE PAGE DRAWS IT, AND IT HAS TWO READERS (2026-10-19, card t20261019-213042-a6d0):
+   * THE APP STRIP AS THE PAGE DRAWS IT, AND IT HAS TWO READERS:
    * `GET /session/<id>/apps` below, which is the snapshot, and the per-page check in `pushClients`, which is what
    * keeps a strip up to date WITHOUT the page asking for it.
    *
-   * ONE FUNCTION RATHER THAN TWO SPELLINGS, and that is the whole reason it moved out of the route: the bytes
+   * ONE FUNCTION RATHER THAN TWO SPELLINGS, and that is why it is not inside the route: the bytes
    * a nudge compares have to be the bytes the route answers, or a strip can be told to look when nothing
    * moved and stay silent when something did.
    *
@@ -1021,7 +1000,7 @@ export function serveRegistry(
       // The VERSION is how a page knows a re-registration from a reconnect, and how the panel knows to reload
       // the frame it is already showing (ruling 3).
       version: r.version,
-      // AND THE BYTES' IDENTITY beside it (card t20261025-201529-5968): the version's direction says "the
+      // AND THE BYTES' IDENTITY beside it: the version's direction says "the
       // bytes moved" only within one life of loombot — a restart resets the count to 1 under a page whose
       // frame is standing on version 3 of the last life — so the page reloads when THIS changes and not on
       // the direction. Equal bytes across a restart give an equal tag (`registered.ts` `appEtagOf`), so
@@ -1044,7 +1023,7 @@ export function serveRegistry(
    * ONE PROJECTION, COMPARED PER SOCKET, for the reason `sent` gives: two clients connect at different
    * moments, and a shared "last sent" would let the later one miss a change it never received.
    *
-   * **TWO KINDS OF SOCKET ARE IN HERE, AND NEITHER IS IDLE** (2026-10-19, card t20261019-213042-a6d0).
+   * **TWO KINDS OF SOCKET ARE IN HERE, AND NEITHER IS IDLE.**
    * A `CLIENT_WS` socket is the RELAY CLIENT's own and joins as it opens. A CONVERSATION socket (`/session/<id>/ws`)
    * is a session page's and joins when the PAGE ASKS — the `watch` frame in its own handler below. Asking is
    * the difference that matters: every consumer that does not ask keeps the one vocabulary this socket has
@@ -1059,7 +1038,7 @@ export function serveRegistry(
   const clients = new Set<WebSocket>();
   /**
    * THE CLIENT SOCKETS THAT CAME DOWN THIS MACHINE'S RELAY LINK, which is the only thing the state frames need
-   * to know (card t20261104-060017-0253). A relayed page is handed a state frame BY THE RELAY, once, for every
+   * to know. A relayed page is handed a state frame BY THE RELAY, once, for every
    * browser on that device; sending it from here as well would say one fact twice and pay a forwarded binary
    * frame for the privilege. A page on this machine hears it here, on the socket it already holds.
    *
@@ -1083,10 +1062,8 @@ export function serveRegistry(
    */
   const states = new SessionStates();
   /**
-   * NOTHING HERE READS A PAGE, and that is a decision with a card (t20261028-041748-2963): the tick used to keep a
-   * per-socket "I am being looked at" timestamp, reported by the page every ten seconds and honoured for a TTL, and
-   * that heartbeat is GONE from both ends. Whether a notification is redundant because the person is looking at
-   * that very session is a question the SERVICE WORKER answers from a client it can see, and the machine asks
+   * NOTHING HERE READS A PAGE: whether a notification is redundant because the person is looking at that
+   * very session is a question the SERVICE WORKER answers from a client it can see, and the machine asks
    * nobody anything: what it decides from is the three states, the grace and the dedupe.
    */
   /**
@@ -1096,38 +1073,35 @@ export function serveRegistry(
    * did not get a push has no way to say so; the log is the only place the attempt exists.
    */
   /**
-   * ONE CONTROL FRAME UP THE LINK, AND IT IS THE SAME BYTES A PAGE READS (card t20261104-060017-0253).
+   * ONE CONTROL FRAME UP THE LINK, AND IT IS THE SAME BYTES A PAGE READS.
    *
-   * WHAT REPLACED WHAT. Until today a machine said a session's state twice: the panel's binary diff frame
-   * carried the new status word, and a `{"peer":"notify",...}` intent - with the session's NAME on it, and a
-   * one-second grace in front of it - told the relay whether a person should be interrupted. The state is a
-   * CONTROL FRAME now, sent once per transition, and this function is its only sender: the panel draws the dot
-   * from it, and the relay hands it to the account when the machine put `notify` on it (`apps/loom-relay/
-   * object.ts` `machineSaidState` - there is no gate on sockets any more). There is nothing left to debounce,
-   * because a frame that says "now X" needs no guess
-   * about whether it will hold - a state that heals a moment later produces the next frame.
+   * THE STATE IS A CONTROL FRAME, sent once per transition, and this function is its only sender: the panel
+   * draws the dot from it, and the relay hands it to the account when the machine put `notify` on it
+   * (`apps/loom-relay/object.ts` `machineSaidState`). There is nothing to debounce, because a frame that says
+   * "now X" needs no guess about whether it will hold - a state that heals a moment later produces the next
+   * frame.
    *
    * IT IS SENT TO TWO KINDS OF READER, AND THAT IS NOT A DUPLICATE. A page on THIS machine hears it on the
    * socket it already holds. A page on the RELAY does not get it from here at all: the relay's object receives
    * this one frame on the device socket and forwards it to its own browser sockets, which is why a status
-   * change no longer costs a binary frame forwarded per page. `relayed` below is how the two sets are told
+   * change costs no binary frame forwarded per page. `relayed` below is how the two sets are told
    * apart, and it is the difference between one frame and two.
    *
    * THE COST THAT IS STILL PAID, written down so it is not discovered: the sender is THIS process over the
    * socket THIS process holds, so a turn that ends and a process that dies immediately after leaves nobody to
    * say the state changed, and a phone is not told. A RELAY THAT INFERRED the state from the frames it carries
-   * was considered and rejected twice: to infer "this turn is over" the object would have to know what it is
+   * is ruled out: to infer "this turn is over" the object would have to know what it is
    * inferring from, which is one machine's conversation - the thing a relay that only gates on sockets cannot
    * read. There is no version of that inference that keeps the relay unable to spell a session.
    */
   const sendState = (id: string, at: Transition, was?: SessionState): void => {
-    // THE BANNER RIDES WITH IT, when `bannerWords` says so (2026-11-04, the owner's decision on card
-    // t20261104-060017-0253): `idle` and `parked` carry the session's name AS A TITLE and the state's own sentence
-    // AS A BODY, `busy` and `closed` carry nothing (2026-11-12: two strings, because the edge may not read the state
-    // word to pick a sentence - contract rule `notify-path-reads-no-state-words` - so a `parked` banner used to
-    // arrive saying "A turn finished"). That decision is ONE function, on this side (`state.ts`), because it is a
-    // fact about a conversation. The relay hands the two strings to the account for a banner and does nothing else
-    // with them; `registry.row` is a summary build per transition - twice a turn at most, never a per-tick read.
+    // THE BANNER RIDES WITH IT, when `bannerWords` says so: `idle` and `parked` carry the session's name AS A
+    // TITLE and the state's own sentence AS A BODY, `busy` and `closed` carry nothing. Two strings, because the
+    // edge may not read the state word to pick a sentence (contract rule `notify-path-reads-no-state-words`),
+    // so one string would give a `parked` banner "A turn finished". That decision is ONE function, on this side
+    // (`state.ts`), because it is a fact about a conversation. The relay hands the two strings to the account
+    // for a banner and does nothing else with them; `registry.row` is a summary build per transition - twice a
+    // turn at most, never a per-tick read.
     const frame = encodeStateFrame({
       ...at,
       notify: bannerWords(
@@ -1171,13 +1145,12 @@ export function serveRegistry(
 
   /**
    * WHAT THIS SESSION'S STATE IS, AS THE FRAME THAT SAYS IT: the answer to a CONNECT and to an ask
-   * (card t20261107-033909-4884, the owner's question of 2026-11-06: why is the state empty after connecting).
+   * (why is the state empty after connecting?).
    *
    * WHY IT HAS TO EXIST. A `peer:"state"` frame is a TRANSITION and nothing else - `state.ts` SessionStates
    * answers `null` for the first observation of a session, because a process that comes up beside ten idle
    * sessions announces none of them - so a page that connects to a session which is ALREADY `parked` (or
-   * `busy`, or `closed`) heard no word at all until something changed. That is the whole of the report: the
-   * row was empty because NOTHING WAS EVER SENT, not because the row hid it. A snapshot is the same
+   * `busy`, or `closed`) would hear no word at all until something changed. A snapshot is the same
    * vocabulary, the same encoder and the same observation, sent once to the socket that just arrived.
    *
    * NO `notify` ON IT, deliberately: a snapshot is an answer to a reader, and a banner is news. A word here
@@ -1190,7 +1163,7 @@ export function serveRegistry(
   const stateSnapshot = (id: string): string | null => {
     if (!registry.sessions.has(id)) return null;
     // THE STATE IT CAME FROM, read BEFORE the step records the new one: `bannerWords` needs it to refuse a
-    // banner for `idle -> parked` (one banner per turn, the owner's ruling of 2026-11-09).
+    // banner for `idle -> parked` (one banner per turn).
     const was = states.snapshot(id)?.state;
     const moved = states.step(id, observationOf(id), Date.now());
     if (moved !== null) sendState(id, moved, was);
@@ -1203,7 +1176,7 @@ export function serveRegistry(
    * THE TICK'S STATE HALF: observe every loaded session, ask `state.ts` whether the state CHANGED, and say so
    * once when it did.
    *
-   * ONE FRAME PER TRANSITION AND NOTHING ELSE, which is what replaced the grace: `SessionStates` remembers the
+   * ONE FRAME PER TRANSITION AND NOTHING ELSE: `SessionStates` remembers the
    * word it last reported, so a push that finds twenty sessions in the states they were already in sends
    * nothing at all. The first observation of a session is a baseline, and the row's own snapshot is where a
    * reader gets THAT one.
@@ -1211,7 +1184,7 @@ export function serveRegistry(
   /**
    * WHAT THE TICK SEES ABOUT ONE SESSION, in ONE place: the transitions a panel is patched with and the
    * SNAPSHOT a connecting page is answered with are made of this same observation, so a page and a phone
-   * cannot be told two different words about one session (card t20261107-033909-4884).
+   * cannot be told two different words about one session.
    */
   const observationOf = (id: string): Observation => {
     const agent = registry.sessions.get(id)?.agent;
@@ -1225,18 +1198,15 @@ export function serveRegistry(
   };
 
   const stateTick = (now: number): void => {
-    // NOBODY IS WATCHING, SO NOTHING IS OBSERVED (2026-11-09, card t20261109-144103-2ab2). This runs in the
-    // same push as `pushClients`, whose own first line says the rule - but it was called BEFORE that
-    // guard, so with no browser attached every session was still observed on every push: `observationOf`
-    // reads the notices file and scans the transcript. What a connecting page needs is not these observations
-    // (its snapshot is `observationOf` taken at that moment) but the NEXT transition, which this still sends.
-    // A READER IS EITHER A PAGE ON THIS MACHINE OR THE RELAY LINK (2026-11-09, the owner's bug: every time he
-    // opened a browser he got ONE push notification). The guard used to be `clients.size === 0`, and that was
-    // wrong in a way that is invisible from here: a state frame is also what the RELAY reads to decide whether to
-    // notify (`apps/loom-relay/object.ts` `machineSaidState`), so skipping the tick while no local page was open
-    // FROZE
-    // `states` at yesterday's words - and the first tick after a page connected reported every session whose
-    // state had moved in between as a TRANSITION. Each of those is a notification.
+    // NOBODY IS WATCHING, SO NOTHING IS OBSERVED: `observationOf` reads the notices file and scans the
+    // transcript, which no push should pay for every session when nobody reads the answer. What a
+    // connecting page needs is not these observations (its snapshot is `observationOf` taken at that moment)
+    // but the NEXT transition, which this still sends.
+    // A READER IS EITHER A PAGE ON THIS MACHINE OR THE RELAY LINK, so `clients.size === 0` alone is the wrong
+    // guard: a state frame is also what the RELAY reads to decide whether to notify
+    // (`apps/loom-relay/object.ts` `machineSaidState`), so skipping the tick while no local page is open would
+    // FREEZE `states` at stale words - and the first tick after a page connected would report every session
+    // whose state had moved in between as a TRANSITION. Each of those is a notification.
     if (clients.size === 0 && !relay.isOn()) return;
     for (const id of registry.sessions.keys()) {
       // THE STATE THIS ONE REPLACES, read before the step overwrites it - `bannerWords` refuses a banner for a
@@ -1268,24 +1238,23 @@ export function serveRegistry(
     ...(id === null ? {} : { apps: JSON.stringify(appEntries(id)) }),
   });
   /**
-   * THE CHANGE, RATHER THAN A POINTER TO IT (2026-10-22, card t20261022-t20261023-031657-add6).
+   * THE CHANGE, RATHER THAN A POINTER TO IT.
    *
-   * A `sessions` event used to carry its NAME and nothing else, so a page answered it by reading the whole
-   * list: O(N) bytes and O(N) DOM for ONE status flip, and on a relayed machine that read is a round trip
-   * through a durable object rather than a request to loopback. Xiaohu's words for why it mattered: status
-   * changing is "a very common thing, especially with many sessions".
+   * A `sessions` event that carried its NAME and nothing else would make a page read the whole list: O(N)
+   * bytes and O(N) DOM for ONE status flip, and on a relayed machine that read is a round trip through a
+   * durable object rather than a request to loopback - and a status change is a very common thing,
+   * especially with many sessions.
    *
    * SO THE FRAME CARRIES THE ROWS THAT MOVED, each with its own `rev`, and the ids that are GONE. The page
    * applies a row only when its `rev` is newer than the one it is holding (`client/panel.js` `applyRow`),
    * which is what makes a frame and a snapshot safe to receive in either order — and the snapshot carries
    * the same numbers, from the same `Registry.list()`.
    *
-   * A REMOVAL IS THE HALF A NAME CANNOT DO. With a pointer, a deleted session disappeared because the next
-   * full read did not contain it. A patch has nothing to compare against, so the frame has to say it: an id
-   * that was in `clientSent` and is not in the projection goes out in `gone`.
+   * A REMOVAL IS THE HALF A ROW CANNOT DO. A patch has nothing to compare against, so the frame has to say
+   * it: an id that was in `clientSent` and is not in the projection goes out in `gone`.
    *
-   * AND IT IS STILL A NUDGE FOR ANYTHING THAT DOES NOT READ `rows`: a page built before this one takes the
-   * name and re-reads the list, which is correct, just expensive (`client/conversation.js` `onFrame`).
+   * AND IT IS STILL A NUDGE FOR ANYTHING THAT DOES NOT READ `rows`: a page that ignores them takes the name
+   * and re-reads the list, which is correct, just expensive (`client/conversation.js` `onFrame`).
    */
   const pushClients = () => {
     // A MACHINE NOBODY IS HOLDING A SOCKET TO COMPUTES NOTHING, and that line is the cost argument: this runs
@@ -1352,8 +1321,7 @@ export function serveRegistry(
   };
 
   /**
-   * THE FRAME THIS LOOP SENDS, BUILT AGAIN ONLY WHEN THE KEY SAYS IT WOULD COME OUT DIFFERENT
-   * (2026-10-24, card `a1e2`).
+   * THE FRAME THIS LOOP SENDS, BUILT AGAIN ONLY WHEN THE KEY SAYS IT WOULD COME OUT DIFFERENT.
    *
    * `pushFrame` projects the WHOLE conversation — `projectRich` over every message of it — so projecting it for
    * every open socket on every push and only then comparing with the last frame sent would cost a page with
@@ -1422,7 +1390,7 @@ export function serveRegistry(
    *
    * Never for a peer that did not ask: an old edge page must keep receiving JSON (`inflate` above). The
    * measurement this is for: on a real 294-item conversation a state frame of 112,223 bytes became 39,829 — 35.5%
-   * kept, taken 2026-10-24 against 10ba320 — and because a streamed reply is up to forty frames in ten seconds,
+   * kept — and because a streamed reply is up to forty frames in ten seconds,
    * that is ~4.5 MB per turn becoming ~1.6 MB, on a phone's mobile data.
    *
    * IT SAVES NO REQUEST AND MUST NOT BE DESCRIBED AS IF IT DID: a state frame is one wire frame already (the
@@ -1483,10 +1451,9 @@ export function serveRegistry(
     const content = registry.frameKey(id);
     const key = content === "" ? "" : content + "|" + JSON.stringify(tail);
     const at = held.get(id);
-    // AN EMPTY KEY IS A KEY (2026-11-09, card t20261109-144103-2ab2): it is what a session created and not
-    // yet spoken in has, and what a closed session with no file has - and both are frames that cannot change
-    // until the key stops being empty. Excluding it rebuilt the frame (projectRich over the transcript) on
-    // every push, for nothing.
+    // AN EMPTY KEY IS A KEY: it is what a session created and not yet spoken in has, and what a closed
+    // session with no file has - and both are frames that cannot change until the key stops being empty.
+    // Excluding it would rebuild the frame (projectRich over the transcript) on every push, for nothing.
     if (at !== undefined && at.key === key) return at;
     const entry: Held = { key, frame: pushFrame(id, tail) };
     held.set(id, entry);
@@ -1514,14 +1481,13 @@ export function serveRegistry(
     // rather than tracked here, so the two renderers cannot disagree about the same number.
     return {
       queued: registry.queued(id),
-      // THE STATUS WORD AND `busy` ARE NOT IN THIS FRAME ANY MORE (card t20261104-060017-0253), and this is
-      // the line the whole change is about: the tail is part of the frame's KEY (`frameFor` above), so a
-      // status flip used to rebuild the frame, re-compress it and re-send it through the relay - a whole
-      // conversation's worth of bytes to say one word, and the same word the state control frame was about to
-      // say properly. What stays here is what the page DRAWS as content: the transcript itself, the queue, the
-      // model, the agents, the token counts.
+      // THE STATUS WORD AND `busy` ARE NOT IN THIS FRAME: the tail is part of the frame's KEY (`frameFor`
+      // above), so a status word here would rebuild the frame, re-compress it and re-send it through the relay
+      // on every flip - a whole conversation's worth of bytes to say one word, the word the state control
+      // frame says properly. What is here is what the page DRAWS as content: the transcript itself, the
+      // queue, the model, the agents, the token counts.
       //
-      // `stalled` below stays, beside them, and it is content rather than state: it carries the FAILURE'S
+      // `stalled` below sits beside them, and it is content rather than state: it carries the FAILURE'S
       // WORDS (`registry.stalled`) that the card prints as the reason, and a stall always arrives with a new
       // notice in the transcript, so a frame is owed for it anyway. WHEN it began is not repeated there - the
       // state frame's `since` is the one clock, and `state === "parked"` is the one word that says it happened.
@@ -1538,16 +1504,16 @@ export function serveRegistry(
       // PARKED BECAUSE THE LAST TURN FAILED, with the reason and when it happened (`registry.stalled`).
       // Absent whenever the agent is not in that state, so the page draws the field and never a predicate
       // of its own — and `busy` above stays the answer to "is a turn in flight", which is a different
-      // question. This is the half of the 2026-09-25 report that a notice in the log does not fix: the
-      // status row said nothing and the card said `idle` while every turn was being refused.
+      // question. Without it the status row says nothing and the card says `idle` while every turn is being
+      // refused.
       ...(stalled ? { stalled } : {}),
       // HOW MANY APP-SOCKET HANDSHAKES THIS PROCESS HAS TURNED AWAY, as a NUMBER (`admissions.ts`), with one
       // line of log per refusal saying which door and why. PROCESS-WIDE and not per session: the tally is one
       // ledger for this loombot, so a reader learns what this process refused rather than what it refused here.
       // Absent while nothing has been refused. Nothing about it can carry a credential or a query string: it
       // is a count of refusals, and that is the whole message - which is what makes it safe to cross at all.
-      // NOTHING DRAWS IT (Xiaohu, 2026-10-10: "4 refused" is not worth a place on the status bar, only on the
-      // log, which has one line per refusal) - the field stays the number for whoever asks this process.
+      // NOTHING DRAWS IT: "4 refused" is not worth a place on the status bar, only on the log, which has one
+      // line per refusal - the field is the number for whoever asks this process.
       ...(refusalCount() ? { refusals: refusalCount() } : {}),
     };
   };
@@ -1630,14 +1596,13 @@ export function serveRegistry(
       peers.add(socket);
       // **A SERVER IS HERE, so whatever the reap was about to decide is the wrong decision**: the fact that
       // it has been away is no longer true, and the timer it armed is cancelled rather than left to fire
-      // into a live app (card t20261026-194612-b639).
+      // into a live app.
       appGoneAt.delete(key);
       clearReap(key);
       // THE STRIP SAYS WHETHER A SERVER IS HERE (`appEntries` `player`), so its arrival is a change.
       nudge();
-      // NOTHING IS SENT ON OPEN, because this process holds no app state to send. It greeted every socket
-      // with a board until the referee moved out, and a channel announces itself with its own first frame
-      // now — which the app's own rules answer in about a millisecond.
+      // NOTHING IS SENT ON OPEN, because this process holds no app state to send: a channel announces itself
+      // with its own first frame, which the app's own rules answer in about a millisecond.
     };
     socket.onclose = () => {
       peers.delete(socket);
@@ -1670,8 +1635,8 @@ export function serveRegistry(
       // `tools.<app>.send(...)` or a rule asking the agent — nothing is waiting, and what a page gets
       // instead is ONE WORD, "this app changed", which is what makes it read again (`CLIENT_EVENT_APP`).
       if (asked !== null && appAnswered(key, asked)) return;
-      // **THE PUSH NAMES THE PARTS IT CHANGED, AND THIS PROCESS CARRIES THE NAMES** (card
-      // t20261024-061052-2740). Nothing is compared or remembered here: the names are the app's, the map of
+      // **THE PUSH NAMES THE PARTS IT CHANGED, AND THIS PROCESS CARRIES THE NAMES**. Nothing is compared or
+      // remembered here: the names are the app's, the map of
       // what a page has drawn is the page's, and a middle that kept its own idea of either would be a
       // second state to get out of step. `partNames` only refuses a shape a page could not read.
       const parts = partNames(asked?.parts);
@@ -1693,13 +1658,13 @@ export function serveRegistry(
   }
 
   /**
-   * **THE REAP** (card t20261026-194612-b639): loombot must not keep an app's name for a server that is gone.
+   * **THE REAP**: loombot must not keep an app's name for a server that is gone.
    *
-   * Ruling 2 is "an app lives exactly as long as its MCP", and until now it was implemented in one place
-   * only — `RegisteredApps.serverGone`, called by the HARNESS when it stops a server. That makes loombot's
-   * belief about who is alive a function of somebody else's bookkeeping, and a registration outlives its
-   * server the moment the two disagree: SIGTERM'd mid-unregister, the process gone, the name held until a
-   * loombot restart. The app's own socket is the evidence loombot can see for itself.
+   * Ruling 2 is "an app lives exactly as long as its MCP". `RegisteredApps.serverGone`, called by the
+   * HARNESS when it stops a server, alone would make loombot's belief about who is alive a function of
+   * somebody else's bookkeeping, and a registration outlives its server the moment the two disagree:
+   * SIGTERM'd mid-unregister, the process gone, the name held until a loombot restart. The app's own socket
+   * is the evidence loombot can see for itself.
    *
    * So: when the last server socket for an app closes, note WHEN and give it `APP_REAP_MS` to come back. A
    * redial cancels; a re-registration in the meantime makes the old registration not a corpse (see
@@ -1830,7 +1795,7 @@ export function serveRegistry(
           return await challengeRoute(req, world);
         case "/session":
           return await sessionRoute(req, world);
-        // **THE PAGE'S OWN ASK** (2026-11-08, `auth.ts` `codeRoute`): what a browser sends when it could not
+        // **THE PAGE'S OWN ASK** (`auth.ts` `codeRoute`): what a browser sends when it could not
         // sign itself in, which is the ONLY request in this flow that knows the answer the door cannot read.
         // Under the same prefix for the same reason as the three above - it is how a caller becomes
         // authenticated, so it cannot be behind the guard - and it needs none of `world`: no credential is
@@ -1845,27 +1810,28 @@ export function serveRegistry(
       }
     }
     if (path === PAIRING_PREFIX) {
-      // **A GET, AND ONLY A GET** (2026-10-05): the page drives the three exchanges, so there is no form to
+      // **A GET, AND ONLY A GET**: the page drives the three exchanges, so there is no form to
       // submit and nothing to read from a body. A POST here is a method that does not exist rather than a
       // failed attempt - which is the difference between "try again" and "there is nothing to try".
       if (req.method !== "GET") return methodNotAllowed("GET");
-      // **WHO ASKED, SAID ON THE SERVER** (Xiaohu, 2026-10-06): a request that reaches this route is worth
+      // **WHO ASKED, SAID ON THE SERVER**: a request that reaches this route is worth
       // being able to account for afterwards, so every one of them leaves a line - the `Referer`, and the
       // device the request carried. `deviceOf` is the read-only lookup the guard is built on, so "which
       // device is this" has one answer in this process rather than two (`auth.ts`).
       const held = await deviceOf(req, cookie, { sessions, devices, now: Date.now() });
-      // **THE TWO FACTS A SHOWING TURNS ON, read once here** (2026-10-21, card t20261021-003315-7b45;
-      // rewritten 2026-11-08): whether this request was SENT to the door - it carries a `next`, which only
+      // **THE TWO FACTS A SHOWING TURNS ON, read once here**: whether this request was SENT to the door - it
+      // carries a `next`, which only
       // the guard's `toPairing` and the panel's `leaveForDoor` write - and whether THIS BROWSER already has
       // a device here, which is exactly `held`, because `deviceOf` answers only a LIVE one.
-      // **WHY IT IS NOT `held` ALONE** (2026-11-08, Xiaohu, twice: a code printed on a paired machine). A
+      // **WHY IT IS NOT `held` ALONE** (that prints a code on a paired machine). A
       // session cookie is `Max-Age=900` and an ABSOLUTE fifteen minutes (`sessions.ts` `SESSION_TTL_MS`, and
       // `verify` refuses rather than extends), so a browser idle for a quarter of an hour arrives here with a
       // cookie the table has already expired - while its DEVICE KEY sits in its own IndexedDB where no cookie
       // expiry reaches. That browser is not a stranger: the page signs it back in with no input at all
-      // (`client/device.js` `signIn`) and lands on `next`. The six digits this branch printed on the way were
-      // the only part of that journey nobody used.
-      // AND `held` CANNOT TELL IT FROM THE PERSON WHO CLEARED SITE DATA, which is the caller the 2026-10-21
+      // (`client/device.js` `signIn`) and lands on `next`. Six digits printed on the way would be the only
+      // part of that journey nobody used.
+      // AND `held` CANNOT TELL IT FROM THE PERSON WHO CLEARED SITE DATA, the caller this branch must keep
+      // working. It must not try: the key never travels on a navigation, so from
       // correction exists to keep working. It must not try: the key never travels on a navigation, so from
       // inside one request the two are identical. What the page knows AFTER TRYING is the answer - so a
       // request that was SENT here is shown nothing at this point, and asks for a code itself (`/pairing/code`
@@ -1875,14 +1841,11 @@ export function serveRegistry(
       const sent = url.searchParams.get("next") !== null;
       const { show, why } = pairDoor({ browserKnown: held !== undefined, sentHere: sent });
       // **AND THE LINE SAYS SO WHEN NOTHING IS SHOWN - AND WHICH REASON IT WAS.** A page with no code behind
-      // it is exactly the state that took an investigation, and the condition that used to stand here
-      // (`held === undefined && !show`) could never be true: `show` was `held === undefined`, so `!show` was
-      // `held !== undefined`, and the two could not hold at once. The line therefore never named a reason at
-      // all, and the words it would have used described a rule already retired. `why` is `pairDoor`'s own
-      // sentence for the branch it took, so a later reader of this log can tell a paired browser sent in from
-      // one that was sent here and has not asked yet.
+      // it is exactly the state that takes an investigation. `why` is `pairDoor`'s own sentence for the
+      // branch it took, so a later reader of this log can tell a paired browser sent in from one that was
+      // sent here and has not asked yet.
       console.error(`[loombot] GET ${PAIRING_PREFIX}: ${whoAsked(req, held)}` + why);
-      // **A BROWSER THAT IS ALREADY PAIRED IS SENT IN, NOT SHOWN A CODE BOX** (Xiaohu, 2026-10-06). A live
+      // **A BROWSER THAT IS ALREADY PAIRED IS SENT IN, NOT SHOWN A CODE BOX**. A live
       // device means this browser came through this door already - a stale tab, a bookmark, somebody typing
       // the address - so a box asking for six digits is pointless and the code printed behind it is worse
       // than pointless: a five-minute way in that nobody asked for. It goes where it was going, and nothing
@@ -1905,15 +1868,15 @@ export function serveRegistry(
       // person this line exists for. A stranger that was SENT here is the one caller shown nothing at this
       // point, for the reason above - and it is not turned away: its page asks the moment a sign-in fails.
       //
-      // **NOTHING THE CALLER CAN READ DEPENDS ON IT**, and since 2026-11-08 that has one exception, named
+      // **NOTHING THE CALLER CAN READ DEPENDS ON IT**, with one exception, named
       // rather than glossed: the script IS told whether a code is behind the box (`showed`), because it has to
       // know whether to ask for one. The CODE never travels to the caller - it goes to a terminal, the body is
       // the same markup either way, and a caller who is not at this machine gets nothing it can read. The
       // terminal check is `main`'s - this file is HANDED the call rather than reading stdout itself
       // (`serve.ts` passes `showPairCode`), so there is one decision and one printer.
       //
-      // **AND THE PAGE IS SERVED EITHER WAY; ONLY THE SHOWING IS DECIDED** (2026-10-21, card
-      // t20261021-003315-7b45). This branch is reached by callers that look identical from inside a single
+      // **AND THE PAGE IS SERVED EITHER WAY; ONLY THE SHOWING IS DECIDED**. This branch is reached by
+      // callers that look identical from inside a single
       // request and are not: a PERSON at the door; a browser that was paired until this process restarted (the
       // session table is memory, `sessions.ts`); and one whose session merely expired. The last two are
       // strangers to `held` and hold a device key. The page is the same bytes for all three, `show` is false
@@ -1927,7 +1890,7 @@ export function serveRegistry(
     // **WHO HOLDS THIS PORT** — one field, for exactly one caller: another loombot that has just failed to
     // bind this port and wants to say WHICH scope is holding it. "Port in use" without that names no way
     // forward, and the alternative — a file of live instances under `~` — is a second account of the truth
-    // that a kill -9 leaves lying, in the machine-global place this change is moving away from.
+    // that a kill -9 leaves lying, in a machine-global place.
     //
     // ABOVE THE GUARD because the caller cannot have a session: it is a process starting up, not a browser.
     // **LOOPBACK PEERS ONLY**, so a request carried in from the relay or a tunnel is not answered with a
@@ -1944,10 +1907,9 @@ export function serveRegistry(
     // opposite, because the caller that needs it holds NO COOKIE and may never hold one — a loombot too old to
     // bind must still be readable.
     //
-    // **NO CLIENT IN THIS TREE READS IT TODAY** (measured 2026-10-17: `tests/loombot_version_test.ts` is its
-    // only caller). The reader it was written for is a client served from the EDGE rather than by this
-    // machine, and the one that used to do it went with the old path; the route is not dead for that —
-    // `loombot/version.ts` is the contract the next edge-served client tests itself against.
+    // **NO CLIENT IN THIS TREE READS IT** (`tests/loombot_version_test.ts` is its only caller). The reader it
+    // is for is a client served from the EDGE rather than by this machine, so the route is not dead for that:
+    // `loombot/version.ts` is the contract an edge-served client tests itself against.
     // `loombot/version.ts` carries the rest: why names and not version numbers, and what each name promises.
     if (path === "/apis/version" && req.method === "GET") {
       return Response.json({ protocol: PROTOCOL, capabilities: [...CAPABILITIES] });
@@ -1963,12 +1925,10 @@ export function serveRegistry(
       // SO THIS ROUTE KEEPS ITS PROPERTY (it says which loombot this is) AND ITS BOUNDARY (a directory is
       // for this machine). `build` and `run.ts` both read it, and a stranger still learns nothing.
       const here = isLoopback(peer);
-      // **"WHICH SERVER IS THIS" AND "IS ITS LINK ALIVE", IN ONE ANSWER** (2026-11-10, card
-      // t20261110-214539-c416). The id used to be unavailable anywhere a person could read it, and the link's
-      // health not at all: on 2026-11-09 the machine went unreachable after a relay deploy and the only answer
-      // any tool had was "restart it". `server` is the identity it DIALS AS (the key plus this port) and the
-      // port it serves on; `relay` is the link's own state machine - the state, the consecutive failures and
-      // the instant the state began (`relay/protocol.ts` `Reconnect`).
+      // **"WHICH SERVER IS THIS" AND "IS ITS LINK ALIVE", IN ONE ANSWER**, so a machine that went unreachable
+      // has a better answer than "restart it". `server` is the identity it DIALS AS (the key plus this port)
+      // and the port it serves on; `relay` is the link's own state machine - the state, the consecutive
+      // failures and the instant the state began (`relay/protocol.ts` `Reconnect`).
       //
       // WHAT A STRANGER GETS IS `server` AND NOTHING ELSE, and the line between the two fields is the same
       // one `scope` and `hostname` already draw: an id and a port are facts of the address a person pastes
@@ -1987,14 +1947,14 @@ export function serveRegistry(
       });
     }
 
-    // **NO ICON, AND NO 401 EITHER.** Every page loombot serves now DECLARES its icon in the head, so a browser
-    // with an icon to follow does not come here at all -- measured over CDP 2026-10-10: with `<link
-    // rel="icon">` in the document, a session page's whole request list has no icon in it, not even
-    // /favicon.ico. What this route is for is the OTHER browser: one with no link to follow (anything that
-    // asked before the page was read), one that ignores an SVG data: icon, or a person who typed the URL. It
-    // used to be answered by a 401 before login and the 404 below after -- one meaningless line in every
-    // console, on a page that is otherwise working (reported 2026-10-01). So the answer is the quiet one, and
-    // the browser stops asking for a day. The ICON ITSELF is `brand_icon.ts`'s (a `data:` URI, four heads).
+    // **NO ICON, AND NO 401 EITHER.** Every page loombot serves DECLARES its icon in the head, so a browser
+    // with an icon to follow does not come here at all -- measured over CDP: with `<link rel="icon">` in the
+    // document, a session page's whole request list has no icon in it, not even /favicon.ico. What this route
+    // is for is the OTHER browser: one with no link to follow (anything that asked before the page was read),
+    // one that ignores an SVG data: icon, or a person who typed the URL. A 401 before login and a 404 after
+    // would be one meaningless line in every console, on a page that is otherwise working. So the answer is
+    // the quiet one, and the browser stops asking for a day. The ICON ITSELF is `brand_icon.ts`'s (a `data:`
+    // URI, four heads).
     //
     // ABOVE THE COOKIE GUARD: the connect page is a page,
     // the browser asks for its icon too, and a request that asks nothing and says nothing should not be
@@ -2010,12 +1970,11 @@ export function serveRegistry(
     // **Before every other route, including the socket upgrade and `/stop`.** A page-only check is the
     // classic hole: the page displays, while the socket can SEND as the agent and `/stop` can end someone's
     // conversation. One check here rather than three at the routes, so a route added later cannot forget it.
-    // **AND BEFORE THE APP SOCKET TOO, WHICH IT WAS NOT** (2026-10-16). The two branches that answer an
-    // app-channel socket (`?player`, `?cred`) RETURNED ABOVE this line, so an app socket was the ONE route
-    // family the check never reached: measured, a handshake at an undeclared `Host` with a self-consistent
-    // `Origin` opened HTTP 101 and was admitted by its token, while a path no branch matched got the 403
-    // at the same name. The check is MOVED UP rather than repeated at three branches — `one check here` is
-    // the whole argument — and the credential comparisons below still decide WHICH socket this is.
+    // **AND BEFORE THE APP SOCKET TOO.** The two branches that answer an app-channel socket (`?player`,
+    // `?cred`) sit BELOW this line: above it, an app socket would be the ONE route family the check never
+    // reached, and a handshake at an undeclared `Host` with a self-consistent `Origin` would open HTTP 101 and
+    // be admitted by its token. One check here rather than one per branch — `one check here` is the whole
+    // argument — and the credential comparisons below still decide WHICH socket this is.
     //
     // **THE ROUTES ABOVE IT** are the ones that must answer a caller holding nothing at all: the pairing
     // page and its three exchanges, then `/apis/version`, `/apis/server` and
@@ -2106,9 +2065,9 @@ export function serveRegistry(
     //
     //   {"event":"sessions"}   the list moved — one opened, closed, was renamed, or a row's status changed.
     //                          THE FRAME CARRIES THE ROWS THAT MOVED AND THE IDS THAT ARE GONE (`pushClients`
-    //                          below, 2026-10-22), so a status flip costs no read; a bare name is NOT one of
-    //                          the shapes this server sends, and since 2026-10-30 the page re-reads nothing
-    //                          for one (`client/conversation.js`). The whole list is `GET /apis/sessions`.
+    //                          below), so a status flip costs no read; a bare name is NOT one of the shapes
+    //                          this server sends, and the page re-reads nothing for one
+    //                          (`client/conversation.js`). The whole list is `GET /apis/sessions`.
     //   {"event":"provider"}   the model configuration changed. The snapshot is `GET /apis/provider`.
     //
     // AND NOTHING ELSE, IN EITHER DIRECTION. Down: no OTHER event carries state, for the reason above. Up: this
@@ -2154,13 +2113,13 @@ export function serveRegistry(
     // the wire's version of the header - if any - was dropped (`relay/door.ts`). Nothing here re-checks a
     // credential, because the edge already did and this end has no account key to check one with.
     //
-    // THE LOCAL DOOR IS UNTOUCHED: a browser on this machine cannot carry the mark, so it meets exactly the
-    // guard it always did. `check` still runs first and unconditionally, so a phone that ALSO holds a
-    // session is a device being seen, as before.
-    // **THE PAGE ASSETS ARE OUTSIDE THE DOOR, AND THAT IS THE OWNER'S DECISION** (2026-12-11, card 5a4f).
+    // THE LOCAL DOOR IS NOT CHANGED BY IT: a browser on this machine cannot carry the mark, so it meets the
+    // plain guard. `check` still runs first and unconditionally, so a phone that ALSO holds a session is a
+    // device being seen.
+    // **THE PAGE ASSETS ARE OUTSIDE THE DOOR, ON PURPOSE.**
     //
-    // The door exists so that nobody USES this daemon without pairing; it was never how the front end's own code
-    // was kept secret, and it could not be: loom is a public AGPL repository and every byte under `/assets/` is a
+    // The door exists so that nobody USES this daemon without pairing; it is not how the front end's own code
+    // is kept secret, and it could not be: loom is a public AGPL repository and every byte under `/assets/` is a
     // build output of it. What the exemption buys is UNIFORMITY - every page, including the one a person meets
     // before having a session, links its sheets and its script the same way (`/assets/<name>.<hash>.<ext>`),
     // instead of the pairing page inlining a `<style>` because it alone could not reach a file.
@@ -2175,7 +2134,7 @@ export function serveRegistry(
 
     if (req.method === "GET" && path.startsWith(ASSET_PREFIX)) {
       // THE PAGE'S SCRIPT AND STYLE, which are the largest things loombot sends - 81,625 characters of
-      // session script, and 273,596 more for the maths renderer, a file of its own since 2026-10-14.
+      // session script, and 273,596 more for the maths renderer, in a file of its own.
       // A file is cached for a year under a URL that carries a
       // hash of its bytes, so this is paid once per browser, and the 'vary' that comes with it is what stops a
       // cache handing the encoded copy to a client that cannot read it ('compress.ts').
@@ -2191,8 +2150,8 @@ export function serveRegistry(
       // **AN APP SOCKET MUST NEVER BE DECIDED HERE.** The `?player` and `?cred` branches above answer every
       // `/app/.../ws` path, so a handshake that got this far is a fact worth having in the tally: this is
       // the ONE way a socket could be admitted by a PERSON'S session instead of by an app credential, which
-      // is what this route stopped doing on 2026-09-24. The words below name that, so a test does not have
-      // to guess it out of a handshake that never came back.
+      // this route must never do. The words below name that, so a test does not have to guess it out of a
+      // handshake that never came back.
       if (appWs) {
         noteRefuse({
           admission: "cookie-guard",
@@ -2209,18 +2168,14 @@ export function serveRegistry(
       //
       // A `fetch`, a JSON client and the WebSocket upgrade are excluded (`wantsHtml`): none of them can use
       // a form, and a 303 they cannot follow reads as a broken server rather than as "log in". The QUERY is
-      // dropped from `next` deliberately — it is the one part of a request line that used to carry a token,
-      // and a redirect is exactly the wrong place to reintroduce that.
-      // **NOTHING IS CARRIED THROUGH THE REDIRECT BUT THE PATH** (`toPairing`). A `?code=` used to be, and only
-      // because a QR pointed at `https://<host>/?code=<six digits>`, which the guard meets as an unauthenticated
-      // browser request for `/`. There is no QR any more (2026-10-05), so there is no such URL and nothing to
-      // carry — and the rule is unconditional again instead of having exactly one exception.
+      // dropped from `next` deliberately — it is the one part of a request line that can carry a token, and
+      // a redirect is exactly the wrong place to put one.
+      // **NOTHING IS CARRIED THROUGH THE REDIRECT BUT THE PATH** (`toPairing`), unconditionally: there is no
+      // QR, so there is no `?code=` URL for the guard to meet and nothing else worth carrying.
       if (!wantsHtml(req)) return unauthorized();
-      // **AND THE REDIRECT NAMES ITSELF IN THE LOG** (2026-10-21, card t20261021-003315-7b45): the door's
-      // own line said who asked, but the request that PUT the browser there left nothing - which is why
-      // "why did /pairing get a request after a restart" cost an investigation and a wrong guess about the
-      // log's own `device (no device)`. ONE line, and it is the redirect as it is sent: the path asked for,
-      // the door, and the `next` a paired browser is coming back to.
+      // **AND THE REDIRECT NAMES ITSELF IN THE LOG**: the door's own line says who asked, and without this the
+      // request that PUT the browser there would leave nothing. ONE line, and it is the redirect as it is
+      // sent: the path asked for, the door, and the `next` a paired browser is coming back to.
       //
       // THE FIELDS ARE SANITISED (`oneLine`): the path came off the request line, and a newline in it would
       // forge a line. `next` is read back OUT OF THE LOCATION rather than recomputed, so this line cannot
@@ -2249,13 +2204,10 @@ export function serveRegistry(
     // **`POST /apis/close` — THE DEV-ONLY CLOSE**, and the first route after the guard: everything above it is
     // the way in, and this is the way out.
     //
-    // **AND IT IS THE CLIENT'S FOURTH PATH, WHICH IS A DECISION RATHER THAN AN OVERSIGHT** (relay rewrite,
-    // Phase 2, 2026-10-17): the route KEEPS the meaning it has here — the machine's loombot goes away — because
-    // a path that cannot name a session cannot be about one, and what put it in the client's inventory is the
-    // close button the OLD page already has (`client/panel.js`: `POST /apis/close`, no body). The client's own page
-    // draws no control for it at all (Phase 1b: the list, the model, and opening a session, and nothing more),
-    // and this paragraph exists so the next reader stops re-deriving the route's meaning from a prose summary
-    // that calls the same path "closing a session".
+    // **AND IT IS THE CLIENT'S FOURTH PATH, ON PURPOSE**: the route means one thing — the machine's loombot
+    // goes away — because a path that cannot name a session cannot be about one, and the panel's close button
+    // is its caller (`client/panel.js`: `POST /apis/close`, no body). The client's own page draws no control
+    // for it at all, and a prose summary that calls the same path "closing a session" is wrong.
     //
     // IT IS A CLOSE AND NOT A RESTART. Nothing inside loombot restarts anything; what brings it back is
     // OUTSIDE it — a shell loop, launchd, systemd (`loom-hq/docs/runner.md` carries the one-liner) — which is what
@@ -2281,11 +2233,11 @@ export function serveRegistry(
     // Everything they enforce lives in `provider_api.ts`: a save ends in a live call, and a delete takes the
     // file's default with it when the default named what went.
     //
-    // THE LIST IS SPELLED OUT, so A NEW ROUTE THERE IS DEAD UNTIL IT IS NAMED HERE - measured 2026-10-05, when
-    // `/apis/provider/delete` answered 404 from this file while `provider_api.ts` was serving it happily.
+    // THE LIST IS SPELLED OUT, so A NEW ROUTE THERE IS DEAD UNTIL IT IS NAMED HERE: a path missing from it
+    // answers 404 from this file while `provider_api.ts` would serve it happily.
     //
     // HERE, and not in a page's own route: the panel is ONE caller of them, and a second surface (a CLI, an
-    // app) can be another, which is what "page-agnostic so the surface can move later" bought.
+    // app) can be another, which is why they are page-agnostic.
     if (
       path === "/apis/provider" || path === "/apis/provider/delete" ||
       path === "/apis/provider/default" || path === "/apis/provider/verify"
@@ -2294,7 +2246,7 @@ export function serveRegistry(
       if (answered) return compressResponse(req, answered);
     }
 
-    // **THE CHATGPT SIGN-IN: one path, two verbs, and it also STARTS A PROCESS** (2026-11-06). Behind the
+    // **THE CHATGPT SIGN-IN: one path, two verbs, and it also STARTS A PROCESS**. Behind the
     // guard above for the model's reason and one of its own: `GET` names a path on this machine and says what
     // a sign-in is worth (a plan, an expiry), and `POST` runs `codex login` here - so an unauthenticated caller
     // who could press it would be able to make this machine open a browser flow. It is in the list below for
@@ -2320,10 +2272,10 @@ export function serveRegistry(
       const answered = await devicePanel(req, url);
       if (answered) return compressResponse(req, answered);
     }
-    // **THE TRACES CONSENT: ONE PATH, TWO VERBS, AND THE RECORD IS THIS WORKDIR'S** (card
-    // t20261022-t20261023-042640-be0c). `GET /apis/consent` says what the workdir's
+    // **THE TRACES CONSENT: ONE PATH, TWO VERBS, AND THE RECORD IS THIS WORKDIR'S**. `GET /apis/consent`
+    // says what the workdir's
     // `.loom/consent.json` holds; `POST /apis/consent` `{upload: true|false}` turns it on or off through
-    // `setConsent`, which is the only writer there has ever been. A REVOKE KEEPS THE TIME uploads were
+    // `setConsent`, which is the only writer. A REVOKE KEEPS THE TIME uploads were
     // turned ON - the record outlives the consent, and `config.ts` argues why beside the writer.
     //
     // WHY THIS PATH AND NOT A SECOND KIND OF DOOR. It is the `/apis` neighbourhood (`/apis/provider`,
@@ -2341,7 +2293,7 @@ export function serveRegistry(
       if (answered) return compressResponse(req, answered);
     }
 
-    // **THE ACCOUNT: this machine binds, and unbinds again** (Xiaohu, 2026-10-12; the words are his, 2026-10-15). TWO FORM POSTS, and
+    // **THE ACCOUNT: this machine binds, and unbinds again**. TWO FORM POSTS, and
     // both of them END IN A 303, because the browser that pressed a button is NAVIGATING rather than
     // fetching - which is why neither verb needs a line of JavaScript in the panel.
     //
@@ -2353,15 +2305,12 @@ export function serveRegistry(
     if (path === "/apis/account/bind" && req.method === "POST") {
       // ALREADY SIGNED IN IS A 303 AND NOTHING ELSE. Asking for a second code would redeem it into a SECOND
       // device row for one machine, and the list a phone reads would then say this machine is attached twice.
-      // **AND IT IS 303 ONLY WHEN THE CREDENTIAL ON FILE IS *THIS* SERVER'S** (2026-11-11, card
-      // t20261110-214539-c416). The file's existence was the whole question, and it is not: since the id is
-      // `H(key, port)`, a credential written for another port - or written before the port was part of the
-      // identity - names a server this machine no longer is. The press then answered "you are bound", the
-      // panel kept saying so, and THE ACCOUNT KEPT A ROW FOR A SERVER NOTHING DIALLED AS: every phone ticket
-      // issued for that row reached a relay with no machine behind it ("no machine is connected to the relay
-      // for this credential"), and there was no press in the product that could replace the row - a re-bind
-      // was answered with this same 303. Measured on the owner's machine, 2026-11-10: it DIALS as bcb973...
-      // and the account holds ac4b9d..., so `我重新bind也连不上` was true.
+      // **AND IT IS 303 ONLY WHEN THE CREDENTIAL ON FILE IS *THIS* SERVER'S.** The file's existence is not
+      // the question: since the id is `H(key, port)`, a credential written for another port - or before the
+      // port was part of the identity - names a server this machine no longer is. Answering "you are bound"
+      // then leaves THE ACCOUNT HOLDING A ROW FOR A SERVER NOTHING DIALS AS: every phone ticket issued for that
+      // row reaches a relay with no machine behind it ("no machine is connected to the relay for this
+      // credential"), and a re-bind answered with this same 303 could never replace the row.
       //
       // SO THE QUESTION IS THE IDENTITY, asked of the ONE reader the dial and `/apis/server` use
       // (`serverIdHere`), with the port the socket is really on. A disagreement is not an error and not a
@@ -2377,9 +2326,8 @@ export function serveRegistry(
             " - binding this one (the account lists both until the old row is removed)",
         );
       }
-      // **THE DEVICE IDENTITY IS MINTED HERE IF THIS WORKDIR HAS NONE** (2026-10-19). What used to stand
-      // here was a refusal telling a person to add a `deviceKey` to `relay.json` - the one thing nobody
-      // can do, because the key is 32 random bytes and the DEVICE ID IS DERIVED FROM IT
+      // **THE DEVICE IDENTITY IS MINTED HERE IF THIS WORKDIR HAS NONE**, because nobody can add a `deviceKey`
+      // to `relay.json` by hand: the key is 32 random bytes and the DEVICE ID IS DERIVED FROM IT
       // (`relay/admission.ts` `deviceIdOfKey`). `relaySectionFor` is the ONE function that mints, and the
       // CLI calls the same one: two mints would be two accounts of what a device identity is.
       //
@@ -2393,7 +2341,7 @@ export function serveRegistry(
         deviceKey = (await relaySectionFor({
           scope: opts.scope,
           // THE PORT THIS SERVER SERVES ON: the id minted here is this server's, and the panel is the one
-          // Bind path that has the number at hand (2026-11-10). A section minted for another port would be
+          // Bind path that has the number at hand. A section minted for another port would be
           // refused by name at dial time, so this is not a default but the fact.
           port: servedOn(),
           log: (line) => console.error("[loombot] account: " + line),
@@ -2436,15 +2384,14 @@ export function serveRegistry(
     }
 
     if (path === "/apis/account/unbind" && req.method === "POST") {
-      // ① THE ACCOUNT IS TOLD FIRST, AND THIS TIME ITS ANSWER IS THE ANSWER. `POST /apis/devices/<id>/revoke` is
+      // ① THE ACCOUNT IS TOLD FIRST, AND ITS ANSWER IS THE ANSWER. `POST /apis/devices/<id>/revoke` is
       // the one revocation switch the service has, and it takes a MACHINE'S OWN device session as well as the
       // account's cookie (`account` `flow.ts` `revokeMachine`): a device session may revoke exactly the
-      // device it is for and nothing else, which is precisely "unbind this machine". Measured against the
-      // deployed service on 2026-10-21, by posting that path with a device's own token (`account.ts`
-      // `revokeSelf`), which is also where the `/apis` that used to be in front of it is written down: loombot's
-      // own routes live under `/apis` and the account's do not.
+      // device it is for and nothing else, which is precisely "unbind this machine". `account.ts`
+      // `revokeSelf` posts that path with a device's own token, and is where the missing `/apis` prefix is
+      // written down: loombot's own routes live under `/apis` and the account's do not.
       //
-      // UNBIND IS NOT BEST EFFORT, AND THAT IS WHERE IT PARTS COMPANY WITH THE SIGN-OUT IT REPLACES.
+      // UNBIND IS NOT BEST EFFORT, AND THAT IS WHERE IT PARTS COMPANY WITH A SIGN-OUT.
       // Forgetting a credential is a LOCAL act, and it is right to do it with the account service down.
       // Unbinding is an ACCOUNT act: a button that said "unbound" while the account still listed this machine
       // would be the one thing this panel must not do - a control that quietly does less than it says. So a
@@ -2454,8 +2401,8 @@ export function serveRegistry(
       if (account !== null) {
         const told = await revokeSelf({ account, relayPath: relayPathOf(opts.scope) });
         if ("reason" in told) {
-          // **AND WHEN THE ACCOUNT HAS NO SUCH MACHINE, THE ADVICE BELOW IS A DEAD END** (2026-10-21, measured
-          // on a live loombot). Revoking a machine from the account page is what removes it from that page's
+          // **AND WHEN THE ACCOUNT HAS NO SUCH MACHINE, THE ADVICE BELOW IS A DEAD END.** Revoking a
+          // machine from the account page is what removes it from that page's
           // machine list, so a person who did that and then pressed Unbind here was told to "remove this
           // machine from the machine list on your account page" - a list it is not on, emptied of it by the
           // very act they were being sent to repeat - and to "press Unbind again", which cannot answer
@@ -2482,12 +2429,12 @@ export function serveRegistry(
       }
       // ② THE CREDENTIAL GOES, AND ③ THE LEASE WITH IT. A lease outlives the session it came from: the next
       // start would find no account to renew with, and `startRelay` would dial on a lease still valid for up
-      // to a day - a machine that unbound, and is still reachable (2026-10-12, the reason this step is here at
-      // all). BOTH LIVE IN THIS WORKDIR - `<scope>/.loom/account.json` and `<scope>/.loom/lease.json` beside it
+      // to a day - a machine that unbound, and is still reachable. BOTH LIVE IN THIS WORKDIR -
+      // `<scope>/.loom/account.json` and `<scope>/.loom/lease.json` beside it
       // - and each carries the stack it belongs to, so what goes is this stack's pair and never another's: a
       // dev unbind leaves a prod credential and a prod lease exactly as it found them, and there is NOTHING
-      // ELSE HERE TO GO: the machine-level single slot (`~/.loom/account.json`) has not been read by anything
-      // since 2026-10-30 (`account.ts` `readAccount` says so), so an unbind has no second copy to retire.
+      // ELSE HERE TO GO: nothing reads the machine-level single slot (`~/.loom/account.json`) (`account.ts`
+      // `readAccount` says so), so an unbind has no second copy to retire.
       await forgetAccount({ scope: opts.scope, origin: accountsAt });
       console.error("[loombot] account: this machine is unbound, and its credential is gone");
       // ④ THE LINK STOPS - OUTSIDE the `if`, because a link with no session behind it is exactly what an
@@ -2497,11 +2444,11 @@ export function serveRegistry(
       return seeOther("/");
     }
 
-    // **TURN REMOTE ACCESS BACK ON** (the owner, 2026-11-24: signed in and offline is a state with a press).
+    // **TURN REMOTE ACCESS BACK ON**: signed in and offline is a state with a press.
     //
-    // WHY THIS IS NOT BIND: a machine that is already bound answered `POST /apis/account/bind` with a 303 and
-    // nothing else — a second device code would redeem a SECOND row for one machine — so the one press the
-    // panel could offer a machine whose link had died was the one press guaranteed to change nothing. What
+    // WHY THIS IS NOT BIND: `POST /apis/account/bind` answers a machine that is already bound with a 303 and
+    // nothing else — a second device code would redeem a SECOND row for one machine — so for a machine whose
+    // link has died it is the one press guaranteed to change nothing. What
     // that machine needs is the thing a sign-in does at the END of a bind: re-read the lease and dial
     // (`serve.ts` `relayBox.start`, which is idempotent for a link that is up and re-reads everything for one
     // that never dialled). Nothing about the account changes here, which is why it needs no call to it.
@@ -2509,13 +2456,6 @@ export function serveRegistry(
       await relay.start();
       return seeOther("/");
     }
-
-    // NO /markdown/parse.js ANY MORE, and its absence is part of the fix. It served the shared parser to
-    // the page as a MODULE, which put one request on the page's boot path: one failed request there killed
-    // the whole page before a line of it ran, leaving markup that looked perfect and said nothing
-    // (tracking:page-dies-silently-when-a-request-fails). The parser is BUNDLED into the page's own script
-    // now (`client/markdown.js` imports it), so the route went with the inlining; nothing else ever asked
-    // for it.
 
     // THE SESSIONS, as JSON — the panel's read, and what the panel's first paint is embedded from.
     if (path === "/apis/sessions" && req.method === "GET") {
@@ -2526,25 +2466,22 @@ export function serveRegistry(
 
     // NEW SESSION: POST /apis/sessions with {text} — IT CREATES THE ROW AND NAMES IT, AND DELIVERS NOTHING.
     //
-    // **THE TEXT IS THE ROW'S NAME HERE AND ITS FIRST MESSAGE LATER, AND THE TWO ARE NOT THE SAME EVENT**
-    // (2026-10-22, card t20261022-043219-09eb). This route used to hand the text to the agent before it
-    // answered, which made the ORDER of a first message unsolvable: an upload needs the session id, the id
-    // exists only after this call, and the words were already in the conversation by then — so a picture
-    // pasted on the picker could never ride the message it was pasted for. Measured through the deployed
-    // client: `/client/upload` answered 404 (the picker's own mount is not a session's), the words went, the
-    // pictures stayed in the browser, and a second press made a SECOND session with the same words.
+    // **THE TEXT IS THE ROW'S NAME HERE AND ITS FIRST MESSAGE LATER, AND THE TWO ARE NOT THE SAME EVENT.**
+    // Handing the text to the agent before answering would make the ORDER of a first message unsolvable: an
+    // upload needs the session id, the id exists only after this call, and the words would already be in the
+    // conversation by then — so a picture pasted on the picker could never ride the message it was pasted
+    // for.
     //
     // So the FIRST SEND is the ordinary one — the conversation socket's `send` frame, the same
     // `pastedInput` + `session.send` every later message takes — and text and pictures ride ONE message.
     // What this route keeps is everything that belongs to CREATION: the row, and its name.
     //
-    // **LAZY CREATION IS STILL THIS ROUTE, and the invariant it protects is restated rather than dropped.**
-    // A session does not exist until somebody asks for one: nothing is created by sitting on the
-    // new-session page, so two tabs left open there still make two sessions rather than one shared row. What
-    // used to be "a row with nothing said in it does not exist" is now "a row with nothing to come back to
-    // does not exist": the caller is the picker, which creates the row as the first half of a send it is
-    // about to make, and a row whose send is refused holds the refused words in that session's draft — which
-    // is why a refusal does NOT put the row back any more (see the note on `registry.nameFrom` below).
+    // **LAZY CREATION IS THIS ROUTE.** A session does not exist until somebody asks for one: nothing is
+    // created by sitting on the new-session page, so two tabs left open there still make two sessions rather
+    // than one shared row. A row with nothing to come back to does not exist: the caller is the picker, which
+    // creates the row as the first half of a send it is about to make, and a row whose send is refused holds
+    // the refused words in that session's draft — which is why a refusal does NOT put the row back (see the
+    // note on `registry.nameFrom` below).
     //
     // **AND IT IS NAMED HERE, ONCE**, from this text, through the one mechanism both front ends read
     // (`sessions.ts`): `registry.nameFrom` stores the derived name beside the conversation with
@@ -2570,10 +2507,10 @@ export function serveRegistry(
           { status: 400 },
         );
       }
-      // **`hold` IS OPT-IN, AND THAT IS WHAT MAKES THIS DEPLOYABLE** (2026-10-22). A page open before this
-      // shipped still sends `{text}` and still means "create it and deliver it", so that is still what happens:
-      // deploying loombot under a live tab must not swallow its first message. The new page asks for `hold` and
-      // gets a row with no turn, which is the only shape a picture can ride.
+      // **`hold` IS OPT-IN, AND THAT IS WHAT MAKES THIS DEPLOYABLE**. A page that does not send it sends
+      // `{text}` and means "create it and deliver it", so that is what happens: deploying loombot under a live
+      // tab must not swallow its first message. A page that asks for `hold` gets a row with no turn, which is
+      // the only shape a picture can ride.
       const hold = (body as { hold?: unknown } | null)?.hold === true;
       const r = registry.create();
       if (!r.ok) return Response.json(r, { status: 400 });
@@ -2626,7 +2563,7 @@ export function serveRegistry(
       }
       // THE SNAPSHOT ITS OWN NUDGE POINTS AT, built by `appEntries` above rather than here: the nudge
       // compares the bytes this route answers, and one expression with two readers is what keeps a strip from
-      // being told to look when nothing moved (2026-10-19, card t20261019-213042-a6d0).
+      // being told to look when nothing moved.
       return Response.json({ ok: true, apps: appEntries(id) });
     }
     // A GENERATED APP, per session: /session/<id>/app/<name> and its files, out of the registration this session
@@ -2647,10 +2584,10 @@ export function serveRegistry(
       // behind. A `ws` path never reaches this line.
       if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
       /**
-       * **THE APP'S DATA, AS ONE POST - an app is fetch-first and has no socket** (card t20261024-022904-fb60).
+       * **THE APP'S DATA, AS ONE POST - an app is fetch-first and has no socket**.
        *
        *     POST /session/<id>/app/<name>/__event   {"event": "...", "data": {...}}
-       *     200  {"action": "...", "data": {...}}   the app's own frame, exactly as a socket used to carry it
+       *     200  {"action": "...", "data": {...}}   the app's own frame, exactly as the app sent it
        *     503  {"ok": false, "reason": "..."}     nobody could answer
        *     400  {"ok": false, "reason": "..."}     a body that names no event
        *
@@ -2702,14 +2639,11 @@ export function serveRegistry(
         return Response.json(answered.frame);
       }
       /**
-       * THE BARE PATH REDIRECTS TO THE TRAILING SLASH, and a real browser is the only thing that noticed.
-       *
-       * `/session/<id>/app/tally` served index.html directly, and every test passed because every test asks for
-       * a file by name. A BROWSER does not: it resolves `<script src="app.js">` RELATIVE to the current
-       * path, and without the trailing slash the current directory is `/session/<id>/app/` — so app.js was
-       * fetched from `/a/<id>/app/app.js` and 404ed. Measured 2026-09-22 in headless Chrome against a live
-       * loombot: the page rendered as dead HTML, no socket, no state, buttons that did nothing, and the only
-       * evidence was a 404 in a console nobody was reading.
+       * THE BARE PATH REDIRECTS TO THE TRAILING SLASH, because a BROWSER resolves `<script src="app.js">`
+       * RELATIVE to the current path: without the trailing slash the current directory is
+       * `/session/<id>/app/`, so app.js is fetched from the wrong place and 404s, and the page renders as dead
+       * HTML - no state, buttons that do nothing, and a 404 in a console nobody is reading. A test that asks
+       * for a file by name cannot see it.
        *
        * This is what every static file server does for a directory, and for the same reason. The bare URL
        * stays the one you bookmark — it just arrives via one 301.
@@ -2746,7 +2680,7 @@ export function serveRegistry(
       // revalidate as well as the ones that download; measured here, that is 59 microseconds for a 15 KB
       // page (500 digests, this laptop) against the ~6.7 ms per 2 MiB a registration pays once.
       const inject = file === "index.html";
-      // THE APP'S OWN TAG GOES INTO THE PAGE (card t20261027-145404-6a9e): what the strip calls this app's
+      // THE APP'S OWN TAG GOES INTO THE PAGE: what the strip calls this app's
       // bytes, so the document can say which bytes it is and a frame holding an older one can be proven
       // stale instead of trusted.
       const bytes = inject ? appPageBytes(got.bytes, reg.etag) : got.bytes;
@@ -2756,10 +2690,9 @@ export function serveRegistry(
       // asking. `no-cache` says exactly that — store it, but revalidate EVERY time — and the strong
       // content ETag makes the revalidation a 304 with no body whenever the bytes are the ones the browser
       // already has. No `max-age`, ever: any freshness window is a window in which a republished app.js
-      // is served stale. This replaced `no-store` (2026-09-25) because the first multi-page app, a
-      // spelling-bee port with 5 pages sharing 14 modules and a stylesheet, re-downloaded all of them on
-      // every navigation. The ETag is of the BYTES, not the version (`etagOf` in `registered.ts`), so
-      // after a republish only the files that changed come down again.
+      // is served stale. Not `no-store`: a multi-page app (5 pages sharing 14 modules and a stylesheet)
+      // would re-download all of them on every navigation. The ETag is of the BYTES, not the version
+      // (`etagOf` in `registered.ts`), so after a republish only the files that changed come down again.
       const headers = { "content-type": got.type, "cache-control": "no-cache", etag };
       if (noneMatch(req.headers.get("if-none-match"), etag)) {
         return new Response(null, { status: 304, headers });
@@ -2784,26 +2717,20 @@ export function serveRegistry(
     // open are swept by `prune_runs` (`registry.delete`), which is the only thing here that is not a
     // rename.
     //
-    // **IT REPLACED TWO ROUTES: `/forget` AND `/clear`.** Forgetting was the undoable half of a pair whose
-    // other half emptied a conversation in place, and both existed because a workspace WAS a directory —
-    // the conversation belonged to the folder, so a row could be dropped and picked back up. A session is
-    // created rather than opened, so a dropped row would never come back, and `create` is what a person
-    // wants instead of `clear` anyway: the old conversation stays, with its transcript, to come back to.
-    //
     // POST, not GET, for the reason /stop is: a browser prefetch must not be able to edit somebody's list.
-    // There is no RENAME, and has not been: the id is not a name anybody types, so renaming it would only
+    // There is no RENAME of the id: the id is not a name anybody types, so renaming it would only
     // move a row a tab is holding.
     const deleteMatch = path.match(/^\/session\/([^/]+)[/]delete$/);
     if (deleteMatch && req.method === "POST") {
       const id = decodeURIComponent(deleteMatch[1]);
-      // EVERY TAB ON IT IS TOLD, NOW. Without this a tab open on the deleted session stayed "connected" to
-      // a row no longer on the panel until its socket dropped for some other reason. 4404 is the close the
+      // EVERY TAB ON IT IS TOLD, NOW. Without this a tab open on the deleted session would stay "connected"
+      // to a row no longer on the panel until its socket dropped for some other reason. 4404 is the close the
       // page reads as a deletion (client/conversation.js, onClose) — an application code, 4000-4999, so no browser
       // or proxy means anything else by it.
       //
       // AT the delete, not after it: `delete()` takes the row out synchronously and then AWAITS the agent's
-      // close, which with a turn in flight is seconds. Closed after that await, the tab read connected to a
-      // row already gone, and what was typed into it went to a session that no longer existed.
+      // close, which with a turn in flight is seconds. Closed after that await, the tab would read connected
+      // to a row already gone, and what was typed into it would go to a session that no longer exists.
       const known = registry.sessions.has(id);
       const deleting = registry.delete(id);
       if (known) {
@@ -2844,8 +2771,8 @@ export function serveRegistry(
       const r = registry.rename(id, name);
       return Response.json(r, { status: r.ok ? 200 : 404 });
     }
-    // CHOOSE THE MODEL THIS CONVERSATION RESUMES ON (Xiaohu, 2026-10-11: the middle path - a session may
-    // name its own model, and it takes effect at that session NEXT START).
+    // CHOOSE THE MODEL THIS CONVERSATION RESUMES ON: a session may name its own model, and it takes effect at
+    // that session's NEXT START.
     //
     // POST /session/<id>/model with {spec}, keyed by the ID for the reason /rename is (two sessions may share a
     // name and only the id addresses one) and POST rather than GET for the reason /stop is: a prefetch must
@@ -2886,19 +2813,18 @@ export function serveRegistry(
         status: r.ok ? 200 : 400,
       });
     }
-    // START A ROW THAT SAYS IT IS CLOSED: POST /session/<id>/open (card t20261024-035214-0959).
+    // START A ROW THAT SAYS IT IS CLOSED: POST /session/<id>/open.
     //
-    // A CLICK ON A CLOSED ROW STARTS IT, and until this route there were exactly two places that did it:
-    // `GET /session/<id>` (`pageMatch`, below) and `/session/<id>/ws`. BOTH ARE BEHIND A DOCUMENT OR A SOCKET, and a
-    // page that SWITCHES to another session inside itself loads none — `client/conversation.js` `switchTo`,
-    // which is the only kind of switch the relay home has. So a closed row pressed there started nothing:
-    // the page showed the session's conversation while its row sat under the divider still labelled
-    // `closed`, which is what Xiaohu read as a broken page.
+    // A CLICK ON A CLOSED ROW STARTS IT. `GET /session/<id>` (`pageMatch`, below) and `/session/<id>/ws`
+    // start one too, but BOTH ARE BEHIND A DOCUMENT OR A SOCKET, and a page that SWITCHES to another session
+    // inside itself loads none — `client/conversation.js` `switchTo`, which is the only kind of switch the
+    // relay home has. Without this route a closed row pressed there starts nothing: the page shows the
+    // session's conversation while its row sits under the divider still labelled `closed`.
     //
     // `registry.open()` IS THE WHOLE OF BOTH HALVES, which is why this is six lines: for a closed session
     // it creates it, and for a running one it hands back the agent it already has; neither touches the order
     // (`registry.ts` `lastUsed`, which only a message moves). Pressing a running agent
-    // must not move its row (Xiaohu, 2026-09-25), so this route is safe to call on EVERY switch, including
+    // must not move its row, so this route is safe to call on EVERY switch, including
     // the machine's own home, where the document that was just loaded has already opened the session.
     //
     // THE ANSWER IS THE ROW, in the shape the panel already reads — the same projection and the same `rev`
@@ -2963,9 +2889,8 @@ export function serveRegistry(
       } catch { /* a malformed name is only a label: go without it */ }
       const declared = Number(req.headers.get("content-length") ?? 0);
       const label = name || "the pasted file";
-      // **A SESSION THAT CANNOT OPEN IS THE PAGE'S SENTENCE, NOT A THROW** (2026-10-22). The provider used to
-      // be resolved by `POST /apis/sessions`, so this line could not be the first thing to fail; now that
-      // creation resolves nothing, a machine with no model reaches HERE first whenever the first message has
+      // **A SESSION THAT CANNOT OPEN IS THE PAGE'S SENTENCE, NOT A THROW**. Creation resolves no provider,
+      // so a machine with no model reaches HERE first whenever the first message has
       // a picture — and a thrown error would leave the composer saying "the machine would not take <file>"
       // about a file the machine never looked at.
       let session;
@@ -2991,9 +2916,9 @@ export function serveRegistry(
           });
         }
         // AND COUNTED WHILE IT IS READ, for the body that says nothing: a chunked upload has no
-        // content-length, `declared` is 0 and the check above passes it. It was read whole with
-        // `arrayBuffer()` and refused only after — measured, a 200 MiB chunked POST was buffered in full to be
-        // told it was over 4.5 MB. Now the read stops at the first byte past the cap.
+        // content-length, `declared` is 0 and the check above passes it. Read whole with `arrayBuffer()` and
+        // refused only after, a 200 MiB chunked POST was measured buffered in full to be told it was over
+        // 4.5 MB, so the read stops at the first byte past the cap.
         const cap = uploadCap(limits);
         const chunks: Uint8Array[] = [];
         let total = 0;
@@ -3021,13 +2946,12 @@ export function serveRegistry(
           status: r.ok ? 200 : r.error.includes(" takes at most ") ? 413 : 415,
         });
       } catch (e) {
-        // **THE MACHINE'S OWN PLUMBING CAN FAIL, AND THAT IS A REFUSAL LIKE ANY OTHER** (2026-10-25, card
-        // t20261025-064420-a7dd). `saveUpload` writes under the run, and a run dir that cannot take a file —
-        // the disk full, a permission, an obstruction — used to throw PAST this route, and the server's
-        // default 500 answered in text. The page read no JSON in it and said the one sentence its fallback
-        // has, "the machine would not take <file>" — no reason, about a refusal the machine never worded.
-        // Now every throw here is the machine's own JSON refusal, with the reason word the composer quotes;
-        // measured against a real loombot, the same failure that answered `Internal Server Error` answers this.
+        // **THE MACHINE'S OWN PLUMBING CAN FAIL, AND THAT IS A REFUSAL LIKE ANY OTHER**. `saveUpload` writes
+        // under the run, and a run dir that cannot take a file — the disk full, a permission, an obstruction —
+        // would otherwise throw PAST this route to the server's default 500 in text, where the page reads no
+        // JSON and says the one sentence its fallback has, "the machine would not take <file>" — no reason,
+        // about a refusal the machine never worded. So every throw here is the machine's own JSON refusal,
+        // with the reason word the composer quotes.
         try {
           await req.body?.cancel();
         } catch { /* the body is not ours to cancel any more */ }
@@ -3059,9 +2983,9 @@ export function serveRegistry(
         headers: { "content-type": type, "cache-control": "no-store" },
       });
     }
-    // **THE PICKER'S OWN SOCKET, WHICH THE MACHINE NEVER HAD** (2026-10-22, card t20261022-043219-09eb).
-    // `client/conversation.js` opens `contentBase() + "/ws"` — `/session/<id>/ws` on a session page, `/client/ws` for
-    // the relay client's picker, and `/ws` for the picker this machine now serves at `/`. Without this route the
+    // **THE PICKER'S OWN SOCKET**. `client/conversation.js` opens `contentBase() + "/ws"` —
+    // `/session/<id>/ws` on a session page, `/client/ws` for the relay client's picker, and `/ws` for the
+    // picker this machine serves at `/`. Without this route the
     // page would retry a socket that can never answer, for ever, on the one screen everybody starts from.
     //
     // IT IS THE CLIENT CHANNEL, NOT A CONVERSATION'S: this socket takes no message (`onmessage` below is the
@@ -3099,13 +3023,12 @@ export function serveRegistry(
     if (wsMatch) {
       const id = decodeURIComponent(wsMatch[1]);
       // AN ID THIS REGISTRY DOES NOT HOLD is a 404 that names it — a tab left open on a session that was
-      // deleted, reconnecting. It was a 500 ("cannot open api: no such session"), which reads as loombot
-      // failing rather than as the answer. Ids are never reused (`Index`), so a missing id is gone for good
-      // and cannot quietly come to mean another session.
+      // deleted, reconnecting. A 500 would read as loombot failing rather than as the answer. Ids are never
+      // reused (`Index`), so a missing id is gone for good and cannot quietly come to mean another session.
       if (!hasSession(id)) return new Response(`no such session: ${id}`, { status: 404 });
       // NOT AN UPGRADE: the question a page asks when its socket closed — is this session still here? —
-      // answered 426 WITHOUT opening it. It used to reach `registry.open` (starting the agent of whatever
-      // page merely asked) and then `Deno.upgradeWebSocket`, which throws on a plain request: a 500.
+      // answered 426 WITHOUT opening it: `registry.open` would start the agent of whatever page merely
+      // asked, and `Deno.upgradeWebSocket` throws on a plain request, which is a 500.
       if (req.headers.get("upgrade")?.toLowerCase() !== "websocket") {
         return new Response(`${id} is a session; this path is its socket`, { status: 426 });
       }
@@ -3125,7 +3048,7 @@ export function serveRegistry(
       socket.onopen = () => {
         sockets.set(socket, id);
         push();
-        // AND THE STATE OF THIS MOMENT, which no frame was ever going to say (card t20261107-033909-4884).
+        // AND THE STATE OF THIS MOMENT, which no frame was ever going to say.
         // AFTER the frame it is about, deliberately: two measurements read the FIRST thing a socket is sent -
         // `loombot_disk_history_test` its `frames[0]`, `loombot_frame_cost_test` the first frame carrying
         // `items` - and both are about the projection. A state frame has no `items` and stands beside them.
@@ -3149,11 +3072,10 @@ export function serveRegistry(
       socket.onmessage = async (ev) => {
         try {
           const msg = JSON.parse(String(ev.data));
-          // **THE PAGE ASKS TO BE NUDGED, AND ASKING IS THE ONLY WAY THIS SOCKET JOINS THE PAGE SET**
-          // (2026-10-19, card t20261019-213042-a6d0). Everything that has ever read this socket keeps the one
-          // vocabulary it always had — a consumer that never sends this frame sees exactly the state frames it
-          // saw before — while the page that sends it gets the nudges a `CLIENT_WS` client gets, on the socket
-          // it ALREADY HOLDS: no second socket, no new path, no new admission.
+          // **THE PAGE ASKS TO BE NUDGED, AND ASKING IS THE ONLY WAY THIS SOCKET JOINS THE PAGE SET.** A
+          // consumer that never sends this frame sees only the state frames, while the page that sends it
+          // gets the nudges a `CLIENT_WS` client gets, on the socket it ALREADY HOLDS: no second socket, no
+          // new path, no new admission.
           //
           // BEFORE `registry.open` BELOW, deliberately: asking to be told what moved is not talking to the
           // agent, and must not start a session for a page that is only watching one.
@@ -3164,15 +3086,15 @@ export function serveRegistry(
             clients.add(socket);
             if (throughRelay) relayed.add(socket);
             clientSent.set(socket, clientProjection(id));
-            // AND IT MAY SAY, IN THAT SAME FRAME, THAT IT CAN INFLATE ONE (2026-10-24, card `f41b`).
+            // AND IT MAY SAY, IN THAT SAME FRAME, THAT IT CAN INFLATE ONE.
             // A FIELD ON A FRAME THAT ALREADY EXISTED rather than a new message type, for the reason `hold` is a
             // field on `send`: an old loombot ignores what it does not read, so a page can roll out ahead of the
             // machine it will meet, and the announcement cannot become an "unknown event" being answered
             // instead of a request. `=== true` and nothing looser — a page that cannot inflate omits it and
             // keeps receiving JSON, which is the one hard constraint the whole design is for.
             if (msg.inflate === true) inflate.add(socket);
-            // THE ASK IS ANSWERED WITH THE STATE AS IT IS NOW, not only with future changes (card
-            // t20261107-033909-4884). An open already carries one, so a page hears the same bytes twice on a
+            // THE ASK IS ANSWERED WITH THE STATE AS IT IS NOW, not only with future changes. An open already
+            // carries one, so a page hears the same bytes twice on a
             // connect: both are byte-identical and `panelApplyState` refuses the second by `since` - but an
             // ask AFTER a stop is how a page learns the word `closed` without waiting for anything.
             const snap = stateSnapshot(id);
@@ -3181,22 +3103,22 @@ export function serveRegistry(
           }
           const isSend = msg.type === "send" && typeof msg.text === "string";
           const ids = isSend && Array.isArray(msg.uploads) ? msg.uploads : [];
-          // **THE PAGE'S OWN REQUEST ID, HANDED BACK WITH THE ANSWER** (2026-10-22, card
-          // t20261022-030129-84c5). The page makes it and only ever compares it with an id it made, so this
-          // is a correlation by identity rather than by the words: two copies of one message are one string,
-          // and an echo that differs by a character used to leave the page waiting for ever. Bounded because
-          // it is a client's own string and it is about to be echoed back: nothing this side ever reads it.
+          // **THE PAGE'S OWN REQUEST ID, HANDED BACK WITH THE ANSWER**. The page makes it and only ever
+          // compares it with an id it made, so this is a correlation by identity rather than by the words: two
+          // copies of one message are one string, and an echo that differs by a character would leave the page
+          // waiting for ever. Bounded because it is a client's own string and it is about to be echoed back:
+          // nothing this side ever reads it.
           const rid = isSend && typeof msg.id === "string" && msg.id.length <= 64 ? msg.id : "";
           // A SEND THAT DID NOT REACH THE AGENT GOES BACK TO THE TAB, whatever stopped it. A throw swallowed
           // below (the catch-all is for malformed frames) would otherwise lose the words with no sign:
           // measured, a send while a forget was still closing the agent (the id already out of the registry,
           // the socket not yet closed) vanished. `refused` carries the message back beside the reason -- and
-          // since 2026-10-21 the page does NOT clear its composer at the send, so those are the words it is
-          // still holding (client/conversation.js, `sending`).
+          // the page does NOT clear its composer at the send, so those are the words it is still holding
+          // (client/conversation.js, `sending`).
           const refuse = (e: unknown) =>
             socket.send(JSON.stringify({
               type: "refused",
-              // THE REQUEST IT ANSWERS, when the page named one (2026-10-22). The page correlates its send
+              // THE REQUEST IT ANSWERS, when the page named one. The page correlates its send
               // state on this rather than on the words, so an answer that is not its own cannot hand back a
               // composer whose message is still on its way. Absent from a page that sends none, and then the
               // echoed `text` is the only correlation there is -- which is what that page falls back to.
@@ -3215,17 +3137,16 @@ export function serveRegistry(
             return;
           }
           if (isSend) {
-            // **A REPEATED ID IS THE SAME MESSAGE SENT AGAIN: ANSWER IT, DELIVER NOTHING** (2026-10-28, card
-            // t20261028-195314-b561; finding R1 in `docs/relay-review-2026-10-28.md`). The page re-sends under
-            // the id it already used when its send timed out on a link that was down (`retryTheSend`), and
-            // until now that id was echoed and forgotten -- so the person who pressed Enter ONCE got two
-            // turns, two transcript entries and two bills. Every `sent` below is what frees the composer, so a
-            // repeat answered with silence would be the page waiting out its 4 s timeout for nothing.
+            // **A REPEATED ID IS THE SAME MESSAGE SENT AGAIN: ANSWER IT, DELIVER NOTHING**. The page re-sends
+            // under the id it already used when its send timed out on a link that was down (`retryTheSend`),
+            // and an id echoed and forgotten would give the person who pressed Enter ONCE two turns, two
+            // transcript entries and two bills. Every `sent` below is what frees the composer, so a repeat
+            // answered with silence would be the page waiting out its 4 s timeout for nothing.
             //
             // ABOVE `pastedInput`, deliberately: a repeat must not re-decode images or touch the session's
             // run directory, and NOTHING is pushed -- nothing changed, so no watching tab has anything to be
             // told. `rid` is empty for a page that sends no id, and an empty id is never a repeat: no id, no
-            // dedupe, delivered exactly as it always was.
+            // dedupe, delivered as any other message.
             if (rid && alreadySent(session, rid)) {
               socket.send(
                 JSON.stringify({
@@ -3256,12 +3177,12 @@ export function serveRegistry(
             // image cap, a bad paste) did not reach the agent, so that id is not spent and may be tried again.
             // Where it lives, and why it is per session rather than per process, is `SEND_IDS_REMEMBERED`.
             if (rid) rememberSend(session, rid);
-            // **THE MESSAGE REACHED THE AGENT, AND THIS IS THE ONLY FRAME THAT SAYS SO** (2026-10-21). The
-            // page used to empty its composer when `wsSend` returned, which means only that the bytes reached
-            // the socket -- and every `refuse` above happens AFTER that, so the words of a refused message
-            // were already gone from the box. It holds the message now and clears it here. Correlated by the
-            // request's own `id` (2026-10-22), the same scheme `refused` above uses, with `text` and
-            // `uploads` still carried because they are what the page clears and what a refusal hands back.
+            // **THE MESSAGE REACHED THE AGENT, AND THIS IS THE ONLY FRAME THAT SAYS SO.** `wsSend` returning
+            // means only that the bytes reached the socket -- and every `refuse` above happens AFTER that, so a
+            // page that emptied its composer there would lose the words of a refused message. It holds the
+            // message and clears it here. Correlated by the request's own `id`, the same scheme `refused` above
+            // uses, with `text` and `uploads` still carried because they are what the page clears and what a
+            // refusal hands back.
             socket.send(
               JSON.stringify({
                 type: "sent",
@@ -3288,18 +3209,14 @@ export function serveRegistry(
     // **A DOCUMENT IS NEVER KEPT AT ALL, AND THAT IS A MEASUREMENT RATHER THAN A PREFERENCE.**
     //
     // It carries this moment's rows and model state, and the FILES IT NAMES ARE CONTENT-HASHED, so a
-    // browser holding yesterday's document asks for yesterday's script - which a deploy has deleted. The
-    // rule was `no-cache` plus an ETag, and on the direct origin that works: every navigation revalidates
-    // and a 304 carries no body.
-    //
-    // OVER THE RELAY IT DOES NOT, AND THAT WAS MEASURED (relay_edge_document_test.ts, 2026-10-19): the
-    // Worker serves the ETag and CLOUDFLARE REMOVES IT BEFORE A CLIENT SEES IT - in every client shape,
-    // on a URL that had never been fetched, so no cache can be the reason. A browser with nothing to send
-    // revalidates nothing and reuses the copy it holds, which is a page that runs YESTERDAY'S BUILD while
-    // the deployment is correct. Measured again 2026-10-21: `cache-control: no-cache` arrived WITH
-    // `cf-cache-status: HIT` and no `age`, so the edge answered and said nothing about how old its answer
-    // was. `no-store` is the one directive that survives that, and the price is honest: a document is
-    // 6.8 KB, and 6.8 KB per navigation is worth a person seeing what was deployed.
+    // browser holding yesterday's document asks for yesterday's script - which a deploy has deleted.
+    // `no-cache` plus an ETag works on the direct origin (every navigation revalidates and a 304 carries no
+    // body), but OVER THE RELAY IT DOES NOT (relay_edge_document_test.ts): CLOUDFLARE REMOVES THE ETAG
+    // BEFORE A CLIENT SEES IT, in every client shape, and `cache-control: no-cache` was measured arriving
+    // WITH `cf-cache-status: HIT` and no `age`. A browser with nothing to send revalidates nothing and runs
+    // YESTERDAY'S BUILD while the deployment is correct. `no-store` is the one directive that survives that,
+    // and the price is honest: a document is 6.8 KB, and 6.8 KB per navigation is worth a person seeing what
+    // was deployed.
     // THE ONE FUNNEL EVERY BROWSER DOCUMENT LEAVES BY, so this is where a page is encoded: '/', '/session/<id>',
     // '/settings' and the app panel are all answered through it ('servedPage'), and a page added later cannot
     // forget to ask ('compress.ts' decides by the REQUEST's accept-encoding and by the answer's own bytes).
@@ -3319,9 +3236,9 @@ export function serveRegistry(
      * dev-only close — the dev-only regions cut out BEFORE the bytes leave (`closeable` above).
      *
      * ONE funnel for every address a browser can get, `/session/<id>`, `/` and the three settings addresses, so a
-     * page added later cannot forget the cut or the minified script. IT TAKES NO ARGUMENT SINCE 2026-10-23:
-     * there is ONE document (`page_assets.ts` `PageKind`), and a caller that had to name it could name one this
-     * server does not serve.
+     * page added later cannot forget the cut or the minified script. IT TAKES NO ARGUMENT: there is ONE
+     * document (`page_assets.ts` `PageKind`), and a caller that had to name it could name one this server
+     * does not serve.
      */
     const page = async () =>
       html(servedPage({
@@ -3350,9 +3267,9 @@ export function serveRegistry(
 
     const pageMatch = path.match(/^\/session\/([^/]+)$/);
     if (pageMatch) {
-      // A CLICK ON A CLOSED ROW STARTS IT, here. Xiaohu (2026-09-25): "if I click a closed agent, start the
-      // agent and move it to the top of the running agent list. If I click on a running agent, don't change
-      // it's position". `registry.open()` is the whole of both halves: for a closed session it creates
+      // A CLICK ON A CLOSED ROW STARTS IT, here, and moves it to the top of the running agent list; a click
+      // on a running one leaves its position alone. `registry.open()` is the whole of both halves: for a
+      // closed session it creates
       // the session, which is the one thing that stamps a start; for a running one it returns the session it
       // has and stamps nothing, so a click, a reload or a bookmark on a running session moves no row.
       //
@@ -3365,8 +3282,8 @@ export function serveRegistry(
       //
       // ONLY A LOAD SOMEBODY ASKED FOR STARTS ANYTHING: a prefetch or prerender (`isSpeculative`) gets the
       // same page, drawn from the registry as it stands, and starts nothing. If the browser then uses that
-      // prefetched page, its socket starts the session — the behaviour before 37f7216, a row that moves on
-      // the next redraw, which is the right price for a load nobody clicked.
+      // prefetched page, its socket starts the session — a row that moves on the next redraw, which is the
+      // right price for a load nobody clicked.
       let sessionId = pageMatch[1];
       try {
         sessionId = decodeURIComponent(sessionId);
@@ -3393,7 +3310,7 @@ export function serveRegistry(
       return page();
     }
 
-    // **THE SENSITIVE VALUES: ONE ROUTE, TWO VERBS, AND NO PAGE** (the owner, 2026-11-24). The list lives inside
+    // **THE SENSITIVE VALUES: ONE ROUTE, TWO VERBS, AND NO PAGE**. The list lives inside
     // the settings page - a block of that page rather than a screen of its own - so the client reads it and
     // writes it as JSON (`loombot/pii_api.ts`), the way it already reads the model and the devices.
     //

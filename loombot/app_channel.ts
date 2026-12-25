@@ -1,17 +1,17 @@
 // The APP CHANNEL: the app's own socket, and the one request waiting on it.
 //
-// Split out of `loombot/serve.ts` with nothing changed. These structures and the functions over them are ONE
+// These structures and the functions over them are ONE
 // thing — the bookkeeping behind `/session/<id>/app/<name>/ws` — and they are not the routes: the routes
 // (`loombot/routes.ts`) answer POSTs and read frames, while this file holds the peer sets, the queue of
 // requests and the correlation id that tells an ANSWER from a PUSH. Either reads without the other, which is
 // the test that it is a seam.
 //
-// **ONE PARTICIPANT IS LEFT ON THIS SOCKET AND IT IS THE APP'S SERVER** (card t20261024-022904-fb60). An app
+// **ONE PARTICIPANT IS LEFT ON THIS SOCKET AND IT IS THE APP'S SERVER**. An app
 // is FETCH-FIRST: a page's questions arrive as `POST __event`, loombot asks the player with `appCall`, and the
 // answer goes back to that request. So there are no BROWSER sockets here: a page is a request, and requests
 // are not people.
 //
-// Module-scoped, as it was in serve.ts: one server per process (see `appPeers`).
+// Module-scoped: one server per process (see `appPeers`).
 
 /**
  * Open sockets per app. ONE, in practice — the app's own channel server — and a Set rather than a slot
@@ -23,16 +23,16 @@
 export const appPeers = new Map<string, Set<WebSocket>>();
 
 /**
- * NOTHING IS KEPT HERE, and that is the point (card t20261024-061052-2740): the frame names the parts it
+ * NOTHING IS KEPT HERE, and that is the point: the frame names the parts it
  * changed, this process carries the names, and the PAGE decides. There is no counter to store, no map to
  * compare and nothing that can fall out of step between a machine and the page it is talking to — a
- * revision would have been a second state loombot owns, and this design has tried that once already.
+ * revision would be a second state loombot owns.
  */
 /**
  * THE PARTS AN APP NAMED, as they go on to a page — or `null` for a frame that names none.
  *
  * A NAME IS ALL THIS IS, and that is deliberate: this process never compares, counts or stores them
- * (card t20261024-061052-2740). Names, not versions, because there is nothing for loombot to keep and
+ * (`partNames`). Names, not versions, because there is nothing for loombot to keep and
  * nothing that can fall out of step: the PAGE holds what it has drawn and decides. Anything that is not a
  * list of strings is "names none", which a page reads as "read everything you draw" — so a malformed frame
  * costs a read rather than an update.
@@ -49,7 +49,7 @@ export function partNames(parts: unknown): string[] | null {
 
 // ── THE APP AS AN HTTP ANSWER: one request in, one answer out ─────────────────────────────────────────
 //
-// **AN APP HAS NO SOCKET AND ITS DATA ARRIVES BY `fetch`** (card t20261024-022904-fb60). The page POSTs
+// **AN APP HAS NO SOCKET AND ITS DATA ARRIVES BY `fetch`**. The page POSTs
 // `{event, data}` to `/session/<id>/app/<name>/__event`; this file is where that POST waits for the app's own
 // answer, which still travels over the PLAYER socket because that is the one line the app's server holds.
 //

@@ -1,11 +1,11 @@
 // LOOMBOT DIALS OUT. This is the file that turns the machine config into a live link to the relay.
 //
-// THE TRIGGER IS A CONFIG VALUE, NOT A FLAG - A WORKDIR'S, NOT THE MACHINE'S (2026-10-18, card
-// t20261018-201256-0912): one workdir is one device, and its section is `<scope>/.loom/relay.json`. A
+// THE TRIGGER IS A CONFIG VALUE, NOT A FLAG - A WORKDIR'S, NOT THE MACHINE'S: one workdir is one device, and
+// its section is `<scope>/.loom/relay.json`. A
 // workdir that is not registered has no section, and loombot dials nothing: that is the whole of the switch,
 // and there is no --relay - the fact is who THIS WORKDIR answers to, which no command line decides.
 //
-// AND NOTHING HERE EVER CREATES ONE (2026-10-19). A workdir that has never bound gets its section from
+// AND NOTHING HERE EVER CREATES ONE. A workdir that has never bound gets its section from
 // `account.ts` `relaySectionFor`, which the panel's Bind and `loom account login` call - so a boot still
 // mints nothing and an absent section still dials nothing.
 //
@@ -45,8 +45,8 @@ import { loopbackDoor, StreamDoor, type TunnelStamp } from "../relay/door.ts";
 export const RELAY_TICK_MS = 1000;
 
 /**
- * HOW OFTEN AN ASK FOR A LEASE IS MADE AGAIN AFTER ONE THAT DID NOT PRODUCE A USABLE ONE (2026-10-19, card
- * t20261019-030658-bf89). It is the lease timer's delay after an ask that landed nothing usable: a machine
+ * HOW OFTEN AN ASK FOR A LEASE IS MADE AGAIN AFTER ONE THAT DID NOT PRODUCE A USABLE ONE. It is the lease
+ * timer's delay after an ask that landed nothing usable: a machine
  * with no subscription must not be asked faster than the account's own window is a minute wide (`loom-account`
  * `src/limits.ts`), and an account that is unreachable is not helped by being asked twelve times more often.
  *
@@ -62,18 +62,18 @@ export const LEASE_ASK_RETRY_MS = 60_000;
  * says a broken file is a warning and not a refusal to boot - a daemon that would not start is a daemon with
  * no page to fix itself from.
  *
- * **AND ITS ADDRESS IS DERIVED AS IT IS READ** (2026-11-11). The path of the url is the SEAM'S and not the
+ * **AND ITS ADDRESS IS DERIVED AS IT IS READ**. The path of the url is the SEAM'S and not the
  * file's: `SERVER_MOUNT + <the id the file names> + DEVICE_PATH`, from `relay/device_url.ts`
  * `repairedRelayUrl`, whose argument for keeping the origin and the id and deriving the rest is beside it.
- * A file whose path disagrees - the mount renamed under a credential written last month - is REPAIRED
+ * A file whose path disagrees - a credential written under an older mount - is REPAIRED
  * ONCE and rewritten with the corrected url, so that this read and every later reader see the truth.
  *
  * WHY THE REPAIR IS HERE AND NOT AT THE SOCKET. Every reader of the address goes through this function
  * (`serve.ts` takes the dial url and the host it declares from it, `account.ts` `relaySectionFor` reads it
  * before repairing an id), and a repair only one of them made would leave the others dialling the old
- * mount. The alternative - dialling what is stored and letting the refusal explain itself - is what was
- * measured on 2026-11-11: the relay has no words for a path it does not serve, so the socket closed with
- * 1006 and the person was told, by their phone, that their machine was not connected.
+ * mount. The alternative - dialling what is stored and letting the refusal explain itself - fails: the
+ * relay has no words for a path it does not serve, so the socket closes with 1006 and the person is told,
+ * by their phone, that their machine is not connected.
  *
  * A URL THAT NAMES NO DEVICE IS LEFT ALONE (that function says why), and a file already saying the derived
  * address - the ordinary case - is handed back untouched, with no write.
@@ -102,10 +102,10 @@ export function relayConfigOf(
 /**
  * The socket underneath: a WebSocket, because the design picked the least effortful transport (relay.md 4).
  *
- * **THIS IS THE TRANSPORT SEAM, AND IT IS WHERE A WRITE THAT CANNOT HAPPEN IS TOLD APART FROM ONE THAT CAN**
- * (2026-11-11). `ws.send` answers nothing and has two ways of not writing: it throws `InvalidStateError` while
+ * **THIS IS THE TRANSPORT SEAM, AND IT IS WHERE A WRITE THAT CANNOT HAPPEN IS TOLD APART FROM ONE THAT
+ * CAN.** `ws.send` answers nothing and has two ways of not writing: it throws `InvalidStateError` while
  * the socket is still CONNECTING, and it DISCARDS the bytes in silence once the socket is CLOSING or CLOSED -
- * measured on Deno 2026-11-12 (a send on a CLOSED socket: no throw, and nothing on the wire). Either way the
+ * measured on Deno (a send on a CLOSED socket: no throw, and nothing on the wire). Either way the
  * frame did not go out, and `RelayConnection.send` promises the caller an answer, so:
  *
  *   · the readyState is ASKED rather than assumed - anything but OPEN did not write, whatever the runtime does
@@ -165,7 +165,7 @@ export function webSocketTransport(): RelayTransport {
 
 export interface RelayHandle {
   /**
-   * **THE ID THIS LINK DIALS AS** (2026-11-11, card t20261110-214539-c416): the one derivation, for the port
+   * **THE ID THIS LINK DIALS AS**: the one derivation, for the port
    * this server serves on, as announced in the address and in the admission token. It is ON THE HANDLE rather
    * than recomputed by whoever wants it, because a reader that derives it a second time is a reader that can
    * disagree - which is the defect this field exists to make impossible to write a test around by accident:
@@ -177,10 +177,10 @@ export interface RelayHandle {
   /** The link itself, for a caller that wants to know the state. */
   readonly client: DialOut;
   /**
-   * SEND ONE SESSION'S STATE UP THE LINK (cards t20261026-050930-1717, t20261101-035251-6387 and
-   * t20261104-060017-0253): the control frame, already written, answered @@false@@ when there is no socket to put
+   * SEND ONE SESSION'S STATE UP THE LINK: the control frame, already written, answered `false` when there
+   * is no socket to put
    * it on - and by the same `false` when the socket would not take it, because that IS the socket's death
-   * (`relay/dial_out.ts` `write`) and this frame is not retried. It is the dialer's own @@sayState@@ and nothing
+   * (`relay/dial_out.ts` `write`) and this frame is not retried. It is the dialer's own `sayState` and nothing
    * else: the session, one of three state words and the instant the state began, which is the whole of what
    * crosses - and the relay still decides NOTHING about whether it becomes a phone's banner.
    */
@@ -198,8 +198,8 @@ export interface RelayHandle {
  * `said` IS `renewLeaseOnFile`'s OWN WORDS - "the lease on file is still usable", "renewed", or the account's
  * reason - and the link decides whether they are worth a line (once per change, never once a tick).
  *
- * **AND THEY ARE A VERDICT ON THE RENEWAL, NOT A REASON A WIRE IS UNUSABLE** (2026-10-20, finding 11 of card
- * t20261020-191350-4a16). "renewed" is what a renewal that WORKED answers, so a `said` printed as the reason
+ * **AND THEY ARE A VERDICT ON THE RENEWAL, NOT A REASON A WIRE IS UNUSABLE.** "renewed" is what a
+ * renewal that WORKED answers, so a `said` printed as the reason
  * a link has no wire is the account's success word standing in for a failure. `ask` below builds its own
  * sentence for that case and keeps this one for a renewal that brought no wire back at all.
  */
@@ -220,18 +220,18 @@ export interface StartRelayOptions {
    */
   lease?: string | null;
   /**
-   * ASK THE ACCOUNT FOR A LEASE, AND IT IS THE WHOLE OF THE RENEWAL (2026-10-19, card t20261019-030658-bf89).
+   * ASK THE ACCOUNT FOR A LEASE, AND IT IS THE WHOLE OF THE RENEWAL.
    *
    * `lease` above is what this machine held when the link started, and a lease is a SIGNED STATEMENT WITH AN
    * `exp` IN IT - the issuer bounds a machine's at 24 hours (`DEVICE_LEASE_MS`, the account service's own
    * `src/lease.ts`) - so a link that stays up outlives it, and the wire the relay will accept after a renewal
    * is a DIFFERENT STRING. This is how a newer one arrives.
    *
-   * WHEN IT IS ASKED, which is the part that was missing: BEFORE THE FIRST READ of the lease below, and then
+   * WHEN IT IS ASKED: BEFORE THE FIRST READ of the lease below, and then
    * from the link's one lease timer, armed at the held wire's `exp` (`armLease` in `startRelay`).
    *
-   * OMIT IT AND NOTHING IS ASKED: a rig or a test that hands over a lease and no way to renew one gets
-   * exactly the behaviour this function had before the option existed.
+   * OMIT IT AND NOTHING IS ASKED: a rig or a test that hands over a lease and no way to renew one gets no
+   * renewal at all.
    */
   renew?: () => Promise<LeaseAnswer>;
   /** The port loombot's own door is bound to; a relayed request is handed back to it over loopback. */
@@ -248,10 +248,10 @@ export interface StartRelayOptions {
    * CALLED WITH THE ONE SENTENCE WHEN THIS MACHINE HAS A SECTION AND MAY NOT DIAL IT - the address names no
    * device, or names a device this key on this port is not.
    *
-   * IT EXISTS BECAUSE A REFUSAL WAS INVISIBLE WHERE A PERSON ASKS FOR IT (`/apis/server`'s `relay` field):
-   * the sentence goes to `log`, which is stderr, while the link is `null` - the SAME answer a workdir with no
-   * relay section gives. So a daemon in this state looked like a daemon with remote access switched off, while
-   * every Connect on a phone said "that server is not connected to the relay" (the class measured 2026-11-11).
+   * IT EXISTS BECAUSE A REFUSAL WOULD BE INVISIBLE WHERE A PERSON ASKS FOR IT (`/apis/server`'s `relay`
+   * field): the sentence goes to `log`, which is stderr, while the link is `null` - the SAME answer a workdir
+   * with no relay section gives. So a daemon in this state would look like a daemon with remote access
+   * switched off, while every Connect on a phone said "that server is not connected to the relay".
    * `serve.ts` keeps the sentence and puts it in that field; nothing else reads this.
    */
   onRefuse?: (why: string) => void;
@@ -294,10 +294,9 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     opts.onRefuse?.(why);
     return null;
   }
-  // **THE PORT IS PART OF THIS SERVER'S IDENTITY** (2026-11-10, card t20261110-214539-c416): `opts.port` is
-  // the port the door below is bound to, so the id derived here is the one the account lists and the relay
-  // gives a slot to. Two loombots on one key and two ports are two servers, and neither can take the other's
-  // slot - which is why the `DEVICE_REPLACED` park this file's dial-out used to keep is gone.
+  // **THE PORT IS PART OF THIS SERVER'S IDENTITY**: `opts.port` is the port the door below is bound to, so
+  // the id derived here is the one the account lists and the relay gives a slot to. Two loombots on one key
+  // and two ports are two servers, and neither can take the other's slot.
   const deviceId = await deviceIdOfKey(deviceKey, opts.port);
   const token = await admissionToken(deviceKey, opts.port);
 
@@ -319,18 +318,17 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
         said = undefined;
         return fresh;
       }
-      // NOTHING USABLE CAME BACK, AND THE LINE A PERSON READS HAS TO SAY WHICH OF TWO THINGS HAPPENED
-      // (2026-10-20, finding 11 of card t20261020-191350-4a16).
+      // NOTHING USABLE CAME BACK, AND THE LINE A PERSON READS HAS TO SAY WHICH OF TWO THINGS HAPPENED.
       //
       // A LEASE THAT NEVER CAME BACK is a refusal, and the account's own sentence is its reason ("this
       // account has no subscription") - that is what `said` is for, and it stands.
       //
-      // A LEASE THAT CAME BACK AND CANNOT BE USED is the other case, and printing `said` there is how the
-      // account's SUCCESS WORD became the reason a machine gave for its own failure: `renewLeaseOnFile`
-      // answers "renewed", so a machine that then refuses the wire it was handed (a clock ahead of the
-      // account's - every end judges `exp` against raw `Date.now()`, and `relay/clock.ts` guards LIVENESS
-      // only) logged "renewed" as the reason it had no lease, once a minute, forever. The sentence is built
-      // here instead, out of the facts `usableLease` collapsed into its null.
+      // A LEASE THAT CAME BACK AND CANNOT BE USED is the other case, and printing `said` there would make the
+      // account's SUCCESS WORD the reason a machine gave for its own failure: `renewLeaseOnFile` answers
+      // "renewed", so a machine that then refuses the wire it was handed (a clock ahead of the account's -
+      // every end judges `exp` against raw `Date.now()`, and `relay/clock.ts` guards LIVENESS only) would log
+      // "renewed" as the reason it had no lease, once a minute, forever. The sentence is built here instead,
+      // out of the facts `usableLease` collapsed into its null.
       const why = answer.lease === null ? answer.said : whyUnusable(answer.lease);
       // AND IT IS SAID WHEN IT CHANGES: a machine with no subscription is asked once a minute, and one
       // sentence a minute forever is the noise this remembers its way out of.
@@ -380,26 +378,24 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   // **THE LEASE IS RENEWED BEFORE ANYTHING READS ONE, AND THEN AGAIN WHENEVER IT STOPS BEING USABLE.** This is
   // the first ask, and its answer decides whether a link exists at all: a machine that starts with an expired
   // lease asks HERE, before the read, which is what a machine whose lease ran out while it was UP needs too -
-  // there the ask comes from the lease timer below instead. The renewal used to live in `serve.ts`, one call away
-  // from the read it exists for, and so it happened once, at boot.
+  // there the ask comes from the lease timer below instead. It lives here, one call away from the read it
+  // exists for, so that it is not an event that happens once, at boot.
   wire = usableLease(opts.lease ?? null, deviceId, Date.now());
   if (wire === null) wire = await ask();
-  // **NOTHING TO DIAL WITH IS NOT NOTHING TO DO** (2026-10-20, finding 1 of card t20261020-0844): the link is
-  // built either way, and what a missing wire costs is the DIAL - `connect()` at the bottom is behind the same
-  // test. This used to `return null` here, sixty lines above the timer that drives every ask, so a machine in
-  // this state had nothing that would ever ask again; the sentence below promised a retry the code did not have.
+  // **NOTHING TO DIAL WITH IS NOT NOTHING TO DO**: the link is built either way, and what a missing wire costs
+  // is the DIAL - `connect()` at the bottom is behind the same test. A `return null` here, above the timer that
+  // drives every ask, would leave a machine in this state with nothing that would ever ask again.
   if (wire === null) {
     log(
       opts.lease
         ? "this machine has a lease on file but it is expired or names another device - the relay will refuse until a new one is issued"
         : "no relay lease on this machine - the relay will refuse it until one is issued",
     );
-    // **AND NO DIAL** (Xiaohu, 2026-10-12: the relay is off until the machine is signed in). A machine with a
-    // relay section and no usable lease USED TO dial anyway and be refused - a log line and a mystery. Nothing
-    // is lost by not dialling: the relay can do nothing for a machine it will refuse, and the sentence above is
-    // the whole diagnosis. A lease arrives from the panel's Sign in, from `loom account login`, or from THE
-    // LEASE TIMER'S OWN ASK - and that last one is what this fix restored, because the ask is made again only while
-    // there is a link to make it from.
+    // **AND NO DIAL**: the relay is off until the machine is signed in. A machine with a relay section and no
+    // usable lease that dialled anyway would be refused - a log line and a mystery. Nothing is lost by not
+    // dialling: the relay can do nothing for a machine it will refuse, and the sentence above is the whole
+    // diagnosis. A lease arrives from the panel's Sign in, from `loom account login`, or from THE LEASE
+    // TIMER'S OWN ASK - and that last one is made again only while there is a link to make it from.
   }
   // ONE loopback door, and a StreamDoor for each browser: the door is stateless and shared, while a
   // StreamDoor keeps what it is serving by stream id, and every browser's session numbers its streams again.
@@ -421,13 +417,13 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   });
 
   /**
-   * THE LEASE'S ONE TIMER (2026-12-20): armed at the wire's own `exp` while the wire is usable, because that
+   * THE LEASE'S ONE TIMER: armed at the wire's own `exp` while the wire is usable, because that
    * instant is the event a lease has - nothing about it changes before then, so there is nothing to look at - and
-   * `LEASE_ASK_RETRY_MS` after an ask that landed nothing usable, which is a retry after a failure. It used to be
-   * a check on the 1 s heartbeat tick, re-reading `exp` every second to notice the moment this timer is armed
-   * for. The page's credential has the same shape (`client/platform.relay.js` `armRenewal`).
+   * `LEASE_ASK_RETRY_MS` after an ask that landed nothing usable, which is a retry after a failure. Not a
+   * check on the 1 s heartbeat tick: re-reading `exp` every second only notices the moment this timer is
+   * armed for. The page's credential has the same shape (`client/platform.relay.js` `armRenewal`).
    *
-   * **AND THIS IS STILL THE OCCASION THAT BREAKS THE DEADLOCK** (finding 1 of card t20261020-0844): a machine
+   * **AND THIS IS THE OCCASION THAT BREAKS THE DEADLOCK**: a machine
    * whose lease has run out is a machine the dialer REFUSES TO DIAL, so an occasion hung off "before a dial"
    * is unreachable by exactly the machine it exists for. This timer runs in every state the link has.
    */
@@ -461,8 +457,8 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
 
   async function keepLease(): Promise<void> {
     // THE RE-ARM IS A `finally`: this timer is the renewal's only occasion, so a throw anywhere below - an
-    // `offer` or a `connect` that fails - must not end renewals for the life of the process, which the old 1 s
-    // tick could not be broken into doing. `armLease` itself does nothing once the link is stopped.
+    // `offer` or a `connect` that fails - must not end renewals for the life of the process. `armLease`
+    // itself does nothing once the link is stopped.
     try {
       if (stopped) return;
       if (usableLease(wire, deviceId, Date.now()) === null) {
@@ -475,7 +471,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
           // so this is safe in any state: the worst case is one redial carrying the wire that just died, which the
           // relay refuses in the sentence it refuses everything with, and the dial after that carries this one.
           client.offer(admissionProtocols(token, fresh));
-          // **AND THE FIRST DIAL, FOR A LINK THAT HAS NEVER MADE ONE** (finding 1 of card t20261020-0844): `idle`
+          // **AND THE FIRST DIAL, FOR A LINK THAT HAS NEVER MADE ONE**: `idle`
           // is exactly the state a machine that booted with NO usable wire is in - the client exists and was never
           // connected - and this is the wire that changes it. In any other state a dial is already out or a socket
           // is up, and `connect()` there is refused by the backoff (`RECONNECT_STATE`); a LIVE link replaces what
@@ -502,8 +498,8 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   // THE DIALER'S SECOND: the heartbeat and the retry, which are the protocol (`relay/dial_out.ts`), and nothing
   // else - the lease has its own timer.
   const timer = setInterval(() => client.tick(), RELAY_TICK_MS);
-  // **THE DIAL IS WHAT A WIRE BUYS** (finding 1 of card t20261020-0844): with no usable lease the link still
-  // arms its lease timer - which is the whole of the fix, because the timer is the renewal's only occasion -
+  // **THE DIAL IS WHAT A WIRE BUYS**: with no usable lease the link still arms its lease timer - the
+  // renewal's only occasion -
   // and what it does not do is dial. `keepLease` connects it the moment an ask lands a wire.
   armLease();
   if (wire !== null) client.connect();

@@ -11,14 +11,10 @@
 // lossy renderer, not loom. So this file's `projectRich` is `project` with the blocks KEPT, and that is
 // the entire difference in the data path.
 //
-// **What this file left to later steps, and where each one landed.** It shipped with no auth (loopback
-// only), no second session and no generated UI, deliberately, so that this step could fail cleanly on its
-// own. All three arrived: auth is `loombot/auth.ts` (a required token and a login page, so loopback is no
-// longer the only barrier), the second session is `loombot/registry.ts` (one agent per WORKSPACE, this page
-// served at `/session/<id>`), and a generated UI is `loombot/registered.ts`. Process supervision is the one still
-// absent,
-// and by decision rather than by backlog: an agent is a revived conversation, not a resident process, and
-// nothing is collected behind your back (`registry.ts`).
+// **Process supervision is absent by decision rather than by backlog**: an agent is a revived
+// conversation, not a resident process, and nothing is collected behind your back (`registry.ts`). Auth is
+// `loombot/auth.ts`, more than one session is `loombot/registry.ts` (this page served at `/session/<id>`),
+// and a generated UI is `loombot/registered.ts`.
 //
 // **WHERE THE PIECES ARE.** This file is the page as a DOCUMENT — the markup, and which fragment goes
 // where — plus the public surface the rest of the repo imports. Everything else moved, one seam per file:
@@ -49,7 +45,7 @@
 // `web_items.ts`, where both are DECLARED and no page script is behind them.
 //
 // SPLITTING THE TWO APART IS DEFERRED, WITH CONDITIONS - not decided against. 13 files import this module
-// (measured 2026-10-10) and every one of them imports a VALUE, so the trap has cost one bug so far; the
+// (measured) and every one of them imports a VALUE, so the trap has cost one bug so far; the
 // split touches all 13 plus the docs that describe this surface, which is a refactor and not a rename. It
 // is worth doing as soon as any one of these is true:
 //   1. the set of files taking ONLY TYPES from here stops being empty - `tests/loombot_web_barrel_test.ts`

@@ -1,6 +1,6 @@
 // The SERVER SIDE of the web renderer: a transcript projected into the items the page draws.
 //
-// Split out of `web.ts` because this is the only part of the renderer that runs in DENO and can be
+// A file of its own because this is the only part of the renderer that runs in DENO and can be
 // tested by calling it: `projectRich` is `project` with the content blocks KEPT (the terminal renders an
 // image as the literal string "(image)", which is the entire difference in the data path), and
 // `welcomeItem` is the first thing a new conversation shows. Everything else web.ts serves is a string
@@ -18,12 +18,11 @@ import type { ContentBlock } from "../loom/worker/types.ts";
 /**
  * A block as the browser needs it: text as text, and a picture BY REFERENCE.
  *
- * **A PICTURE'S BYTES NEVER CROSS THIS FRAME** (2026-10-23, card t20261023-035736-5d77). A block used to
- * carry a `dataUrl` of the whole picture, base64 inlined — and every `state` frame
- * carries EVERY item, so one 3.75 MB screenshot (the provider's own cap, so a legal one) became 5,000,004
- * characters re-sent on every frame of every turn: measured, 65 MB for ONE frame of a 500-item session and
- * 261 MB for the four frames one turn sends (see the report on that card). Base64 of an already-compressed
- * image does not compress, so no amount of `permessage-deflate` could have saved a byte of it.
+ * **A PICTURE'S BYTES NEVER CROSS THIS FRAME.** Every `state` frame carries EVERY item, so a picture inlined
+ * as a base64 `dataUrl` - one 3.75 MB screenshot (the provider's own cap, so a legal one) is 5,000,004
+ * characters - is re-sent on every frame of every turn: measured, 65 MB for ONE frame of a 500-item session
+ * and 261 MB for the four frames one turn sends. Base64 of an already-compressed image does not compress, so
+ * no amount of `permessage-deflate` could save a byte of it.
  *
  * What a block carries instead is the snapshot's own NAME — a content hash — and the page fetches
  * `/session/<id>/shown/<key>` (`loom/shown.ts`, `routes.ts`): content-addressed, served
@@ -32,7 +31,7 @@ import type { ContentBlock } from "../loom/worker/types.ts";
  * (`client/markdown.js`), so one mechanism serves both and a picture shown twice is fetched once.
  *
  * `missing` is the OTHER half, and it is not decoration: a snapshot can go away under a page — a session
- * folder deleted and replaced, a run directory swept — where an inlined picture could not, because it WAS
+ * folder deleted and replaced, a run directory swept — where an inlined picture could not, because it would BE
  * the frame. A block that cannot name a picture says why, and the page prints that sentence instead of
  * drawing a broken image with no explanation.
  */
@@ -141,11 +140,10 @@ export function projectRich(
   opts: Projection = {},
 ): WebItem[] {
   const notices = opts.notices ?? [];
-  // Each item WITH the messages it was built from, from `project`'s own walk. This file used to
-  // re-derive them — a `speaking` list and a `machinery` list mirroring `project`'s rules, walked with
-  // two cursors — and the mirror drifted three times (an assistant message with only tool calls, an
-  // image-only message, and counting per message where `project` counts per line), each one rendering
-  // images on the wrong item. One walk cannot disagree with itself.
+  // Each item WITH the messages it was built from, from `project`'s own walk. A mirror of `project`'s rules
+  // walked with two cursors drifts (an assistant message with only tool calls, an image-only message, and
+  // counting per message where `project` counts per line), each drift rendering images on the wrong item.
+  // One walk cannot disagree with itself.
   const { items, sources } = projectWithSources(messages);
   const rich = items.map((it, k) => {
     if (it.kind === "machine") {
@@ -172,9 +170,9 @@ export function projectRich(
       // know work was handed off and came back, not how loom schedules workers. So: the names of the
       // sub-agents heard from in this run of machinery, and nothing else.
       //
-      // From the FIELD: a notice about an agent names it in `about`. It used to be a regex over every
-      // message's text, tool output included, so a program printing "[loom] agent:ghost" put a phantom
-      // sub-agent on the page (measured, `who-wrote-this-message-is-a-field.md` §1).
+      // From the FIELD: a notice about an agent names it in `about`. A regex over every message's text, tool
+      // output included, would let a program printing "[loom] agent:ghost" put a phantom sub-agent on the
+      // page (measured, `who-wrote-this-message-is-a-field.md` §1).
       const delegated = [
         ...new Set(run.flatMap((m) => aboutWorker(m, "agent") ?? [])),
       ];
@@ -203,12 +201,10 @@ export function projectRich(
     if (it.kind === "notice") {
       return { kind: "notice" as const, blocks: [{ kind: "text" as const, text: it.text }] };
     }
-    // BY SOURCE, not by text. Matching an item back to its message by comparing strings was the first
-    // approach and it was wrong for a reason worth recording: `project`'s item text is a LOSSY render of
-    // the content (an image block becomes the literal "(image)"), so comparing it against a rendering of
-    // the same message that keeps images never matches, and the fallback silently dropped the image.
-    // Caught by the test for an image on an ASSISTANT turn — a path no provider exercises yet, which is
-    // exactly why it was worth writing.
+    // BY SOURCE, not by text. `project`'s item text is a LOSSY render of the content (an image block becomes
+    // the literal "(image)"), so comparing it against a rendering of the same message that keeps images never
+    // matches, and a fallback would silently drop the image - on an ASSISTANT turn, a path no provider
+    // exercises yet, which is what the test for it covers.
     //
     // `project` names the message it built this item from (`sources`), so no string comparison at all.
     const m = sources[k][0];
@@ -252,10 +248,10 @@ function noticeItem(r: NoticeRecord): WebItem {
  * unstamped messages — a compaction's summary, a tool CALL line — takes the time of the item before it,
  * so it never pulls a notice above something that happened earlier.
  *
- * A NOTICE OLDER THAN THE WHOLE TRANSCRIPT goes FIRST, not last. That is the compaction case this used to
- * get wrong: it anchored by transcript index, a compaction rewrites the transcript shorter, and a notice
- * from before one was drawn at the bottom as the newest thing on the page (a two-day-old interrupt,
- * 2026-09-28). A clock survives compaction, resume and clear; an index survives none of them.
+ * A NOTICE OLDER THAN THE WHOLE TRANSCRIPT goes FIRST, not last. An anchor by transcript index would get
+ * that wrong: a compaction rewrites the transcript shorter, and a notice from before one would be drawn at
+ * the bottom as the newest thing on the page. A clock survives compaction, resume and clear; an index
+ * survives none of them.
  *
  * ARRIVAL ORDER AMONG NOTICES ALWAYS HOLDS, because the file is read in order and this walks it once.
  */
@@ -279,10 +275,10 @@ function withNotices(
    * the one whose floor matters.
    *
    * ONLY A STAMPED COMPACTION RAISES IT, and an unstamped one is left alone on purpose. A transcript
-   * written before 2026-10-14 carries a compaction message with no `at` (`loom/compact.ts`), and the only
+   * written by an older loom carries a compaction message with no `at` (`loom/compact.ts`), and the only
    * dates near it belong to messages AFTER it: using one would hide every notice raised between the
    * compaction and the next landed message - and the notice raised there is a provider error on the very
-   * next request, which is the one case this whole file exists for (Xiaohu, 2026-09-25). An undated
+   * next request, which is the one case this whole file exists for. An undated
    * compaction therefore leaves the page as it was, until the next one.
    */
   let floor = 0;
