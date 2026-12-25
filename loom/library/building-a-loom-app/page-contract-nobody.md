@@ -18,7 +18,7 @@ apply to almost any app, so read them before you want one back:
 **AND "IS ANYBODY THERE?" IS STILL A QUESTION YOU CAN ASK**, which is the part worth keeping: the server
 stays connected whatever the pages do — a page is a request, and loombot closes nothing when one ends — so a
 human who comes back finds the app they left, and `workers.<name>.state()` answers **`watching`** — true once a page has
-spoken to this app, and null when nothing has. **THE `false` HALF IS GONE** (card t20261024-022904-fb60): it
+spoken to this app, and null when nothing has. **THE `false` HALF IS GONE**: it
 came from loombot closing the page's socket when the last browser left, there are no browser sockets, so there
 is no last one and nothing to see. A field that stays true for ever after the first page is still worth
 asking — true means a person HAS been here — and it must not be read as "somebody is looking now". That is a
@@ -30,8 +30,8 @@ rather than restarts within the same run.
 
 **IF YOU REMEMBER ANYTHING PER PAGE, THERE IS NO CALL INTO YOUR APP AND NO PARAMETER LEFT TO TAKE ONE.**
 `notifyWhenIdle` was that parameter, and it is DELETED (2026-10-20, with the `show` refusal it backed up):
-nothing reads its answer, and `channel.ts` declares no such field. **AND ITS TRIGGER IS GONE TOO** (card
-t20261024-022904-fb60): it fired when loombot closed the player socket because the last browser left, pages
+nothing reads its answer, and `channel.ts` declares no such field. **AND ITS TRIGGER IS GONE TOO**:
+it fired when loombot closed the player socket because the last browser left, pages
 have no socket, and loombot counts no browsers — so the departure it existed for cannot be observed at all.
 A per-page fact therefore has to be re-stated by the page that owns it, on its next request, and nothing in
 loombot can tell you that a person has gone. The file viewer needed it for one thing — a remembered "the page is dirty" left behind by a

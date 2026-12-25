@@ -11,7 +11,7 @@ import { escapeHtml } from "./render.ts";
 
 /**
  * A REFUSAL IS A MESSAGE, NOT AN EXCEPTION TYPE: both readers read text — and there ARE two readers,
- * which is why a refusal is written in two VOICES (t20261009-201706-c56d).
+ * which is why a refusal is written in two VOICES.
  *
  *   the AGENT reads the tool result. It can run `ls`, call show again, copy a file, restart the app.
  *   the HUMAN reads the page's status line, verbatim. It can click, type and close — nothing else.
@@ -50,9 +50,9 @@ export function toBase64(bytes: Uint8Array): string {
 }
 
 /**
- * A FILE THIS VIEWER CANNOT PUT ON THE PAGE — the one reason `show` still answers a FRAME (card
- * t20261028-002834-882a). It is NOT a `Refused`: a refusal leaves the page showing whatever it showed
- * before, and the whole point of the card is that a person who asked for a file gets a file — the bytes,
+ * A FILE THIS VIEWER CANNOT PUT ON THE PAGE — the one reason `show` still answers a FRAME.
+ * It is NOT a `Refused`: a refusal leaves the page showing whatever it showed
+ * before, and the whole point is that a person who asked for a file gets a file — the bytes,
  * by download — rather than a sentence about one. So the thrower says what it cannot render and the
  * caller turns that into the download frame; nothing above it may turn it back into a refusal.
  *
@@ -70,7 +70,7 @@ export class Undisplayable extends Error {
  * socket, not in the registration, so it does not compete with the bundle for loombot's 16 MiB — the cap is
  * about editing: CodeMirror is comfortable well past this, a human editing a 2 MB file by hand is rare, and
  * a log or a minified bundle that size is not something to edit here. Past it the file is NOT rendered at
- * all: `Undisplayable`, which the page answers with the DOWNLOAD frame (card t20261028-002834-882a).
+ * all: `Undisplayable`, which the page answers with the DOWNLOAD frame.
  * Showing the start of it was a third thing to explain — rendered, downloadable, and "rendered but not
  * really" — for a file nobody edits.
  */
@@ -156,7 +156,7 @@ export async function resolveInWorkspace(
     );
   }
   const info = await Deno.stat(abs);
-  // A DIRECTORY IS SHOWABLE NOW (card t20261026-023551-35ae): resolveInWorkspace answers WHERE, and the
+  // A DIRECTORY IS SHOWABLE NOW: resolveInWorkspace answers WHERE, and the
   // caller decides file or folder by kind — `showTool`, `openLink`. What still refuses here is anything
   // that is neither, which nothing on the page can draw.
   if (!info.isFile && !info.isDirectory) {
@@ -356,7 +356,7 @@ interface Inlined {
 /**
  * FILL IN THE PICTURES OF A RENDERED MARKDOWN DOCUMENT: every `<img data-src="…">` render.ts drew becomes
  * an `<img src="data:…">`, read out of the WORKSPACE through `resolveInWorkspace` — the same realpath gate
- * a markdown LINK goes through (t20261009-201706-c56d).
+ * a markdown LINK goes through.
  *
  * WHY IT HAS TO BE THE SERVER. The page is served by loombot, so a relative `src` is a request to LOOMBOT for
  * /a/<ws>/app/<name>/pic.png, and loombot has never heard of the picture: it is a file in the WORKSPACE —
@@ -443,7 +443,7 @@ async function picture(
 
 // ── the listing ──────────────────────────────────────────────────────────────────────────────────────
 //
-// THE FOLDER IS A SHOWABLE OBJECT (card t20261026-023551-35ae): `show` takes a file OR a folder, and a
+// THE FOLDER IS A SHOWABLE OBJECT: `show` takes a file OR a folder, and a
 // folder is answered with a LISTING — one directory, read, sorted and capped. There is no depth bound and
 // no tree: a listing is ONE level, the page's own click is what opens the next one, and the workspace root
 // is the wall nothing walks past.

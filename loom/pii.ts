@@ -1,4 +1,4 @@
-// WHAT LEAVES THE MACHINE MASKED — one list, one hook, one placeholder (card t20261124-051901-6a51).
+// WHAT LEAVES THE MACHINE MASKED — one list, one hook, one placeholder.
 //
 // `~/.loom/pii.json` (0600) is a list of `{name, literal, agent?}`: a government id, a card or bank
 // number, a passport number — a value the model never needs in order to do the work. `literal` is what

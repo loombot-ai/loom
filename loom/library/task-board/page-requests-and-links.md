@@ -2,7 +2,7 @@
 
 Part of the `task-board` entry: [README.md](README.md) says what to do and which file holds what. Moved here verbatim from it.
 
-**THREE REQUESTS, BECAUSE THE LIST MUST NOT CARRY THE CORPUS** (card t20261024-052218-0bb3). Measured on
+**THREE REQUESTS, BECAUSE THE LIST MUST NOT CARRY THE CORPUS**. Measured on
 Xiaohu's own board on 2026-10-24 — 164 cards, 1.5 MB of text, of which the FRONT MATTER is 4.6% — every
 re-read sent every card's body, and a click did not ask for a row: `showing` folded the state and the page
 drew the detail out of the frame it already had. So a re-read cost 1,977,123 bytes on a 259-card board and
@@ -32,7 +32,7 @@ loombot's tab strip does not reload a frame it already has, so the panel offers 
 draws every link value as TEXT a reader can copy, and the ONE value it makes clickable is a value that
 names a task on the board: that opens the task's detail in the page, through the same path
 `action: "select"` takes, and touches no location. Nothing on the page follows a URL: the panel's **↗**
-item, which loaded the app in its own browser tab, was deleted on 2026-10-24 (card t20261024-open-in-tab)
+item, which loaded the app in its own browser tab, was deleted on 2026-10-24
 and nothing replaced it, so the value stays text, to read and to copy.
 
 **To put the person in front of one task**, point the page at it:

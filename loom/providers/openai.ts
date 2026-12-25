@@ -389,7 +389,7 @@ export class TruncatedToolCallError extends Error {
  * string from streamed fragments that the MODEL wrote, so a long call that reaches the output limit — or a
  * stream that dies mid-argument — arrives as JSON that stops mid-token, and the throw left the adapter,
  * where `retry.ts` treats a provider error as FATAL by design. Measured 2026-10-11: `Unterminated string in
- * JSON at position 3147`, and a worker parked on it (card t20261011-025145-e0e0).
+ * JSON at position 3147`, and a worker parked on it.
  *
  * `{}` is deliberately NOT the fallback, though it is right where the other two adapters use it:
  * `anthropic.ts` `toAnthropic` and `bedrock.ts` `toConverse` are the REPLAY fold, where a request is being

@@ -74,12 +74,11 @@ const externalUrl = (url: string): boolean =>
 
 /**
  * WHAT HOVERS OVER A MARKDOWN LINK: ONE SHORT SENTENCE, and there are two of them because there are two
- * kinds of link (t20261009-184950-2ba3, revised 2026-11-02). A workspace path is opened ON THIS PAGE and a
+ * kinds of link (revised 2026-11-02). A workspace path is opened ON THIS PAGE and a
  * url is opened in a TAB of the real browser, so the title says which.
  *
  * A `#fragment` says something else again, because it is the one url that opens nothing: the headings of
- * the file on show carry the ids this file minted, so that click is a jump IN the document
- * (t20261009-201706-c56d).
+ * the file on show carry the ids this file minted, so that click is a jump IN the document.
  */
 function linkTitle(url: string): string {
   if (!url) return "not a url this viewer may open";
@@ -99,7 +98,7 @@ function inlineHtml(nodes: Inline[]): string {
     else if (n.type === "math") out += "<code>" + escapeHtml(n.raw) + "</code>";
     else if (n.type === "code") out += "<code>" + escapeHtml(n.text) + "</code>";
     else if (n.type === "image") {
-      // A RELATIVE PICTURE CARRIES NO `src` (t20261009-201706-c56d). The page is served by loombot, so a
+      // A RELATIVE PICTURE CARRIES NO `src`. The page is served by loombot, so a
       // relative src is a request to LOOMBOT — /a/<ws>/app/<name>/shot.png — and loombot has never heard of
       // the picture: it is a file in the WORKSPACE, which is not an app asset and not a route. So the url
       // travels in `data-src` and the SERVER fills it in from the workspace before the page is handed the
@@ -111,7 +110,7 @@ function inlineHtml(nodes: Inline[]): string {
         (workspacePath(url) ? 'data-src="' + url + '"' : 'src="' + url + '"') + " />";
     } else if (n.type === "link") {
       // A LINK IS ONE OF TWO THINGS, and which one is decided HERE, because this is where a url's kind is
-      // already known (`externalUrl` above, `safeUrl` before it). t20261009-184950-2ba3.
+      // already known (`externalUrl` above, `safeUrl` before it).
       //
       //   A WORKSPACE PATH  an `a` with NO `href`, the url in `data-href`. This html is put into a page
       //                     running inside loombot's app panel -- an iframe with `sandbox="allow-scripts
@@ -156,7 +155,7 @@ interface Doc {
 
 /**
  * THE ID A HEADING CARRIES, so a `[toc](#why)` is a jump in the document and not a refusal
- * (t20261009-201706-c56d, where the missing ids were a small step BACKWARDS from a browser).
+ * (where the missing ids were a small step BACKWARDS from a browser).
  *
  * GitHub's rule, near enough to be unsurprising: the heading's own text, lowercased, every character
  * that is not a letter, a digit, a space, `-` or `_` dropped, runs of space become one `-`, and a text
@@ -224,8 +223,8 @@ function blockHtml(b: Block, doc: Doc): string {
         const a = b.align[k] ? ' style="text-align:' + b.align[k] + '"' : "";
         return "<" + tag + a + ">" + inlineHtml(c) + "</" + tag + ">";
       };
-      // **IN A SCROLL CONTAINER OF ITS OWN, WITH THE PANEL'S OWN TWO NAMES** (card
-      // t20261108-043648-5961). A table is drawn at its natural width, so a five-column one on a phone is
+      // **IN A SCROLL CONTAINER OF ITS OWN, WITH THE PANEL'S OWN TWO NAMES**.
+      // A table is drawn at its natural width, so a five-column one on a phone is
       // wider than the panel it is read in: without a wrapper the cells run past the edge and nothing
       // scrolls, so the right-hand column is simply lost (measured, 390x844: a 620px table in a 366px
       // #view, every right-hand cell off screen).

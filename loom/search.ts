@@ -2,8 +2,7 @@
 // with no shell and so no quoting. Design and measurement: tracking:search-verb,
 // tracking:search-verb-measurement (240 trials: Haiku pass 36/60 -> 48/60, code-task tokens halved).
 //
-// THE CONTRACT (Xiaohu, 2026-10-20, card t20261020-041001-f536; it REPLACES the two-array one of
-// 2026-10-19, card t20261019-055831-dbf5): ONE array, ONE shape, and `lib` saying which kind of
+// THE CONTRACT (Xiaohu, 2026-10-20): ONE array, ONE shape, and `lib` saying which kind of
 // file it is — `files: [{ path, score?, hits: [{ line, text }], lib }]`:
 //
 //   score   present when the ENTRY ranking scored this file (the field was already optional on entry files);
@@ -19,8 +18,8 @@
 //
 // ONE ORDER, and it is the only thing a caller has to know: a file the ranking SCORED comes first, by score
 // then path; every other file follows in path order. TWO ARRAYS (`files` for code, `entries` for the library)
-// answered two questions and nothing in the object said which — the failure card t20261019-074316-e80c
-// recorded. A file's `text` is the line AS `read` renders it (indentation kept; only a line past LINE_CAP is
+// answered two questions and nothing in the object said which. A file's `text` is the line AS `read` renders it
+// (indentation kept; only a line past LINE_CAP is
 // cut, and the cut is marked), and `context: n` brings the neighbouring lines back as further hits in the
 // same list, so a hit block is exactly what `read` prints for those lines.
 //
@@ -58,7 +57,7 @@
 // 1), and a file list is read in path order.
 //
 // WHAT AN ENTRY IS RANKED ON, in one line, heaviest first: `name` > `keywords` > `description` (a heading
-// with it) > body. `keywords:` is the field the owner asked for (card t20261107-041750-8f8c) and what it buys
+// with it) > body. `keywords:` is the field the owner asked for and what it buys
 // is RANK: recall is already complete — file TEXT is matched literally — so the field is how an entry whose
 // subject the reader names with another word comes first (presence / heartbeat / liveness / 心跳 are one
 // subject, and the entry says only the first). A keyword may therefore REPEAT THE BODY'S PROSE, and that is
@@ -174,7 +173,7 @@ const STOP = new Set(
 // makes them. `[^a-z0-9]+` agrees for ASCII and DROPS every other character: `心跳` tokenized to `[]`, so
 // `search(["心跳"])` still found the lines (the line matcher compares substrings) and scored every file 0 —
 // `rankEntries` keeps only `score > 0` — and the files came back UNRANKED in path order while `search("心跳")`
-// ranked the same files 5, 1, 1 (card t20261107-054120-c3f1, measured both ways). NO character splitting and
+// ranked the same files 5, 1, 1 (measured both ways). NO character splitting and
 // no n-grams: a CJK word is ONE token, exactly as an English one is, and splitting it into characters would
 // rank a file that holds the characters anywhere above the entry that is ABOUT the word.
 //
@@ -461,8 +460,7 @@ interface Doc {
 }
 // Front matter is read by the ONE reader every caller shares (loom/front_matter.ts): it decides
 // whether this file IS an entry (a README.md with no block is an ordinary markdown file), and @std/yaml
-// is behind it. Two hand-rolled readers of the same bytes had drifted apart on quoting and escapes;
-// card t20261009-204752-d54d measured it.
+// is behind it. Two hand-rolled readers of the same bytes had drifted apart on quoting and escapes.
 /** An entry, if `p` is an entry file: named README.md/README.md AND opening with front matter. */
 function entryOf(p: string, text: string): Doc | undefined {
   if (!ENTRY_FILES.has(basename(p))) return undefined;
@@ -500,7 +498,7 @@ function occurrences(hay: string, needle: string): number {
 /**
  * WHAT A FIELD IS WORTH, heaviest first: `name` > `keywords` > `description` > body.
  *
- * THE ORDER IS THE WHOLE POINT OF `keywords` (card t20261107-041750-8f8c). `search` already matches file TEXT
+ * THE ORDER IS THE WHOLE POINT OF `keywords`. `search` already matches file TEXT
  * literally, so recall was never the gap; what a keyword buys is RANK, for the entry whose subject the reader
  * calls by another name — presence / heartbeat / liveness / 心跳 are one subject, and an entry about it says
  * only the first. A field's weight is also what a body mention cannot outshout: an entry that merely mentions
@@ -532,7 +530,7 @@ function fieldsOf(doc: Doc): { text: string; weight: number }[] {
  * tokenized by `tokens()` and scored by BM25 (k1 1.2, b 0.75) over a bag built the same way. Tokenizing a
  * literal too is how `search("no-such-word-xyzzy")` came back with 0 hit lines and 131 ranked entries whose
  * only connection to the query was the words 'such' and 'word': the two halves answered different questions
- * and nothing in the object said so (card t20261019-074316-e80c).
+ * and nothing in the object said so.
  */
 function rankEntries(docs: Doc[], q: string | string[] | RegExp): { doc: Doc; score: number }[] {
   if (q instanceof RegExp || typeof q === "string") {
@@ -863,7 +861,7 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
           // A LIBRARY ENTRY IS A FILE. It is ranked AND its matching lines are its own, in the SAME item: it
           // used to be diverted to the entry half before the line half ever saw it, which is why an entry's
           // hits came back empty — and why the two halves seemed to answer different questions
-          // (card t20261019-074316-e80c: that measurement was about the QUERY being read two ways, a literal
+          // (that measurement was about the QUERY being read two ways, a literal
           // against a tokenized array, and never about an entry's lines being withheld).
           const doc = entryOf(p, text);
           if (doc) docs.push(doc);

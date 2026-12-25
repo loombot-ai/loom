@@ -438,14 +438,14 @@ export function parseRelay(raw: unknown, path: string): RelayConfig {
 }
 
 /**
- * THE RELAY SECTION OF A WORKDIR: `<scope>/.loom/relay.json` (card t20261018-201256-0912).
+ * THE RELAY SECTION OF A WORKDIR: `<scope>/.loom/relay.json`.
  *
  * ONE WORKDIR, ONE KEY, AND ONE SERVER PER PORT. loombot's session side is already per workdir (`serve.ts`
  * builds the index from the scope); the identity used not to be, and `deviceIdOfKey` derives a server's id
  * from the KEY AND THE PORT - so two loombots under one HOME hold one key and two ids, and a relay's slots
  * are two. That is what ended the replacement two loombots in one workdir used to do to each other
  * (`socket closed: code=1000 reason='replaced by a newer connection'`, measured 2026-10-18; the identity
- * became `H(key, port)` on 2026-11-10, card t20261110-214539-c416).
+ * became `H(key, port)` on 2026-11-10).
  *
  * ABSENT IS A NORMAL STATE AND AN UNCONDITIONAL RULE: a workdir with no section dials nothing, and
  * `relayConfigOf` has this one source and no exceptions.
@@ -497,9 +497,9 @@ export function writeRelaySection(path: string, section: RelayConfig): void {
 }
 
 /**
- * THE UPLOAD CONSENT OF A WORKDIR: `<scope>/.loom/consent.json` (card `t20261018-222415-fb7e`).
+ * THE UPLOAD CONSENT OF A WORKDIR: `<scope>/.loom/consent.json`.
  *
- * PER WORKDIR AND NOT PER ACCOUNT, on purpose. The card's requirement is that a person can consent WITHOUT
+ * PER WORKDIR AND NOT PER ACCOUNT, on purpose. The requirement is that a person can consent WITHOUT
  * an account, and a device id needs none: what is missing at that point is consent, not identity. A workdir
  * is also this machine's unit all the way through - one workdir, one device; one workdir, one credential
  * (`relayPathOf` above) - so consent sits where the thing it governs sits.

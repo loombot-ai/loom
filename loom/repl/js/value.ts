@@ -39,7 +39,7 @@ export type CoercionKind = "undefined -> omitted" | "undefined -> null" | "Date 
  * drops non-index properties of an array, so `files.truncated = true` on a returned array reaches nobody
  * and says nothing — a silent loss in the one place this module exists to refuse them. A verb whose result
  * is an array AND has a flag to report puts the array in a field and the flag beside it (the shape `search`
- * arrived at on 2026-10-20, card t20261020-041001-f536).
+ * arrived at on 2026-10-20).
  *
  * **An Attachment ANYWHERE gets a meaning.** At the top level (alone, or an element of the list) its
  * `[attachment N]` label is followed directly by the file, so the file sits where the agent put it. Nested

@@ -29,7 +29,7 @@ Part of the `building-a-loom-app` entry: [README.md](README.md) says what to do 
 task between states, `["shown", "card"]` when it points a page at a task. `rev` is **ONE monotonic number for
 the whole app**, which answers only "is this newer than what I handled". Split your state where it has its own
 reason to change — the viewer's are `listing`, `file`, `cursor`, `shown` (`tree` became `listing` when the
-tree screen did, card t20261026-023551-35ae — a rename is FREE in the safe direction, because a name a page
+tree screen did — a rename is FREE in the safe direction, because a name a page
 does not know is a read); the board's are `list`, `card`, `shown`
 — and call `channel.named("list")` and `channel.touched()` where the change happens. A page reads only the
 names it is DRAWING, and skips a change that is not newer than the number its own answer carried. Both fields

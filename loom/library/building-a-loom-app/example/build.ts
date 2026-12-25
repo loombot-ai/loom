@@ -4,7 +4,7 @@
  *
  *     cd loom/library/building-a-loom-app/example && deno task build
  *
- * THE SHAPE (card t20261109-233649-9f35): `src/` is hand-written (index.html, app.js, tally.css); `assets/`
+ * THE SHAPE: `src/` is hand-written (index.html, app.js, tally.css); `assets/`
  * is only what this file writes and is what the MCP registers (`--dir assets`); `rules.ts` stays at the top,
  * because a `.ts` is never handed to a browser. A page's own rules are a source FILE, not a `<style>` block,
  * so they are minified like the rest and `deno task app-shape` can read them.

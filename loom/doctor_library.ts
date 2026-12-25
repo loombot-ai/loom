@@ -118,7 +118,7 @@ const MAX_AS_OF_AGE_DAYS = 365;
  * It used to be its own four lines here, and they were wrong in a way nothing could see: on
  * `description: ends with a quote: say "hi"` this reader ATE the trailing quote and truncated the
  * value, which then fed `summaryText` and the TF-IDF below while `search` kept the quote — measured
- * 2026-10-09, card t20261009-204752-d54d (library entry: hand-rolled-vs-the-real-thing).
+ * 2026-10-09 (library entry: hand-rolled-vs-the-real-thing).
  */
 export function parseFrontMatter(body: string): Record<string, string> {
   return frontMatter(body) ?? {};

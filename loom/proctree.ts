@@ -175,7 +175,7 @@ export class OwnedGroup {
 /**
  * WHAT ONE WALK COULD SEE — and the two answers that must never be the same value.
  *
- * THE DEFECT (card t20261109-232317-f26b, one layer down from the doctor's own that night): this module
+ * THE DEFECT (one layer down from the doctor's own that night): this module
  * answered `[]` for "the `ps` failed", and `[]` also means "this pid has no children". A teardown that
  * walks BEFORE it kills — `reapTree` and `killTree` in `tests/spawned.ts`, `tools/orphans.ts` — then killed
  * its ROOT ALONE, silently, and a test asserting "the grandchild is gone" passed on a half kill because

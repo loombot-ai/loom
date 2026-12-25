@@ -6,7 +6,7 @@
 // the unit is the ARCHIVE — plus, for an agent that has not compacted since its last upload, the live
 // transcript as one more, still-growing segment. `loom/layout.ts` is what says where both live.
 //
-// WHY THE ACCOUNT IS THE PRODUCT AND THE UPLOAD IS NOT. `t20261018-222415-fb7e` requirement 2 is that
+// WHY THE ACCOUNT IS THE PRODUCT AND THE UPLOAD IS NOT. The requirement is that
 // deleting a segment removes the stored OBJECT, verifiably, rather than setting a flag — so what has to
 // exist first is an account that says, for one session, which segments there are, where each one sits
 // BY BYTE OFFSET in the file it came from, and which ones are worth storing at all. Everything below is
@@ -159,8 +159,8 @@ async function collectAgent(run: string, agentRel: string, out: SegmentRef[]): P
 /**
  * The user's recorded choice about uploads, as the product stores it.
  *
- * ABSENT IS OFF, and that is the card's first requirement rather than a default: "nothing is uploaded
- * before the user turns it on" is a posture, not a setting (`t20261018-222415-fb7e`). A caller with no
+ * ABSENT IS OFF, and that is a requirement rather than a default: "nothing is uploaded
+ * before the user turns it on" is a posture, not a setting. A caller with no
  * record of consent passes `{}` or `{ upload: false }`, and this module has no way to spell "unknown"
  * that would let anything through.
  */

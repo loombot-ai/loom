@@ -142,7 +142,7 @@ export function parsePs(text: string): Proc[] {
  * Every process on the machine — or `undefined` when the machine could not be ASKED.
  *
  * THE TWO ANSWERS ARE NOT THE SAME FACT, and this is the difference between a sweep that deletes on
- * evidence and one that deletes on silence (card t20261109-193121-73a8; measured by fault injection, a
+ * evidence and one that deletes on silence (measured by fault injection, a
  * `ps` on PATH that exits 1). Every rule downstream reads an empty list as a FACT about the machine: an
  * `[]` for "no ps" makes the startup sweep find nothing to sweep and then PRUNE every spawn record whose
  * owner it could not find — a live run's bookkeeping.
@@ -743,8 +743,8 @@ export function render(
     for (const line of (rt.ok ? rt.note : rt.why).split("\n")) out.push("  " + line.trim());
   }
   if (opts.library !== undefined) out.push("LIBRARY   NOT WRITABLE — " + opts.library);
-  // THE SAME FACT `loom` REFUSES A RUN OVER, in the table rather than in a paragraph (card
-  // t20261108-160706-4711): the pii NAME is the whole of what a person needs, and the next step is that same
+  // THE SAME FACT `loom` REFUSES A RUN OVER, in the table rather than in a paragraph:
+  // the pii NAME is the whole of what a person needs, and the next step is that same
   // sentence's - so a doctor run on the broken machine answers the question without starting anything.
   if (opts.provider !== undefined) {
     out.push(
@@ -821,7 +821,7 @@ export async function sweepDeadRuns(
   opts?: { dir?: string; procs?: Proc[]; protect?: number[] },
 ): Promise<{ killed: number[]; lines: string[] }> {
   const observed = opts?.procs ?? await snapshotOrNull();
-  // A SWEEP THAT COULD NOT READ THE MACHINE SWEEPS NOTHING (card t20261109-193121-73a8). This function
+  // A SWEEP THAT COULD NOT READ THE MACHINE SWEEPS NOTHING. This function
   // DELETES, so the one answer it may not invent is "there is nothing here": with an empty process list
   // every rule below finds no finding — and the record-pruning loop at the end then treats EVERY record
   // as its owner being gone, which deletes a live run's pidfile. An empty `ps` is never true of a

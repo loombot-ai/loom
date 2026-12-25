@@ -2,8 +2,8 @@
 
 Part of the `building-a-loom-app` entry: [README.md](README.md) says what to do and which file holds what. Moved here verbatim from it.
 
-**THE VIEWER IS THE SECOND COPY OF THE RULE, and what differs is the SIZE** (card t20261025-061113-3784;
-`file-viewer/src/app.js`, the section "the last read, kept across a reload"). Its read is BYTES — a whole
+**THE VIEWER IS THE SECOND COPY OF THE RULE, and what differs is the SIZE** (`file-viewer/src/app.js`, the section
+"the last read, kept across a reload"). Its read is BYTES — a whole
 file, and for markdown its rendering besides — so the same shape carries a CEILING the board never needed,
 and the ceiling is MEASURED, not guessed: `localStorage` is about 5 MB of characters for the whole origin
 (`unsent-bytes-do-not-fit-in-sessionstorage`), and the records themselves were measured with the app's real
@@ -34,8 +34,8 @@ failed. Three more things differ, and none of them is the rule:
                 temporal dead zone, which is the same throw the rule about `fresh` being last warns about,
                 in page-contract-8.md.
     view        WHICH VIEW is up is the kept frame's own `kind` — a listing repaints as a listing, a file
-                as a file, and the record holds no separate screen field to disagree with it (card
-                t20261026-023551-35ae) — and the scroll is
+                as a file, and the record holds no separate screen field to disagree with it
+                — and the scroll is
                 AIMED at after every draw of the same file — the board aims after each answer; the viewer
                 aims after each draw, because a re-read of the file the reader is reading is the common
                 case, and the editor fills async. A scroll write is DEBOUNCED TRAILING (one stringify of

@@ -2,7 +2,7 @@
 
 Part of the `file-viewer` entry: [README.md](README.md) says what to do and which file holds what. Moved here verbatim from it.
 
-## The two view kinds: a file, or a folder (card t20261026-023551-35ae)
+## The two view kinds: a file, or a folder
 
 `show` takes a FILE **or a FOLDER**, and the page draws ONE of two views at a time — decided by the
 frame's own `kind`, with no screen stack and no tree screen (the tree, the `expand`/`children` protocol
@@ -16,7 +16,7 @@ and the screen machinery went with this card, and the redesign DELETED more than
                              cap and the count left out — a huge directory degrades, it does not refuse
     click a row              a file shows it; a folder opens its own listing — all ONE event
                              (`open_path`), routed by the server's lookup
-    the crumb is the way up  NO `..` ROW (card t20261108-084109): the chain above a listing is the one
+    the crumb is the way up  NO `..` ROW: the chain above a listing is the one
                              control for going up, and every segment but the one you are in is a click
     a listing says its path ONCE  the TITLE names the folder, the crumb says where it sits, and there is
                              nothing under the divider restating either (`#listdir` is GONE — Xiaohu

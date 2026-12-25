@@ -100,8 +100,8 @@ broken board. The loom repo keeps its own records in `board/` for that reason. P
 once you have chosen, so nobody has to remember the default.
 
 And every `.md` under a state folder is a record: a stray README beside them is REPORTED at read time as
-a file with no front matter block, one entry in `broken`, and the rest of the board reads normally (it
-used to stop the whole board — card t20260710-000000-0720). Write the explanation somewhere else anyway:
+a file with no front matter block, one entry in `broken`, and the rest of the board reads normally. Write the
+explanation somewhere else anyway:
 a board whose answer opens with a broken file is a board nobody trusts.
 
 ## This tree is read-only

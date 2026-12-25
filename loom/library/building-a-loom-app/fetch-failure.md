@@ -42,7 +42,7 @@ a test per status**, asserting the sentence a person reads AND whether a retry i
 
 ### The old contract is GONE, and both apps have moved
 
-**Nothing opens a socket any more.** `task-board` moved first (card `t20261024-022904-fb60`, commit
+**Nothing opens a socket any more.** `task-board` moved first (commit
 `c9f4e20`), `file-viewer` followed in the same card, and with the viewer's page the last of it went: the
 page token, the redial, the frame decoder and the page's half of the socket route are DELETED from
 `loombot` rather than left serving nobody. `loom/library/file-viewer/src/app.js` is the fullest example of

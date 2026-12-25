@@ -10,7 +10,7 @@ Part of the `building-a-loom-app` entry: [README.md](README.md) says what to do 
 Both halves of the loop work (Xiaohu: "do both restart and push new assets"). `publish` keeps the channel
 and the state and is what you want mid-conversation; restarting the server re-registers from scratch and
 costs both. Either way an open page is TOLD, and the telling is the PANEL's act: it reloads the frame when
-the version moves. **AND THE VERSION MOVES ONLY WHEN THE BYTES DO** (2026-10-25, card t20261025-051703-9964):
+the version moves. **AND THE VERSION MOVES ONLY WHEN THE BYTES DO**:
 a `publish` that changed no file, and a restart that re-registered the same files, move nothing and reload
 nothing — a version is the number of your app's assets, not of its registrations
 (`loombot/registered.ts` `register`). A page is never sent anything about a publish — there is nothing to push

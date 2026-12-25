@@ -35,7 +35,7 @@ import { parse } from "@std/yaml";
 // what it just learned belongs to one project or to all of them — and the entry's `description` is what
 // decides whether a later run reads it at all.
 //
-// **ONE ENTRY FILE, AND IT IS CALLED `README.md`** (owner, 2026-11-08; card `t20261108-193153-57a1`).
+// **ONE ENTRY FILE, AND IT IS CALLED `README.md`** (owner, 2026-11-08).
 // An entry is a folder holding a `README.md`: what it is and how to USE it, read by a person and by an
 // agent, because an agent using an entry is using it. The two names this replaced asserted a TYPE in a
 // file name — this one a procedure, that one a fact — and the boundary between those two is blurred in
@@ -223,7 +223,7 @@ function frontMatter(
  * suite (`tests/library_front_matter_guard_test.ts`) and a commit (`tools/entry_front_matter.ts`, which
  * `tools/hooks/pre-commit` runs BEFORE it applies fmt).
  *
- * MEASURED 2026-10-19, the whole trap as three readings of one file (card `t20261019-121452-8e5a`): a
+ * MEASURED 2026-10-19, the whole trap as three readings of one file: a
  * `description` holding a bare `: ` makes `deno fmt --check` red on the bytes as written; `deno fmt` then
  * INDENTS the key that follows under that description, and `--check` prints `Checked 1 file` from there; and
  * the reader above, answering through `lineFields` because the block is STILL not YAML, skips the indented
@@ -497,7 +497,7 @@ export interface SubEntry {
  * prompt's `### The entries that ship with loom` section is built from, and the rows the public library
  * page renders under "In this entry" (`path · name · description · as_of`).
  *
- * IT WAS TWO FUNCTIONS, AND THAT WAS THE BUG (card `t20261108-222122-10d2`). `listEntries` answered "what
+ * IT WAS TWO FUNCTIONS, AND THAT WAS THE BUG. `listEntries` answered "what
  * is an entry in this folder" one FILE per line, for the prompt and for the tools; this one answered it one
  * FOLDER per line, for `read(<folder>)`. Two walks, two granularities, two truths: a folder holding both
  * `README.md` and `AGENT.md` was TWO lines in every prompt and ONE row in a folder read.
@@ -769,7 +769,7 @@ below come from here. Read-only.`,
   // ONE WALKER, AND IT IS `subEntries`: the rows below are that function's, rendered as bullets — a FOLDER
   // path, a name, a description. The listing used to be its own walk (`listEntries`, one line per entry
   // FILE), which is how one folder holding both entry files became two lines in every prompt while
-  // `read(<folder>)` showed it once (card `t20261108-222122-10d2`). The prompt calls the ROW function and
+  // `read(<folder>)` showed it once. The prompt calls the ROW function and
   // not `read`: `read(<folder>)` is a RENDERING (numbered lines, then a `Sub-entries (N):` block), the
   // root's own `README.md` is already pasted in whole above, and every digit of that numbering is a token a
   // system prompt should not pay for twice.

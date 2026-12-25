@@ -75,7 +75,7 @@ read:
 `readBoard({ dir })`, the shape `create`/`list`/`update` take, throws `INVALID` naming the string it
 wants. `String({dir})` is `"[object Object]"`, which is a directory NAME the filesystem answers
 NotFound about, so the bag used to come back as an empty board — measured 2026-10-09 on this repo's
-board: 142 records for `readBoard(dir)` and 0 for `readBoard({ dir })` (t20261009-203105-2327).
+board: 142 records for `readBoard(dir)` and 0 for `readBoard({ dir })`.
 `help(tools.board)` may not print this one at all (the module report is capped, and `readBoard` is the
 export that falls off the end), so ask for it: `help(tools.board.readBoard)` prints
 `board.readBoard(dir)`, which is the call.
@@ -85,6 +85,6 @@ where the bag goes — `list(dir)`, `create(dir)` — and a bag where the `id` g
 `update({id, title})`, `claim({dir}, {...})` — throw `INVALID` naming the shape they got and the call
 they take. They used to be ANSWERED instead: `list(dir)` ignored the path and read the default `./tasks`
 (a different board, with no error at all), `create(dir)` came back as `create does not take 0, 1, 2, ...`
-(the string's own indices), and the id mistakes as `NOT_FOUND: no task [object Object] in ./tasks`
-(t20261009-212755-a15a). `dir` must be a string in the bag too: `list({ dir: {} })` is refused rather
+(the string's own indices), and the id mistakes as `NOT_FOUND: no task [object Object] in ./tasks`.
+`dir` must be a string in the bag too: `list({ dir: {} })` is refused rather
 than read as a folder literally named `[object Object]`.

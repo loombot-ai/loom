@@ -9,7 +9,7 @@ and the two kinds are the whole of this section. It is ONE decision in ONE place
 halves of the page read it.
 
 - **a PATH IN THIS WORKSPACE** is `<a data-href="..." title="...">`, **no `href` at all**. That is the fix
-  of 2026-10-09 (card t20261009-184950-2ba3), and its reason is the frame this page is served into: loombot's
+  of 2026-10-09, and its reason is the frame this page is served into: loombot's
   panel is an iframe with `sandbox="allow-scripts allow-forms allow-same-origin"`, and a press on an href
   inside that frame navigates the FRAME ITSELF — MEASURED in headless Chrome against exactly that sandbox, a
   relative href and an absolute one alike — after which nothing in the panel brings the page back (the tab
@@ -42,8 +42,7 @@ The click itself, one message to the server (`open`, above) for a path:
   resolved — and answers `goto_anchor`, which makes the page scroll to that heading. In place: no frame
   moves, no location is written, and the second tab of the same file keeps its own place, because the
   answer goes to the page that asked. A fragment naming no id is refused, and says so. (Until
-  2026-10-09 this was the refusal: headings had no ids, so `[toc](#x)` reported "no anchors to jump to" —
-  card t20261009-201706-c56d.)
+  2026-10-09 this was the refusal: headings had no ids, so `[toc](#x)` reported "no anchors to jump to".)
 - **a URL or a `mailto:` reaching the SERVER is still refused** (`openLink`), in one sentence — but it is a
   GUARD now and not the way a person meets a url: the page never sends one. A url arriving here means a page
   older than the 2026-11-02 rule, and it is answered "is a URL, not a file in this workspace — the page opens

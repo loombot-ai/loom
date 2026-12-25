@@ -50,19 +50,18 @@
  *   NOT RENDERED  BINARY, or past the 2 MiB cap: NOT a refusal, and not a truncation either — `show`
  *               ALWAYS answers a frame, and a file this viewer cannot put on the page answers the
  *               DOWNLOAD frame (`downloadable: true`, the sentence, and a token the page asks for the
- *               BYTES with, in chunks, over this same channel — cards t20261028-002834-882a and
- *               t20261028-010039-c7a2). NOT UTF-8 is still shown, decoded lossily,
+ *               BYTES with, in chunks, over this same channel). NOT UTF-8 is still shown, decoded lossily,
  *               and NOT editable, saying why.
  *   CLOSE       a Close ENDS THE APP: the ask is real, the agent is told (`closed`), the tab leaves the
  *               strip, and the next `show` starts it again.
  *
- * ## The two view kinds, and the one thing a click may name (card t20261026-023551-35ae)
+ * ## The two view kinds, and the one thing a click may name
  *
  * `show` takes a FILE or a FOLDER. A folder publishes its LISTING — one directory, read, folders first and
  * sorted, capped at `LIST_ENTRIES` with the count of what was left out (`more`, and the sentence that
  * states the cap). A file's frame carries its CRUMB CHAIN (`crumbs`): from the root to the folder the file
- * sits in, folder names, root first, each segment one click from that folder's listing (card
- * t20261027-025619-fb7e — the file's own name is never a segment). There is no tree screen and no eager
+ * sits in, folder names, root first, each segment one click from that folder's listing
+ * (the file's own name is never a segment). There is no tree screen and no eager
  * walk — the folder is a showable object, and the page's own click is the only thing that opens the next
  * one. A LISTING's head names its folder root-relative, and the root names itself ("loom").
  *
@@ -288,7 +287,7 @@ interface Current {
   /** The agent's `readonly: true`, kept so a re-read of the file (`refresh`) reads it the same way. */
   readonly: boolean;
   /**
-   * THE BYTES OF A FILE THIS VIEWER CANNOT RENDER (card t20261028-002834-882a): the ONE thing on the
+   * THE BYTES OF A FILE THIS VIEWER CANNOT RENDER: the ONE thing on the
    * frame that the old gating branches were — a `downloadable: true` frame carries this and nothing to
    * draw, so the page ASKS FOR THE BYTES instead of pretending to render. Absent on every other kind.
    * A TOKEN and a size, never a URL and never a path (`download.ts`).
@@ -303,7 +302,7 @@ interface Current {
    */
   rendered: { html: string; ids: string[] } | null;
   /**
-   * A LISTING ONLY (card t20261026-023551-35ae): the folder IS a showable object, and these are the three
+   * A LISTING ONLY: the folder IS a showable object, and these are the three
    * facts its frame is made of — the entries as drawn (sorted, capped), how many the cap left out, and
    * the sentence a refused walk shows where the entries would be. Absent on every other kind.
    */
@@ -333,7 +332,7 @@ let current: Current = EMPTY;
 let urlAsset: Record<string, Asset> = {};
 /**
  * THE BYTES OF A FILE THIS VIEWER CANNOT RENDER — `download.ts` for the whole of it: the token, the chunks,
- * and the one-at-a-time rule. It listens on NOTHING (card t20261028-010039-c7a2): the page asks for the
+ * and the one-at-a-time rule. It listens on NOTHING: the page asks for the
  * bytes over this app's own channel, which is the one carriage a relayed page can reach, so there is no
  * port held open and nothing to stop in `shutdown`.
  */
@@ -347,7 +346,7 @@ const download = downloadRoute({ log: (line) => logLine(line) });
 const rendered = new Map<string, Rendered>();
 /**
  * EVERY PATH THIS APP HAS PUT IN FRONT OF THE PERSON — file or folder, one entry per path — and the only
- * map a BACK is checked against (card t20261105-225359-8b14).
+ * map a BACK is checked against.
  *
  * `rendered` above answers "what may a CLICK name", and it is rebuilt with every view: a row, a crumb and a
  * ".." row are things the person is LOOKING AT. Back asks a different question — it names a view this page
@@ -374,7 +373,7 @@ const drawn = new Map<string, Rendered>();
 function renderRendered(): void {
   rendered.clear();
   if (current.kind === "listing") {
-    // THE WAY UP IS THE CRUMB (card t20261108-084109): the ancestors below are the clicks out of a listing,
+    // THE WAY UP IS THE CRUMB: the ancestors below are the clicks out of a listing,
     // and there is no ".." row to mark — a folder with no inside-work is a listing whose chain is all there is.
     for (const e of current.entries ?? []) rendered.set(e.path, { dir: e.dir });
     // AND THE CRUMB'S ANCESTORS, which a listing draws now: every one of them but the last is a click to
@@ -445,10 +444,10 @@ const shownPath = (abs: string): string => (abs === ROOT ? baseName(ROOT) : rel(
 
 /**
  * THE CRUMB CHAIN: from the app's `--root` down, ROOT FIRST and named by its basename, one segment per
- * folder (card t20261027-025619-fb7e). For a FILE it stops at the folder the file sits in — the FILE is
+ * folder. For a FILE it stops at the folder the file sits in — the FILE is
  * never a segment: the header's title is the file, and a crumb carrying its name was the doubled title
  * Xiaohu photographed. For a LISTING (`self`) it ends at the folder itself, because that is what is on
- * show (card t20261028-002834-882a). A file AT the root gets the one-segment chain ("loom").
+ * show. A file AT the root gets the one-segment chain ("loom").
  *
  * WHAT IS INERT IS NOT DECIDED HERE. The frame carries the chain; the PAGE draws every segment and makes
  * inert the one whose path is the thing on show — so "where you already are" is one rule for both views
@@ -515,7 +514,7 @@ async function urlCurrent(
 ): Promise<{ cur: Current; asset: Record<string, Asset> }> {
   const size = (await Deno.stat(abs)).size;
   const path = rel(abs);
-  // **A PICTURE OR A PDF PAST THIS APP'S BUDGET IS NOT A REFUSAL ANY MORE** (card t20261028-002834-882a).
+  // **A PICTURE OR A PDF PAST THIS APP'S BUDGET IS NOT A REFUSAL ANY MORE**.
   // Its bytes cannot be cut short and a registration cannot carry them, so the page is offered the
   // download — which is the one true answer for both kinds this branch used to turn away.
   if (size > BUDGET) {
@@ -594,7 +593,7 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
     // The html was rendered when the file was READ, not here: a frame is drawn many times (a page
     // arriving, a reload, a retitle) and rendering is not what a frame does.
     ...(rendered ? { html: rendered.html } : {}),
-    // **A FILE THAT CANNOT BE RENDERED IS A FRAME LIKE ANY OTHER** (card t20261028-002834-882a): the
+    // **A FILE THAT CANNOT BE RENDERED IS A FRAME LIKE ANY OTHER**: the
     // sentence, and the TOKEN the same read can be asked for the bytes of (`download.ts`). This is the
     // whole of what the page needs to offer a Download instead of a refusal.
     // **EVERY FILE OFFERS THE DOWNLOAD** (2026-10-27): a rendered PDF or markdown is still worth saving,
@@ -617,7 +616,7 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
         ),
       }
       : {}),
-    // THE CRUMB TRAVELS WITH WHAT IS ON SHOW (cards t20261027-025619-fb7e and t20261028-002834-882a):
+    // THE CRUMB TRAVELS WITH WHAT IS ON SHOW:
     // the chain from the root to the folder the file sits in, folder NAMES, root first — never the file's
     // own name. The page works out no path of its own: these are the whole of what its crumb may send.
     ...(cur.abs ? { crumbs: crumbChain(cur.abs) } : {}),
@@ -645,7 +644,7 @@ function textFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
 /**
  * THE FRAME A FOLDER ON SHOW DRAWS FROM. Same shape as a file's `show` frame — kind, path, display,
  * version — with the entries where the text would be, FOLDERS FIRST and sorted (`listDir` did both). NO ".."
- * ROW (card t20261108-084109): the crumb IS the way up, every ancestor segment above being a click to that
+ * ROW: the crumb IS the way up, every ancestor segment above being a click to that
  * folder, and a second control for one move is the duplication Xiaohu pointed at. The walk's own sentence
  * (`note`) and the cap's (`moreNote`) are the server's words, drawn verbatim.
  */
@@ -662,7 +661,7 @@ function listingFrame(cur: Current, extra: Record<string, unknown> = {}): Record
     entries,
     ...(more > 0 ? { more, moreNote: moreNote(more) } : {}),
     note: cur.note ?? "",
-    // **THE CRUMB IS ONE RULE, IN BOTH VIEWS** (card t20261028-002834-882a): a listing carries the chain
+    // **THE CRUMB IS ONE RULE, IN BOTH VIEWS**: a listing carries the chain
     // too, and it ends at ITSELF. The page draws every segment and makes inert the one that names where
     // the person already is — which is why nothing here says "last": the page compares, and one rule
     // decides both views.
@@ -707,7 +706,7 @@ async function showListing(abs: string, opts: { by: string }): Promise<string> {
 
 /**
  * HAS A PAGE EVER BEEN HERE, as the sentence at the end of a `show` says it — and it is ONE judgement, in
- * ONE place (t20261009-193432-d5f1).
+ * ONE place.
  *
  * It used to be `toBrowsers`'s return value, which answers a DIFFERENT question: was there a socket to
  * loombot to push on. The channel redials, so that false is a fact about the SOCKET and nothing about a
@@ -895,7 +894,7 @@ const ch = channel({
 const { reply, send, toolResult } = ch;
 
 /**
- * THE VIEWER'S PARTS, AND THE ONE PLACE THEY MOVE (card t20261024-061052-2740).
+ * THE VIEWER'S PARTS, AND THE ONE PLACE THEY MOVE.
  *
  *     listing  the folder view — a listing's entries, or the breadcrumb folder of a shown file — rebuilt
  *              by `listNow`/`renderRendered`
@@ -955,7 +954,7 @@ let regTail: Promise<unknown> = Promise.resolve();
 /**
  * THE TITLE THE BRIDGE HAS BEEN TOLD — or is being told RIGHT NOW, while a registration is in flight.
  *
- * ASSIGNED BEFORE `ch.register` IS AWAITED, NEVER AFTER IT (t20261019-000143-f36c). Assigning it after
+ * ASSIGNED BEFORE `ch.register` IS AWAITED, NEVER AFTER IT. Assigning it after
  * the answer arrived made `retitle`'s guard compare a change against a title that no longer held, so a
  * change arriving inside that round-trip was DROPPED — no registration, no frame, no error, no log — and
  * the label stayed wrong until some later change happened to register again. That is why `tests/poll.ts`'s
@@ -982,7 +981,7 @@ function register(reveal: boolean, bytes = false): Promise<void> {
     if (!reveal && !bytes && title === sentTitle) return;
     sentTitle = title;
     try {
-      // DURABLE (card t20261025-061114-f6b7): the viewer is a fixture, not a session toy — a page's
+      // DURABLE: the viewer is a fixture, not a session toy — a page's
       // Close detaches that page, the server stays registered, and the next `show` needs no restart.
       await ch.register({ reveal, title, durable: true });
     } catch (e) {
@@ -1029,7 +1028,7 @@ async function onFrame(text: string): Promise<void> {
   }
   if (name === "open_path") {
     // A CLICK IN THE PAGE — a row of the listing, its ".." row, or the folder above the file on show —
-    // and it is `show` DRIVEN BY THE PAGE (t20261020-181818-5573, generalised by t20261026-023551-35ae):
+    // and it is `show` DRIVEN BY THE PAGE:
     // ONE event for all three, the same `showAbs`/`showListing` an agent's `show` and a markdown link
     // go through, so the frame, the re-registration and the watcher are ONE code path and cannot drift
     // apart.
@@ -1044,8 +1043,8 @@ async function onFrame(text: string): Promise<void> {
     // at, and a path outside the workspace cannot be in the map at all: the root is the security
     // boundary twice over.
     const path = String(data.path ?? "");
-    // **A BACK IS CHECKED AGAINST WHAT THIS APP HAS DRAWN, A CLICK AGAINST WHAT IS ON SCREEN** (card
-    // t20261105-225359-8b14, and `drawn` above says why): the page's own history names a view it was at,
+    // **A BACK IS CHECKED AGAINST WHAT THIS APP HAS DRAWN, A CLICK AGAINST WHAT IS ON SCREEN**
+    // (and `drawn` above says why): the page's own history names a view it was at,
     // and that view is a FILE as readily as a folder. Both maps hold only paths the SERVER produced, so the
     // rule that no string from a page is ever resolved into a path is the same either way — what changes is
     // which of the app's own answers the question.
@@ -1062,7 +1061,7 @@ async function onFrame(text: string): Promise<void> {
       logLine("open refused:", why(e));
       // `from` IS THE PAGE'S KEY to the one refusal that is staleness evidence: an open_path the server
       // never rendered means the page holds a view this life did not draw — the restart's — and the page
-      // reads once on it (card t20261026-024522-fd4a: a refusal is a refresh trigger, not silence). A
+      // reads once on it (a refusal is a refresh trigger, not silence). A
       // link's refusal is nobody's staleness, and carries no key.
       ch.toBrowsers("error", { id, reason: refusalText(e, "human"), from: "open_path" });
     }
@@ -1070,7 +1069,7 @@ async function onFrame(text: string): Promise<void> {
   }
 
   if (name === "open") {
-    // A CLICK ON A MARKDOWN LINK (t20261009-184950-2ba3), which is the ONE navigation this app has and is
+    // A CLICK ON A MARKDOWN LINK, which is the ONE navigation this app has and is
     // not a location: the page stays where it is and a `show` frame arrives instead. Nobody is told — a
     // human reading a file is not a decision, and a click that cost a turn would be one.
     try {
@@ -1084,7 +1083,7 @@ async function onFrame(text: string): Promise<void> {
     return;
   }
   if (name === "close") {
-    // **THE HUMAN PRESSED CLOSE, AND CLOSE ENDS THE VIEWER** (card t20261027-025619-fb7e; "apps die with
+    // **THE HUMAN PRESSED CLOSE, AND CLOSE ENDS THE VIEWER** ("apps die with
     // loombot, and the agent starts what it needs next"). The ask is a REAL request: the viewer takes the
     // graceful path — the agent is told (`notifications/app/closed`, by "user"), the
     // page gets its farewell, the tab leaves the strip, exit 0 — which is the same path `stopWorker`
@@ -1095,8 +1094,8 @@ async function onFrame(text: string): Promise<void> {
     return;
   }
   if (name === "download") {
-    // **THE PAGE ASKS FOR THE BYTES, AND THIS IS THE ONLY WAY IT CAN GET THEM** (card
-    // t20261028-010039-c7a2). A frame cannot carry a file, and a URL on 127.0.0.1 is the BROWSER's machine
+    // **THE PAGE ASKS FOR THE BYTES, AND THIS IS THE ONLY WAY IT CAN GET THEM**.
+    // A frame cannot carry a file, and a URL on 127.0.0.1 is the BROWSER's machine
     // — on a phone reached through the relay that is the phone, which is why pressing Download there did
     // nothing at all. So the page asks HERE, one chunk at a time, and the answer rides back on the request
     // that asked it: the same carriage as every other event this app answers, nothing for loombot to learn,
@@ -1199,7 +1198,7 @@ async function showTool(args: Record<string, unknown>): Promise<string> {
     );
   }
   const { abs } = await resolveInWorkspace(String(args.path ?? ""), ROOT);
-  // A FOLDER IS A SHOWABLE OBJECT (card t20261026-023551-35ae): `show` of a directory publishes its
+  // A FOLDER IS A SHOWABLE OBJECT: `show` of a directory publishes its
   // LISTING — the same page, a frame of a different kind. `readonly` and `line` are file arguments and
   // are simply not used here; the tool's description says so.
   const info = await Deno.stat(abs);
@@ -1222,7 +1221,7 @@ async function showAbs(
   const path = rel(abs);
   // THE SHOW LANDS, always: what a page was typing is already on disk, so there is nothing to refuse for.
   // **THE KIND IS DECIDED IN ONE PLACE** (`readCurrent`), and a file this viewer cannot render comes back
-  // as the DOWNLOAD frame rather than as a throw (card t20261028-002834-882a): `show` always answers.
+  // as the DOWNLOAD frame rather than as a throw: `show` always answers.
   const next = await readCurrent(abs, { readonly, line });
   const was = current, wasAsset = urlAsset;
   // 1 AT SHOW — and a show of the file already on show goes ON counting, so a page's version never goes back.
@@ -1237,8 +1236,8 @@ async function showAbs(
     urlAsset = wasAsset;
     throw new Refused("could not show " + path + ": " + why(e) + " — nothing changed.");
   }
-  // **THE FILE ON SHOW CHANGED, AND THAT IS THE OTHER PLACE THE NUMBERS MOVE** (card
-  // t20261024-061052-2740) — after the registration landed, so a rollback above never bumps a number no
+  // **THE FILE ON SHOW CHANGED, AND THAT IS THE OTHER PLACE THE NUMBERS MOVE**
+  // — after the registration landed, so a rollback above never bumps a number no
   // page was told about, and before the push below, so the `show` it sends IS newer than what the pages
   // hold. The viewer is agent-driven and has no `state` variable to hang this on (`app_mcp.ts` has
   // exactly one, `apply`'s); what it has is TWO moments when a page would draw something different.
@@ -1275,7 +1274,7 @@ async function showAbs(
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.\-]*:/;
 
 /**
- * A CLICK ON A MARKDOWN LINK IN THE PAGE -- the ONE way a file opens without the agent (t20261009-184950-2ba3).
+ * A CLICK ON A MARKDOWN LINK IN THE PAGE -- the ONE way a file opens without the agent.
  *
  * The page sends the `href` it was DRAWN with and nothing else: not a path, and not a decision about what a
  * URL is. So the two rules live here, and neither of them creates a location:
@@ -1286,7 +1285,7 @@ const SCHEME = /^[A-Za-z][A-Za-z0-9+.\-]*:/;
  *   FRAGMENT   `#why` is the document addressing ITSELF, and it is the one click that opens NOTHING: the
  *              headings of a markdown file carry the ids `render.ts` minted, so the id is checked against
  *              the file on show here and the PAGE scrolls to it (`goto_anchor`) -- in place, with no
- *              navigation, no location and no second file (t20261009-201706-c56d).
+ *              navigation, no location and no second file.
  *   ELSE       a URL or a `mailto:`: REFUSED. The sentence says what IS so -- a URL is not a file in this
  *              workspace, this viewer opens files, and the URL can be copied from the file's own source --
  *              and promises no way out, because there is none to promise: `render.ts` draws no href at all,

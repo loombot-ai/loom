@@ -100,8 +100,8 @@ export function buildSystem(
   // guessed at, and a prompt that cannot run anything has no use for it.
   const shell = run && caps.shell ? ` \`sh\` runs \`/bin/sh\` (${caps.shell}).` : "";
   // THE PROMPT ENDS WITH THE WORKDIR CONTEXT since 2026-10-21. `CLOSING` — "When you are done, reply with
-  // the answer and no tool call." — was the last line, and it is gone (Xiaohu's call, card
-  // t20261021-002200-79a8): a reply with no tool call IS an assistant message, so the sentence spent the
+  // the answer and no tool call." — was the last line, and it is gone (Xiaohu's call):
+  // a reply with no tool call IS an assistant message, so the sentence spent the
   // most-read line of the prompt saying what the message shape already says. It was last because it was
   // the stop condition; with it gone nothing has to be last, and the context — which a reader consults
   // while working — is what the prompt ends on.

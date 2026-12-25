@@ -34,8 +34,8 @@ The fact now lives in the app's state and travels BOTH ways:
     a click on a row in the page            // the human's own choice: sends `showing`
     (await workers.board.state()).data      // ...and `showing` is what the app remembers
 
-*** THE AGENT'S DOOR IS THE APP'S OWN TOOLS, AND AN ILLEGAL CALL IS THE TOOL'S ERROR (1aeb; card
-t20261024-183002-8072, audit 097b). *** `rules.ts` declares `select({id})` and `refresh()` as the app's own
+*** THE AGENT'S DOOR IS THE APP'S OWN TOOLS, AND AN ILLEGAL CALL IS THE TOOL'S ERROR. *** `rules.ts` declares
+`select({id})` and `refresh()` as the app's own
 mcp tools (`AppTool[]`, the way example-ttt declares `move`), registered beside the three GENERIC tools every
 app_mcp surface carries — `send`, `state`, `publish`, which is the whole surface an app that declares NO
 tools is left with. A tool's run goes through the same `readBoard`/`remember` the page's own `showing` fold

@@ -278,12 +278,12 @@ export interface SessionNameOptions {
 /**
  * THE SESSION'S NAME OBJECT: the run-end seam's other upload, and the one a person's RENAME travels by.
  *
- * THE FIRST GAP IT CLOSED, MEASURED 2026-11-08 (card t20261109-012204-e702): the transcripts page reads a
+ * THE FIRST GAP IT CLOSED, MEASURED 2026-11-08: the transcripts page reads a
  * session's name from the session-level object `<owner>/[<machine>/]<session>/session.json` and NOTHING
  * uploaded it — the live store held 15 segment keys and zero session-level objects, so every real row said
  * `(unnamed)`.
  *
- * THE SECOND GAP, MEASURED 2026-11-09 (card t20261109-233339-9935): `session.json` is written LAZILY — only
+ * THE SECOND GAP, MEASURED 2026-11-09: `session.json` is written LAZILY — only
  * when a session is LISTED or renamed (`sessions.ts` `sessionName`'s materializing half) — so a session nobody
  * had listed had no file to send, and this seam's "no file, send nothing" left three real rows reading
  * `(unnamed)` (1 run each, 162 B / 92 B / 150.7 KB, 8 Nov 15:47-15:51) beside the owner's own named session.
@@ -395,8 +395,8 @@ async function captureName(o: SessionNameOptions): Promise<CaptureResult> {
  * conversation cannot be read.
  *
  * IT IS THE ONE RULE, NOT A COPY OF IT: `deriveName` over `firstRequest` are the exported functions
- * `sessions.ts` `nameFor` composes, so the rule's owner can change it without a second edit here (that is
- * card t20261109-232902-c4fa's, and this path takes whatever it decides). An empty answer is a FAILURE
+ * `sessions.ts` `nameFor` composes, so the rule's owner can change it without a second edit here (this path
+ * takes whatever it decides). An empty answer is a FAILURE
  * rather than a blank name, exactly as it is there — and the failure of a session with no words at all is not
  * an error to hide: it is `UNSPOKEN_LABEL`, so the row says what the session is.
  *

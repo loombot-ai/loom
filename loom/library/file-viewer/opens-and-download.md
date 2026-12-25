@@ -12,8 +12,8 @@ behind it, and the deleted gating is asserted as DELETED (a source scan in `test
 putting it back is red rather than merely unnecessary). **`kind` IS THE ONLY DISPATCH** — see the next
 paragraph — and `downloadable`/`download` are data on the frame.
 
-**THE PAGE'S DRAW IS A FOUR-WAY DISPATCH, AND ONE WRITER PER ELEMENT** (card t20261028-022447-aa96 —
-Xiaohu asked whether this page was too complex; it was, and the complexity was DUPLICATION).
+**THE PAGE'S DRAW IS A FOUR-WAY DISPATCH, AND ONE WRITER PER ELEMENT** (Xiaohu asked whether this page was too
+complex; it was, and the complexity was DUPLICATION).
 `draw(frame)` writes the frame's chrome — the crumb saying where it is, the header saying what it is, the
 menu's state — and then hands the frame to the ONE branch that owns the rest of the screen, by `kind`
 alone: `listing` / `code`+`markdown` / `pdf`+`image` / `download` (`src/app.js`, the `BRANCH` table). The
@@ -26,7 +26,7 @@ because a markdown's view mode is the server's rendering. `test/browser-test/fol
 gate: it reads the page's own probe, so a paint that builds an editor it cannot measure fails there
 instead of on a phone.
 
-**THE DOWNLOAD'S BYTES COME OVER THE APP'S OWN CHANNEL, IN CHUNKS** (card t20261028-010039-c7a2). `show`
+**THE DOWNLOAD'S BYTES COME OVER THE APP'S OWN CHANNEL, IN CHUNKS**. `show`
 mints a token for the path it already decided to show and puts it in the frame — `download {token, name,
 bytes, chunk}` — and the page asks its own `POST __event` with `{event: "download", data: {token, offset}}`,
 over and over, until the answer says `done`. It collects the base64 chunks into ONE Blob, makes a `blob:`
@@ -61,7 +61,7 @@ escapable, and Chrome said so on every app open), so an app frame saves a file w
 shape. The rig's cell saves NINE MEGABYTES through the real chunks and reads the file back off disk
 (`folder_check.ts` 7h, 7h2), and that cell is what found the defect below.
 
-**THE SAVE WAS CANCELLED BY THE PAGE'S OWN LINK HANDLER** (card t20261109-172208-f444, 2026-11-09: the ONE
+**THE SAVE WAS CANCELLED BY THE PAGE'S OWN LINK HANDLER** (2026-11-09: the ONE
 real defect among the seven red claims the rig had carried since 2026-10-28). `handToBrowser` saves a file
 by pressing an anchor it made — `href` the blob, `download` the file's own name — and `src/app.js`'s one
 document click listener cancels EVERY anchor's default action inside the panel's frame (the markdown-link

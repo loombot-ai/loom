@@ -388,7 +388,7 @@ Each command is its own subprocess, so \`cd\` and \`export\` last one call — c
     grep -rn "parse_dates" src/`,
   ),
   // NO `file_write`: writing a file is `repl_run`'s `literal` argument, and reading one is `read` (Xiaohu's
-  // call, card t20261019-151158-4da5). A third door would be a second way to do it, with its own schema to
+  // call). A third door would be a second way to do it, with its own schema to
   // keep true.
   repl_stop: z.object({ name: NAME_ARG }).describe(
     `Kill a repl, discarding its variables. The workdir is untouched, and it works on a wedged or busy one. A NAMED repl then holds nothing, so restarting it is \`repl_run\` with \`create: true\`; '${DEFAULT_REPL}' comes back on the next exec, since it is the repl you get by not asking for one.`,
@@ -481,7 +481,7 @@ interface AgentWorkerInit extends WorkerInit {
    * ten sub-agents routinely work in three different folders. Asked of those folders, consent reads OFF (there
    * is no `.loom/consent.json` in somebody else's checkout) and `captureSegment` answers `no-consent` SILENTLY,
    * so every sub-agent of a consented run stored nothing while the run's own sink was built from, and its
-   * credential read out of, the folder that DID consent. Measured 2026-11-08 (`t20261109-004755-88af`): a run
+   * credential read out of, the folder that DID consent. Measured 2026-11-08: a run
    * with twenty sub-agents answered ONE key in the store, a compaction archive, and not one of the twenty logs
    * held a `trace upload` line - the silent branch is what made it invisible for a day.
    *
@@ -1716,7 +1716,7 @@ export class AgentWorker extends Worker {
         if (this.#interrupted) throw new DOMException("interrupted by the user", "AbortError");
         await this.#adoptPending();
         await this.#refreshProvider();
-        // THE ONE PLACE A TRANSCRIPT LEAVES FOR A MODEL (card t20261124-051901-6a51).
+        // THE ONE PLACE A TRANSCRIPT LEAVES FOR A MODEL.
         //
         // Every provider takes THIS array — `generate(messages, tools, opts)` — and rebuilds its own wire
         // shape from it downstream (`toAnthropic`, `toMessages`, `toConverse`), which is what makes one
@@ -2636,7 +2636,7 @@ export class AgentWorker extends Worker {
   }
   /**
    * THE SESSION'S NAME, SENT BESIDE THE RUN'S TRACE — the object the transcripts page reads a row's first
-   * word from, and the only place a RENAMED session's words reach it (card t20261109-012204-e702).
+   * word from, and the only place a RENAMED session's words reach it.
    *
    * THE SAME SEAM AS THE SEGMENTS: `endOfRun` is `Worker.release()`'s hook, one call per worker at every
    * depth, so this hangs from the moment a run ends rather than from a new press. A person renames a session,
@@ -3075,8 +3075,8 @@ export class AgentWorker extends Worker {
       // live every turn) and `help(workers)` on demand — and the number that decides a spawn refusal is
       // `procs_free`, which already moves for every kind of worker there is.
       //
-      // WHAT THE PARKED COUNT CHANGED ON 2026-10-22, WITHOUT UNDOING ANY OF THAT (card
-      // t20261022-045021-eaaf): what is UNCONDITIONAL is still absent, and that is the whole of the
+      // WHAT THE PARKED COUNT CHANGED ON 2026-10-22, WITHOUT UNDOING ANY OF THAT:
+      // what is UNCONDITIONAL is still absent, and that is the whole of the
       // old decision. `procs_parked` arrives through `parkedMeta`, which returns an EMPTY OBJECT on a
       // healthy result — so the common path pays exactly what it paid before, and it is a test
       // (`tests/procs_parked_test.ts`) rather than this comment that keeps it that way. What the

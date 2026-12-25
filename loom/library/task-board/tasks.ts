@@ -18,7 +18,7 @@
 // A `release` VERB, ADDITIVE, because a claim that cannot be given up has no exit: `claim` refuses
 // a second claimer and `update` never took an owner, so an agent that failed to start, died or was
 // stopped left a card saying it was being worked on for ever — and the workaround (move it to
-// another state and back) reorders the notes (t20261022-050953-eb3b). release(id, { owner })
+// another state and back) reorders the notes. release(id, { owner })
 // renames the record back into open/, clears owner and worktree, and keeps the notes in order; only
 // the name the record HOLDS may do it. `claim`'s signature is unchanged, on purpose: three agents
 // were claiming live when this landed.
@@ -42,8 +42,8 @@
 // DIRECTORY rather than an options bag, so `readBoard({ dir })` — the shape create/update/list take —
 // was answered with an EMPTY BOARD for a board of 142 records: `String({ dir })` is "[object Object]",
 // which is a directory name the filesystem is happy to answer NotFound about, and an empty board is a
-// legitimate answer to this function, so nothing could tell the two apart
-// (t20261009-203105-2327). A shape that cannot be what the caller meant is refused at the edge, by
+// legitimate answer to this function, so nothing could tell the two apart.
+// A shape that cannot be what the caller meant is refused at the edge, by
 // name — as every field above already is.
 //
 // THE MIRROR OF THAT, AND THE WORSE HALF — it is not even empty: the six verbs take an OPTIONS BAG and
@@ -52,8 +52,7 @@
 // seam one shape over was merely loud — `create(dir)` came back as "create does not take 0, 1, 2, ...",
 // the string's own INDICES, and `update({ id, title })` as "no task [object Object] in ./tasks" — and
 // neither names the argument that was wrong. So a verb refuses an argument that is not a bag, and the
-// three that take an `id` refuse a non-string one, each naming the shape it got and the call it takes
-// (t20261009-212755-a15a).
+// three that take an `id` refuse a non-string one, each naming the shape it got and the call it takes.
 //
 // NO IMPORTS, on purpose: a bare specifier resolves against loom's own module rather than this
 // folder, so this file uses only absolute paths and the globals Deno provides.
@@ -187,7 +186,7 @@ function asList(value: any): string[] {
  * every reader do arithmetic to find out. Cards written before this keep their `Z` and still read correctly -
  * `src/app.js` prints an offset stamp as that offset and a `Z` stamp as `UTC`.
  *
- * THE ID IS NOT CHANGED WITH IT (`t20261024-031547-788f`, built from UTC parts at `newId`): an id is a name,
+ * THE ID IS NOT CHANGED WITH IT (built from UTC parts at `newId`): an id is a name,
  * and every reference to an existing card would break if the same card could be named differently after this.
  */
 /**
@@ -233,7 +232,7 @@ function randHex(n: number): string {
   return s.slice(0, n);
 }
 
-// t20261005-014121-b7c2 — sorts by creation time, and the O_EXCL create still has the last word.
+// An id sorts by creation time, and the O_EXCL create still has the last word.
 function newId(): string {
   const d = new Date();
   return "t" + String(d.getUTCFullYear()) + pad(d.getUTCMonth() + 1, 2) + pad(d.getUTCDate(), 2) +
@@ -440,7 +439,6 @@ function parseBullets(lines: string[]): string[] {
  * a BULLET, `- <at> (<who>): text`. The other is a PLAIN PARAGRAPH under `## Notes`, which is what a
  * hand-written or migrated record carries, and which a rewrite must not DROP: a reader
  * keyed on "- " reads nothing there, and the next update re-renders the whole record from what it read
- * (t20261005-074713-d235; the real one is board/done/t20261005-041822-f41e-state-claim.md).
  */
 type Note = { at: string; who: string; text: string; bullet?: boolean };
 
@@ -546,7 +544,7 @@ function fenceEnd(lines: string[]): number {
  *
  * THE REASON NAMES THE FIELD and nothing else: path + reason is what a caller prints, and someone's next move
  * is to open the file and fix that field. Returning it rather than throwing is what keeps ONE wrong file
- * from standing in front of every other card on the board (t20260710-000000-0720).
+ * from standing in front of every other card on the board.
  */
 function reading(text: string, path: string, state: string): { record?: any; reason?: string } {
   const lines = text.split(NL).map(stripCR);
@@ -601,7 +599,7 @@ function reading(text: string, path: string, state: string): { record?: any; rea
  * under a lock). A caller who asked for a card by id is owed the reason that card cannot be read, so the
  * lenient shape is turned back into CORRUPT here: the blast radius of one bad file is the CALL that named
  * it. readBoard and list are the other half of that decision — they REPORT instead, so one stray file
- * cannot stand in front of every other card on the board (t20260710-000000-0720).
+ * cannot stand in front of every other card on the board.
  */
 function parseRecord(text: string, path: string, state: string): any {
   const got = reading(text, path, state);
@@ -653,7 +651,7 @@ function parseRecord(text: string, path: string, state: string): any {
 // which is what makes the bytes match the gate that will check them. A tree with NO deno.json at all
 // gets `--no-config`: deno's DEFAULTS, which is what `deno fmt --check <record>` resolves for a FILE
 // there. Before that, with no `--config` at all, the CALLER's working directory decided instead, so a
-// board kept outside any repo came out in bytes the gate refuses (t20261009-201733-f0aa).
+// board kept outside any repo came out in bytes the gate refuses.
 const CONFIG_NAMES = ["deno.json", "deno.jsonc"];
 const NOTHING_WRITTEN = ": nothing was written.";
 
@@ -772,7 +770,7 @@ function said(e: unknown): string {
  *
  * A PARAGRAPH — a note the RECORD carried at column 0, with no `<at>` and no `<who>` — is written
  * back as a paragraph: column 0, no header, no continuation indent, a blank line still blank. That
- * is the shape parseNotes reads back (t20261005-074713-d235), and its lines are ESCAPED the way the
+ * is the shape parseNotes reads back, and its lines are ESCAPED the way the
  * prose in ## Why is, because a "## " at column 0 would otherwise read as the next section.
  */
 function noteLines(note: Note): string[] {
@@ -895,8 +893,8 @@ export interface Board {
  * directory that does not exist at all.
  *
  * AND IT REPORTS WHAT IT COULD NOT READ rather than throwing on it. One file with no front matter block
- * must not make every other card on the board unlistable and unclaimable (measured 2026-11-07,
- * t20260710-000000-0720). So the answer is a `Board`: `records`, every record that read, and `broken`, one entry per file
+ * must not make every other card on the board unlistable and unclaimable (measured 2026-11-07).
+ * So the answer is a `Board`: `records`, every record that read, and `broken`, one entry per file
  * that is not a record — {path, state, reason} — never a throw. A card that is merely INCOMPLETE (no
  * tags, no links, no source) is a record and stays in `records`: only a file with no front matter block
  * at all, or an unreadable `id`/`title`, is `broken`.
@@ -908,7 +906,7 @@ export interface Board {
  * naming the string it wants. That is not a courtesy. `String({ dir })` is `"[object Object]"`, which
  * is a perfectly good directory NAME: every state folder under it answers NotFound, so the bag would
  * be answered with an EMPTY BOARD — measured 2026-10-09 on this repo's board, `readBoard(dir)` returned
- * 142 records and `readBoard({ dir })` returned 0 (t20261009-203105-2327). "A board nobody wrote to is
+ * 142 records and `readBoard({ dir })` returned 0. "A board nobody wrote to is
  * empty" is a LEGITIMATE answer to this function, so nothing downstream could tell the two apart, and
  * the shape is therefore refused where it arrives — the same rule `listOf` and `onlyFields` apply to a
  * field.
@@ -960,7 +958,7 @@ export function readBoard(dir: string): Board {
  * mistake is INVISIBLE: `String({ dir })` is `"[object Object]"`, which names a directory the filesystem
  * is happy to be asked about — every state folder under it answers NotFound — and the caller is told the
  * board is empty. Measured 2026-10-09 on this repo's board: 142 records for `readBoard(dir)`, 0 for
- * `readBoard({ dir })` (t20261009-203105-2327). An empty board is a LEGITIMATE answer here, so no reader
+ * `readBoard({ dir })`. An empty board is a LEGITIMATE answer here, so no reader
  * downstream can tell the two apart, and the shape has to be refused where it arrives. The message names
  * the shape it got, the call it wants, and where the bag belongs instead — the voice `listOf` already uses
  * for a field ("is a paragraph or an array of paragraphs, not an object").
@@ -984,8 +982,8 @@ function boardDir(dir: any): string {
 // ---------------------------------------------------------------------------------------------------
 // THE SIX VERBS: create, list, show, claim, release, update. Anything else a caller wants is a
 // shell command over the same folder, which is what one file per task buys. `release` is the one
-// exception to "no sixth": a claim with no exit tells the board a lie it cannot correct itself
-// (t20261022-050953-eb3b), and it was added additively so the agents claiming live were not
+// exception to "no sixth": a claim with no exit tells the board a lie it cannot correct itself,
+// and it was added additively so the agents claiming live were not
 // disturbed.
 
 // ---------------------------------------------------------------------------------------------------
@@ -995,7 +993,7 @@ function boardDir(dir: any): string {
  * `show`/`claim`/`update` take it after the id; a caller who hands one of them a STRING, a number or
  * an array is refused where the argument arrives, by name, and nothing is read off its shape.
  *
- * A string is the mistake that was measured, twice and differently (t20261009-212755-a15a):
+ * A string is the mistake that was measured, twice and differently:
  * `Object.keys("board")` is the string's INDICES, so `create(dir)` was answered with "create does not
  * take 0, 1, 2, 3, ..." — loud, and about the caller's own argument rather than the bag they forgot;
  * and on `list`, where `dir` and `state` are BOTH strings, the bare string could not be read as either
@@ -1290,14 +1288,14 @@ export async function create(opts: any): Promise<any> {
  * IS THE FOLDER each record was read from, so nothing can sit in one state and say another, and a
  * board nobody wrote to is empty rather than an error.
  *
- * ONE UNREADABLE FILE DOES NOT FAIL THE BOARD (t20260710-000000-0720): the answer is a `Board` —
+ * ONE UNREADABLE FILE DOES NOT FAIL THE BOARD: the answer is a `Board` —
  * `{ broken, records }` — with `broken` FIRST, so what a person (or an agent) sees before the rows is
  * which cards could not be read and why, one entry each. A broken FILE is filtered with the same state
  * the rows are; the OWNER filter never drops one, because an unreadable file cannot say whose card it is,
  * and hiding it would hide the one thing that was asked about.
  * THE ARGUMENT IS THE BAG AND NOTHING ELSE, and a bare string is REFUSED rather than guessed at: `dir`
  * and `state` are both strings, so `list(dir)` would be answered about DEFAULT_DIR, a board the
- * caller never named (t20261009-212755-a15a). The call is `list({ dir })` or `list({ state })`.
+ * caller never named. The call is `list({ dir })` or `list({ state })`.
  */
 export async function list(opts?: any): Promise<Board> {
   const o = optsBag(
@@ -1457,7 +1455,7 @@ export async function update(id: string, patch?: any): Promise<any> {
  * A CLAIM THAT CANNOT BE RELEASED IS A LIE WITH NO EXIT. `claim` refuses a second claimer and
  * `update` never took an owner, so a card claimed by an agent that never started, died or was
  * stopped said it was being worked on for ever; the only way out was to move it to another state
- * and back, which reorders the notes (t20261022-050953-eb3b). Rather than widen `claim` — three
+ * and back, which reorders the notes. Rather than widen `claim` — three
  * agents were using it live — this is ADDITIVE, and `claim` keeps its signature.
  *
  * WHAT IT DOES, in one write under the same lock `claim` takes: the record is renamed into
@@ -1534,7 +1532,7 @@ export async function release(id: string, opts?: any): Promise<any> {
  * NO `positional` NAMES THE OPTIONS BAG. A positional name is an argument of its own — `["id"]` for
  * `show(id, opts)` — and the bag is the object the braces render, so its members are the fields and its
  * own name is a token no caller can pass. `["id", "opts"]` printed `board.show(id, opts?, { dir? })`,
- * which reads as an argument between the id and the object it names (t20261009-185511-aee4); `create`
+ * which reads as an argument between the id and the object it names; `create`
  * and `list` take nothing BUT the bag, so they declare no `positional` at all and print as one object.
  *
  * The derived specs agree: `docspec.ts` puts a bag parameter members in `properties` and never the bag

@@ -3,7 +3,7 @@
  *
  *     cd loom/library/task-board && deno task build      (or: deno run -A --config ../../../deno.json build.ts)
  *
- * THE SHAPE, and it is the same shape in all four apps in this library (card t20261109-233649-9f35): `src/`
+ * THE SHAPE, and it is the same shape in all four apps in this library: `src/`
  * is HAND-WRITTEN — the shell (`index.html`), the page's behaviour (`app.js`) and its own layout
  * (`board.css`) — and `assets/` is what a browser gets, produced by nothing but this file. `rules.ts`,
  * `tasks.ts` and `board_mcp.ts` stay at the top: a `.ts` is never handed to a browser (registration strips

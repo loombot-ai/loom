@@ -125,7 +125,7 @@
  * server and counts from zero; the page forgets its high-water mark for an app that left the strip or
  * whose count went down (`drawTabs` in `client/conversation.js`), so the new life's 1 is an event.
  *
- * ## A PAGE'S CLOSE ENDS THE APP (card t20261027-025619-fb7e)
+ * ## A PAGE'S CLOSE ENDS THE APP
  *
  * The page's own Close control is an event like any other, and what answers it is the app: the rules
  * return `close`, and this server ends itself on the graceful path — `notifications/app/closed
@@ -238,7 +238,7 @@ const WATCH = flags("watch");
 /**
  * WHETHER THIS APP IS A FIXTURE — `--durable` present, and that is the whole of it: its records outlive
  * it (the board, the file viewer), which is what the registration carries as a fact (`state().durable`).
- * IT IS NOT A CLOSE POLICY (card t20261027-025619-fb7e): a page's Close ends the app either way. The option
+ * IT IS NOT A CLOSE POLICY: a page's Close ends the app either way. The option
  * rides the registration (`RegisterOptions.durable` in `channel.ts`) and is carried there, never sent
  * to loombot.
  */
@@ -328,7 +328,7 @@ interface Handled {
   actions?: { action: string; data?: Rec }[];
   /**
    * **WHICH PARTS OF THIS APP'S STATE THIS RESULT CHANGED** — `["list"]`, `["shown", "card"]` — the app's
-   * own answer to a question only the app can answer (card t20261024-061052-2740). The names go onto the
+   * own answer to a question only the app can answer. The names go onto the
    * frame this result produces (`channel.ts` `named`), and a page re-reads only what it draws among them.
    *
    * ABSENT and EMPTY are different answers, and both are needed. ABSENT means "I name no parts", so every
@@ -810,7 +810,7 @@ async function apply(out: Handled): Promise<string> {
     state = out.state;
     await persist();
   }
-  // **THE APP'S NAMES COME FROM ITS RULES AND NOWHERE ELSE** (card t20261024-061052-2740). `parts` is the
+  // **THE APP'S NAMES COME FROM ITS RULES AND NOWHERE ELSE**. `parts` is the
   // app's own answer to "which piece of my state did this touch", read here — the one place a rules app's
   // state is adopted — so no app's `rules.ts` has to touch the channel, and every path (a browser event,
   // the agent's `send` folded in by `rules.action`) gets the same treatment.

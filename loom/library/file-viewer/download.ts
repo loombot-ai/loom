@@ -1,10 +1,10 @@
 /**
  * THE DOWNLOAD: a file's BYTES, asked for by the page in CHUNKS, over the app's own channel.
  *
- * **A FRAME IS JSON, AND A FILE'S BYTES ARE NOT** (card t20261028-002834-882a) — so `show` answers a file it
+ * **A FRAME IS JSON, AND A FILE'S BYTES ARE NOT** — so `show` answers a file it
  * cannot render with a TOKEN instead of a body, and the page asks for the bytes it needs.
  *
- * **AND THEY TRAVEL UNDER THE APP'S OWN PATH** (card t20261028-010039-c7a2). A loopback URL is resolved by THE BROWSER'S machine: on a phone reached
+ * **AND THEY TRAVEL UNDER THE APP'S OWN PATH**. A loopback URL is resolved by THE BROWSER'S machine: on a phone reached
  * through the relay, `127.0.0.1` is the phone. The app channel is CARRIED by the relay — `relay/peer/sw_source.ts` `CARRIED_FRAME`
  * carries `/d/<device>/a/<session>/app/<name>/...` — so a page asking its own `__event` reaches this file
  * from anywhere, with no loombot change and no second mechanism.
@@ -34,7 +34,7 @@
 import { Refused, toBase64 } from "./files.ts";
 
 /**
- * THE SENTENCE A DOWNLOAD FRAME CARRIES, in Xiaohu's own words (card t20261028-002834-882a): the page
+ * THE SENTENCE A DOWNLOAD FRAME CARRIES, in Xiaohu's own words: the page
  * prints it verbatim where the file would have been, and the menu's Download row is the control it names.
  */
 export const DOWNLOAD_SENTENCE = "file cannot be displayed. Click download to download.";

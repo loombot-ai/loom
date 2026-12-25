@@ -7,8 +7,8 @@ Part of the `file-viewer` entry: [README.md](README.md) says what to do and whic
 `![alt](shot.png)` used to draw a broken image: `render.ts` emitted `<img src="shot.png">`, the page is
 served by LOOMBOT, so the browser asked loombot for `/a/<ws>/app/<viewer>/shot.png` — and the picture is a file
 in the WORKSPACE, which is not an app asset and not a route. The page cannot fetch it either: it holds no
-path and has no route of its own. What the page IS handed is the html, so that is where the bytes go now
-(t20261009-201706-c56d): the renderer draws a workspace-relative picture as `<img data-src="shot.png">`, a
+path and has no route of its own. What the page IS handed is the html, so that is where the bytes go now:
+the renderer draws a workspace-relative picture as `<img data-src="shot.png">`, a
 url nothing follows, and the SERVER replaces it with `<img src="data:image/png;base64,…">` before the frame
 is sent (`inlineImages` in `files.ts`).
 
@@ -48,18 +48,18 @@ notify?" The argument fails three ways:
 
 So: **when you want to know whether anybody has been there, ask.** `state()` answers `watching`, which is
 `true` once a page has spoken to the app and `null` before that — there is no `false`, and `/a/<id>/apps`
-no longer reports `viewers` at all (card t20261024-022904-fb60: a page has no socket for it to count). Read
+no longer reports `viewers` at all (a page has no socket for it to count). Read
 it as "somebody has been here", never as "somebody is reading this now". `stopWorker("viewer")` is yours to
 call when YOU are done with the file — not something to be prompted into.
 
 **A `show` result says that one thing in its last sentence, and the sentence is `channel.watching()`'s** —
-the same two answers `state()` reports, asked once and in one place (t20261009-193432-d5f1). With nothing
+the same two answers `state()` reports, asked once and in one place. With nothing
 having spoken AT ALL it ends ". No page has spoken to this app yet: it will show this file as soon as one
 connects."; once a page has, the sentence is silent, because there is then nothing the app can honestly add
 — `undefined` is not "nobody", it is UNKNOWN, and the two are worth telling apart in a result you read.
 
 **AND IT USED TO HAVE A THIRD ANSWER, ". No page is open: it will show this file as soon as one is."** It
-went with the page's socket (card t20261024-022904-fb60): it was printed when loombot closed the player
+went with the page's socket: it was printed when loombot closed the player
 cleanly because the last browser's socket had closed, and with pages as requests loombot counts none, so no
 state can produce it. Until 2026-10-09 the sentence was built from `toBrowsers`'s return value, which
 answers whether there was a SOCKET to push on: the channel redials, so that was silent exactly when it had

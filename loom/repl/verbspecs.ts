@@ -40,7 +40,7 @@ export interface ToolSpec {
    * passes a value under its name, and its members are exactly what the braces hold. Listing it
    * (`["id", "opts"]` for `show(id, opts)`) printed the bare token `board.show(id, opts?, { dir? })`,
    * which reads as an argument between the id and the object it names, and a caller who supplied both
-   * handed the object to a parameter nothing reads (t20261009-185511-aee4). So the name of the bag
+   * handed the object to a parameter nothing reads. So the name of the bag
    * appears nowhere here: `show` is `["id"]`, and `create`/`list`, whose only parameter is the bag,
    * declare no `positional` at all. The derived specs agree — `docspec.ts` puts the bag members in
    * `properties` and never the bag name in `positional`.

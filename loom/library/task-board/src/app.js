@@ -8,7 +8,7 @@
 //     with tasks.ts, the same parser the agent's own verbs use. There is no path here, no parser and no
 //     index: a page that could re-read a board on its own is a page that could disagree about one, and a
 //     second parser is the thing that drifts first.
-//   * IT HOLDS NO BODY IT DID NOT OPEN (card t20261024-052218-0bb3). A `board` frame carries what a row
+//   * IT HOLDS NO BODY IT DID NOT OPEN. A `board` frame carries what a row
 //     draws and nothing else, so the two things that need a card's TEXT are REQUESTS: opening one asks for
 //     that card (`card`), and a search asks which ids match (`search`). What that costs is one request per
 //     open and one per pause in the typing, and what it saves is a page holding a corpus nobody opened:
@@ -73,7 +73,7 @@ const el = (id) => document.getElementById(id);
  */
 async function ask(event, data = {}) {
   let res;
-  // THE SHARED LAYER (card t20261027-145404-6a9e): `loomApp.fetch` is `fetch` plus one renewal and one
+  // THE SHARED LAYER: `loomApp.fetch` is `fetch` plus one renewal and one
   // retry for the session cookie that expired while the page sat open. A page opened outside loombot keeps
   // plain `fetch`, because there is nothing there to renew.
   const post = typeof globalThis.loomApp?.fetch === "function" ? globalThis.loomApp.fetch : fetch;
@@ -129,7 +129,7 @@ const STATES = ["open", "claimed", "done", "deferred", "dropped"];
 /** The states a reader is here for, so they are the ones already open. The rest are one click away. */
 const DEFAULT_OPEN = ["open", "claimed"];
 
-/** A record id as `tasks.ts` mints one (`t20261005-071707-5cf6`): the shape `links` means by an id. */
+/** A record id as `tasks.ts` mints one: the shape `links` means by an id. */
 const TASK_ID = /^t[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/;
 
 /**
@@ -137,7 +137,7 @@ const TASK_ID = /^t[0-9]{8}-[0-9]{6}-[0-9a-f]{4}$/;
  * is a ROW (`rules.ts` `rowOf`) and not a card.
  *
  * `board/` IS STILL THE ONLY STORE, and a read still replaces this object whole. What changed on 2026-10-25
- * (card t20261025-051703-9964) is that the LAST READ ALSO OUTLIVES THE DOCUMENT: it is kept in
+ * is that the LAST READ ALSO OUTLIVES THE DOCUMENT: it is kept in
  * `localStorage` on every successful read and painted before the first fetch — because this page is reloaded
  * by something that is not a person finished with it (the panel reloads an open frame when the app
  * re-registers, `client/conversation.js` `drawTabs`), and a page whose only copy of the rows was a variable
@@ -173,8 +173,8 @@ const expanded = new Map();
 
 // ── the last read, kept across a reload ──────────────────────────────────────────────────────────────
 //
-// **A RELOAD IS NOT THIS PAGE'S DECISION, AND IT USED TO BE A BLANK PAGE** (card t20261025-051703-9964,
-// reported from a phone). The panel reloads an open frame when the app's version moves, deliberately — new
+// **A RELOAD IS NOT THIS PAGE'S DECISION, AND IT USED TO BE A BLANK PAGE** (reported from a phone). The panel
+// reloads an open frame when the app's version moves, deliberately — new
 // bytes under a page somebody is looking at — and a restart of the app's MCP re-registers, so the reload
 // lands while a board is being read. Every row this page held was in a variable, so a reload was an empty
 // board plus a fetch: and when that fetch failed, the report was "the app is not answering (Load failed) —
@@ -472,7 +472,7 @@ function holds(records, id) {
 //     re-requested its own URL at once and came back as a NEW document (a `Page.frameNavigated` event, a
 //     new token, the board gone). So this page never assigns to `location`; it writes the history, and that
 //     difference is the whole of why a card can have an address without the board, its rows and every
-//     control being thrown away with it (t20261009-182107-6176 is what that costs — see `renderDetail`).
+//     control being thrown away with it (see `renderDetail`).
 
 /** The card an address names: `?id=` first (the form this page writes), then `#<card>`; `""` for neither. */
 function addressId() {
@@ -608,7 +608,7 @@ function renderHead() {
 /**
  * WHAT THE FILTER MEANS HERE: "the ids the app answered for the query in hand", or null for no filter.
  *
- * THE MATCHING IS NOT THIS PAGE'S ANY MORE (card t20261024-052218-0bb3). It was `matches(rec)` over
+ * THE MATCHING IS NOT THIS PAGE'S ANY MORE. It was `matches(rec)` over
  * `rec.why` and `rec.acceptance`, which is exactly why the list's frame had to carry every card's text; the
  * body is on the app's side of the wire, so the app answers the query with ids and `rules.ts` `matches` is
  * the one definition of what a search means. `null` draws every row rather than none: an empty list while a
@@ -884,7 +884,7 @@ function renderDetail() {
   //
   // The board is served into loombot's app panel, which is an
   // <iframe sandbox="allow-scripts allow-forms allow-same-origin"> — and the report of 2026-10-09
-  // (t20261009-182107-6176) is what that costs: a CARD ID in `links` passed `safeUrl()` as a relative URL,
+  // is what that costs: a CARD ID in `links` passed `safeUrl()` as a relative URL,
   // so a click sent the frame to /a/<session>/app/board/<id>, loombot answered the app's 404 ("no <file> in
   // app <name>"), and the board, its rows and every control were gone with no way back.
   //
@@ -1106,7 +1106,7 @@ el("refresh").addEventListener("click", pick(() => send("refresh")));
 // A native <details> opens itself and closes only when its own summary is pressed AGAIN: there is no
 // outside-press behaviour and no Escape on the element, and a menu left hanging over the board is the one
 // annoyance a menu this size can be. The VIEWER's page has had the outside press since it was written and
-// this one did not (card t20261021-063446-f637) -- a press anywhere else left it open, which is what a person
+// this one did not -- a press anywhere else left it open, which is what a person
 // means by "it does not collapse when I click elsewhere". The LOOK is shared/theme.ts's and stays there; a
 // stylesheet cannot listen, so these lines are the page's.
 const menu = el("menu");
@@ -1129,13 +1129,13 @@ el("back").addEventListener("click", backToList);
 el("close").addEventListener("click", pick(() => requestClose()));
 
 /**
- * THE CLOSE, from the button — and the local half never waits for the ask (card t20261027-025619-fb7e):
+ * THE CLOSE, from the button — and the local half never waits for the ask:
  * the frame is deregistered and the panel folds NOW, whether the ask lands or is refused; and the ask goes
  * too, so the app ends on the graceful path (the agent is
  * told, the tab leaves the strip). A Close that needed the channel was a dead button.
  */
 function requestClose() {
-  // **THE SENTENCE SAYS WHAT THIS PAGE CANNOT DO** (2026-10-27, card t20261027-025619-fb7e): the panel
+  // **THE SENTENCE SAYS WHAT THIS PAGE CANNOT DO**: the panel
   // folds this frame NOW (the local half never waits for the app), so this page is detached from its
   // app the moment the button is pressed. Said BEFORE `closeLocally`, because the panel reads `#note`
   // at that post; the app's own farewell replaces it if the ask is answered.
@@ -1164,8 +1164,8 @@ function closeLocally() {
  */
 function handle(action, data) {
   if (action === "board") {
-    // **A READ THAT FAILED IS NOT A BOARD, AND IT MUST NEVER EMPTY THE SCREEN** (card
-    // t20261025-051703-9964). `rules.ts` answers a board it could not read with `records: []` AND an
+    // **A READ THAT FAILED IS NOT A BOARD, AND IT MUST NEVER EMPTY THE SCREEN**.
+    // `rules.ts` answers a board it could not read with `records: []` AND an
     // `error`, and assigning that frame like any other would empty the rows, the count would say
     // "0 tasks", and a board somebody was reading would become one sentence over nothing at all — the same
     // picture as a page that never reached its app. What is already on screen is the LAST READ, which is
@@ -1187,7 +1187,7 @@ function handle(action, data) {
     // comes back to the panel open the task the agent pointed at — an action is not replayed to it.
     selectedId = data.showing ?? null;
     render();
-    // AND WHAT COULD NOT BE READ IS SAID BESIDE THE ROWS (card t20260710-000000-0720), one file each: one
+    // AND WHAT COULD NOT BE READ IS SAID BESIDE THE ROWS, one file each: one
     // bad file does not fail the whole read, and a page must not draw forty cards out of forty-one
     // without a word. The read time is still the line when everything read.
     const broken = Array.isArray(data.broken) ? data.broken : [];
@@ -1205,7 +1205,7 @@ function handle(action, data) {
     // is looking at. A non-null `showing` that leaves `selectedId` null is that whole condition.
     // A FRAME THAT COULD NOT BE READ CHANGES NOTHING ABOUT THE ADDRESS: nothing is known about the board,
     // and the address is the one fact that still holds — the next read settles it either way.
-    // **A FRAME THAT MOVES THE SELECTION MOVES THE ADDRESS WITH IT** (card t20261024-022904-fb60). The agent
+    // **A FRAME THAT MOVES THE SELECTION MOVES THE ADDRESS WITH IT**. The agent
     // pointing at a card arrives as state — `rules.action` folds `select` in, the page is told to re-read,
     // and the frame comes back naming it — so the address is corrected IN PLACE here (`showTask(id, false)`).
     // A frame that takes the selection
@@ -1231,7 +1231,7 @@ function handle(action, data) {
         showInAddress(false);
       }
     } else if (selectedId !== null) {
-      // **AND A CARD THAT IS ALREADY OPEN IS RE-READ WITH THE LIST** (t20261024-052218-0bb3). The detail's
+      // **AND A CARD THAT IS ALREADY OPEN IS RE-READ WITH THE LIST**. The detail's
       // brief is not a field of this frame, so the frame that brings the rows back is also the one
       // that has to bring the CARD back — otherwise a record that changed on disk (a claim, a note, a new
       // acceptance criterion) would sit in a detail that never moves. The claim above asks for its own
@@ -1543,8 +1543,8 @@ function wake() {
 }
 
 /**
- * **THE PARTS THIS PAGE DRAWS, AND THE ONE RULE THAT MAKES NAMES SAFE** (card t20261024-061052-2740;
- * `building-a-loom-app/README.md`, THE PAGE CONTRACT, rule 7).
+ * **THE PARTS THIS PAGE DRAWS, AND THE ONE RULE THAT MAKES NAMES SAFE**
+ * (`building-a-loom-app/README.md`, THE PAGE CONTRACT, rule 7).
  *
  * A push names the parts of the app's state that changed — `["list"]`, `["shown", "card"]` — and a page
  * reads the ones it is DRAWING among them. `KNOWN` is every part this page has heard of, `DRAWN` is what
@@ -1646,7 +1646,7 @@ document.addEventListener("loom/app-changed", (e) => {
   // THE CLICK THIS PAGE JUST MADE: the answer to its own POST carried this number, so a push that is not
   // newer is the echo of a state already drawn — the card it just opened costs it no second read.
   //
-  // **A NUMBER THAT WENT BACKWARDS IS A NEW LIFE, NOT AN ECHO** (card t20261027-145404-6a9e, the same line
+  // **A NUMBER THAT WENT BACKWARDS IS A NEW LIFE, NOT AN ECHO** (the same line
   // the viewer's page carried): `rev` only goes up within one instance, so `rev < held` is a FRESH
   // INSTANCE counting from zero — nothing survives an app's server (ruling 2). Only `rev === held` is the
   // echo. With `<=` the page went deaf to the whole second life and waited for a manual reload.
@@ -1685,7 +1685,7 @@ globalThis.addEventListener("pagehide", () => {
   keepView();
 });
 
-// THE LAST READ FIRST, THEN THE READ (card t20261025-051703-9964): `paintLastRead` is what a reloaded
+// THE LAST READ FIRST, THEN THE READ: `paintLastRead` is what a reloaded
 // document draws before anything has been asked, and `fresh` below is the asking. It stands beside
 // `fresh` for the same reason `fresh` is last — the state it reads is declared above it.
 paintLastRead();

@@ -4,7 +4,7 @@
  *
  *     cd loom/library/building-a-loom-app/example-ttt && deno task build
  *
- * THE SHAPE (card t20261109-233649-9f35, the owner's `我觉得都应该重构，你觉得呢？这是统一的loombot app的shape`):
+ * THE SHAPE (the owner's `我觉得都应该重构，你觉得呢？这是统一的loombot app的shape`):
  *
  *     src/       HAND-WRITTEN: index.html, app.js, ttt.css. This is where a change is made.
  *     assets/    ONLY what `deno task build` writes. What the MCP registers (`--dir assets`), so what a
