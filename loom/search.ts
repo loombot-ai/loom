@@ -8,10 +8,10 @@
 //
 //   score   present when the ENTRY ranking scored this row (the field was already optional on entry rows);
 //           absent on every row the ranking did not score, which is every ordinary file
-//   hits    the file's first matching lines — HITS_PER_ROW of them, or HITS_PER_ENTRY on a row the ranking
-//           scored — for EVERY file kind: a library entry is a FILE, so its matching lines are as real as
-//           any file's. One row per LINE however many matches that line holds, and NEVER filtered: a match
-//           on a front-matter line is a SIGNAL (the file is about that thing), not a duplicate to hide
+//   hits    the file's first HITS_PER_ROW matching lines, for EVERY file kind — a library entry is a FILE,
+//           so its matching lines are as real as any file's — one row per LINE however many matches that
+//           line holds, and NEVER filtered: a match on a front-matter line is a SIGNAL (the file is about
+//           that thing), not a duplicate to hide
 //   more    present only when the file had MORE matching lines than that: how many were left out, so the
 //           row still says how many matched
 //   lib     the entry's front matter, PROJECTED to { name, description, asOf } — or `null`, which is how a
@@ -37,8 +37,7 @@
 // `truncated` and `stopped` exist to prevent. So the array is ONE field and the flags sit beside it.
 //
 // ONE RULE FOR BOTH MODES, which is why `limit` is simple again: it is the most ROWS returned and it
-// defaults to `DEFAULTS.rows`, whether the call is a search or a listing — or to `DEFAULTS.rankedRows` when
-// the ranking scored a row (see DEFAULTS for why the two differ). The rows are already in the order
+// defaults to `DEFAULTS.rows`, whether the call is a search or a listing. The rows are already in the order
 // the caller would have seen them — scored rows first, then path order — so a cut cannot hide the best of
 // them, and `truncated` says when it cut. The ranked-entries cap and `limit`'s old three meanings are GONE:
 // the caller is a program and can cut its own result.
@@ -99,7 +98,7 @@ interface SearchOpts {
   in?: string | string[];
   files?: string;
   /**
-   * The most ROWS returned, for a search and a listing alike (default `DEFAULTS.rows`, `DEFAULTS.rankedRows` when a row is scored), because a result cannot be unbounded.
+   * The most ROWS returned, for a search and a listing alike (default `DEFAULTS.rows`), because a result cannot be unbounded.
    */
   limit?: number;
   /** Lines either side of each hit, brought back as further hit entries (default 0: the hit lines alone). */
@@ -126,8 +125,7 @@ export interface Row {
   path: string;
   /** Present when the entry ranking scored this row; absent on every row it did not score. */
   score?: number;
-  /** The first HITS_PER_ROW matching lines (HITS_PER_ENTRY on a scored row), in line order, one per line —
-   * `[]` when no line matched. */
+  /** The first HITS_PER_ROW matching lines, in line order, one per line — `[]` when no line matched. */
   hits: Hit[];
   /** Present when more lines matched than `hits` holds: how many were left out. */
   more?: number;
@@ -156,22 +154,12 @@ interface SearchResult {
 const OPTS = ["in", "files", "depth", "limit", "context", "budgetMs"];
 const SIZE_CAP = 1_000_000; // bytes; bigger files are skipped (generated, data, bundles)
 const LINE_CAP = 160; // chars of one hit line
-// A RANKED SEARCH'S DEFAULT RESULT FITS THE PREVIEW the repl shows of a value (~8 KB, half head, half tail), so
-// an agent that returns it whole sees the top of the ranking. Measured on a real personal library (224 entries,
-// descriptions ~300 chars): a scored entry row is ~650 B with two hit lines, so 8 of them are 5.2-6.5 KB over
-// eight queries, and 10 of them reach 8.1 KB. A code search's rows cost what their hits cost (HITS_PER_ROW
-// bounds one), so its default is the row count of a typical code result: over the loom tree, the results
-// that fit the preview had at most 20 rows. The two are told apart by what already distinguishes them, a
-// scored row.
-export const DEFAULTS = { rows: 20, rankedRows: 8, budgetMs: 10_000 };
+export const DEFAULTS = { rows: 100, budgetMs: 10_000 };
 // MATCHING LINES PER ROW. A hit is at most LINE_CAP chars plus ~30 bytes of JSON, so 20 of them are under 4 KB
 // — half of the ~8 KB the repl shows of a value, leaving the other half for the rest of the result. That bound
 // is for the hit lines alone: `context: n` asks for up to 2n more lines per hit, and gets them. And 20
 // lines are enough to see where a file matches and pick a narrower query or a `read` range.
 export const HITS_PER_ROW = 20;
-// MATCHING LINES ON A ROW THE RANKING SCORED: its `lib` front matter is what picks an entry, and the lines say
-// where it matched; `more` counts the rest and `read` shows them.
-export const HITS_PER_ENTRY = 2;
 
 // ── tokens (library ranking and word queries) ─────────────────────────────────
 const STOP = new Set(
@@ -813,7 +801,7 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       // the browse view: `search({ in: <entry folder>, depth: 1 })`.
       const all = new Set<string>();
       for (const r of roots) await walk(r, keep, over, stop, (p) => void all.add(p), maxDepth);
-      // THE ROW CAP APPLIES TO BOTH MODES — a result cannot be unbounded — and `truncated` says when it cut, because a cap nobody is told about is the one failure this verb must not have.
+      // THE ROW CAP APPLIES TO BOTH MODES — a result cannot be unbounded — and `truncated` says when it cut, because a cap nobody is told about is the one failure this verb must not have. A search stops at the first `DEFAULTS.rows` rows in the order it would have returned them (scored rows first, then path order), so the cut cannot hide the best of them.
       // The order is the path a CALLER sees, and the cap goes on BEFORE anything is read.
       const cap = opts.limit ?? DEFAULTS.rows;
       const listed = [...all].sort((a, b) => byPath(shownPath(a, dir), shownPath(b, dir)));
@@ -905,10 +893,10 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       // ONE ROW PER FILE. `context: n` brings n lines either side of each hit back as FURTHER HITS in that
       // row's list: one entry per line, merged and in line order, so a hit with its context is the block
       // `read` prints for those lines. Deduped, so two hits nearer than 2*context give their shared lines once.
-      const hitsOf = (x: Found, cap: number): Hit[] => {
+      const hitsOf = (x: Found): Hit[] => {
         const list: Hit[] = [];
         let reached = 0;
-        for (const line of x.hits.slice(0, cap)) {
+        for (const line of x.hits.slice(0, HITS_PER_ROW)) {
           const to = Math.min(x.lines.length, line + ctx);
           for (let n = Math.max(1, line - ctx); n <= to; n++) {
             if (n <= reached) continue;
@@ -920,8 +908,8 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
       };
       // The matching lines NOT in the row: past the last line it returned, so a match that came back as a
       // later hit's `context` neighbour is never also counted as left out.
-      const moreOf = (x: Found, cap: number): number => {
-        const last = Math.min(x.lines.length, x.hits[cap - 1] + ctx);
+      const moreOf = (x: Found): number => {
+        const last = Math.min(x.lines.length, x.hits[HITS_PER_ROW - 1] + ctx);
         return x.hits.filter((n) => n > last).length;
       };
       let rows: Row[] = found
@@ -931,12 +919,11 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
         .filter((x) => x.hits.length > 0 || scoreOf.has(x.path))
         .map((x) => {
           const score = scoreOf.get(x.path);
-          const cap = score === undefined ? HITS_PER_ROW : HITS_PER_ENTRY;
           return {
             path: shownPath(x.path, dir),
             ...(score === undefined ? {} : { score: Math.round(score * 100) / 100 }),
-            hits: hitsOf(x, cap),
-            ...(x.hits.length > cap ? { more: moreOf(x, cap) } : {}),
+            hits: hitsOf(x),
+            ...(x.hits.length > HITS_PER_ROW ? { more: moreOf(x) } : {}),
             lib: x.doc ? libOf(x.doc) : null,
           };
         });
@@ -949,11 +936,10 @@ export function makeSearch(now: () => number = Date.now, cwd: () => string = Den
         return byPath(a.path, b.path);
       });
       // A SEARCH IS CAPPED LIKE A LISTING — ONE RULE FOR BOTH MODES: the most rows returned, default
-      // `DEFAULTS.rows` (`DEFAULTS.rankedRows` once the ranking scored a row), and `truncated` says when it
-      // cut. The rows are already in the order the caller would have seen them (scored first, then path
-      // order), so a cut cannot hide the best of them, and a caller who needs every row raises `limit`.
-      const cap = opts.limit ??
-        (rows[0]?.score === undefined ? DEFAULTS.rows : DEFAULTS.rankedRows);
+      // `DEFAULTS.rows`, and `truncated` says when it cut. The rows are already in the order the caller
+      // would have seen them (scored first, then path order), so a cut cannot hide the best of them,
+      // and a caller who needs every row raises `limit` and asks again.
+      const cap = opts.limit ?? DEFAULTS.rows;
       if (cap < rows.length) {
         rows = rows.slice(0, cap);
         res.truncated = true;

@@ -280,7 +280,7 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
         "folder levels below each `in` root to descend: 0 = the root's own files, 1 = its immediate subfolders too; default all. `search({ in: <entry folder>, depth: 1 })` lists an entry and the entries directly under it",
       ),
       limit: z.number().optional().describe(
-        "the most ROWS returned — default 20, and 8 when the entry ranking scored a row — for a SEARCH and a LISTING alike, so there is one rule to think with. The ranked default keeps a result inside the ~8 KB the repl shows of a value. A search stops at the first rows in the order it would have returned them (scored rows first, then path order), so a cut cannot hide the best of them; pass a bigger limit for more rows, and THE ROWS ARE `result.files`, so you cut them yourself, `result.files.slice(0, 5)`. A listing has the same 20. The time budget (`budgetMs`) can stop either sooner, which is what `stopped` reports. Either way `truncated` says when something was cut.",
+        "the most ROWS returned, default 100 — for a SEARCH and a LISTING alike, so there is one rule to think with. A search stops at the first 100 rows in the order it would have returned them (scored rows first, then path order), so a cut cannot hide the best of them; THE ROWS ARE `result.files`, AND YOU CUT THEM YOURSELF, `result.files.slice(0, 50)`. A listing has the same 100. The time budget (`budgetMs`) can stop either sooner, which is what `stopped` reports. Either way `truncated` says when something was cut.",
       ),
       context: z.number().optional().describe(
         "lines either side of each hit (default 0). The neighbours come back as FURTHER hits in line order, so a hit with its context is the block `read` prints for those lines",
@@ -291,9 +291,8 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
     }).describe(
       "Search code or library entries — no shell, so no quoting. EVERY matching file comes back, as ONE array of " +
         "rows, `files: [{ path, score?, hits: [{ line, text }], more?, lib }]`: a row is a FILE — `hits` is its " +
-        "first 20 matching lines (2 on a row the entry ranking scored), in line order, one row per line however " +
-        "many matches that line holds, and `more` counts the matching lines past those (`read` the file for " +
-        "them) — and " +
+        "first 20 matching lines, in line order, one row per line however many matches that line holds, and " +
+        "`more` counts the matching lines past those 20 (`read` the file for them) — and " +
         "each `text` is the line AS read renders it, indentation kept, with only a line past 160 chars cut " +
         "and marked `…`. A row the ENTRY ranking scored carries `score` and comes FIRST, by score then " +
         "path; every other row follows in path order. `lib` is the front matter of a library ENTRY — a " +
