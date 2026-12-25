@@ -2533,6 +2533,43 @@ Deno.test("viewer page: opening another file and pressing Edit never writes the 
 });
 
 /**
+ * AND THE DEBOUNCE THAT WAS STILL PENDING WHEN THE OTHER FILE LANDED: a crumb or a row click sends
+ * `open_path` without awaiting `flush` (unlike `pick`), so the timer fires with `cur` already the NEW
+ * file — the guard drops it there too (it used to be sent under the new path).
+ */
+Deno.test("viewer page: typing still queued when another file lands goes nowhere, not into the new file", async () => {
+  const p = await runPage();
+  const A = {
+    ...TS,
+    kind: "markdown",
+    path: "/w/a.md",
+    display: "a.md",
+    text: "# A\n",
+    html: "<h1>A</h1>",
+  };
+  const B = {
+    ...TS,
+    kind: "markdown",
+    path: "/w/s.md",
+    display: "s.md",
+    text: "# S\n",
+    html: "<h1>S</h1>",
+    version: 2,
+  };
+  await p.up(A);
+  await p.click("edit");
+  p.type("# A typed\n");
+  await p.changed(B);
+  p.advance(250);
+  await p.settle();
+  assertEquals(
+    p.lastSent("edit"),
+    undefined,
+    "the queued edit was sent after the switch: " + JSON.stringify(p.lastSent("edit")),
+  );
+});
+
+/**
  * read-only included. The Edit item is inside a CLOSED menu, so its absence cannot be read off the header
  * and the meta group's `noedit` line is what carries the meaning. The item itself is drawn DISABLED instead
  * of being taken away.
