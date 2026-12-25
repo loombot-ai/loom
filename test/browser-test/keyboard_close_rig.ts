@@ -50,7 +50,6 @@ const EXPOSE = `
   d("viewport", function () { return function () { return readerViewport(); }; });
   d("height", function () { return function () { return readerHeight(); }; });
   d("atBottom", function () { return function () { return atBottom; }; });
-  d("keysAreUp", function () { return function () { return keysAreUp(); }; });
   d("scrollTo", function () { return function (v) { return readerScrollTo(v); }; });
   d("stick", function () { return function () { return readerStick(); }; });
   d("syncBarSpace", function () { return function () { return syncBarSpace(); }; });
@@ -150,7 +149,6 @@ type Sample = {
     body: string | null;
     inp: string | null;
   };
-  keysAreUp?: boolean;
   atBottom?: boolean;
   inBox: { h: number; inlineH: string } | null;
   statusRow: { h: number; display: string } | null;
@@ -223,8 +221,8 @@ await send("Runtime.enable");
 // THE VISUAL VIEWPORT IS THE FAKE (as in composer_jump_rig.ts), and so is `innerHeight`: on the phone
 // `innerHeight` reports the VISUAL viewport (343 with the keys, 713 without) while the layout viewport does
 // not move, so the keyboard is exactly "innerHeight and the visual viewport shrink together and NO window
-// resize event arrives". `innerHeight` is a NUMBER through a getter, not an object, because keysAreUp()'s
-// `typeof innerHeight === "number"` guard is what decides whether the page believes the keys are up at all.
+// resize event arrives". `innerHeight` is a NUMBER through a getter, not an object, because the page reads
+// it as a number (`Number(innerHeight)`).
 const INSTRUMENT = `
 window.__rig = { winResize: 0, vvResize: 0, vvScroll: 0 };
 (function () {
@@ -359,7 +357,6 @@ const SAMPLE = `(function () {
     counts: { winResize: window.__rig.winResize, vvResize: window.__rig.vvResize, vvScroll: window.__rig.vvScroll },
   };
   try {
-    out.keysAreUp = P.keysAreUp();
     out.atBottom = P.atBottom();
     out.readerY = Math.round(P.y() * 10) / 10;
     out.readerViewport = P.viewport();
@@ -608,7 +605,7 @@ for (const s of report.sequences) {
         " in:" + String(m.inBox ? m.inBox.h : "-").padStart(4) + "px/" +
         String(m.inBox ? m.inBox.inlineH : "-").padEnd(6) +
         " row:" + String(m.statusRow ? Math.round(m.statusRow.h) : "-").padStart(3) +
-        " keys:" + String(m.keysAreUp) + " atB:" + String(m.atBottom),
+        " atB:" + String(m.atBottom),
     );
   }
   lines.push(

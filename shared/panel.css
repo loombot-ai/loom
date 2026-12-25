@@ -16,23 +16,28 @@
    collapses and expands its toolbars as a DOCUMENT scrolls, which changes the layout viewport's height
    under a box fixed to its bottom: on an 844 -> 700 toolbar change the band between the transcript's last
    line and the composer's top went +24 -> -192 (216px of the reply slid under the composer and came back),
-   and 144px is over the 100px keysAreUp() reads as a keyboard, so the bottom-follow STOOD DOWN for as long
-   as the toolbar was expanded.
+   and the bottom-follow then STOOD DOWN for as long as the toolbar was expanded (it read a 144px drop as a
+   keyboard).
 
-   THE SHAPE NOW: html is exactly the LAYOUT viewport, and it says so as a PERCENTAGE of the initial
-   containing block rather than as a viewport unit (it was 100dvh until 2026-11-07). The body is a grid of
-   three rows -- the top row, the transcript, the composer -- and every one of the three is IN FLOW. There is
-   nothing left to scroll but the transcript, so nothing can move the composer: it is the shell's last row,
-   and the shell's height is the box the browser lays the document into.
+   THE SHAPE NOW: html is the VISUAL VIEWPORT's height -- `--vvh`, written from `visualViewport.height` by
+   `sizeShell` in client/panel.js on every resize and scroll of it (the on-screen keyboard is what changes
+   it); 100% is the fallback before the script runs. The body is a grid of three rows -- the top row, the
+   transcript, the composer -- and every one of the three is IN FLOW. There is nothing left to scroll but
+   the transcript, so nothing can move the composer: it is the shell's last row, and the shell is exactly
+   what is on screen — with the keyboard up, the 336px it takes is 336px off the shell, and the composer is
+   the first row above it. (Until 2026-12-26 the shell was the LAYOUT viewport -- a percentage of the
+   initial containing block -- and the keyboard's shortfall was corrected by a margin under #bar. That
+   mechanism is gone; see `sizeShell`.)
 
-   WHY NOT A VIEWPORT UNIT (Xiaohu, 2026-11-07: the keyboard closes and the composer does not come back
-   down -- the page keeps the keyboard's geometry and only a RELOAD puts it right). A DVH IS A VALUE THE
-   BROWSER COMPUTES and re-evaluates when its own chrome moves, and NOTHING IN THE PAGE READS IT: so nothing
-   here can notice it standing at a keyboard-up height, and the composer then sits at the bottom of a shell
-   the keyboard's own height too short, with that height of blank under it. 100% is not a second value to
-   keep in step with the viewport -- it is the box the document is laid out in, and a browser that has that
-   box wrong has every page wrong. The toolbar case the unit was chosen for is the ICB's own height anyway
-   (iOS's toolbars resize the layout viewport), so a percentage follows the toolbar exactly as the unit did.
+   WHY A NUMBER FROM THE SCRIPT AND NOT A VIEWPORT UNIT (Xiaohu, 2026-11-07: the keyboard closes and the
+   composer does not come back down -- the page keeps the keyboard's geometry and only a RELOAD puts it
+   right). A DVH IS A VALUE THE BROWSER COMPUTES and re-evaluates when its own chrome moves, and NOTHING
+   IN THE PAGE READS IT: so nothing here could notice it standing at a keyboard-up height. `--vvh` is a px
+   read from `visualViewport` at the moment of the event that changed it -- a number the page itself wrote,
+   so nothing is ever left standing.
+
+   WHY NOT THE LAYOUT VIEWPORT: on a phone the keyboard does not shrink the layout viewport (only the
+   visual one), so a shell of 100% stays at the toolbar's height with the keyboard over its bottom row.
 
    WHY THE DOCUMENT MUST NOT SCROLL AT ALL, rather than scroll invisibly: the toolbar transition is
    TRIGGERED by the document's own scrolling, so a shell that scrolls a document by one pixel buys the
@@ -43,7 +48,7 @@
    is not this page. Every other box is out of flow and takes no row: the fixed #panel, #app and #scrim, and
    the two popups (#appmenu, .viewscrim). */
 html {
-  height: 100%;
+  height: var(--vvh, 100%);
   overflow: hidden;
   overscroll-behavior: none;
 }
