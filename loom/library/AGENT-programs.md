@@ -6,7 +6,7 @@ Part of the `library (loom/library/AGENT.md)` entry: [AGENT.md](AGENT.md) says w
 
 `file-viewer/` (`viewer_mcp.ts`, `render.ts`, `files.ts`, `src/`, `assets/`, `vendor/`), `task-board/` (`tasks.ts`,
 `rules.ts`, `board_mcp.ts`, `src/`, `assets/`), `building-a-loom-app/` (`app_mcp.ts`, `channel.ts`, `example/`,
-`example-ttt/`), `browser-for-online-tasks/` (`safari.ts`, `chrome.ts`),
+`example-ttt/`), `web/browser-for-online-tasks/` (`safari.ts`, `chrome.ts`),
 `writing-a-tool-module/example.ts`, `writing-payloads-in-repl-code/payload.ts`, `mcp/`
 (`library_mcp.ts`, `wire.ts`, `share.ts` — the public library's `list`/`get`/`sync`).
 
@@ -33,7 +33,7 @@ Part of the `library (loom/library/AGENT.md)` entry: [AGENT.md](AGENT.md) says w
   and an `as_of`. The gates are named rather than the fix, because the same run will find whichever of the
   three a new program happens to miss.
 
-- **`browser-for-online-tasks/safari.ts` is excluded BY NAME from `deno check`** (plain JavaScript in a
+- **`web/browser-for-online-tasks/safari.ts` is excluded BY NAME from `deno check`** (plain JavaScript in a
   `.ts` file, which `loadTools` imports dynamically). `tests/check_tree_test.ts` asserts each exclusion still
   exists and still fails `check`; the typecheck that makes every other file a root is `tools/AGENT.md`'s half.
 - The file viewer's `vendor/` is the bulk of this tree (CodeMirror, vendored with its own LICENSE, lock and

@@ -1,6 +1,6 @@
 ---
 name: building-a-loom-app
-description: "Read BEFORE building a loom app — a page in the browser with an agent behind it — or writing a generated UI, or starting an app channel: an app is FETCH-FIRST and has no socket, and this says how a page reads its data, when it re-reads, what it cannot do (streaming), what belongs in the app's own rules (instant) and what is a decision worth a turn boundary."
+description: "Read before building a loom app (a browser page with an agent behind it), a generated UI or an app channel."
 as_of: "2026-12-18"
 ---
 

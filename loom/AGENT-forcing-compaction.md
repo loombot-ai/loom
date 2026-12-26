@@ -1,10 +1,3 @@
----
-name: forcing-compaction
-description: "Read before making loom compact deterministically — for a test, a gym sample, or reproducing a context bug — and before trying to trigger compaction with a big transcript, which does not work."
-keywords: 上下文, 压缩, context window
-as_of: 2026-12-22
----
-
 # Forcing compaction on purpose
 
 **To force compaction deterministically, run a scripted provider whose steps DECLARE `usage` above 0.7 × `--max-context` — the recipe below; a long transcript alone never compacts, because the trigger is declared token usage.**

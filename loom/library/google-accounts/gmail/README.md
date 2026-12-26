@@ -1,6 +1,6 @@
 ---
 name: "gmail"
-description: "Read when a Gmail account has to be reachable from an agent on this machine - the setup that ends with workers.gmail.search_emails(...) working: a Google Cloud OAuth client per user, the state directory, the run script loom starts, and the four traps that cost a session to find."
+description: "Read when a Gmail account has to be reachable from an agent on this machine: OAuth client, state, run script."
 as_of: "2026-11-22"
 ---
 

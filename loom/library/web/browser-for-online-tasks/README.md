@@ -1,12 +1,12 @@
 ---
 name: "browser-for-online-tasks"
-description: "Read when a task has to be FINISHED on a website from a repl - a form to submit, a CAPTCHA or Turnstile, a JS-rendered page, a booking - and read BEFORE telling anyone it cannot be done from code. How to actually finish it: pick between Safari over safaridriver (a real window, for completing flows) and headless Chrome over CDP (exact viewport, for seeing pages), with the working recipe and a ready helper. The census of browsers and drivers on this machine, and the disposition that turns 'fetch cannot' into a plan."
+description: "Read when a task must be FINISHED on a website (a form, a CAPTCHA, a booking), before saying code cannot."
 as_of: "2026-10-12"
 ---
 
 # Finishing something online, with a browser
 
-**Pick the rig from the table below — Safari over safaridriver to SUBMIT something, headless Chrome over CDP to SEE or measure a page — and drive it with the helper beside this file (`safari.ts`, `chrome.ts`).** Before killing any driver, read "Telling your browser from theirs" in [safari-and-forms.md](safari-and-forms.md), which also holds the raw endpoints, readable failures, reading and filling a form, and the stakes of submitting. The census of browsers on this machine and the measurements behind the choice (the decisive one, the opposite return statements, the screenshot that lies) are in [measurements.md](measurements.md).
+**Pick the rig from the table below — Safari over safaridriver to SUBMIT something, headless Chrome over CDP to SEE or measure a page — and drive it with the helper beside this file (`safari.ts`, `chrome.ts`). When `fetch` cannot do it (a form, a CAPTCHA or Turnstile, a JS-rendered page), that is the reason to pick a rig, not to tell anyone it cannot be done from code.** Before killing any driver, read "Telling your browser from theirs" in [safari-and-forms.md](safari-and-forms.md), which also holds the raw endpoints, readable failures, reading and filling a form, and the stakes of submitting. The census of browsers on this machine and the measurements behind the choice (the decisive one, the opposite return statements, the screenshot that lies) are in [measurements.md](measurements.md).
 
 ## Pick the rig first
 
@@ -22,7 +22,7 @@ not) before killing anything, or fall back to Chrome CDP.
 
 ## Safari, with the helper that sits beside this file
 
-    const t = await loadTools('safari', '<library>/browser-for-online-tasks/safari.ts');
+    const t = await loadTools('safari', '<library>/web/browser-for-online-tasks/safari.ts');
     await tools.safari.open();                 // starts safaridriver, waits for /status ready
     await tools.safari.newSession();           // fresh unauthenticated profile
     await tools.safari.goto('https://example.com/form');  // returns when the page has loaded;
@@ -39,7 +39,7 @@ namespace closes the browser too.
 
 ## Chrome over CDP, with the helper (use this when you must SUBMIT)
 
-    const c = await loadTools('chrome', '<library>/browser-for-online-tasks/chrome.ts');
+    const c = await loadTools('chrome', '<library>/web/browser-for-online-tasks/chrome.ts');
     await c.launch({ headless: false, url: 'about:blank' });   // headed: headless is more likely to be flagged
                                                                // (launch waits for Chrome's stderr line, RAN headless on macOS only)
     await c.attach();                                          // /json/new -> websocket, Page+Runtime enabled

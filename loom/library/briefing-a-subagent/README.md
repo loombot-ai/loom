@@ -1,6 +1,6 @@
 ---
 name: briefing-a-subagent
-description: "Read before handing work to a sub-agent - what a brief must contain to come back verified rather than plausible, the BUDGET a brief must carry (an unbounded 'read the diff' brief spun for 1,261 turns on a 500k-token context and never answered), how to check a sub-agent's status instead of waiting on it, and when delegating costs more than doing it yourself."
+description: "Read before handing work to a sub-agent: what its brief must carry, its budget too, to come back verified."
 as_of: 2026-12-18
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: the-agent-loop-and-what-a-turn-carries
-description: "Read BEFORE replying to a person in a loom agent session, or when a turn seems to stop on its own - what actually continues the loop (an ACTION, not prose), that several actions in one step run concurrently, and the measured case where a reply with no tool call ended the turn and the work was never done."
+description: "Read before replying to a person, or when a turn seems to stop on its own: only an action continues the loop."
 keywords: agent loop, turn, actions, tool call, 循环, 并发
 as_of: 2026-12-18
 ---

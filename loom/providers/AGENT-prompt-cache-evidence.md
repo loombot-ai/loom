@@ -1,6 +1,6 @@
-# prompt-cache-cost-and-ttl: probes, re-pricing, live check, options not taken
+# Prompt cache: probes, re-pricing, live check, options not taken
 
-Part of the `prompt-cache-cost-and-ttl` entry: [README.md](README.md) says what to do and which file holds what. Moved here verbatim from it.
+Part of [AGENT-prompt-cache.md](AGENT-prompt-cache.md), which says what to do and which file holds what.
 
 ## Probes (Opus 5.5, fresh prefixes, a 6.5-minute wait so every 5-minute entry expires)
 

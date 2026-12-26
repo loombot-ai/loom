@@ -164,7 +164,7 @@ export type OrphanRows =
  * equivalent is no row at all, and the argument is the same: pid 1 always exists).
  *
  * NOT A RETRY, and not a bigger budget: a `ps` that exits 1 or prints garbage is not slow, it is wrong
- * (`loom/library/a-raised-timeout-is-a-postponed-failure`), so `main` says the machine could not be read
+ * (`loom/library/software-engineering/a-raised-timeout-is-a-postponed-failure`), so `main` says the machine could not be read
  * and claims no sweep instead of asking twice.
  */
 export async function orphanRows(): Promise<OrphanRows> {

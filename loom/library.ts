@@ -95,7 +95,7 @@ import { parse } from "@std/yaml";
 // every request, forever, and stale in silence. Memory is an entry like any other, found and read.
 import { type HomeArg, homeOf } from "./home.ts";
 import { frontMatter as readFrontMatter, frontMatterList } from "./front_matter.ts";
-import { join, resolve } from "@std/path";
+import { basename, join, resolve } from "@std/path";
 import { rootPath } from "./root.ts";
 
 /**
@@ -746,11 +746,13 @@ below come from here. Read-only.`,
   // barrier was never capability. It was that **the value of a skill is invisible until you read it**,
   // which makes "decide whether to look" a decision that cannot be taken well.
   //
-  // So the names and descriptions are in context whether or not the agent goes looking, and the PATH
-  // is here too — which means reading one is the `read` verb it already has, with no mount, no new
-  // namespace, and no second decision. Length is proportional to the number of top-level
-  // CATEGORIES — not constant, as the roots-only design wanted, but not proportional to every leaf
-  // either, which is what an unbounded walk cost. A section whose length never grows and whose
+  // So the names and descriptions are in context whether or not the agent goes looking, and the ROOT
+  // is here too, written ONCE in the read form — which means reading one is the `read` verb it already
+  // has, with no mount, no new namespace, and no second decision. The row's name is its folder, so
+  // root + name is the path, and the prefix every row shares is paid once per request rather than per
+  // row. Length is proportional to the number of top-level CATEGORIES — not constant, as the
+  // roots-only design wanted, but not proportional to every leaf either, which is what an unbounded
+  // walk cost. A section whose length never grows and whose
   // contents are never read is free and useless; one that grows without bound is a bill that arrives
   // later.
   // ONLY the system tree is listed, and the reason is that this string is built ONCE — in the
@@ -766,9 +768,9 @@ below come from here. Read-only.`,
   // what a root's own `README.md` naming its children is for. Same split as depth-1: descriptions are
   // pushed only where they cannot go stale.
   //
-  // ONE WALKER, AND IT IS `subEntries`: the rows below are that function's, rendered as bullets — a FOLDER
-  // path, a name, a description. The listing used to be its own walk (`listEntries`, one line per entry
-  // FILE), which is how one folder holding both entry files became two lines in every prompt while
+  // ONE WALKER, AND IT IS `subEntries`: the rows below are that function's, rendered as bullets — a
+  // folder's name and its description, under the root named once. The listing used to be its own walk
+  // (`listEntries`, one line per entry FILE), which is how one folder holding both entry files became two lines in every prompt while
   // `read(<folder>)` showed it once. The prompt calls the ROW function and
   // not `read`: `read(<folder>)` is a RENDERING (numbered lines, then a `Sub-entries (N):` block), the
   // root's own `README.md` is already pasted in whole above, and every digit of that numbering is a token a
@@ -779,13 +781,13 @@ below come from here. Read-only.`,
   // purpose: this listing's job is telling near-identical names apart, which needs one line each.
   const entries = subEntries(system);
   const listing = entries.length
-    ? `\n\n### The entries that ship with loom\n\nRead one with \`await read('<folder>')\` — the entry's \
-own text, then the entries directly under it. \`await search({ in: '<folder>', depth: 1 })\` lists the same \
-files, scanned when you ask. For entries under the other two roots, search that root.\n\n${
-      entries.map((s) =>
-        `- **${s.name}** — ${s.description || "(no description)"}\n  \`${s.path}\``
+    ? `\n\n### The entries that ship with loom\n\nRead one with \`await read('${
+      system.replace(/\/+$/, "")
+    }/<name>')\` — the entry's own text, then the entries directly under it. For entries under the \
+other two roots, search that root.\n\n${
+      entries.map((s) => `- **${basename(s.path)}** — ${s.description || "(no description)"}`).join(
+        "\n",
       )
-        .join("\n")
     }`
     : "";
 

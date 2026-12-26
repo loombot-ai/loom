@@ -11,7 +11,7 @@
  * A REAL CHROME IS THE SUBJECT, so a machine without one IGNORES this test - counted as ignored, never passed.
  */
 import { assertEquals, assertStringIncludes } from "@std/assert";
-import * as chrome from "../loom/library/browser-for-online-tasks/chrome.ts";
+import * as chrome from "../loom/library/web/browser-for-online-tasks/chrome.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 
 const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
