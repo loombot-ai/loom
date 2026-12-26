@@ -1218,10 +1218,11 @@ async function loadTools(name: string, path: string): Promise<string> {
   // AFTER the rebuild, and off the function objects themselves: the report is the help text, not a
   // second rendering of the same spec. `order` is the callables only — a non-function export is
   // reachable as `tools.<ns>.<key>` but has no signature to report.
-  return startReport("tools", name, order, (k) => {
+  const specs = order.map((k) => {
     const d = declared[k] ?? derived[k];
     return d && { server: name, name: k, ...d };
-  }, values);
+  });
+  return startReport("tools", name, order, specs, values);
 }
 
 /**
@@ -1359,10 +1360,9 @@ function undocumentedWhy(answered: boolean, anyDerived: boolean): string {
  * test server's five in ~400 — which is the point: the cap exists for the servers whose surface an
  * agent cannot read anyway, and the small one keeps its full signatures.
  *
- * EVERY TOOL GETS ITS TYPED SIGNATURE BEFORE ANY TOOL GETS MORE. Filling the cap with full docs in order
- * documented 3 of WorkBench's 27 tools and named the other 24; the model did not call `help`, guessed
- * arguments (argument errors in 57 of 60 trials) and some guesses changed the state being graded. Its 27
- * typed signatures are ~2.5 KB. So the report fills in LEVELS — every tool's typed signature, then every
+ * EVERY TOOL GETS ITS TYPED SIGNATURE BEFORE ANY TOOL GETS MORE. On WorkBench's 27 tools, full docs in
+ * order fit 3 in the cap; a model shown only a NAME does not call `help`, it guesses the arguments, and
+ * a guessed call can change state. The 27 typed signatures are ~2.5 KB. So the report fills in LEVELS — every tool's typed signature, then every
  * tool's first clause, then every tool's full help — each level first-fit in server order, so one
  * verbose tool cannot hide the tools after it. What did not fit even as a signature is NAMED, and a
  * shortened report says which verb gives a tool's full docs — a truncation nobody is told about is the
@@ -1385,7 +1385,7 @@ function startReport(
   root: "tools" | "workers",
   ns: string,
   names: string[],
-  specOf: (name: string) => ToolSpec | undefined,
+  specs: (ToolSpec | undefined)[],
   values: string[] = [],
 ): string {
   // Both verbs reach here AFTER `g.tools`/`g.workers` is rebuilt, which is what makes the lookup below
@@ -1405,10 +1405,10 @@ function startReport(
   // its full help. A tool with no spec (a loaded export nothing documents) has only its help, whose first
   // line is its call shape. A tool with no entry cannot happen from either verb; it renders as its bare
   // call site rather than throwing, because a start that WORKED must not fail here.
-  const forms = names.map((n) => {
+  const forms = names.map((n, i) => {
     const fn = surface[n];
     const full = typeof fn === "function" ? help(fn) : `${ns}.${n}(…)`;
-    const spec = specOf(n);
+    const spec = specs[i];
     const sig = spec ? signature(spec, true) : full.split("\n")[0];
     const first = spec?.description?.trim().split(/\n|(?<=[.;])\s/)[0] ?? "";
     const clause = first.length > 100 ? first.slice(0, 99) + "…" : first;
@@ -1649,12 +1649,7 @@ async function startMcp(
   // and must not guess. `logDir` is absent for a connection the harness made on nobody's behalf.
   workerMeta[name] = { kind: "mcp", ...(r.logDir ? { logDir: String(r.logDir) } : {}) };
   g.workers = buildWorkers(catalogue, stdinWorkers, serverStatus);
-  return startReport(
-    "workers",
-    name,
-    added.map((t) => t.name),
-    (n) => added.find((t) => t.name === n),
-  );
+  return startReport("workers", name, added.map((t) => t.name), added);
 }
 
 /**

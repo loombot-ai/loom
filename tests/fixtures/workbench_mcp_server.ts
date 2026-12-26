@@ -1,6 +1,6 @@
 /**
  * A stdio MCP server whose 27 tools are shaped like WorkBench's (email, calendar, analytics, project
- * management, CRM, directory): real argument names and types, and docstring-length descriptions, so the
+ * management, CRM, directory): real argument names and types (one a union, `["integer", "null"]`), and docstring-length descriptions, so the
  * whole surface is well past a start report's cap. `huge` as the first argument gives the FIRST tool a
  * 20,000-character description.
  *
@@ -23,12 +23,13 @@ const tool = (name: string, what: string, args: Arg[]) => ({
         n,
         t === "status"
           ? { type: "string", enum: STATUS, description: d }
-          : { type: t, description: d },
+          : { type: t.includes("|") ? t.split("|") : t, description: d },
       ]),
     ),
     required: args.filter((a) => a[2]).map((a) => a[0]),
   },
 });
+/** Fewer than help's 10 shown enum values, so a test can expect every one. */
 const STATUS = ["Qualified", "Won", "Lost", "Lead", "Proposal"];
 const date = (n: string, req = false): Arg => [n, "string", req, "a date in YYYY-MM-DD format"];
 
@@ -92,7 +93,7 @@ export const TOOLS = [
     ["query", "string", false, "words to search for"],
     ["time_min", "string", false, "lower bound, YYYY-MM-DD HH:MM:SS"],
     ["time_max", "string", false, "upper bound, YYYY-MM-DD HH:MM:SS"],
-    ["page", "integer", false, "which page of 5 results"],
+    ["page", "integer|null", false, "which page of 5 results"],
   ]),
   tool("calendar_create_event", "Creates a new event.", [
     ["event_name", "string", true, "the name of the event"],

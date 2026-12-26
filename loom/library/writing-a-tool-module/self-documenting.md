@@ -39,7 +39,7 @@ argument names; that is the whole reason it returns anything.
 
 It is **capped at 4000 characters**. A report that would overflow fills in levels: every tool's typed
 signature (`ns.f({ a: string, b?: number })`) first, then each description's first clause, then full
-help blocks, each level in order while it fits. A tool past even its signature is NAMED, then counted, and
+help blocks, each level first-fit, in order. A tool past even its signature is NAMED, then counted, and
 the last line points to `help(tools.<ns>.<tool>)` for one tool's full docs and `help(tools.<ns>)` for
 every name. So a large module's report is an index of signatures, not the whole surface.
 

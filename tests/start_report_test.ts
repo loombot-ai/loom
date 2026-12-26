@@ -1,7 +1,6 @@
 // A capped start report gives EVERY tool its typed signature before any tool gets longer docs
 // (`startReport` in loom/repl/js_repl.ts). The surface is WorkBench-shaped — 27 tools with real argument
-// names and docstring-length descriptions — because that is where filling the cap with full docs in order
-// left 24 of 27 tools as bare names, and the model guessed their arguments.
+// names and docstring-length descriptions — where full docs in order fit only 3 tools in the cap.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Session } from "../loom/session.ts";
@@ -11,14 +10,19 @@ import { until } from "./poll.ts";
 import { TOOLS } from "./fixtures/workbench_mcp_server.ts";
 
 const SERVER = fromFileUrl(import.meta.resolve("./fixtures/workbench_mcp_server.ts"));
+const VERBOSE = fromFileUrl(import.meta.resolve("./fixtures/verbose_mcp_server.ts"));
 
-/** Start the server as `wb` in a real session, and read back its start report and one tool's help. */
-async function startWb(argv: string[]): Promise<{ report: string; help: string }> {
+/** Start a server as `wb` in a real session, and read back its start report and one tool's help. */
+async function startWb(
+  argv: string[],
+  tool = "customer_relationship_manager_add_customer",
+  server = SERVER,
+): Promise<{ report: string; help: string }> {
   const dir = await scratchDir("start-report-");
-  const args = JSON.stringify(["run", "-A", SERVER, ...argv]);
+  const args = JSON.stringify(["run", "-A", server, ...argv]);
   const code = "const r = await startWorker.mcp('wb', " + JSON.stringify(Deno.execPath()) + ", " +
     args + ");\nawait Deno.writeTextFile('report.txt', r);\n" +
-    "await Deno.writeTextFile('help.txt', help(workers.wb.customer_relationship_manager_add_customer));\n" +
+    "await Deno.writeTextFile('help.txt', help(workers.wb." + tool + "));\n" +
     "await stopWorker('wb');\nreturn 'ok';";
   await Deno.writeTextFile(
     join(dir, "script.json"),
@@ -44,9 +48,9 @@ async function startWb(argv: string[]): Promise<{ report: string; help: string }
   }
 }
 
-/** An argument's type as help prints it: an enum's values replace the type. */
-const typeOf = (v: { type: string; enum?: string[] }) =>
-  v.enum ? v.enum.map((e) => JSON.stringify(e)).join(" | ") : v.type;
+/** An argument's type as help prints it: an enum's values replace the type; a list of types is a union. */
+const typeOf = (v: { type: string | string[]; enum?: string[] }) =>
+  v.enum ? v.enum.map((e) => JSON.stringify(e)).join(" | ") : [v.type].flat().join(" | ");
 
 /** The one-line signature a tool must get: every argument, typed, the optional ones marked `?`. */
 function typedSignature(t: (typeof TOOLS)[number]): string {
@@ -76,6 +80,19 @@ Deno.test("start report: one tool with a huge description does not push the othe
   const { report } = await startWb(["huge"]);
   assertEveryTool(report);
   assert(!report.includes("Very long notes."), "the huge description is not what fills the cap");
+});
+
+Deno.test("start report: room left after every signature and clause goes to full help, in order", async () => {
+  // 40 tools whose signatures and first clauses leave room: the first tools get their whole help.
+  const { report, help } = await startWb([], "tool_0", VERBOSE);
+  assert(report.length <= 4000, "within the cap, got " + report.length);
+  assertStringIncludes(report, "Shortened to fit the 4000-char cap");
+  assertStringIncludes(report, help, "tool_0's full help is in the report");
+  assertStringIncludes(
+    report,
+    "wb.tool_39({ alpha: string, beta?: number })",
+    "and the last tool's signature",
+  );
 });
 
 Deno.test("help() of a tool a capped report shortened shows its full schema", async () => {

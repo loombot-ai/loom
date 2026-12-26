@@ -139,12 +139,13 @@ export function signature(t: ToolSpec, typed = false): string {
  * capped start report. */
 const ENUM_SHOWN = 10;
 
-/** An argument's type as `help` prints it: an enum's values (the first ENUM_SHOWN) replace the type. */
+/** An argument's type as `help` prints it: an enum's values (the first ENUM_SHOWN) replace the type, and a
+ * list of types (`["string", "null"]`) is a union. */
 function typeOf(v: Record<string, unknown>): string {
   return Array.isArray(v.enum) && v.enum.length
     ? v.enum.slice(0, ENUM_SHOWN).map((e) => JSON.stringify(e)).join(" | ") +
       (v.enum.length > ENUM_SHOWN ? ` | … ${v.enum.length - ENUM_SHOWN} more` : "")
-    : String(v.type ?? "any");
+    : [v.type ?? "any"].flat().join(" | ");
 }
 
 /**
