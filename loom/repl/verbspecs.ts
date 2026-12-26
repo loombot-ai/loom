@@ -341,9 +341,10 @@ export const NATIVE_SPECS: Record<string, ToolSpec> = {
       // help; a real newline there splits the sentence where it prints and deletes the example. The test
       // asserts the PRINTED bytes for exactly this reason, and the source's own bytes are not that.
     }).describe(
-      "Replace `old` with `new` in a text file. Each argument is ONE string — build multi-line text with " +
-        "an array join, e.g. lines.join('\\n'); a template literal only when the bytes carry no backtick " +
-        "and no interpolation.",
+      "Replace `old` with `new` in a text file. Use it to change a file that already exists, even one you " +
+        "just wrote: rewriting the file outputs the whole text again. Each argument is ONE string — " +
+        "build multi-line text with an array join, e.g. lines.join('\\n'); a template literal only when the " +
+        "bytes carry no backtick and no interpolation.",
     ),
     {
       async: true,
