@@ -25,12 +25,11 @@ import {
 // folders plus the pinned entries in the cache), so a test that resolved `BUILTIN_DIR` itself would be
 // testing the copy the build writes rather than the tree a publish carries.
 
-/** The six, written out HERE as well: a list that only the gate holds is a list a mistake can shrink. */
+/** The five, written out HERE as well: a list that only the gate holds is a list a mistake can shrink. */
 const DOCUMENTED = [
   "building-a-loom-app",
   "file-viewer",
   "loom-itself",
-  "modes-in-loom",
   "task-board",
   "writing-a-tool-module",
 ];
@@ -58,7 +57,7 @@ Deno.test("01 the system library carries no coordinate", async () => {
   // AND THE ROOT'S OWN TWO FILES ARE JUDGED — the first thing a reader of the published tree opens.
   assert(result.scanned.includes("README.md"), "the system root's README is judged");
   assert(result.scanned.includes("AGENT.md"), "the system root's AGENT.md is judged");
-  // The six are exempt and they are EXACTLY the six: a seventh would be a decision nobody made.
+  // The five are exempt and they are EXACTLY the five: a sixth would be a decision nobody made.
   assertEquals(result.exempt.map((e) => e.name).sort(), [...DOCUMENTED].sort());
   const exempt = new Set(result.exempt.map((e) => e.name));
   const judged = result.entries.filter((e) => !exempt.has(e));
@@ -147,11 +146,11 @@ Deno.test("03 every kind is caught, and two on ONE line are both reported", asyn
   assertEquals(new Set(mixed.map((h) => h.line)).size, 1, "three hits on the same line");
 });
 
-Deno.test("04 the six documentation entries are exempt, and each exemption says why", async () => {
+Deno.test("04 the five documentation entries are exempt, and each exemption says why", async () => {
   assertEquals(
     SYSTEM_DOCUMENTATION.map((d) => d.name).sort(),
     [...DOCUMENTED].sort(),
-    "the exemption list is the six documentation entries and nothing else",
+    "the exemption list is the five documentation entries and nothing else",
   );
   for (const d of SYSTEM_DOCUMENTATION) {
     assert(

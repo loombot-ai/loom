@@ -652,7 +652,7 @@ Deno.test("in: loom.libraries is the roots the prompt names — root and sub-age
       );
       const named = rootsNamed(textOf(t, "system"));
       assert(
-        p.paths.some((x: string) => x.startsWith(named[0] + "/forcing-compaction/")),
+        p.paths.some((x: string) => x.startsWith(named[0] + "/reading-a-trace/")),
         who + ": a system entry",
       );
       for (const x of [...p.paths, ...p.missing]) {

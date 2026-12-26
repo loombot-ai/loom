@@ -9,13 +9,13 @@
  * does not exist on their machine. A coordinate is not an error of taste: it is a reference a reader
  * cannot follow, in the one tree that is published.
  *
- * THE SIX DOCUMENTATION ENTRIES ARE EXEMPT, AND THAT IS THE REFRAME THIS GATE ENCODES RATHER THAN A
+ * THE DOCUMENTATION ENTRIES ARE EXEMPT, AND THAT IS THE REFRAME THIS GATE ENCODES RATHER THAN A
  * CARVE-OUT. Measured over the 23 entries (lead, 2026-11-11): seven carried a coordinate, and they were
  * TWO KINDS. Six are documentation whose SUBJECT IS loom's own paths and API — an app's folder, a verb's
  * name, a flag's history, the board's own file layout — so a path in them is the TOPIC and taking it out
  * would make them unable to say what they exist to say. One was a LESSON with our coordinates IN it: the
  * lesson is universal and its evidence is real, so the answer there was to KEEP the numbers and drop the
- * filing system. `SYSTEM_DOCUMENTATION` is the six, each with its one-line reason, so an exemption is a
+ * filing system. `SYSTEM_DOCUMENTATION` is the ones this tree holds, each with its one-line reason, so an exemption is a
  * claim a reader can disagree with rather than a name on a list.
  *
  * NOTHING ELSE IS EXEMPT — not the entries' own code, not the root `README.md`/`AGENT.md`, which are the
@@ -105,9 +105,9 @@ export interface Documented {
 }
 
 /**
- * THE SIX, each with the reason it is allowed coordinates. Deleting one of these lines is how an entry
+ * THE DOCUMENTATION ENTRIES, each with the reason it is allowed coordinates. Deleting one of these lines is how an entry
  * stops being documentation and starts being a leak — so the test asserts every entry here has a reason,
- * and the six are exactly the names measured in the lead's scan.
+ * and each is a name measured in the lead's scan.
  */
 export const SYSTEM_DOCUMENTATION: readonly Documented[] = [
   {
@@ -123,10 +123,6 @@ export const SYSTEM_DOCUMENTATION: readonly Documented[] = [
   {
     name: "loom-itself",
     why: "it exists to answer where loom's own pieces sit and what the wire calls them",
-  },
-  {
-    name: "modes-in-loom",
-    why: "it is the record of loom's own flags, and a flag is named by the entry it became",
   },
   {
     name: "task-board",
@@ -338,7 +334,7 @@ export function report(result: ScanResult): string {
     "     belongs in the personal root (`~/.loom/library`), which is not published and IS allowed to be",
     "     internal.",
     "",
-    "THE SIX DOCUMENTATION ENTRIES ARE EXEMPT (`SYSTEM_DOCUMENTATION` in `tools/system_library_gate.ts`,",
+    "THE DOCUMENTATION ENTRIES ARE EXEMPT (`SYSTEM_DOCUMENTATION` in `tools/system_library_gate.ts`,",
     "one reason each): their subject IS loom's own paths and API, so a path in them is the TOPIC. Adding",
     "a name there is a decision about what the product documents, not a way to pass.",
     "",

@@ -319,6 +319,9 @@ afterwards.
 
 ## Providers: the cache, the attachments, the keys
 
+**Before changing the cache points or their TTLs, read [providers/AGENT-prompt-cache.md](providers/AGENT-prompt-cache.md)**:
+what the cache cost, the placement fix and the 1h/5m TTL strategy that shipped, and the numbers behind them.
+
 - **What leaves for a model is MASKED in ONE place** (`../pii.ts`, `worker/agent.ts` `#loop`): every form
   of a value registered in `~/.loom/pii.json` (0600) becomes `[[masked <name>]]` in the array
   `provider.generate` is handed, and every adapter builds its own wire shape from THAT array — so a
@@ -368,6 +371,9 @@ afterwards.
   then reports errors at the tail, a long way from the line you edited.
 
 ## Compaction
+
+**To make a run compact on purpose (a test, a gym sample, a context bug), read
+[AGENT-forcing-compaction.md](AGENT-forcing-compaction.md)**: a long transcript never compacts; declared usage does.
 
 - The first message after a compaction is ONE template literal in `loom/compact.ts`
   `summaryMessage(text, archivePath)`, and its ORDER is part of it (Xiaohu, 2026-11-08):
@@ -534,7 +540,7 @@ went to `_removed/` on 2026-10-20.)
   puts a run's scratch under the OS temp root. **It was corrected on 2026-10-11** and now says in its own
   words that a session stopped using it on 2026-10-01. (The two doors and the budgets in that entry are
   right and are in this file.)
-- **`modes-in-loom`** (a 2026-09-25 audit, still in `loom/library/`) has two live residues that are
+- **`modes-in-loom`** (a 2026-09-25 audit, [docs/modes-in-loom/](../docs/modes-in-loom/README.md)) has two live residues that are
   gone: (1) it says the agent-facing description of `startWorker.mcp` in `repl/js_repl.ts` still claims a
   fallback to SSE - grep finds no such sentence, and `mcp.ts:51` says the SSE transport "is not spoken"; (2)
   its mode 13 is `SessionOptions.traceDir`, and **no option named `traceDir` is declared anywhere under

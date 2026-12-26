@@ -405,6 +405,10 @@ inside a second - the ordinary case - is never announced.
 
 ## Where the long form is
 
+**Before changing a page's layout or making something scroll, read [AGENT-layout.md](AGENT-layout.md)**: three
+measured traps (inline `overflow`, `max-height` in a flex column, the card's real direct child) and what to
+check first.
+
 Facts above are verified against the code at the date on this file. The dated measurements, the rigs and
 the evidence are in the personal library, and two of those entries are now mostly carried here:
 `the-relay-client-at-relay-loombot-ai` (the deployed page, measured in a browser), and
