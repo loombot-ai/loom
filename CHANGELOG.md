@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **ATIF step metrics carry `cache_write_1h_tokens`**, the 1-hour part of `cache_write_tokens` from
+  `usage.jsonl`'s `cacheWrite1h` (Bedrock `cacheDetails`, the Anthropic API's `cache_creation`): a 1-hour write is
+  billed 2x base input and a 5-minute one 1.25x, so a trajectory's cache cost can now be priced.
 - **`loom acp` sends a tool result ONCE per `tool_call_update`, in `content`.** `rawOutput` carried the same text
   again (`rawOutput.output`), so a ~32 KiB repl result made a JSON-RPC line over 64 KiB — the per-line limit of
   asyncio's `StreamReader`, which a common ACP client reads each message with (`LimitOverrunError: Separator is found,
