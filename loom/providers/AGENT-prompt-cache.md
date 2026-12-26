@@ -1,13 +1,6 @@
----
-name: prompt-cache-cost-and-ttl
-description: Read before changing loom's cache points or TTLs, or when re-pricing prompt caching - what the cache cost us ($2,530 of prompt), the placement fix and the 1h/5m TTL strategy that shipped, the provider TTL facts, and the probe and live-check numbers behind them.
-keywords: 缓存, 计费
-as_of: 2026-09-27
----
-
 # Prompt cache: what it cost, what shipped, and the TTL strategy
 
-**Before changing loom's cache points or TTLs, read what shipped and the TTL strategy below — both are on `main` and every agent runs them — and keep the provider TTL facts in mind.** The numbers behind them live beside this file: [evidence.md](evidence.md) holds the probes, the re-pricing (`ttl_sim.mjs`), the live check (`ttl_live_check.mjs`) and the options not taken, with why. Re-price there before changing a TTL.
+**Before changing loom's cache points or TTLs, read what shipped and the TTL strategy below — both are on `main` and every agent runs them — and keep the provider TTL facts in mind.** The numbers behind them live beside this file: [AGENT-prompt-cache-evidence.md](AGENT-prompt-cache-evidence.md) holds the probes, the re-pricing (`ttl_sim.mjs`), the live check (`ttl_live_check.mjs`) and the options not taken, with why. Re-price there before changing a TTL.
 
 STATE: BUILT 2026-09-27. Fix 1 (placement) and fix 2 (per-turn cache numbers) on `main` at `d6548ef`; the TTL strategy (using the free 1h marker) on `main` at `35dbdba`, for every agent, root and sub-agent alike. Checked live on Opus 5.5. COMMITS: `9391742`, `0b7198f` (rebased as `d6548ef`); `35dbdba`.
 

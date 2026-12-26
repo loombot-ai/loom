@@ -1,10 +1,3 @@
----
-name: ui-layout-and-the-boxes-that-scroll
-description: "Read BEFORE changing a page's layout or making something scroll - the three measured traps that cost this project five deploys in one night: `overflow` does nothing on a non-replaced inline element (a `<span>` with `overflow-x: auto` never scrolls, and its clientWidth/scrollWidth are 0), `max-height: 100%` does not make a column flex box shrink its children (a definite `height` or a grid row does), and the card's direct child is `.blockmain`, not the `.blockbody` inside it."
-keywords: css, layout, overflow, scroll, flex, grid, dialog, 布局
-as_of: 2026-12-18
----
-
 # Three layout traps, each measured on the deployed edge
 
 **When a box will not scroll or spills out of its card, check these before changing anything else: is it a box at all (`display`, trap 1), does its flex column have a definite height (trap 2), and are you styling the card's real direct child, `.blockmain` (trap 3)? Then a name that throws (4), what the person sees (6), and the sibling that already does it (7).**
