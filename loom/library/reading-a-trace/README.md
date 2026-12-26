@@ -63,7 +63,7 @@ the file with `read` or JSON for those.
 - **A run folder is its ROOT agent.** A sub-agent's conversation is its own trace:
   `agents/<name>/trace/trace.jsonl` inside the run folder. An ATIF file is read for its top-level `steps`
   only; `subagent_trajectories` are not walked.
-- **A run folder's numbering is not a single file's.** It can start with the run's system prompt, and it puts every `history-<n>.jsonl` before the live `trace.jsonl`, so its step 40 is not the
+- **A run folder's numbering is not a single file's.** It puts every `history-<n>.jsonl` before the live `trace.jsonl`, so its step 40 is not the
   live trace's step 40. Take `i` from `steps` on the same path you pass to `step`.
 - **Each call reads the trace again** — for a run folder, it rebuilds the whole run's trajectory. That keeps
   the reader stateless; for a big run, keep the `steps` rows in a variable rather than calling it again.

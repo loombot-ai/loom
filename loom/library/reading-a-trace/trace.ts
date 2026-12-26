@@ -4,19 +4,93 @@
  * data itself — an ATIF trajectory (a JSON object with a `steps` array: Harbor's, or loom's own
  * `loom-trajectory.json`), a loom run folder, or any JSON holding `{role, content}` messages: JSON lines
  * (`trace.jsonl`, `history-<n>.jsonl`), an array of messages, or such arrays one level down (`{messages}`, a
- * dataset's list of sessions); any of the files may be `.gz`. Messages go through `messageSteps`, the
- * conversion loom's trajectory writer uses.
+ * dataset's list of sessions); any of the files may be `.gz`.
+ *
+ * SELF-CONTAINED: it imports nothing, because a module `loadTools` loads from a packaged loom gets no import
+ * map and finds none of loom's source beside the library. So it reads loom's message lines itself — a
+ * message's calls, and each result under the call it answers — rather than through `acp/atif.ts`, which
+ * stays the exporter. `INLINE_CAP` is the repl's `DEFAULT_MAX_INLINE_BYTES` (a test holds the two together).
  *
  *     await loadTools("trace", "<this entry's folder>/trace.ts");
  *     await tools.trace.steps(path);
  */
-import { buildLoomTrajectory, messageSteps, parseJsonl } from "../../acp/atif.ts";
-import { join } from "@std/path";
-import { readRunText } from "../../run_gzip.ts";
-import { DEFAULT_MAX_INLINE_BYTES } from "../../worker/output.ts";
-
 // deno-lint-ignore no-explicit-any
 type J = Record<string, any>;
+
+/** The repl's inline output cap, `DEFAULT_MAX_INLINE_BYTES` in loom's `worker/output.ts`. */
+const INLINE_CAP = 8 * 1024;
+
+/** A file's text, gunzipped when its bytes are gzip (whatever its name). */
+async function readText(path: string): Promise<string> {
+  const bytes = await Deno.readFile(path);
+  if (bytes[0] !== 0x1f || bytes[1] !== 0x8b) return new TextDecoder().decode(bytes);
+  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return await new Response(stream).text();
+}
+
+/** One object per JSON line; a blank line, a non-object and a torn last line are skipped. */
+function jsonLines(text: string): J[] {
+  return text.split("\n").flatMap((l) => {
+    try {
+      const v = JSON.parse(l);
+      return v && typeof v === "object" ? [v] : [];
+    } catch {
+      return [];
+    }
+  });
+}
+
+/**
+ * Messages as ATIF-shaped steps: each user or assistant message a step, its `tool_calls` as the step's
+ * calls, and each `tool` message's content as a result under the step whose call it answers (a call that
+ * threw has its error, `meta.error`, as the result). A message from loom itself (`from: "loom"`) is a
+ * `system` step.
+ */
+function messageSteps(msgs: J[]): J[] {
+  const steps: J[] = [];
+  const byCall = new Map<string, J>();
+  for (const m of msgs) {
+    if (m.role === "tool") {
+      const res = { source_call_id: m.tool_call_id, content: m.content || m.meta?.error || "" };
+      const st = byCall.get(m.tool_call_id);
+      if (st) (st.observation ??= { results: [] }).results.push(res);
+      else steps.push({ source: "system", message: "", observation: { results: [res] } });
+      continue;
+    }
+    const st: J = {
+      source: m.role === "assistant" ? "agent" : m.from === "loom" ? "system" : "user",
+      message: m.content ?? "",
+    };
+    const reasoning = typeof m.reasoning === "string" ? m.reasoning : m.reasoning?.text;
+    if (reasoning) st.reasoning_content = reasoning;
+    const calls = (m.tool_calls ?? []).map((tc: J) => {
+      let args: J;
+      try {
+        args = JSON.parse(tc.function?.arguments ?? "{}");
+      } catch {
+        args = { _raw: tc.function?.arguments };
+      }
+      byCall.set(tc.id, st);
+      return { tool_call_id: tc.id, function_name: tc.function?.name, arguments: args };
+    });
+    if (calls.length) st.tool_calls = calls;
+    steps.push(st);
+  }
+  return steps;
+}
+
+/** A run folder's root agent: what each compaction cut (`history-<n>.jsonl`, in order), then its live
+ * `trace.jsonl` — each file plain or `.gz`. */
+async function runMessages(dir: string): Promise<J[]> {
+  const read = (n: string) =>
+    readText(`${dir}/${n}`).catch(() => readText(`${dir}/${n}.gz`)).catch(() => "");
+  const hist = [...new Set([...Deno.readDirSync(dir)].map((e) => e.name.replace(/\.gz$/, "")))]
+    .filter((n) => /^history-\d+\.jsonl$/.test(n))
+    .sort((x, y) => Number(x.replace(/\D/g, "")) - Number(y.replace(/\D/g, "")));
+  const out: J[] = [];
+  for (const n of [...hist, "trace.jsonl"]) out.push(...jsonLines(await read(n)));
+  return out.filter((m) => typeof m.role === "string");
+}
 
 const FLAGS: [string, RegExp][] = [
   [
@@ -70,12 +144,13 @@ function sessionsIn(doc: unknown): J[][] {
 async function load(path: string): Promise<J[]> {
   let steps: J[] = [];
   if ((await Deno.stat(path)).isDirectory) {
-    if (!(await Deno.stat(join(path, "root")).catch(() => null))?.isDirectory) {
-      throw new Error(`${path}: a folder, but not a loom run folder (no root/)`);
+    const trace = `${path}/root/trace`;
+    if (!(await Deno.stat(trace).catch(() => null))?.isDirectory) {
+      throw new Error(`${path}: a folder, but not a loom run folder (no root/trace/)`);
     }
-    steps = (await buildLoomTrajectory(path, { version: "" })).steps;
+    steps = messageSteps(await runMessages(trace));
   } else {
-    const text = await readRunText(path);
+    const text = await readText(path);
     let doc: J | undefined;
     try {
       doc = JSON.parse(text);
@@ -83,10 +158,10 @@ async function load(path: string): Promise<J[]> {
     if (Array.isArray(doc?.steps)) steps = doc.steps;
     else {
       let sessions = sessionsIn(doc);
-      if (!sessions.length) sessions = [parseJsonl(text).filter((m) => typeof m.role === "string")];
+      if (!sessions.length) sessions = [jsonLines(text).filter((m) => typeof m.role === "string")];
       if (!sessions.some((x) => x.length)) throw notATrace(path);
       for (const [k, msgs] of sessions.entries()) {
-        const got = (await messageSteps(msgs.map((m): [J, boolean] => [m, false]))).steps;
+        const got = messageSteps(msgs);
         steps.push(...(sessions.length > 1 ? got.map((st) => ({ ...st, session: k + 1 })) : got));
       }
     }
@@ -183,7 +258,7 @@ export async function step(path: string, i: number, opts: { offset?: number } = 
   const all = render(s);
   const total = all.length;
   const offset = opts.offset ?? 0;
-  let room = DEFAULT_MAX_INLINE_BYTES / 2 - bytes(JSON.stringify({ text: "", next: total, total }));
+  let room = INLINE_CAP / 2 - bytes(JSON.stringify({ text: "", next: total, total }));
   let end = offset;
   for (const ch of all.slice(offset)) {
     room -= bytes(JSON.stringify(ch)) - 2;

@@ -7,9 +7,13 @@
 import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { gzipBytes } from "../loom/run_gzip.ts";
-import { OutputBuffer } from "../loom/worker/output.ts";
+import { DEFAULT_MAX_INLINE_BYTES, OutputBuffer } from "../loom/worker/output.ts";
 import * as trace from "../loom/library/reading-a-trace/trace.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
+import { fromFileUrl, relative } from "@std/path";
+import { moduleGraph } from "./module_graph.ts";
+import { agentSaw, js, run } from "./rollout_fixtures.ts";
+import { RUNTIME_FILES } from "../tools/package.ts";
 
 const NOTICE = "[loom] repl:default stopped; exec again to start a fresh one";
 const CUT =
@@ -156,6 +160,12 @@ Deno.test("trace.step: a result bigger than the cap comes back in pages that fit
       offset = p.next;
     }
     assert(pages.length > 2, `${k}: ${pages.length} page(s)`);
+    // trace.ts's own INLINE_CAP is the repl's: a full page is just under half of DEFAULT_MAX_INLINE_BYTES.
+    const first = new TextEncoder().encode(JSON.stringify(pages[0])).length;
+    assert(
+      first > DEFAULT_MAX_INLINE_BYTES / 2 - 16 && first <= DEFAULT_MAX_INLINE_BYTES / 2,
+      `${k}: ${first}`,
+    );
     const whole = pages.map((p) => p.text).join("");
     assertEquals(
       whole,
@@ -287,4 +297,34 @@ Deno.test("trace.steps: the LongMemEval shape — haystack_sessions, content as 
     [4, 2, "agent", "Sure."],
   ]);
   assertStringIncludes((await trace.step(p, 3)).text, "Plan my trip.");
+});
+
+/** The entry module, and the repo root, as the package builder names paths (from the root, forward slashes). */
+const ROOT = fromFileUrl(new URL("../", import.meta.url)).replace(/\/$/, "");
+const ENTRY = "loom/library/reading-a-trace/trace.ts";
+
+Deno.test("trace.ts loads from a PACKAGED layout: it imports only what a package ships, and loadTools runs it there", async () => {
+  // A package ships the library and RUNTIME_FILES, and a module `loadTools` loads gets no import map: so
+  // every edge out of trace.ts must be a file the package carries, and none may be a bare specifier.
+  const { loaded, dynamic } = await moduleGraph(join(ROOT, ENTRY));
+  const outside = [...loaded, ...dynamic].filter((s) => {
+    if (!s.startsWith("file://")) return true;
+    const path = relative(ROOT, fromFileUrl(s));
+    return !RUNTIME_FILES.some((f) => path === f || path.startsWith(f + "/"));
+  });
+  assertEquals(outside, [], "trace.ts reaches past what a package ships");
+  // And through the real verb, from a copy of the shipped file set with nothing else of loom beside it.
+  const files: Record<string, string> = {};
+  for (const f of Deno.readDirSync(join(ROOT, "loom/library/reading-a-trace"))) {
+    const rel = "loom/library/reading-a-trace/" + f.name;
+    files["pkg/" + rel] = Deno.readTextFileSync(join(ROOT, rel));
+  }
+  files["t.jsonl"] = MESSAGES.map((m) => JSON.stringify(m)).join("\n") + "\n";
+  const { result, workdir } = await run([
+    js(`await loadTools("trace", "pkg/${ENTRY}");
+        return "rows=" + (await tools.trace.steps("t.jsonl")).length;`),
+    { final: "done" },
+  ], { files });
+  assertStringIncludes(agentSaw(result.transcript), "rows=5");
+  await Deno.remove(workdir, { recursive: true });
 });
