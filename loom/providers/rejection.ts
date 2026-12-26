@@ -55,8 +55,9 @@ export class ProviderRejection extends Error {
  * turned into text for nothing, and the turn fails anyway.
  *
  * Words, not a field, because none of the three gives this its own status or type: it is a 400 like every
- * other validation error. Read FIRST by the agent, so a too-long history is compacted, never rewritten — a
- * rewrite keeps the text, so the retry would be exactly as long (and Bedrock's sentence names no block).
+ * other validation error. Read FIRST by the agent, so a too-long history is compacted first — a rewrite
+ * keeps the text, so the retry would be exactly as long — and rewritten only when compaction did not cure
+ * it, because an attachment is the one thing a rewrite shortens (Bedrock's sentence names no block).
  */
 export function isTooLong(message: string): boolean {
   return new RegExp(

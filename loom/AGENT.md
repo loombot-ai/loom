@@ -343,8 +343,9 @@ afterwards.
 - **A refused request is never LOCATED, it is rewritten.** A 400/413/422 makes the agent rewrite what the
   refused request ADDED (the last assistant turn onward) as text, send again at once, widen to the whole
   history once if that did not help, and then fail with the provider's words (`worker/agent.ts` `#repair`,
-  `refused_turn.ts`); "too long" compacts instead, at most `MAX_COMPACTIONS` in a row, counted APART from
-  the two rewrites so a compaction never uses one up (`isTooLong` must know every provider's length
+  `refused_turn.ts`); "too long" compacts first, at most `MAX_COMPACTIONS` in a row, counted APART from
+  the two rewrites so a compaction never uses one up, and then takes the same rewrites (a PDF read whole is past
+  a 200K window by itself, and every cut keeps it) (`isTooLong` must know every provider's length
   sentence: a missed one is rewritten for nothing and fails). Reading a block index out of the provider's sentence was
   what failed: Converse's `messages.N.member.content.M` is 1-based, its `messages.N.content.M` 0-based, and
   the WebArena runs looped 5,347 times on the difference. Do not add a per-shape locator back.

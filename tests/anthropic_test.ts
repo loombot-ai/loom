@@ -636,7 +636,7 @@ Deno.test("rejection: a 400 naming messages.N.content.M is a ProviderRejection c
   });
 });
 
-Deno.test("rejection: prompt too long is a rejection classified tooLong — compacted, never rewritten", async () => {
+Deno.test("rejection: prompt too long is a rejection classified tooLong — compacted first", async () => {
   await withFake(
     () =>
       refuse(400, "invalid_request_error", "prompt is too long: 205000 tokens > 200000 maximum"),
@@ -644,8 +644,8 @@ Deno.test("rejection: prompt too long is a rejection classified tooLong — comp
       const err = await aimed(srv).generate([user("messages.0.content.0 is quoted in here")], [])
         .then(() => null, (e) => e);
       assertInstanceOf(err, ProviderRejection);
-      // No block is wrong — the history is long — so the agent compacts (`#repair`) instead of
-      // rewriting, which would keep every character. MUTANT: `isTooLong` without "prompt is too long".
+      // No block is wrong — the history is long — so the agent compacts (`#repair`) before it
+      // rewrites, which would keep every character. MUTANT: `isTooLong` without "prompt is too long".
       assertEquals(err.tooLong, true);
       assertEquals(srv.bodies.length, 1);
     },
