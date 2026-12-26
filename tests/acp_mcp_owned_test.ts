@@ -292,7 +292,7 @@ Deno.test("loom acp: two runs with the same servers send a BYTE-IDENTICAL openin
     return JSON.stringify(opening(msgs).mine.map(({ at: _, ...m }) => m));
   };
   const [one, two] = [await bytes(), await bytes()];
-  assertStringIncludes(one, "not shown (4000-char cap)");
+  assertStringIncludes(one, "Shortened to fit the 4000-char cap");
   assertStringIncludes(one, "workers.b: 1 tool");
   assertEquals(one, two);
 });

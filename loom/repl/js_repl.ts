@@ -1218,7 +1218,10 @@ async function loadTools(name: string, path: string): Promise<string> {
   // AFTER the rebuild, and off the function objects themselves: the report is the help text, not a
   // second rendering of the same spec. `order` is the callables only — a non-function export is
   // reachable as `tools.<ns>.<key>` but has no signature to report.
-  return startReport("tools", name, order, values);
+  return startReport("tools", name, order, (k) => {
+    const d = declared[k] ?? derived[k];
+    return d && { server: name, name: k, ...d };
+  }, values);
 }
 
 /**
@@ -1341,9 +1344,10 @@ function undocumentedWhy(answered: boolean, anyDerived: boolean): string {
  * created and never shared: the human said twice that he could not see the screenshots that had
  * supposedly been sent. Every one of those steps follows from having been given names and no arguments.
  *
- * ONE RENDERING, taken off the FUNCTION OBJECTS the call just installed. `help(fn)` reads the same
- * WeakMap entry `help(<root>.<ns>.<tool>)` reads, so this is not a second formatter that agrees today
- * and drifts later — it is the same string, by construction, for both verbs.
+ * The FULL form is taken off the FUNCTION OBJECTS the call just installed: `help(fn)` reads the same
+ * WeakMap entry `help(<root>.<ns>.<tool>)` reads, so it is the same string, by construction, for both
+ * verbs. The SHORT forms are `signature(spec, true)` — the first line of that help with each argument's
+ * type — and that line plus the description's first clause.
  *
  * THE CAP IS MEASURED, not guessed. slack-mcp on this machine renders 108 tools in 66,515 characters:
  * mean 616, and one tool (`edit_canvas`) alone at 7,890 — which is why the bound is in CHARACTERS and
@@ -1355,9 +1359,14 @@ function undocumentedWhy(answered: boolean, anyDerived: boolean): string {
  * test server's five in ~400 — which is the point: the cap exists for the servers whose surface an
  * agent cannot read anyway, and the small one keeps its full signatures.
  *
- * FIRST-FIT, not stop-at-the-first-overflow: a tool at twice the cap would otherwise hide every terse
- * tool after it. What did not fit is NAMED, with the verb that gets its signature — a truncation nobody
- * is told about is the same class of bug as a name passed off as a signature.
+ * EVERY TOOL GETS ITS TYPED SIGNATURE BEFORE ANY TOOL GETS MORE. Filling the cap with full docs in order
+ * documented 3 of WorkBench's 27 tools and named the other 24; the model did not call `help`, guessed
+ * arguments (argument errors in 57 of 60 trials) and some guesses changed the state being graded. Its 27
+ * typed signatures are ~2.5 KB. So the report fills in LEVELS — every tool's typed signature, then every
+ * tool's first clause, then every tool's full help — each level first-fit in server order, so one
+ * verbose tool cannot hide the tools after it. What did not fit even as a signature is NAMED, and a
+ * shortened report says which verb gives a tool's full docs — a truncation nobody is told about is the
+ * same class of bug as a name passed off as a signature.
  */
 const START_REPORT_MAX = 4000;
 /**
@@ -1376,6 +1385,7 @@ function startReport(
   root: "tools" | "workers",
   ns: string,
   names: string[],
+  specOf: (name: string) => ToolSpec | undefined,
   values: string[] = [],
 ): string {
   // Both verbs reach here AFTER `g.tools`/`g.workers` is rebuilt, which is what makes the lookup below
@@ -1391,35 +1401,54 @@ function startReport(
     }.`;
   }
   const head = `${root}.${ns}: ${names.length} tool${names.length === 1 ? "" : "s"}${also}`;
-  const blocks: string[] = [];
-  const dropped: string[] = [];
-  let used = head.length;
-  for (const n of names) {
+  // Each tool's forms, shortest first: its typed signature, that plus its description's first clause,
+  // its full help. A tool with no spec (a loaded export nothing documents) has only its help, whose first
+  // line is its call shape. A tool with no entry cannot happen from either verb; it renders as its bare
+  // call site rather than throwing, because a start that WORKED must not fail here.
+  const forms = names.map((n) => {
     const fn = surface[n];
-    // The help of the actual callable. A tool with no entry cannot happen from either verb; it renders
-    // as its bare call site rather than throwing, because a start that WORKED must not fail here.
-    const text = typeof fn === "function" ? help(fn) : `${ns}.${n}(…)`;
-    if (used + text.length + 2 <= START_REPORT_MAX - START_REPORT_TAIL) {
-      blocks.push(text);
-      used += text.length + 2;
-    } else dropped.push(n);
+    const full = typeof fn === "function" ? help(fn) : `${ns}.${n}(…)`;
+    const spec = specOf(n);
+    const sig = spec ? signature(spec, true) : full.split("\n")[0];
+    const first = spec?.description?.trim().split(/\n|(?<=[.;])\s/)[0] ?? "";
+    const clause = first.length > 100 ? first.slice(0, 99) + "…" : first;
+    return [sig, clause ? `${sig}\n  ${clause}` : sig, full];
+  });
+  const cost = (s: string) => s.length + 2; // + the blank line that joins it
+  if (head.length + forms.reduce((s, f) => s + cost(f[2]), 0) <= START_REPORT_MAX) {
+    return [head, ...forms.map((f) => f[2])].join("\n\n");
   }
-  if (!dropped.length) return [head, ...blocks].join("\n\n");
+  const suffix =
+    `help(${root}.${ns}.<tool>) for one tool's full docs, help(${root}.${ns}) for every name.`;
+  const hint = `Shortened to fit the ${START_REPORT_MAX}-char cap — ${suffix}`;
+  // The last line names what did not fit: just the hint when every signature fits, else the dropped names.
+  const sigs = forms.reduce((s, f) => s + cost(f[0]), head.length);
+  let room = START_REPORT_MAX - head.length -
+    (sigs + cost(hint) <= START_REPORT_MAX ? cost(hint) : START_REPORT_TAIL);
+  const level = forms.map(() => -1);
+  for (let l = 0; l < 3; l++) {
+    forms.forEach((f, i) => {
+      if (level[i] !== l - 1) return;
+      const more = cost(f[l]) - (l ? cost(f[l - 1]) : 0);
+      if (more <= room) [level[i], room] = [l, room - more];
+    });
+  }
+  const blocks = forms.flatMap((f, i) => level[i] < 0 ? [] : [f[level[i]]]);
+  const dropped = names.filter((_, i) => level[i] < 0);
+  if (!dropped.length) return [head, ...blocks, hint].join("\n\n");
   // Names are cheap and they are the index `help` needs, so as many as fit go in — then a count, so the
   // report says how much of the surface it is not showing and what to call for the rest.
   const prefix = `+${dropped.length} not shown (${START_REPORT_MAX}-char cap): `;
-  const suffix =
-    ` — help(${root}.${ns}.<tool>) for one signature, help(${root}.${ns}) for every name.`;
   const shown: string[] = [];
-  let room = START_REPORT_TAIL - prefix.length - suffix.length - 24; // 24: ", +NNN more"
+  let left = START_REPORT_TAIL - prefix.length - suffix.length - 3 - 24; // 3: " — "; 24: ", +NNN more"
   for (const d of dropped) {
     const n = member(d).replace(/^\./, ""); // ["files.read"], the form that calls it
-    if (room - n.length - 2 < 0) break;
+    if (left - n.length - 2 < 0) break;
     shown.push(n);
-    room -= n.length + 2;
+    left -= n.length + 2;
   }
   const rest = dropped.length - shown.length;
-  const tail = prefix + shown.join(", ") + (rest ? `, +${rest} more` : "") + suffix;
+  const tail = prefix + shown.join(", ") + (rest ? `, +${rest} more` : "") + " — " + suffix;
   return [head, ...blocks, tail].join("\n\n");
 }
 /**
@@ -1620,7 +1649,12 @@ async function startMcp(
   // and must not guess. `logDir` is absent for a connection the harness made on nobody's behalf.
   workerMeta[name] = { kind: "mcp", ...(r.logDir ? { logDir: String(r.logDir) } : {}) };
   g.workers = buildWorkers(catalogue, stdinWorkers, serverStatus);
-  return startReport("workers", name, added.map((t) => t.name));
+  return startReport(
+    "workers",
+    name,
+    added.map((t) => t.name),
+    (n) => added.find((t) => t.name === n),
+  );
 }
 
 /**

@@ -1,6 +1,6 @@
 /**
- * A stdio MCP server with FORTY verbose tools, so a load report passes its 4000-char cap and ends in the
- * "not shown" tail — and every tool answers `ENV=<SECRET_TOKEN>`, so a test can see an environment value
+ * A stdio MCP server with FORTY verbose tools, so a load report passes its 4000-char cap and is
+ * shortened — and every tool answers `ENV=<SECRET_TOKEN>`, so a test can see an environment value
  * reach the server without it reaching the transcript.
  *
  *   deno run -A verbose_mcp_server.ts

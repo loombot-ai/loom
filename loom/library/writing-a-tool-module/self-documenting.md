@@ -37,9 +37,11 @@ The report is the surface: a head line counting the tools and naming the non-cal
 block per callable — the same text `help(tools.<name>.<fn>)` renders. Read it instead of guessing
 argument names; that is the whole reason it returns anything.
 
-It is **capped at 4000 characters**, with 700 reserved for a tail. Blocks are added until the cap, then
-as many dropped NAMES as fit, then a count and a pointer to `help(tools.<ns>.<tool>)` for one signature
-and `help(tools.<ns>)` for every name. So a large module's report is an index, not the whole surface.
+It is **capped at 4000 characters**. A report that would overflow fills in levels: every tool's typed
+signature (`ns.f({ a: string, b?: number })`) first, then each description's first clause, then full
+help blocks, each level in order while it fits. A tool past even its signature is NAMED, then counted, and
+the last line points to `help(tools.<ns>.<tool>)` for one tool's full docs and `help(tools.<ns>)` for
+every name. So a large module's report is an index of signatures, not the whole surface.
 
 Order is **sorted, not declaration order** — a module namespace object's keys are sorted by the
 language, whatever order the file lists them in. With the cap in play that decides what gets shown.

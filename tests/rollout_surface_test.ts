@@ -1649,19 +1649,16 @@ function manyTools(n: number): string {
 }
 
 Deno.test("loadTools: a big surface is CAPPED, and says what it dropped and how to get it", async () => {
-  // The one judgement call in reporting signatures, and it is measured rather than guessed: slack-mcp on
-  // this machine renders 108 tools in 66,515 characters (mean 616, one tool alone at 7,890). That is ~17k
-  // tokens carried on every turn for the rest of the session. The bound is in CHARACTERS, not tool count,
-  // because one verbose tool is the same problem as thirty terse ones — 30 here, and no count of tools
-  // would place the cap for both cases.
-  //
-  // A silent truncation would be the same class of bug as the one the report exists to fix, so what is
-  // dropped is counted, named while the names fit, and paired with the verb that gets the rest.
+  // The bound is in CHARACTERS, not tool count, because one verbose tool is the same problem as thirty
+  // terse ones. 150 tools is past the cap even as one typed signature each, so this is the case where
+  // tools are DROPPED — and a silent truncation would be the same class of bug as the one the report
+  // exists to fix, so what is dropped is counted, named while the names fit, and paired with the verb
+  // that gets the rest.
   const { result, workdir } = await run([
     js(
-      "await Deno.writeTextFile('many.ts', " + JSON.stringify(manyTools(30)) + ");" +
+      "await Deno.writeTextFile('many.ts', " + JSON.stringify(manyTools(150)) + ");" +
         "const r = await loadTools('many', 'many.ts');" +
-        "return { chars: r.length, shown: (r.match(/many\\.tool\\d+\\(/g) || []).length, report: r };",
+        "return { chars: r.length, shown: (r.match(/many\\.tool\\d+\\(\\{ channelId: string \\}\\)/g) || []).length, report: r };",
     ),
     { final: "done" },
   ]);
@@ -1669,29 +1666,25 @@ Deno.test("loadTools: a big surface is CAPPED, and says what it dropped and how 
   const chars = Number(seen.match(/"chars":(\d+)/)?.[1]);
   assert(chars > 0, "the exec must report the size: " + seen);
   assert(chars <= 4000, "the whole report stays under the 4,000-char cap, got " + chars);
-  // ...and it is really signatures, not a stub that fits by saying nothing.
-  assert(chars > 1200, "what fits must still be full signatures, got " + chars);
   assertStringIncludes(
     seen,
-    "tools.many: 30 tools",
+    "tools.many: 150 tools",
     "the head counts the WHOLE surface, not the shown part",
   );
-  assertStringIncludes(seen, "many.tool0({ channelId })", "the first tools are reported in full");
-  assertStringIncludes(seen, "channelId: string — the channel for tool 0", "with their arguments");
   // What was dropped: counted, named, and routed to the verb that answers for it.
   const dropped = seen.match(/\+(\d+) not shown \(4000-char cap\): (tool\d+)/);
   assert(dropped, "truncation must NAME what it dropped and why: " + seen);
   assertStringIncludes(
     seen,
-    "help(tools.many.<tool>) for one signature",
+    "help(tools.many.<tool>) for one tool's full docs",
     "and the verb that gets a dropped signature",
   );
   assertStringIncludes(seen, "help(tools.many) for every name", "and the one that lists them all");
   // Every tool is accounted for: shown + dropped = the surface. A mutant that drops tools without
   // counting them, or counts them wrong, fails here rather than merely looking tidy.
   const shown = Number(seen.match(/"shown":(\d+)/)?.[1]);
-  assertEquals(shown + Number(dropped[1]), 30, "shown plus dropped is the whole surface");
-  assert(shown > 0, "something is shown in full, or the cap is reporting nothing");
+  assertEquals(shown + Number(dropped[1]), 150, "shown plus dropped is the whole surface");
+  assert(shown > 50, "the room goes to typed signatures, not to one tool's prose, got " + shown);
   await Deno.remove(workdir, { recursive: true });
 });
 Deno.test("tools: NO name is RESERVED — a module called `mount` loads and is reachable", async () => {
