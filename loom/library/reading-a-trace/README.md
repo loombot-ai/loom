@@ -8,7 +8,7 @@ as_of: "2026-12-24"
 # Reading a trace by step
 
 **Load [trace.ts](trace.ts) and walk the trace a step at a time: `steps` for the map, `flags` for what went
-wrong, `step` for the one you need.** A trace is a whole conversation, usually far past the repl's 8 KiB
+wrong, `step` for the one you need.** A trace is a whole conversation, usually far past the repl's
 output cap, so `read()` on it shows a head and a tail and nothing of the middle, which is where the detail
 you want is.
 

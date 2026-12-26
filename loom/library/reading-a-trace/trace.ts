@@ -18,7 +18,7 @@
 type J = Record<string, any>;
 
 /** The repl's inline output cap, `DEFAULT_MAX_INLINE_BYTES` in loom's `worker/output.ts`. */
-const INLINE_CAP = 8 * 1024;
+const INLINE_CAP = 16 * 1024;
 
 /** A file's text, gunzipped when its bytes are gzip (whatever its name). */
 async function readText(path: string): Promise<string> {
