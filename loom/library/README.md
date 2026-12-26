@@ -63,6 +63,8 @@ Put them in `loom.tmpdir` — the same directory `Deno.env.get("TMPDIR")` names:
 
 Large output is truncated to a head+tail preview naming a file — read the rest from that file with code rather than printing it all again.
 
+When you need a detail a compaction summary omitted, or are reading another agent's trajectory, read the trace by step: `await loadTools('trace', '<system library>/reading-a-trace/trace.ts')`, then `tools.trace.steps(path)` lists it a row per step, `flags(path)` the results that were cut, failed or refused, and `step(path, i, { offset })` pages one step whole.
+
 ## Answering rather than waiting
 
 If someone asks what is happening, answer with **facts**, and go and get them first if you do not have them: `repl_list()` says whether code is still running, how long a repl has been quiet, and where its log is — read that file for what it has printed so far. "Still waiting" is not an answer; "the test run is still going, 90 seconds in, last line was X" is.

@@ -39,6 +39,11 @@ async function jsonl(path: string): Promise<J[]> {
   } catch {
     return [];
   }
+  return parseJsonl(text);
+}
+
+/** One object per JSON line; a blank line, a non-object and a torn last line are skipped. */
+export function parseJsonl(text: string): J[] {
   const out: J[] = [];
   for (const ln of text.split("\n")) {
     if (!ln.trim()) continue;
@@ -182,66 +187,23 @@ function metrics(u: J): J {
   };
 }
 
-interface Ctx {
-  runDir: string;
-  sessionId: string;
-  version: string;
-  model?: string;
-  provider?: string;
-  images: Images;
-  unlinked: string[];
-  /** MCP calls from repl code (`MCP_CALLS_FILE`), by agent id. */
-  mcp: Map<string, J[]>;
-  mcpLinked: number;
-}
-
-async function buildNode(
-  ctx: Ctx,
-  dir: string,
-  path: string,
-  kind: "agent" | "compactor",
-): Promise<J> {
-  const meta = await json(join(dir, AGENT_META));
-  const provider = meta.provider ?? ctx.provider;
-  const model = modelOf(provider) ?? ctx.model;
-  const usageRows = await jsonl(join(join(dir, "trace"), USAGE_FILE));
-  const pool = usageRows.length ? new UsagePool(usageRows) : undefined;
-  const steps: J[] = [];
+/**
+ * A loom message trace -> ATIF steps: each message as `[message, archived]`, in order (archived = what a
+ * compaction cut). Appended to `steps` (a run's system prompt may already be there), and returned with
+ * where each call and marker landed, which is what links sub-agents, compactors and MCP calls to a step.
+ * The ONE conversion: a run folder's trajectory and `reading-a-trace`'s reader of a single trace file both
+ * come through here.
+ */
+export async function messageSteps(
+  msgs: [J, boolean][],
+  opts: { steps?: J[]; model?: string; images?: Images; pool?: UsagePool } = {},
+) {
+  const { steps = [], model, images = new Images(undefined), pool } = opts;
   const callStep = new Map<string, number>();
   const compactionSteps: number[] = [];
   const reportSteps = new Map<string, number>();
   const startedBy = new Map<string, { step: number; call: string }>();
   let llm = 0, unmatched = 0;
-
-  const promptId = meta.prompt;
-  if (promptId) {
-    const sp = join(ctx.runDir, PROMPT_DIR, `system-${promptId}.md`);
-    try {
-      steps.push({
-        source: "system",
-        message: await Deno.readTextFile(sp),
-        extra: { loom: { kind: "system_prompt", prompt: promptId } },
-      });
-    } catch { /* no prompt file */ }
-  }
-
-  // Archived history first (what compaction N replaced), then the live trace.
-  const tdir = join(dir, "trace");
-  const hist: string[] = [];
-  try {
-    for await (const e of Deno.readDir(tdir)) {
-      // A compressed archive is listed under its plain name; `jsonl` opens either form.
-      const m = /^(history-\d+\.jsonl)(\.gz)?$/.exec(e.name);
-      if (m && !hist.includes(m[1])) hist.push(m[1]);
-    }
-  } catch { /* no trace dir */ }
-  hist.sort((a, b) => Number(a.replace(/\D/g, "")) - Number(b.replace(/\D/g, "")));
-  const msgs: [J, boolean][] = [];
-  for (const h of hist) {
-    for (const m of await jsonl(join(tdir, h))) if (m.role) msgs.push([m, true]);
-  }
-  for (const m of await jsonl(join(tdir, TRACE_FILE))) if (m.role) msgs.push([m, false]);
-
   for (const [m, archived] of msgs) {
     const ts = iso(m.at);
     const lx: J = { from: m.from };
@@ -249,7 +211,7 @@ async function buildNode(
     if (m.role === "user") {
       const st: J = {
         source: isHarness(m) ? "system" : "user",
-        message: await content(m.content, ctx.images),
+        message: await content(m.content, images),
       };
       if (m.about) {
         lx.about = m.about;
@@ -264,7 +226,7 @@ async function buildNode(
     } else if (m.role === "assistant") {
       const st: J = {
         source: "agent",
-        message: await content(m.content, ctx.images),
+        message: await content(m.content, images),
         model_name: model,
       };
       if (ts) st.timestamp = ts;
@@ -309,7 +271,7 @@ async function buildNode(
     } else if (m.role === "tool") {
       const cid = m.tool_call_id;
       // A call that THREW has no value: its error (`meta.error`) is the observation, as `project` shows it.
-      const got = await content(m.content, ctx.images);
+      const got = await content(m.content, images);
       const res: J = {
         source_call_id: cid,
         content: got.length || !m.meta?.error ? got : String(m.meta.error),
@@ -332,6 +294,68 @@ async function buildNode(
       (steps[i].observation ??= { results: [] }).results.push(res);
     }
   }
+  return { steps, callStep, compactionSteps, reportSteps, startedBy, llm, unmatched };
+}
+
+interface Ctx {
+  runDir: string;
+  sessionId: string;
+  version: string;
+  model?: string;
+  provider?: string;
+  images: Images;
+  unlinked: string[];
+  /** MCP calls from repl code (`MCP_CALLS_FILE`), by agent id. */
+  mcp: Map<string, J[]>;
+  mcpLinked: number;
+}
+
+async function buildNode(
+  ctx: Ctx,
+  dir: string,
+  path: string,
+  kind: "agent" | "compactor",
+): Promise<J> {
+  const meta = await json(join(dir, AGENT_META));
+  const provider = meta.provider ?? ctx.provider;
+  const model = modelOf(provider) ?? ctx.model;
+  const usageRows = await jsonl(join(join(dir, "trace"), USAGE_FILE));
+  const pool = usageRows.length ? new UsagePool(usageRows) : undefined;
+  const steps: J[] = [];
+
+  const promptId = meta.prompt;
+  if (promptId) {
+    const sp = join(ctx.runDir, PROMPT_DIR, `system-${promptId}.md`);
+    try {
+      steps.push({
+        source: "system",
+        message: await Deno.readTextFile(sp),
+        extra: { loom: { kind: "system_prompt", prompt: promptId } },
+      });
+    } catch { /* no prompt file */ }
+  }
+
+  // Archived history first (what compaction N replaced), then the live trace.
+  const tdir = join(dir, "trace");
+  const hist: string[] = [];
+  try {
+    for await (const e of Deno.readDir(tdir)) {
+      // A compressed archive is listed under its plain name; `jsonl` opens either form.
+      const m = /^(history-\d+\.jsonl)(\.gz)?$/.exec(e.name);
+      if (m && !hist.includes(m[1])) hist.push(m[1]);
+    }
+  } catch { /* no trace dir */ }
+  hist.sort((a, b) => Number(a.replace(/\D/g, "")) - Number(b.replace(/\D/g, "")));
+  const msgs: [J, boolean][] = [];
+  for (const h of hist) {
+    for (const m of await jsonl(join(tdir, h))) if (m.role) msgs.push([m, true]);
+  }
+  for (const m of await jsonl(join(tdir, TRACE_FILE))) if (m.role) msgs.push([m, false]);
+
+  const { callStep, compactionSteps, reportSteps, startedBy, llm, unmatched } = await messageSteps(
+    msgs,
+    { steps, model, images: ctx.images, pool },
+  );
 
   // Sub-agents and compactors, each its own trajectory, referenced from the step that started (or read) it.
   const subs: J[] = [];

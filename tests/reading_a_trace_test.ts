@@ -1,0 +1,219 @@
+/**
+ * `loom/library/reading-a-trace/trace.ts`: ONE reader, the format read from the file. The same conversation
+ * as a hand-written ATIF trajectory, a `trace.jsonl`, a gzipped `history-<n>.jsonl` and a run folder gives the
+ * same rows; `step` pages a result bigger than the repl's inline cap without losing a byte; `flags` names a
+ * `[loom]` notice and a truncation marker; and the system library's root README names the module.
+ */
+import { assert, assertEquals, assertRejects, assertStringIncludes } from "@std/assert";
+import { join } from "@std/path";
+import { gzipBytes } from "../loom/run_gzip.ts";
+import { OutputBuffer } from "../loom/worker/output.ts";
+import * as trace from "../loom/library/reading-a-trace/trace.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
+
+const NOTICE = "[loom] repl:default stopped; exec again to start a fresh one";
+const CUT =
+  "a\nb\n… [output truncated: 697 lines, 39256 B total — read the rest from /x/stdout with code] …";
+// Bigger than the cap, and the kind of text that grows as JSON: newlines, quotes, backslashes, CJK.
+const BIG = Array.from(
+  { length: 900 },
+  (_, k) => `line ${k} "quoted" \\ 轨迹\t${"x".repeat(k % 7)}`,
+)
+  .join("\n");
+
+const call = (id: string, name: string, args: Record<string, string>) => ({
+  id,
+  type: "function",
+  function: { name, arguments: JSON.stringify(args) },
+});
+const MESSAGES = [
+  { role: "user", content: "fix the bug" },
+  { role: "assistant", content: "", tool_calls: [call("c1", "repl_run", { code: "return 1" })] },
+  { role: "tool", tool_call_id: "c1", content: NOTICE },
+  { role: "assistant", content: "", tool_calls: [call("c2", "repl_sh", { cmd: "cat log" })] },
+  { role: "tool", tool_call_id: "c2", content: CUT },
+  {
+    role: "assistant",
+    content: "reading it",
+    tool_calls: [call("c3", "repl_run", { code: "return big" })],
+  },
+  { role: "tool", tool_call_id: "c3", content: BIG },
+  { role: "assistant", content: "done" },
+];
+
+/** The same conversation as Harbor writes ATIF, by hand — not through loom's converter. */
+const ATIF = {
+  schema_version: "ATIF-v1.7",
+  session_id: "s",
+  agent: { name: "other-harness", version: "1" },
+  steps: [
+    { step_id: 1, source: "user", message: "fix the bug" },
+    {
+      step_id: 2,
+      source: "agent",
+      message: "",
+      tool_calls: [{
+        tool_call_id: "c1",
+        function_name: "repl_run",
+        arguments: { code: "return 1" },
+      }],
+      observation: { results: [{ source_call_id: "c1", content: NOTICE }] },
+    },
+    {
+      step_id: 3,
+      source: "agent",
+      message: "",
+      tool_calls: [{ tool_call_id: "c2", function_name: "repl_sh", arguments: { cmd: "cat log" } }],
+      observation: { results: [{ source_call_id: "c2", content: [{ type: "text", text: CUT }] }] },
+    },
+    {
+      step_id: 4,
+      source: "agent",
+      message: "reading it",
+      tool_calls: [{
+        tool_call_id: "c3",
+        function_name: "repl_run",
+        arguments: { code: "return big" },
+      }],
+      observation: { results: [{ source_call_id: "c3", content: BIG }] },
+    },
+    { step_id: 5, source: "agent", message: "done" },
+  ],
+};
+
+/** Each format on disk, holding the same conversation. Names say nothing: the reader reads the bytes. */
+async function fixtures(): Promise<Record<string, string>> {
+  const dir = await scratchDir("reading-a-trace-");
+  const lines = MESSAGES.map((m) => JSON.stringify(m)).join("\n") + "\n";
+  const atif = join(dir, "trajectory.json");
+  await Deno.writeTextFile(atif, JSON.stringify(ATIF));
+  const jsonl = join(dir, "trace.jsonl");
+  await Deno.writeTextFile(jsonl, lines);
+  const gz = join(dir, "history-1.jsonl.gz");
+  await Deno.writeFile(gz, (await gzipBytes(new TextEncoder().encode(lines)))!);
+  const run = join(dir, "run");
+  await Deno.mkdir(join(run, "root", "trace"), { recursive: true });
+  // What a compaction cut is in a gzipped history file and the rest in the live trace: history comes first.
+  const [cut, live] = [MESSAGES.slice(0, 3), MESSAGES.slice(3)].map((ms) =>
+    ms.map((m) => JSON.stringify(m)).join("\n") + "\n"
+  );
+  await Deno.writeFile(
+    join(run, "root", "trace", "history-1.jsonl.gz"),
+    (await gzipBytes(new TextEncoder().encode(cut)))!,
+  );
+  await Deno.writeTextFile(join(run, "root", "trace", "trace.jsonl"), live);
+  return { atif, jsonl, gz, run };
+}
+
+Deno.test("trace.steps: an ATIF file, a trace.jsonl, a .jsonl.gz history and a run folder give the same rows", async () => {
+  const f = await fixtures();
+  const want = await trace.steps(f.atif);
+  assertEquals(want.map((r) => [r.i, r.source, r.tools, r.flags]), [
+    [1, "user", [], []],
+    [2, "agent", ["repl_run"], ["NOTICE"]],
+    [3, "agent", ["repl_sh"], ["TRUNC"]],
+    [4, "agent", ["repl_run"], []],
+    [5, "agent", [], []],
+  ]);
+  assertEquals(want[1].head, "code: return 1");
+  assertEquals(want[3].head, "reading it");
+  assertEquals(want[3].resultBytes, new TextEncoder().encode(BIG).length);
+  for (const k of ["jsonl", "gz", "run"]) assertEquals(await trace.steps(f[k]), want, k);
+});
+
+Deno.test("trace.flags: a [loom] notice and a truncation marker, each with its step, tool and line", async () => {
+  const f = await fixtures();
+  const want = [
+    { i: 2, tool: "repl_run", flags: ["NOTICE"], bytes: NOTICE.length, line: NOTICE },
+    {
+      i: 3,
+      tool: "repl_sh",
+      flags: ["TRUNC"],
+      bytes: new TextEncoder().encode(CUT).length,
+      line: CUT.split("\n")[2],
+    },
+  ];
+  for (const k of ["atif", "jsonl", "gz", "run"]) assertEquals(await trace.flags(f[k]), want, k);
+});
+
+Deno.test("trace.step: a result bigger than the cap comes back in pages that fit it, with no byte lost", async () => {
+  const f = await fixtures();
+  for (const k of ["atif", "jsonl"]) {
+    const pages = [];
+    let offset: number | null = 0;
+    while (offset !== null) {
+      const p: { text: string; next: number | null; total: number } = await trace.step(f[k], 4, {
+        offset,
+      });
+      // The repl returns a value as compact JSON through OutputBuffer: a page that fits comes back uncut.
+      const shown = JSON.stringify(p);
+      assertEquals(
+        OutputBuffer.one(shown).map((b) => b.type === "text" ? b.text : "").join(""),
+        shown,
+        k,
+      );
+      pages.push(p);
+      offset = p.next;
+    }
+    assert(pages.length > 2, `${k}: ${pages.length} page(s)`);
+    const whole = pages.map((p) => p.text).join("");
+    assertEquals(
+      whole,
+      "step 4 · agent\nreading it\n--- call repl_run c3\ncode: return big\n--- result c3\n" + BIG,
+      k,
+    );
+    assertEquals(whole.length, pages[0].total);
+  }
+});
+
+Deno.test("trace: a file that is neither an ATIF trajectory nor a loom message trace nor a run folder is refused, and so is a missing step", async () => {
+  const f = await fixtures();
+  const other = join(f.atif, "..", "config.json");
+  await Deno.writeTextFile(other, JSON.stringify({ model: "m" }));
+  await assertRejects(() => trace.steps(other), Error, "neither an ATIF trajectory");
+  await assertRejects(() => trace.steps(join(f.run, "root")), Error, "nor a loom run folder");
+  await assertRejects(() => trace.step(f.atif, 9), RangeError, "no step 9");
+});
+
+Deno.test("the system library's root README names the reader: its entry, its load line and its three functions, by relative path", async () => {
+  const root = await Deno.readTextFile(new URL("../loom/library/README.md", import.meta.url));
+  const line = root.split("\n").find((l) => l.includes("reading-a-trace/trace.ts"));
+  assert(line, "no line names reading-a-trace/trace.ts");
+  assertStringIncludes(line, "loadTools('trace'");
+  for (const fn of ["steps(path)", "flags(path)", "step(path, i, { offset })"]) {
+    assertStringIncludes(line, fn);
+  }
+  for (const fn of ["steps", "flags", "step"]) {
+    assertEquals(typeof (trace as Record<string, unknown>)[fn], "function");
+  }
+  assert(!/(^|[\s`'(])\/[A-Za-z]/.test(line), "an absolute path in: " + line);
+});
+
+Deno.test("trace.flags: each flag the README lists, from the texts that raise it", async () => {
+  const dir = await scratchDir("reading-a-trace-flags-");
+  const cases: [string, string][] = [
+    ["TRUNC", "[truncated 4000 bytes]"],
+    ["TRUNC", "a head+tail preview, 120 bytes dropped"],
+    ["ERROR", "Traceback (most recent call last):\n  boom"],
+    ["ERROR", "error: x is undefined"],
+    ["ERROR", "[exit 2]"],
+    ["REFUSED", 'NotCapable: read("x")'],
+    ["REFUSED", "sh: permission denied"],
+    ["TIMEOUT", "[killed after 30s]"],
+    ["TIMEOUT", "request timed out"],
+    ["NOTICE", "[loom] agent:reviewer idle"],
+  ];
+  const lines = cases.flatMap(([, text], k) => [
+    { role: "assistant", content: "", tool_calls: [call("c" + k, "repl_sh", { cmd: "x" })] },
+    { role: "tool", tool_call_id: "c" + k, content: text },
+  ]).map((m) => JSON.stringify(m)).join("\n");
+  const p = join(dir, "trace.jsonl");
+  await Deno.writeTextFile(p, lines);
+  assertEquals((await trace.flags(p)).map((r) => r.flags), cases.map(([f]) => [f]));
+  // A result that says nothing of the kind raises nothing.
+  await Deno.writeTextFile(
+    p,
+    lines + "\n" + JSON.stringify({ role: "tool", tool_call_id: "c0", content: "all good" }),
+  );
+  assertEquals((await trace.flags(p)).length, cases.length);
+});

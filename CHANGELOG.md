@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **A system-library entry, `reading-a-trace`, reads a trace by step.** Its `trace.ts` (`loadTools('trace', …)`)
+  gives `steps`, `flags` and `step` over an ATIF trajectory, a loom `trace.jsonl` / `history-<n>.jsonl` (gzipped or
+  not) or a run folder, told apart by the bytes; loom's own formats go through `atif.ts`'s `messageSteps`, now
+  exported. The library's root README names it for a detail a compaction summary omitted.
 - **ATIF step metrics carry `cache_write_1h_tokens`**, the 1-hour part of `cache_write_tokens` from
   `usage.jsonl`'s `cacheWrite1h` (Bedrock `cacheDetails`, the Anthropic API's `cache_creation`): a 1-hour write is
   billed 2x base input and a 5-minute one 1.25x, so a trajectory's cache cost can now be priced.
