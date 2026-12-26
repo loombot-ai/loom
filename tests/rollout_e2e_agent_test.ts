@@ -1242,15 +1242,16 @@ Deno.test("e2e: a skill listed in the prompt can be READ straight from its path"
   // description with nothing keeping the copies in step. A mounted lister fixed the duplication and
   // was then never called — measured zero times across four GAIA trials and a local repro.
   //
-  // What is left has no verb of its own: the prompt carries the path, and the agent uses the `read`
-  // it already has. This proves the path in the prompt is one a repl can actually open — the tree
-  // lives outside the workdir, so it is also the read-grant check.
+  // What is left has no verb of its own: the prompt carries the root and the name, and the agent uses the
+  // `read` it already has. This proves root + name is a path a repl can actually open, and so is an entry
+  // nested under it — the tree lives outside the workdir, so it is also the read-grant check.
   const workdir = await scratchDir("loom-read-e2e-");
   const code = [
-    // THE PATH THE PROMPT GIVES IS THE FOLDER, and `read(<folder>)`
-    // returns the entry's own text plus what is directly under it — so this is the prompt's own call.
-    `const body = await read(${JSON.stringify(BUILTIN_DIR + "web-research")});`,
-    'return "chars:" + body.length + " mentions-captcha:" + body.includes("CAPTCHA");',
+    // ROOT + NAME IS THE FOLDER, and `read(<folder>)` returns the entry's own text plus what is directly
+    // under it — so this is the prompt's own call, and the child it lists is one more `read`.
+    `const group = await read(${JSON.stringify(BUILTIN_DIR + "web")});`,
+    `const body = await read(${JSON.stringify(BUILTIN_DIR + "web/web-research")});`,
+    'return "lists-child:" + group.includes("web-research") + " chars:" + body.length + " mentions-captcha:" + body.includes("CAPTCHA");',
   ].join("\n");
   const rollout = new Rollout({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1262,10 +1263,11 @@ Deno.test("e2e: a skill listed in the prompt can be READ straight from its path"
     const seen = agentSaw(res.transcript);
     assert(!seen.includes("NotCapable"), `the tree must be readable from the repl:\n${seen}`);
     // A real body, and the content is the skill's own rather than an empty file.
-    assertMatch(seen, /chars:\d{3,} mentions-captcha:true/);
-    // The listing in the prompt must name the very path the exec just opened.
+    assertMatch(seen, /lists-child:true chars:\d{3,} mentions-captcha:true/);
+    // The listing in the prompt must name the root and the entry the exec just opened.
     const system = String((res.transcript[0] as { content: string }).content);
-    assertStringIncludes(system, `${BUILTIN_DIR}web-research`);
+    assertStringIncludes(system, `await read('${BUILTIN_DIR.replace(/\/+$/, "")}/<name>')`);
+    assertStringIncludes(system, "- **web** — ");
   } finally {
     await rollout.close();
   }

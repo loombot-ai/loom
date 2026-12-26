@@ -78,7 +78,7 @@ function tree(files: Record<string, string>): string {
   return ws(files);
 }
 
-Deno.test("skills: the prompt names the roots AND lists every skill with its path", () => {
+Deno.test("skills: the prompt names the roots AND lists every skill under the root named once", () => {
   // Until 2026-09-13 this asserted the opposite — roots only, no per-skill line, constant length. That
   // design was measured and it failed in the only way that matters: the agent never looked. A mounted
   // lister went uncalled across four GAIA trials and a local repro, while a skill written for the

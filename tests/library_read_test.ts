@@ -175,9 +175,8 @@ Deno.test("the prompt's section IS subEntries' rows: one folder one bullet, and 
 });
 
 Deno.test("the shipped list names its root ONCE, and every description is one line of at most 120 characters", () => {
-  // The list is in every request of every agent, so its bytes are paid on every call: a 70-character absolute
-  // path per line was ~2 KB of it, and descriptions ran to 519 characters. A row says WHEN TO READ; the detail
-  // is the entry's body.
+  // The list is in every request of every agent, so its bytes are paid on every call: the shared root is
+  // written once, and a row says WHEN TO READ in one sentence; the detail is the entry's body.
   const root = BUILTIN_DIR.replace(/\/+$/, "");
   const section = libraryContext(BUILTIN_DIR);
   const listing = section.slice(section.indexOf("### The entries that ship with loom"));
@@ -198,4 +197,12 @@ Deno.test("the shipped list names its root ONCE, and every description is one li
   const long = all(BUILTIN_DIR).filter((r) => r.description.length > 120)
     .map((r) => r.name + " " + r.description.length);
   assertEquals(long, [], "descriptions over 120 characters");
+  // A parent that lists its children gives each one's own description, so the two cannot drift apart.
+  for (const parent of rows) {
+    const text = Deno.readTextFileSync(join(parent.path, "README.md"));
+    for (const child of subEntries(parent.path)) {
+      const line = text.split("\n").find((l) => l.startsWith(`- [${basename(child.path)}](`));
+      if (line) assert(line.endsWith(" — " + child.description), "parent row drifted: " + line);
+    }
+  }
 });

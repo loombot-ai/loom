@@ -9,5 +9,5 @@ as_of: "2026-12-27"
 **Pick the entry below for the account the task needs, and follow its setup to the end before the first call.**
 Each is a folder here: `read('<this folder>/<name>')`.
 
-- [gmail](gmail/README.md) — when a Gmail account has to be reachable: the OAuth client, the state directory, the run script, and the traps.
-- [drive](drive/README.md) — when a Google Drive has to be reachable: searching ALL of it (which `drive.file` cannot), Docs and Sheets as text, uploads.
+- [gmail](gmail/README.md) — Read when a Gmail account has to be reachable from an agent on this machine: OAuth client, state, run script.
+- [drive](drive/README.md) — Read when a Google Drive has to be reachable from an agent: searching ALL of it, Docs as text, uploads.

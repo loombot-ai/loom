@@ -748,9 +748,9 @@ below come from here. Read-only.`,
   //
   // So the names and descriptions are in context whether or not the agent goes looking, and the ROOT
   // is here too, written ONCE in the read form — which means reading one is the `read` verb it already
-  // has, with no mount, no new namespace, and no second decision. A path per row was ~2 KB of every
-  // request saying the same prefix 32 times; the row's name is its folder, so root + name is the path. Length is proportional to the number of top-level
-  // CATEGORIES — not constant, as the roots-only design wanted, but not proportional to every leaf
+  // has, with no mount, no new namespace, and no second decision. The row's name is its folder, so
+  // root + name is the path, and the prefix every row shares is paid once per request rather than per
+  // row. Length is proportional to the number of top-level CATEGORIES — not constant, as the roots-only design wanted, but not proportional to every leaf
   // either, which is what an unbounded walk cost. A section whose length never grows and whose
   // contents are never read is free and useless; one that grows without bound is a bill that arrives
   // later.
@@ -767,8 +767,8 @@ below come from here. Read-only.`,
   // what a root's own `README.md` naming its children is for. Same split as depth-1: descriptions are
   // pushed only where they cannot go stale.
   //
-  // ONE WALKER, AND IT IS `subEntries`: the rows below are that function's, rendered as bullets — a FOLDER
-  // path, a name, a description. The listing used to be its own walk (`listEntries`, one line per entry
+  // ONE WALKER, AND IT IS `subEntries`: the rows below are that function's, rendered as bullets — a folder's
+  // name and its description, under the root named once. The listing used to be its own walk (`listEntries`, one line per entry
   // FILE), which is how one folder holding both entry files became two lines in every prompt while
   // `read(<folder>)` showed it once. The prompt calls the ROW function and
   // not `read`: `read(<folder>)` is a RENDERING (numbered lines, then a `Sub-entries (N):` block), the

@@ -33,7 +33,7 @@ re-read on evidence rather than trusted on faith.
 
 ## Sub-agents
 
-When the task is yours to coordinate, hand an independent, well-bounded piece of work to a sub-agent with `await startWorker.agent(name, dir, task)` — worth it for work that can go on in parallel while you wait on something else; its budget is reserved out of yours (3 by default). Its brief is everything it gets, because it does not see this conversation: say what to read, what to do, where, and what budget it has (a brief with none spun 1,261 turns once: `briefing-a-subagent`). Reuse the same sub-agent for the next step with `workers.<name>.stdin(text)` — it keeps what it has learned, where a fresh one starts from nothing. Two sub-agents writing the same files get two worktrees (`parallel-agents-one-repo`). Check its answer against the code before you rely on it.
+When the task is yours to coordinate, hand an independent, well-bounded piece of work to a sub-agent with `await startWorker.agent(name, dir, task)` — worth it for work that can go on in parallel while you wait on something else; its budget is reserved out of yours (3 by default). Its brief is everything it gets, because it does not see this conversation: say what to read, what to do, where, and what budget it has (a brief with none spun 1,261 turns once: `briefing-a-subagent`). Reuse the same sub-agent for the next step with `workers.<name>.stdin(text)` — it keeps what it has learned, where a fresh one starts from nothing. Two sub-agents writing the same files get two worktrees (`software-engineering/parallel-agents-one-repo`). Check its answer against the code before you rely on it.
 
 ## One `repl_run` can do many things
 
