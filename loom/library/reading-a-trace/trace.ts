@@ -51,7 +51,10 @@ function messageSteps(msgs: J[]): J[] {
   const byCall = new Map<string, J>();
   for (const m of msgs) {
     if (m.role === "tool") {
-      const res = { source_call_id: m.tool_call_id, content: m.content || m.meta?.error || "" };
+      const res = {
+        source_call_id: m.tool_call_id,
+        content: (m.content?.length ? m.content : m.meta?.error) ?? "",
+      };
       const st = byCall.get(m.tool_call_id);
       if (st) (st.observation ??= { results: [] }).results.push(res);
       else steps.push({ source: "system", message: "", observation: { results: [res] } });
@@ -66,11 +69,12 @@ function messageSteps(msgs: J[]): J[] {
     const calls = (m.tool_calls ?? []).map((tc: J) => {
       let args: J;
       try {
-        args = JSON.parse(tc.function?.arguments ?? "{}");
+        const v = JSON.parse(tc.function?.arguments ?? "{}");
+        args = v && typeof v === "object" && !Array.isArray(v) ? v : { _value: v };
       } catch {
         args = { _raw: tc.function?.arguments };
       }
-      byCall.set(tc.id, st);
+      if (tc.id) byCall.set(tc.id, st);
       return { tool_call_id: tc.id, function_name: tc.function?.name, arguments: args };
     });
     if (calls.length) st.tool_calls = calls;
@@ -82,13 +86,13 @@ function messageSteps(msgs: J[]): J[] {
 /** A run folder's root agent: what each compaction cut (`history-<n>.jsonl`, in order), then its live
  * `trace.jsonl` — each file plain or `.gz`. */
 async function runMessages(dir: string): Promise<J[]> {
-  const read = (n: string) =>
+  const open = (n: string) =>
     readText(`${dir}/${n}`).catch(() => readText(`${dir}/${n}.gz`)).catch(() => "");
   const hist = [...new Set([...Deno.readDirSync(dir)].map((e) => e.name.replace(/\.gz$/, "")))]
     .filter((n) => /^history-\d+\.jsonl$/.test(n))
     .sort((x, y) => Number(x.replace(/\D/g, "")) - Number(y.replace(/\D/g, "")));
   const out: J[] = [];
-  for (const n of [...hist, "trace.jsonl"]) out.push(...jsonLines(await read(n)));
+  for (const n of [...hist, "trace.jsonl"]) out.push(...jsonLines(await open(n)));
   return out.filter((m) => typeof m.role === "string");
 }
 

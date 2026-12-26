@@ -328,3 +328,34 @@ Deno.test("trace.ts loads from a PACKAGED layout: it imports only what a package
   assertStringIncludes(agentSaw(result.transcript), "rows=5");
   await Deno.remove(workdir, { recursive: true });
 });
+
+Deno.test("trace.steps: loom's own lines — a call that threw, a message from loom, a result with no call, odd arguments", async () => {
+  const dir = await scratchDir("reading-a-trace-loom-");
+  const p = join(dir, "trace.jsonl");
+  const lines = [
+    { role: "user", from: "loom", content: "[loom] the opening" },
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{ id: "c1", function: { name: "repl_run", arguments: '"just a string"' } }],
+    },
+    {
+      role: "tool",
+      tool_call_id: "c1",
+      content: [],
+      meta: { error: "Error: x is not a function" },
+    },
+    { role: "tool", tool_call_id: "nobody", content: "a result no call asked for" },
+  ];
+  await Deno.writeTextFile(p, lines.map((m) => JSON.stringify(m)).join("\n"));
+  const rows = await trace.steps(p);
+  assertEquals(rows.map((r) => [r.i, r.source, r.tools, r.head, r.flags]), [
+    [1, "system", [], "[loom] the opening", []],
+    [2, "agent", ["repl_run"], "_value: just a string", ["ERROR"]],
+    [3, "system", [], "a result no call asked for", []],
+  ]);
+  assertStringIncludes(
+    (await trace.step(p, 2)).text,
+    "--- result c1\nError: x is not a function",
+  );
+});
