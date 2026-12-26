@@ -1,9 +1,10 @@
 /**
  * WHAT THE RUN'S END STOPS, AND THE ONE WAY PAST IT. loom stops what it started by process GROUP
  * (`loom/proctree.ts`), so at the run's end a backgrounded `nohup` job and a shell worker go with their repl,
- * while a process started in a session of its own (`setsid`, or a program's own daemon mode) is left running. A task checked after the agent
- * finishes (a server, a daemon the check talks to) needs exactly that, so every text that tells the agent
- * what the run's end stops also names the way past it — the second test pins those texts to the first's fact.
+ * while a process started in a session of its own (`setsid`, or a program's own daemon mode) is left
+ * running. A task checked after the agent finishes (a server, a daemon the check talks to) needs exactly that,
+ * so every text that tells the agent what the run's end stops also names the way past it — the second test pins
+ * those texts to the first's fact.
  */
 import { assert, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
