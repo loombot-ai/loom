@@ -1,6 +1,6 @@
 ---
 name: reading-a-trace
-description: "Read when you need a detail a compaction summary omitted (the summary names the history file that holds it), or when you are reading another agent's trajectory — an ATIF file, a loom trace.jsonl or history-<n>.jsonl(.gz), or a run folder — and it is too big for read(): load trace.ts and page it by step instead of reading it whole."
+description: "Read when you need a detail a compaction summary omitted (the summary names the history file that holds it), or when you are reading another agent's trajectory — an ATIF file, a loom trace.jsonl or history-<n>.jsonl(.gz), a run folder, or any JSON of {role, content} messages such as a dataset's sessions — and it is too big for read(): load trace.ts and page it by step instead of reading it whole."
 keywords: trajectory, ATIF, history, transcript, 轨迹
 as_of: "2026-12-24"
 ---
@@ -20,14 +20,21 @@ let p = await tools.trace.step(path, 12); // step 12 whole, first page
 while (p.next !== null) p = await tools.trace.step(path, 12, { offset: p.next });
 ```
 
-`path` is any of these, and the reader tells them apart by the bytes, not the name:
+`path` is any of these, and the reader tells them apart by the data, not the name:
 
-| what                     | example                                                        |
-| ------------------------ | -------------------------------------------------------------- |
-| an ATIF trajectory       | Harbor's `trajectory.json`, loom's own `loom-trajectory.json`  |
-| a loom message trace     | `trace.jsonl`, `history-<n>.jsonl` (what compaction n cut)     |
-| either of those, gzipped | `history-1.jsonl.gz` — a finished agent's files are kept as gz |
-| a loom run folder        | the folder holding `root/` — its history files, then its trace |
+| what                            | example                                                                            |
+| ------------------------------- | ---------------------------------------------------------------------------------- |
+| an ATIF trajectory (`steps`)    | Harbor's `trajectory.json`, loom's own `loom-trajectory.json`                      |
+| JSON lines of `{role, content}` | loom's `trace.jsonl`, `history-<n>.jsonl` (what compaction n cut)                  |
+| one JSON array of messages      | `[{"role": "user", "content": "..."}, ...]`                                        |
+| such arrays one level down      | `{"messages": [...]}`; a dataset's sessions, `{"haystack_sessions": [[...], ...]}` |
+| any of those files, gzipped     | `history-1.jsonl.gz` — a finished agent's files are kept as gz                     |
+| a loom run folder               | the folder holding `root/` — its history files, then its trace                     |
+
+`content` may be a string or a list of content blocks. A file of several conversations (a list of
+sessions) gives each one's steps in turn, numbered on, and every row carries its `session` (from 1). A
+dataset's other fields — the question, the answer, a parallel list of session dates — are not read; open
+the file with `read` or JSON for those.
 
 ## The three functions
 

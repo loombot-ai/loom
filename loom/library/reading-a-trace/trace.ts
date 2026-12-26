@@ -1,9 +1,11 @@
 /**
  * ONE READER FOR A TRACE, whatever wrote it: `steps` lists it a row per step, `flags` names the calls whose
  * results say something went wrong or was cut, and `step` pages one step whole. The format is read from the
- * file itself — an ATIF trajectory (a JSON object with a `steps` array: Harbor's, or loom's own
- * `loom-trajectory.json`), a loom message trace (`trace.jsonl`, `history-<n>.jsonl`, either one `.gz`), or a
- * loom run folder. Loom's own formats go through `messageSteps`, the conversion loom's trajectory writer uses.
+ * data itself — an ATIF trajectory (a JSON object with a `steps` array: Harbor's, or loom's own
+ * `loom-trajectory.json`), a loom run folder, or any JSON holding `{role, content}` messages: JSON lines
+ * (`trace.jsonl`, `history-<n>.jsonl`), an array of messages, or such arrays one level down (`{messages}`, a
+ * dataset's list of sessions); any of the files may be `.gz`. Messages go through `messageSteps`, the
+ * conversion loom's trajectory writer uses.
  *
  *     await loadTools("trace", "<this entry's folder>/trace.ts");
  *     await tools.trace.steps(path);
@@ -31,11 +33,34 @@ const FLAGS: [string, RegExp][] = [
 ];
 const HEAD = 120;
 const notATrace = (path: string) =>
-  new Error(`${path}: neither an ATIF trajectory, a loom message trace nor a loom run folder`);
+  new Error(
+    `${path}: no {role, content} messages — looked for ATIF \`steps\`, JSON lines, an array of messages, ` +
+      "or arrays of them one level down — and it is not a loom run folder",
+  );
 
-/** The root trajectory's steps, each numbered: its own `step_id`, else its position from 1. */
+/** A conversation: a non-empty array whose every element is a message, an object with a string `role`. */
+const isMessages = (v: unknown): v is J[] =>
+  Array.isArray(v) && v.length > 0 && v.every((m) => typeof m?.role === "string");
+
+/**
+ * The conversations a JSON document holds: itself, when it is one; each element, when it is a list of them
+ * (sessions); and the same one level down, under any key of an object (`{messages: [...]}`,
+ * `{haystack_sessions: [[...], ...]}`).
+ */
+function sessionsIn(doc: unknown): J[][] {
+  const here = (v: unknown): J[][] =>
+    isMessages(v) ? [v] : Array.isArray(v) && v.length && v.every(isMessages) ? v : [];
+  const top = here(doc);
+  if (top.length || !doc || typeof doc !== "object" || Array.isArray(doc)) return top;
+  return Object.values(doc).flatMap(here);
+}
+
+/**
+ * The trace's steps, each numbered: its own `step_id`, else its position from 1. A file holding several
+ * conversations gives each one's steps in turn, each step marked with its `session` (from 1).
+ */
 async function load(path: string): Promise<J[]> {
-  let steps: J[];
+  let steps: J[] = [];
   if ((await Deno.stat(path)).isDirectory) {
     if (!(await Deno.stat(join(path, "root")).catch(() => null))?.isDirectory) {
       throw notATrace(path);
@@ -47,11 +72,15 @@ async function load(path: string): Promise<J[]> {
     try {
       doc = JSON.parse(text);
     } catch { /* not one JSON document: a JSON-lines trace */ }
-    if (doc && Array.isArray(doc.steps)) steps = doc.steps;
+    if (Array.isArray(doc?.steps)) steps = doc.steps;
     else {
-      const msgs = parseJsonl(text).filter((m) => m.role).map((m): [J, boolean] => [m, false]);
-      if (!msgs.length) throw notATrace(path);
-      steps = (await messageSteps(msgs)).steps;
+      let sessions = sessionsIn(doc);
+      if (!sessions.length) sessions = [parseJsonl(text).filter((m) => typeof m.role === "string")];
+      if (!sessions[0].length) throw notATrace(path);
+      for (const [k, msgs] of sessions.entries()) {
+        const got = (await messageSteps(msgs.map((m): [J, boolean] => [m, false]))).steps;
+        steps.push(...(sessions.length > 1 ? got.map((st) => ({ ...st, session: k + 1 })) : got));
+      }
     }
   }
   return steps.map((s, k) => ({ ...s, step_id: s.step_id ?? k + 1 }));
@@ -74,7 +103,7 @@ const argText = (a: J) =>
     .join("\n");
 
 /**
- * One row per step: `i` (the number `step` takes), `source` (system / user / agent), `tools` (the names it
+ * One row per step: `i` (the number `step` takes), `session` (only in a file of several conversations), `source` (system / user / agent), `tools` (the names it
  * called), `resultBytes` (its results' text, UTF-8), `head` (its message, else its first call's arguments,
  * else its first result, on one line) and `flags` (the union of its results' flags).
  */
@@ -84,6 +113,7 @@ export async function steps(path: string) {
     const res = results(s).map((r) => text(r.content));
     return {
       i: s.step_id,
+      ...(s.session ? { session: s.session as number } : {}),
       source: s.source,
       tools: calls.map((c) => c.function_name),
       resultBytes: res.reduce((n, t) => n + bytes(t), 0),

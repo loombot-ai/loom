@@ -166,12 +166,16 @@ Deno.test("trace.step: a result bigger than the cap comes back in pages that fit
   }
 });
 
-Deno.test("trace: a file that is neither an ATIF trajectory nor a loom message trace nor a run folder is refused, and so is a missing step", async () => {
+Deno.test("trace: a file with no {role, content} messages, or a folder that is no run folder, is refused, naming what it looked for; so is a missing step", async () => {
   const f = await fixtures();
   const other = join(f.atif, "..", "config.json");
   await Deno.writeTextFile(other, JSON.stringify({ model: "m" }));
-  await assertRejects(() => trace.steps(other), Error, "neither an ATIF trajectory");
-  await assertRejects(() => trace.steps(join(f.run, "root")), Error, "nor a loom run folder");
+  await assertRejects(
+    () => trace.steps(other),
+    Error,
+    "no {role, content} messages — looked for ATIF `steps`, JSON lines, an array of messages",
+  );
+  await assertRejects(() => trace.steps(join(f.run, "root")), Error, "not a loom run folder");
   await assertRejects(() => trace.step(f.atif, 9), RangeError, "no step 9");
 });
 
@@ -216,4 +220,55 @@ Deno.test("trace.flags: each flag the README lists, from the texts that raise it
     lines + "\n" + JSON.stringify({ role: "tool", tool_call_id: "c0", content: "all good" }),
   );
   assertEquals((await trace.flags(p)).length, cases.length);
+});
+
+Deno.test("trace.steps: any JSON holding {role, content} messages — an array, an object holding one, or arrays of sessions", async () => {
+  const dir = await scratchDir("reading-a-trace-json-");
+  const f = await fixtures();
+  const want = await trace.steps(f.jsonl);
+  const put = async (name: string, v: unknown) => {
+    const p = join(dir, name);
+    await Deno.writeTextFile(p, JSON.stringify(v));
+    return p;
+  };
+  // (b) one document that is an array of messages, and (c) an object holding it one level down.
+  assertEquals(await trace.steps(await put("a.json", MESSAGES)), want);
+  assertEquals(await trace.steps(await put("b.json", { id: "x", messages: MESSAGES })), want);
+  // (c) a list of sessions: each its own consecutive steps, the boundary in the rows' `session`.
+  const split = await trace.steps(await put("c.json", [MESSAGES.slice(0, 3), MESSAGES.slice(3)]));
+  assertEquals(split.map((r) => r.i), [1, 2, 3, 4, 5]);
+  assertEquals(split.map((r) => r.session), [1, 1, 2, 2, 2]);
+  assertEquals(split.map(({ session: _, ...r }) => r), want);
+});
+
+Deno.test("trace.steps: the LongMemEval shape — haystack_sessions, content as a string or as blocks", async () => {
+  const dir = await scratchDir("reading-a-trace-lme-");
+  const p = join(dir, "longmemeval_s.json");
+  await Deno.writeTextFile(
+    p,
+    JSON.stringify({
+      question_id: "q1",
+      question: "What tea do I like?",
+      answer: "oolong",
+      haystack_dates: ["2023/05/20 (Sat) 02:21", "2023/05/21 (Sun) 09:00"],
+      haystack_sessions: [
+        [
+          { role: "user", content: "I only drink oolong.", has_answer: true },
+          { role: "assistant", content: "Noted." },
+        ],
+        [
+          { role: "user", content: [{ type: "text", text: "Plan my trip." }] },
+          { role: "assistant", content: "Sure." },
+        ],
+      ],
+    }),
+  );
+  const rows = await trace.steps(p);
+  assertEquals(rows.map((r) => [r.i, r.session, r.source, r.head]), [
+    [1, 1, "user", "I only drink oolong."],
+    [2, 1, "agent", "Noted."],
+    [3, 2, "user", "Plan my trip."],
+    [4, 2, "agent", "Sure."],
+  ]);
+  assertStringIncludes((await trace.step(p, 3)).text, "Plan my trip.");
 });
