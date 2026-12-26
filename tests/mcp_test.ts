@@ -1083,13 +1083,11 @@ Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and 
     await session.close();
   }
 });
-Deno.test("mcp: help(workers.<name>) names the server's LOG FOLDER, and the folder is really there", async () => {
-  // `help(workers.<name>)` names where the worker's output goes. It lives in help because it is decided
-  // at mount time and never changes: documentation rather than state. Two halves: the path is REPORTED BY
-  // THE HARNESS (`/mcp/mount` -> `McpLayer.logDir` -> the connection that holds it), and the folder it
-  // names exists with the server's stderr in it; a repl that derived a plausible path itself fails the
-  // second half.
-  const workdir = await scratchDir("loom-mcp-logdir-");
+Deno.test("mcp: a FAILED tool call names the server's stderr log, and help(workers.<name>) names no log folder", async () => {
+  // Where a server says why it failed is its stderr, so the error a failed call answers with ends by naming
+  // that file — for an `isError` result and for a JSON-RPC error alike. The folder is the harness's
+  // (`McpConnection.logDir`), and the file is really there.
+  const workdir = await scratchDir("loom-mcp-stderr-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -1098,7 +1096,8 @@ Deno.test("mcp: help(workers.<name>) names the server's LOG FOLDER, and the fold
         tool: "repl_run",
         args: {
           code: `await startWorker.mcp("mini", "deno", ["run", "-A", "${SERVER}"]);
-                 return help(workers.mini);`,
+                 const said = async (s) => { try { await workers.mini.shout({ s }); return "ok"; } catch (e) { return e.message; } };
+                 return { help: help(workers.mini), failed: await said("fail"), threw: await said("throw") };`,
         },
       },
       { final: "done" },
@@ -1106,13 +1105,20 @@ Deno.test("mcp: help(workers.<name>) names the server's LOG FOLDER, and the fold
   });
   try {
     const saw = agentSaw((await oneTask(session, "probe")).transcript);
-    assertStringIncludes(saw, "workers.mini (mcp): 6 tools", "the surface, and its kind");
-    assertStringIncludes(saw, "log folder: ", "and WHERE its output goes — the handle is gone");
-    // The path itself, out of what the agent was told, and then off the disk.
-    const dir = saw.match(/log folder: (\S+)/)?.[1];
-    assert(dir, "no log folder in help(workers.mini): " + saw);
-    assertStringIncludes(dir!, join("mcp", "mini"), "the run layout, not a path someone invented");
-    assert((await Deno.stat(dir!)).isDirectory, `${dir} must exist: it is where the stderr goes`);
+    assertStringIncludes(saw, "workers.mini (mcp): 6 tools");
+    assert(!saw.includes("log folder"), "the start report and help name no log folder: " + saw);
+    for (const [key, why] of [["failed", "cannot shout that"], ["threw", "shout broke"]]) {
+      const said = saw.match(new RegExp(`"${key}":"([^"]*)"`))?.[1] ?? "";
+      assertStringIncludes(said, why, key);
+      const log = said.match(/the server's stderr: (\S+)$/)?.[1];
+      assert(log, `${key}: the error ends naming the stderr log: ${said}`);
+      assertStringIncludes(
+        log!,
+        join("mcp", "mini", "stderr"),
+        "the run layout, not a path someone invented",
+      );
+      assert((await Deno.stat(log!)).isFile, `${log} must exist`);
+    }
   } finally {
     await session.close();
   }

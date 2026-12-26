@@ -190,6 +190,20 @@ async function main(): Promise<void> {
       if (name === "add") {
         out = String((args.a as number) + (args.b as number));
       } else if (name === "shout") {
+        // Two ways a call FAILS, for what the caller is told then: an `isError` result, and a JSON-RPC error.
+        if (args.s === "fail") {
+          reply(rid, { content: [{ type: "text", text: "cannot shout that" }], isError: true });
+          continue;
+        }
+        if (args.s === "throw") {
+          Deno.stdout.writeSync(
+            encoder.encode(
+              pyJson({ jsonrpc: "2.0", id: rid, error: { code: -32000, message: "shout broke" } }) +
+                "\n",
+            ),
+          );
+          continue;
+        }
         out = String(args.s).toUpperCase();
       } else if (name === "files.read") {
         out = "read " + String(args.path);

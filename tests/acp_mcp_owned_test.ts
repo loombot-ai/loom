@@ -289,9 +289,7 @@ Deno.test("opening: a call that outlasts the repl's wait ceiling still answers I
 Deno.test("loom acp: two runs with the same servers send a BYTE-IDENTICAL opening, a forty-tool report included", async () => {
   const bytes = async () => {
     const { msgs } = await acpRun([], ["verbose", "b"], [{ final: "done" }]);
-    // A server's help names its log folder, which is inside THIS run's folder: the one part that differs.
-    return JSON.stringify(opening(msgs).mine.map(({ at: _, ...m }) => m))
-      .replace(/log folder: [^\\"]*/g, "log folder: <this run>");
+    return JSON.stringify(opening(msgs).mine.map(({ at: _, ...m }) => m));
   };
   const [one, two] = [await bytes(), await bytes()];
   assertStringIncludes(one, "help(workers.verbose.<tool>) for one tool's full docs.");

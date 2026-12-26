@@ -1,7 +1,7 @@
 // What starting a server returns IS `help(workers.<ns>)`, and that help gives EVERY tool its typed
 // one-line signature (`?` on an optional argument) and its description's first clause, then the call for
-// one tool's full docs. The surface is WorkBench-shaped: 27 tools with real argument names and
-// docstring-length descriptions.
+// one tool's full docs. The surface is WorkBench-shaped: six tools covering a required and an optional
+// argument, an enum, a union, an array and a nested object.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Session } from "../loom/session.ts";
@@ -67,12 +67,25 @@ Deno.test("start report: what startWorker.mcp returns IS help(workers.<ns>)", as
   assertEquals(report, nsHelp);
 });
 
-Deno.test("start report: all 27 WorkBench-shaped tools, each its typed signature with ? on optionals, and its first clause", async () => {
+Deno.test("start report: every WorkBench-shaped tool, each its typed signature with ? on optionals, and its first clause", async () => {
   const { report } = await startWb();
-  assertStringIncludes(report, "workers.wb (mcp): 27 tools");
+  assertStringIncludes(report, "workers.wb (mcp): 6 tools");
   const missing = TOOLS.filter((t) => !report.includes(typedSignature(t))).map((t) => t.name);
   assertEquals(missing, [], "every tool's typed signature is in the report");
-  assertStringIncludes(report, "wb.email_search_emails({ query?: string, date_min?: string, ");
+  // Each shape as the signature prints it: optional, a union, an enum, an array, a nested object.
+  assertStringIncludes(
+    report,
+    "wb.email_search_emails({ query?: string, date_min?: string, page?: integer | null })",
+  );
+  assertStringIncludes(
+    report,
+    'status: "Qualified" | "Won" | "Lost" | "Lead" | "Proposal", notes?: string })',
+  );
+  assertStringIncludes(
+    report,
+    "wb.email_send_email({ recipients: array, subject: string, body?: string })",
+  );
+  assertStringIncludes(report, "wb.calendar_create_event({ event_name: string, when: object })");
   assertStringIncludes(report, "  Retrieves specific details of an email by its ID.");
   assertEquals(report.split("\n").at(-1), "help(workers.wb.<tool>) for one tool's full docs.");
 });

@@ -1,237 +1,95 @@
 /**
- * A stdio MCP server whose 27 tools are shaped like WorkBench's (email, calendar, analytics, project
- * management, CRM, directory): real argument names and types (one a union, `["integer", "null"]`), and
- * docstring-length descriptions.
+ * A stdio MCP server whose tools are shaped like WorkBench's: real argument names, and between them a
+ * required and an optional argument, an enum, a union (`["integer", "null"]`), an array and a nested object.
+ * Each description opens with one sentence and says more after it.
  *
  *   deno run -A workbench_mcp_server.ts
  */
 
-type Arg = [name: string, type: string, required: boolean, description: string];
-const tool = (name: string, what: string, args: Arg[]) => ({
-  name,
-  description: what + "\n\nArgs:\n" +
-    args.map(([n, t, , d]) => "    " + n + " (" + t + "): " + d).join("\n") +
-    "\n\nReturns:\n    A message saying whether it worked, or the matching records as a list of " +
-    "dictionaries. Fails with a message naming the first missing or invalid field.",
-  inputSchema: {
-    type: "object",
-    properties: Object.fromEntries(
-      args.map((
-        [n, t, , d],
-      ) => [
-        n,
-        t === "status"
-          ? { type: "string", enum: STATUS, description: d }
-          : { type: t.includes("|") ? t.split("|") : t, description: d },
-      ]),
-    ),
-    required: args.filter((a) => a[2]).map((a) => a[0]),
-  },
-});
-/** Fewer than help's 10 shown enum values, so a test can expect every one. */
-const STATUS = ["Qualified", "Won", "Lost", "Lead", "Proposal"];
-const date = (n: string, req = false): Arg => [n, "string", req, "a date in YYYY-MM-DD format"];
+const str = (description: string) => ({ type: "string", description });
 
 export const TOOLS = [
-  tool("email_get_email_information_by_id", "Retrieves specific details of an email by its ID.", [[
-    "email_id",
-    "string",
-    true,
-    "the 8-digit ID of the email",
-  ], ["field", "string", true, "the field to return: sender, subject, sent_datetime, body"]]),
-  tool(
-    "email_search_emails",
-    "Searches for emails matching the given query across subject, body, or sender fields. An email matches if every word of the query is found.",
-    [["query", "string", false, "words to search for"], date("date_min"), date("date_max"), [
-      "page",
-      "integer",
-      false,
-      "which page of 5 results",
-    ]],
-  ),
-  tool(
-    "email_send_email",
-    "Sends an email to the specified recipient. Look up the address with company_directory_find_email_address first.",
-    [["recipient", "string", true, "the email address of the recipient"], [
-      "subject",
-      "string",
-      true,
-      "the subject line",
-    ], ["body", "string", true, "the body text"]],
-  ),
-  tool("email_delete_email", "Deletes an email by its ID.", [[
-    "email_id",
-    "string",
-    true,
-    "the 8-digit ID of the email",
-  ]]),
-  tool("email_forward_email", "Forwards an email to the specified recipient.", [[
-    "email_id",
-    "string",
-    true,
-    "the 8-digit ID of the email",
-  ], ["recipient", "string", true, "the email address of the recipient"]]),
-  tool("email_reply_email", "Replies to an email by its ID.", [[
-    "email_id",
-    "string",
-    true,
-    "the 8-digit ID of the email",
-  ], ["body", "string", true, "the body text"]]),
-  tool("calendar_get_event_information_by_id", "Returns the event for a given ID.", [[
-    "event_id",
-    "string",
-    true,
-    "the 8-digit ID of the event",
-  ], [
-    "field",
-    "string",
-    true,
-    "the field to return: event_name, participant_email, event_start, duration",
-  ]]),
-  tool("calendar_search_events", "Returns the events for a given query, with pagination.", [
-    ["query", "string", false, "words to search for"],
-    ["time_min", "string", false, "lower bound, YYYY-MM-DD HH:MM:SS"],
-    ["time_max", "string", false, "upper bound, YYYY-MM-DD HH:MM:SS"],
-    ["page", "integer|null", false, "which page of 5 results"],
-  ]),
-  tool("calendar_create_event", "Creates a new event.", [
-    ["event_name", "string", true, "the name of the event"],
-    ["participant_email", "string", true, "the email address of the participant"],
-    ["event_start", "string", true, "the start time, YYYY-MM-DD HH:MM:SS"],
-    ["duration", "string", true, "the length in minutes"],
-  ]),
-  tool("calendar_delete_event", "Deletes an event.", [[
-    "event_id",
-    "string",
-    true,
-    "the 8-digit ID of the event",
-  ]]),
-  tool("calendar_update_event", "Updates an event.", [
-    ["event_id", "string", true, "the 8-digit ID of the event"],
-    ["field", "string", true, "the field to update"],
-    ["new_value", "string", true, "the new value of the field"],
-  ]),
-  tool("analytics_engaged_users_count", "Returns the number of engaged users on a given date.", [
-    date("time_min", true),
-    date("time_max", true),
-  ]),
-  tool(
-    "analytics_get_visitor_information_by_id",
-    "Returns the analytics data for a given visitor ID.",
-    [["visitor_id", "string", true, "the ID of the visitor"]],
-  ),
-  tool(
-    "analytics_create_plot",
-    "Plots the analytics data for a given time range and value. Creates a file the grader can see.",
-    [date("time_min", true), date("time_max", true), [
-      "value_to_plot",
-      "string",
-      true,
-      "total_visits, session_duration_seconds, user_engaged, or a traffic source",
-    ], ["plot_type", "string", true, "bar, line, scatter or histogram"]],
-  ),
-  tool(
-    "analytics_traffic_source_count",
-    "Returns the number of visits from a traffic source in a time range.",
-    [date("time_min", true), date("time_max", true), [
-      "traffic_source",
-      "string",
-      true,
-      "direct, referral, search engine or social media",
-    ]],
-  ),
-  tool(
-    "analytics_total_visits_count",
-    "Returns the number of visits on each day in a time range.",
-    [date("time_min", true), date("time_max", true)],
-  ),
-  tool(
-    "analytics_get_average_session_duration",
-    "Returns the average session duration in a time range.",
-    [date("time_min", true), date("time_max", true)],
-  ),
-  tool(
-    "project_management_get_task_information_by_id",
-    "Returns the task information for a given ID.",
-    [["task_id", "string", true, "the 8-digit ID of the task"], [
-      "field",
-      "string",
-      true,
-      "the field to return",
-    ]],
-  ),
-  tool("project_management_search_tasks", "Searches for tasks matching every argument given.", [
-    ["task_name", "string", false, "the name of the task"],
-    ["assigned_to_email", "string", false, "the assignee's email"],
-    ["list_name", "string", false, "Backlog, In Progress, In Review or Completed"],
-    date("due_date"),
-    ["board", "string", false, "the board: Back end, Front end or Design"],
-  ]),
-  tool("project_management_create_task", "Creates a new task.", [
-    ["task_name", "string", true, "the name of the task"],
-    ["assigned_to_email", "string", true, "the assignee's email"],
-    ["list_name", "string", true, "Backlog, In Progress, In Review or Completed"],
-    date("due_date", true),
-    ["board", "string", true, "the board"],
-  ]),
-  tool("project_management_delete_task", "Deletes a task by ID.", [[
-    "task_id",
-    "string",
-    true,
-    "the 8-digit ID of the task",
-  ]]),
-  tool("project_management_update_task", "Updates a task by ID.", [
-    ["task_id", "string", true, "the 8-digit ID of the task"],
-    ["field", "string", true, "the field to update"],
-    ["new_value", "string", true, "the new value of the field"],
-  ]),
-  tool(
-    "customer_relationship_manager_search_customers",
-    "Searches for customers matching every argument given.",
-    [
-      ["customer_name", "string", false, "the customer's name"],
-      ["customer_email", "string", false, "the customer's email"],
-      ["product_interest", "string", false, "Software, Hardware, Services, Consulting or Training"],
-      ["status", "status", false, "the customer's status"],
-      ["assigned_to_email", "string", false, "the owning salesperson's email"],
-      date("last_contact_date_min"),
-      date("last_contact_date_max"),
-      ["follow_up_by_min", "string", false, "YYYY-MM-DD"],
-      ["follow_up_by_max", "string", false, "YYYY-MM-DD"],
-      ["page", "integer", false, "which page of 5 results"],
-    ],
-  ),
-  tool("customer_relationship_manager_update_customer", "Updates a customer record by ID.", [
-    ["customer_id", "string", true, "the ID of the customer"],
-    ["field", "string", true, "the field to update"],
-    ["new_value", "string", true, "the new value of the field"],
-  ]),
-  tool(
-    "customer_relationship_manager_add_customer",
-    "Adds a new customer record. Status must be one of the listed values, capitalised.",
-    [
-      ["customer_name", "string", true, "the customer's name"],
-      ["assigned_to_email", "string", true, "the owning salesperson's email"],
-      ["status", "status", true, "the customer's status"],
-      ["customer_email", "string", false, "the customer's email"],
-      ["customer_phone", "string", false, "the customer's phone"],
-      date("last_contact_date"),
-      ["product_interest", "string", false, "Software, Hardware, Services, Consulting or Training"],
-      ["notes", "string", false, "free text"],
-      ["follow_up_by", "string", false, "YYYY-MM-DD"],
-    ],
-  ),
-  tool("customer_relationship_manager_delete_customer", "Deletes a customer record by ID.", [[
-    "customer_id",
-    "string",
-    true,
-    "the ID of the customer",
-  ]]),
-  tool(
-    "company_directory_find_email_address",
-    "Finds the email address of an employee by their name.",
-    [["name", "string", true, "the employee's name, or part of it"]],
-  ),
+  {
+    name: "email_get_email_information_by_id",
+    description: "Retrieves specific details of an email by its ID. Fails on an unknown ID.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        email_id: str("the 8-digit ID of the email"),
+        field: str("sender, subject or body"),
+      },
+      required: ["email_id", "field"],
+    },
+  },
+  {
+    name: "email_search_emails",
+    description: "Searches emails by subject, body or sender. Every word of the query must match.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        query: str("words to search for"),
+        date_min: str("a date in YYYY-MM-DD format"),
+        page: { type: ["integer", "null"], description: "which page of 5 results" },
+      },
+      required: [] as string[],
+    },
+  },
+  {
+    name: "email_send_email",
+    description: "Sends an email. The recipients must be addresses.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        recipients: { type: "array", items: { type: "string" }, description: "email addresses" },
+        subject: str("the subject line"),
+        body: str("the message"),
+      },
+      required: ["recipients", "subject"],
+    },
+  },
+  {
+    name: "customer_relationship_manager_add_customer",
+    description: "Adds a new customer record. A name without a status is refused.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        customer_name: str("the customer's full name"),
+        status: {
+          type: "string",
+          enum: ["Qualified", "Won", "Lost", "Lead", "Proposal"],
+          description: "where the customer is in the pipeline",
+        },
+        notes: str("anything else worth keeping"),
+      },
+      required: ["customer_name", "status"],
+    },
+  },
+  {
+    name: "calendar_create_event",
+    description: "Creates a calendar event. Times are local.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        event_name: str("what the event is called"),
+        when: {
+          type: "object",
+          properties: { start: str("YYYY-MM-DD HH:MM"), end: str("YYYY-MM-DD HH:MM") },
+          required: ["start"],
+          description: "when it starts and, optionally, ends",
+        },
+      },
+      required: ["event_name", "when"],
+    },
+  },
+  {
+    name: "company_directory_find_email_address",
+    description: "Finds the email address of an employee by their name.",
+    inputSchema: {
+      type: "object",
+      properties: { name: str("the employee's name, or part of it") },
+      required: ["name"],
+    },
+  },
 ];
 
 if (import.meta.main) {

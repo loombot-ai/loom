@@ -118,11 +118,13 @@ const count = (ns: Record<string, unknown>) => {
   return `${n} tool${n === 1 ? "" : "s"}`;
 };
 
-/** One SERVER worker's surface: what you can call under it, and where its output goes. */
+/**
+ * One SERVER worker's surface: what you can call under it. No log folder: a failed call names the server's
+ * stderr log (`McpConnection.callTool`), and so do a crash notice and `stopWorker`'s answer — so this text,
+ * which is also what a start returns, is the same in every run.
+ */
 function serverHelp(name: string, ns: Record<string, unknown>, ended?: string): string {
-  return `workers.${name} (${kindOfWorker(name)}${endedNote(ended)}): ${count(ns)}\n  ${
-    whereItLogs(name)
-  }${
+  return `workers.${name} (${kindOfWorker(name)}${endedNote(ended)}): ${count(ns)}${
     Object.hasOwn(ns, "status") && !Object.keys(ns).includes("status")
       ? `\n  workers.${name}.status() is its live state: running, exited, failed or stopped`
       : ""

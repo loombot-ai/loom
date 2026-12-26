@@ -544,10 +544,6 @@ export class Session {
         return conn ? (conn.ended?.status ?? "running") : undefined;
       },
       closeAll: (owner, scan) => session.#closeServers(owner.id, scan),
-      // Where the server's stderr goes, answered from the CONNECTION that holds it rather than computed
-      // a second time: `help(workers.<name>)` is where an agent reads it now that the handle is gone, and
-      // two places deriving the run layout is two places that can be wrong about it.
-      logDir: (name, owner) => session.#clients.get(session.#keyOf(owner))?.get(name)?.logDir,
     };
     // How `/app/*` reaches something that can serve a page. Passed straight through rather than wrapped:
     // the layer's whole job is state the Session does not hold, and the identity the routes need is

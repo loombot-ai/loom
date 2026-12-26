@@ -342,10 +342,7 @@ export class ToolBridge {
           }
           const name = String(body.name ?? "");
           const tools = await this.mcp.mount(name, body.spec, caller);
-          // The log FOLDER travels with the mount, because `help(workers.<name>)` is where an agent now
-          // reads it: `describe().logDir` went with the handle, and an agent left to construct a
-          // run-folder path by hand gets it wrong. Absent for a layer that does not track one.
-          return Response.json({ ok: true, tools, logDir: this.mcp.logDir?.(name, caller) });
+          return Response.json({ ok: true, tools });
         }
         // `workers.<name>.status()` for a SERVER. Answered by the layer that holds the connection; a name
         // this caller holds no server under reads `stopped`, because a record is only ever dropped by a
