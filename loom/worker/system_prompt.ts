@@ -255,9 +255,9 @@ const SURFACE = (MCP: string, SHELL: string) => `
 repl, \`workers.<name>\` is a process you START.** A worker's tools are \
 \`await workers.<name>.<tool>({...})\`; \`help(tools)\` and \`help(workers)\` list what you have, and \
 \`help(workers.<name>)\` gives one worker's surface, which is how you find a member this prompt never \
-mentions. **Every load and every start reports the surface it just created** — a tool's signature \
-argument by argument, or the stdin it answers on — so what you can now do arrives with the call rather \
-than from a follow-up \`help\`. A repl is what you load INTO and start FROM, so it is neither.
+mentions. **Every load and every start reports the surface it just created** — each tool by name and \
+what it does, or the stdin it answers on; \`help(<root>.<name>.<tool>)\` gives a tool's arguments, so \
+look a tool up before you call it. A repl is what you load INTO and start FROM, so it is neither.
 
 ${
   [

@@ -418,12 +418,11 @@ Deno.test("app viewer: markdown arrives RENDERED, and raw HTML in the file arriv
     ],
     async (r) => {
       await r.said("MOUNTED");
-      // ONE TOOL, read off the mount report — which is also the moment the agent is told what it takes.
+      // The tool, read off the mount report by name and what it does.
       assert(
         r.saw().includes("workers." + APP) &&
-          new RegExp(APP + "\\.show\\(\\{ path: \\w+, readonly\\?: \\w+, line\\?: \\w+ \\}\\)")
-            .test(r.saw()),
-        "the mount report must name the one tool and its argument: " + r.tail(),
+          r.saw().includes(APP + ".show — Show a file OR A FOLDER"),
+        "the mount report must name the tool and what it does: " + r.tail(),
       );
       let tabs = await r.tabs();
       await until(

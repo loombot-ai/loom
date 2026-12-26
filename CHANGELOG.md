@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- **`help(<ns>)` — and so what a start or a load returns — lists each tool by name and the first clause of
+  its description**, one line each, and its last line says `help(<root>.<ns>.<tool>)` gives a tool's arguments, to
+  look up before calling it. `startWorker.mcp`'s and `loadTools`' descriptions say the same.
 - **The texts about what the run's end stops now name the way past it.** `sh`'s and `repl_sh`'s
   `killAfterSec`, `startWorker.shell` and the prompt say that workers and repl jobs stop when the run ends, and that
   a service the task asks you to leave running is started in its own daemon mode, else

@@ -351,14 +351,13 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       r.session.send("the human is looking at the tab: mount the channel");
       await r.said("STEP2:");
       // FOUR tools — the fixed three, plus the decision tool the shipped example's rules declare — read
-      // off the mount report, which also proves the agent was told what each TAKES at the moment it
-      // mounted the channel.
+      // off the mount report, each by name and what it does.
       // The whole transcript, not the tail: a message there is cut to 700 characters, and the report runs
       // longer (its log folder alone is a path into this run).
       assert(
         /workers\.tally \(\w+\): 4 tools/.test(r.saw()) &&
-          /tally\.send\(\{ action: [^,]+, data\?: /.test(r.saw()) &&
-          /tally\.verdict\(\{/.test(r.saw()),
+          /tally\.send — /.test(r.saw()) &&
+          /tally\.verdict — /.test(r.saw()),
         "four tools, the app's own decision tool among them: " + r.tail(),
       );
       assertEquals(r.session.mountedServers, [APP]);
