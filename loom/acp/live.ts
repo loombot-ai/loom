@@ -264,7 +264,6 @@ export class LiveSession {
           toolCallId,
           status: ev.ok ? "completed" : "failed",
           content: [{ type: "content", content: { type: "text", text } }],
-          rawOutput: { output: text, ms: ev.ms },
           ...meta,
         };
         const stillOpen = parent && (this.open.get(ev.worker.id) ?? []).includes(parent);

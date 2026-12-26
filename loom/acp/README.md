@@ -7,7 +7,7 @@ repl, library, sub-agents, compaction and MCP workers are unchanged.
 
 - `protocol.ts` — **the wire, pure**: `AcpServer` over a `Backend` interface, and `project`, a transcript slice ->
   `session/update`s (root prose as `agent_message_chunk`, every tool call as `tool_call` + `tool_call_update`, a
-  sub-agent's calls labelled with `_meta.loom`). No harness import, so its test drives it with a fake backend.
+  sub-agent's calls labelled with `_meta.loom`). A result's text is sent once, in the update's `content`. No harness import, so its test drives it with a fake backend.
 - `live.ts` — **`LiveSession`, an ACP session's lifecycle**: `Session.open` plus live trace
   persistence, the MCP-call record, `loom-trajectory.json` and the projection; one turn (`turn`), cancel, and
   close.
@@ -69,7 +69,7 @@ replaced atomically (temp file, then rename).
 ## MCP calls from repl code
 
 `ToolBridge.onToolCall` (`../worker/bridge.ts`) reports every MCP tool call routed through the bridge. They are
-streamed as `tool_call` / `tool_call_update` titled `workers.<server>.<tool>` with `_meta.loom.via = "mcp"` and
+streamed as `tool_call` / `tool_call_update` titled `workers.<server>.<tool>` (the result in `content`) with `_meta.loom.via = "mcp"` and
 `parentToolCallId` = the repl call they ran inside, appended to `<run>/acp-mcp-calls.jsonl`, and listed in
 `loom-trajectory.json` under that call's step.
 

@@ -182,8 +182,35 @@ Deno.test("project: root prose, a call, and its result", () => {
   assertEquals(call.rawInput, { code: "1" });
   const res = u[2] as Update;
   assertEquals(res.status, "completed");
-  assertEquals((res.rawOutput as Msg).output, "1");
+  assertEquals(res.content, [{ type: "content", content: { type: "text", text: "1" } }]);
   assert(!("_meta" in call), "a root call carries no agent label");
+});
+
+Deno.test("project: a 32 KiB result is sent ONCE, in one JSON-RPC line a 64 KiB line reader takes", () => {
+  // A page snapshot: quotes and newlines, each escaped on the wire. 32 KiB of it, sent twice, is a line over 64 KiB
+  // (asyncio's default `StreamReader` limit, which a common ACP client reads each message with).
+  const row = '- link "Home" [ref=e12]:\n';
+  const text = row.repeat(Math.ceil(32 * 1024 / row.length)).slice(0, 32 * 1024);
+  const [, res] = project([
+    {
+      role: "assistant",
+      content: "",
+      tool_calls: [{
+        id: "c1_0",
+        type: "function",
+        function: { name: "repl_run", arguments: "{}" },
+      }],
+    },
+    { role: "tool", tool_call_id: "c1_0", content: text, meta: { elapsed_ms: 3 } },
+  ]);
+  const line = JSON.stringify({
+    jsonrpc: "2.0",
+    method: "session/update",
+    params: { sessionId: "s1", update: res },
+  });
+  assert(new TextEncoder().encode(line).length < 64 * 1024, `${line.length} chars`);
+  assertEquals(res.content, [{ type: "content", content: { type: "text", text } }]);
+  assert(!("rawOutput" in res), "no second copy");
 });
 
 Deno.test("project: a repl call that THREW shows its error, not an empty result", () => {
@@ -206,7 +233,6 @@ Deno.test("project: a repl call that THREW shows its error, not an empty result"
   ]);
   const res = u[1] as Update;
   assertEquals(res.status, "failed");
-  assertEquals((res.rawOutput as Msg).output, "Error: boom");
   assertEquals(res.content, [{ type: "content", content: { type: "text", text: "Error: boom" } }]);
 });
 

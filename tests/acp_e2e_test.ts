@@ -17,6 +17,9 @@ import { scratchDir } from "./fixtures/scratch.ts";
 // What the test spawns, imported so `tools/test_changed.ts`'s graph connects this file to the code it drives.
 import "../loom/acp/mod.ts";
 
+/** A `tool_call_update`'s result, where an ACP client reads it: its one text content block. */
+const resultOf = (u: Msg) => String(((u.content as Msg[])[0].content as Msg).text);
+
 const mini = fromFileUrl(import.meta.resolve("./fixtures/mini_mcp_server.ts"));
 
 Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leaves loom's own trace", async () => {
@@ -79,8 +82,8 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
       "tool_call_update",
     ]);
     assertEquals(updates[0].title, "repl_run");
-    assertEquals(String((updates[2].rawOutput as Msg).output), "mini: started");
-    assertStringIncludes(String((updates[3].rawOutput as Msg).output), "workers.mini: ");
+    assertEquals(resultOf(updates[2]), "mini: started");
+    assertStringIncludes(resultOf(updates[3]), "workers.mini: ");
     const turn = updates.slice(4);
     const kinds = turn.map((u) => u.sessionUpdate);
     // the MCP call the repl code made is streamed INSIDE its repl_run: opened after it, closed before its result
@@ -105,11 +108,12 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
       "labelled with the repl_run it ran inside",
     );
     assertEquals(turn[3].toolCallId, turn[2].toolCallId);
-    assertStringIncludes(String((turn[3].rawOutput as Msg).output), "5");
+    assertStringIncludes(resultOf(turn[3]), "5");
+    assert(!("rawOutput" in turn[3]), "the MCP result is sent once, in content");
     assertEquals(turn[4].toolCallId, turn[1].toolCallId);
-    assertStringIncludes(String((turn[4].rawOutput as Msg).output), "5");
+    assertStringIncludes(resultOf(turn[4]), "5");
     assertEquals(turn[5].title, "repl_sh");
-    assertStringIncludes(String((turn[6].rawOutput as Msg).output), "hi");
+    assertStringIncludes(resultOf(turn[6]), "hi");
     assertEquals((turn[7].content as Msg).text, "done");
 
     // loom's own ATIF: the same two calls, each with its observation, and per-call metrics from usage.jsonl
