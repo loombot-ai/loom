@@ -5,11 +5,12 @@
  * finishes (a server, a daemon the check talks to) needs exactly that, so every text that tells the agent
  * what the run's end stops also names the way past it — the second test pins those texts to the first's fact.
  */
-import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { assert, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { agentSaw, js, run } from "./rollout_fixtures.ts";
 import { pidAlive } from "./spawned.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
+import { until } from "./poll.ts";
 
 /** `setsid` where the machine has the command (Linux); macOS has none, and perl makes the same call. */
 const SETSID =
@@ -31,18 +32,21 @@ Deno.test("the run's end stops a nohup job and a shell worker; a process in its 
         `await sh("mkfifo ${dir}/ready");`,
         `await startWorker.shell("svc", "echo $$ > ${dir}/worker; echo up > ${dir}/ready; exec sleep 3013");`,
         // The worker's pid is on disk once its line lands in the fifo, which this read blocks on.
-        `await sh("cat ${dir}/ready");`,
+        `await sh("cat ${dir}/ready", { killAfterSec: 30 });`,
         `return "up";`,
       ].join("\n")),
       { final: "done" },
     ], { allowSh: true, rollout: { quiesceGraceMs: 400 } });
     // `run()` returns after `close()`, the same path the end of a real run takes.
-    assertEquals(
-      pidAlive(pid("nohup")),
-      false,
-      "a nohup job stays in the repl's group and goes with it",
+    // Killed, but an orphan is reaped by init on its own schedule, and until then its pid still answers.
+    await until(
+      "the nohup job and the shell worker to be gone",
+      () => !pidAlive(pid("nohup")) && !pidAlive(pid("worker")),
+      () =>
+        "nohup " + pidAlive(pid("nohup")) + ", worker " + pidAlive(pid("worker")) +
+        " after the run ended",
+      { timeoutMs: 20_000 },
     );
-    assertEquals(pidAlive(pid("worker")), false, "a shell worker goes with the run");
     assert(pidAlive(pid("setsid")), "a process in a session of its own outlives the run");
   } finally {
     try {

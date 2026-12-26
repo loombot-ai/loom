@@ -30,7 +30,7 @@ pid = r.stdout.trim(); // a bare assignment, so a later call still has it
 
 ## Something that must still be running AFTER the run — a server a later check needs
 
-**Nothing you start outlives the run.** Its end stops every repl's process group, and with it a backgrounded `sh` (`nohup` included) and a `startWorker.shell` worker with everything it started. Measured: a `nohup … &` child and a shell worker's child were both gone 2.5 s after the session closed; a child that had called `setsid()` itself survived, 3 runs of 3.
+**Nothing you start in the run's process groups outlives it.** Its end stops every repl's process group, and with it a backgrounded `sh` (`nohup` included) and a `startWorker.shell` worker with everything it started. Measured: a `nohup … &` child and a shell worker's child were both gone 2.5 s after the session closed; a child that had called `setsid()` itself survived, 3 runs of 3.
 
 So when a task is checked after you finish and the check needs a server running, the first choice is that the check starts it — a test fixture, a start script the task names. When it must be you, start it in a session of its own, so the run's end does not reach it:
 
