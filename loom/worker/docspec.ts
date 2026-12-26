@@ -26,8 +26,15 @@ import { denoCommand } from "../deno_cli.ts";
 // deno-lint-ignore no-explicit-any
 type Node = Record<string, any>;
 
+/** What one `deno doc` run says of a module: a spec per export, and the module's own doc (its `@module`
+ * comment), which is how `help(tools)` says what the module is for. */
+export interface ModuleDoc {
+  specs: Record<string, DerivedSpec>;
+  module?: string;
+}
+
 /** Specs by `path:mtime:size`, so an unchanged file is never re-read. Bounded; see `docSpecs`. */
-const docCache = new Map<string, Record<string, DerivedSpec>>();
+const docCache = new Map<string, ModuleDoc>();
 
 /** The shape `loadTools` already understands, keyed by export name. */
 interface DerivedSpec {
@@ -112,13 +119,10 @@ function typeLiteral(p: Node): Node[] | undefined {
  * network call. Measured: such a module exits 1 with no JSON even under `--no-remote`, which is why
  * every caller needs a fallback rather than treating this as authoritative.
  *
- * Returns an empty object on any failure — a missing description is a smaller problem than a mount
+ * Returns no specs (`{ specs: {} }`) on any failure — a missing description is a smaller problem than a mount
  * that throws because a doc tool disagreed with a type checker.
  */
-export async function docSpecs(
-  path: string,
-  workdir: string,
-): Promise<Record<string, DerivedSpec>> {
+export async function docSpecs(path: string, workdir: string): Promise<ModuleDoc> {
   // Scoped HERE, because the harness has `-A` and would otherwise read anything the agent names. The
   // repl's own grant does not protect this call: the repl is only asking, the harness is reading.
   const abs = resolve(workdir, path);
@@ -127,14 +131,14 @@ export async function docSpecs(
     real = await Deno.realPath(abs);
     realWs = await Deno.realPath(workdir);
   } catch {
-    return {};
+    return { specs: {} };
   }
   // Resolved on both sides, so a symlink out of the workdir cannot widen the scope — the hole
   // AGENTS.md §8 documents for the repl's own read checks does not apply to a path checked this way.
   //
   // `SEPARATOR`, not a literal "/": this is the same containment test as `Repl.#image`, and the two
   // were written differently — one portable, one not. Same test, same spelling, or they drift again.
-  if (real !== realWs && !real.startsWith(realWs + SEPARATOR)) return {};
+  if (real !== realWs && !real.startsWith(realWs + SEPARATOR)) return { specs: {} };
 
   // Keyed on mtime+size, which bounds two things at once. `loadTools` cache-busts by design, so an
   // agent re-mounting after every edit is NORMAL and each mount would otherwise spawn `deno doc` again;
@@ -145,20 +149,20 @@ export async function docSpecs(
     const st = await Deno.stat(real);
     key = `${real}:${st.mtime?.getTime() ?? 0}:${st.size}`;
   } catch {
-    return {};
+    return { specs: {} };
   }
   const hit = docCache.get(key);
   if (hit) return hit;
-  const specs = await parseDoc(real);
+  const doc = await parseDoc(real);
   // Bounded, so a long run mounting many files cannot grow this without limit. Oldest out first: a
   // re-mount of the file being worked on is the common case, and it re-inserts.
   if (docCache.size >= 64) docCache.delete(docCache.keys().next().value!);
-  docCache.set(key, specs);
-  return specs;
+  docCache.set(key, doc);
+  return doc;
 }
 
 /** `deno doc` on a path already decided to be readable. */
-async function parseDoc(real: string): Promise<Record<string, DerivedSpec>> {
+async function parseDoc(real: string): Promise<ModuleDoc> {
   let out: Deno.CommandOutput;
   try {
     // `denoCommand()` may THROW, and that is caught right here like any other failure to run `deno doc`:
@@ -172,22 +176,24 @@ async function parseDoc(real: string): Promise<Record<string, DerivedSpec>> {
       stderr: "null",
     }).output();
   } catch {
-    return {};
+    return { specs: {} };
   }
-  if (!out.success) return {};
+  if (!out.success) return { specs: {} };
 
   return mapDoc(out.stdout);
 }
 
 /** The `deno doc` JSON, mapped to specs by export name. */
-function mapDoc(stdout: Uint8Array): Record<string, DerivedSpec> {
+function mapDoc(stdout: Uint8Array): ModuleDoc {
   let symbols: Node[];
+  let module: string | undefined;
   try {
     const parsed = JSON.parse(new TextDecoder().decode(stdout));
     const first = Object.values(parsed.nodes ?? {})[0] as Node | undefined;
     symbols = first?.symbols ?? [];
+    module = first?.module_doc?.doc?.trim() || undefined;
   } catch {
-    return {};
+    return { specs: {} };
   }
 
   const specs: Record<string, DerivedSpec> = {};
@@ -262,5 +268,5 @@ function mapDoc(stdout: Uint8Array): Record<string, DerivedSpec> {
       inputSchema: { type: "object", required, properties },
     };
   }
-  return specs;
+  return { specs, ...(module ? { module } : {}) };
 }

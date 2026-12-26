@@ -344,7 +344,12 @@ export class ToolBridge {
           const tools = await this.mcp.mount(name, body.spec, caller);
           // The log FOLDER travels with the mount, for `stopWorker`'s answer, which names it as what
           // survives the stop. Absent for a layer that does not track one.
-          return Response.json({ ok: true, tools, logDir: this.mcp.logDir?.(name, caller) });
+          return Response.json({
+            ok: true,
+            tools,
+            logDir: this.mcp.logDir?.(name, caller),
+            instructions: this.mcp.instructions?.(name, caller),
+          });
         }
         // `workers.<name>.status()` for a SERVER. Answered by the layer that holds the connection; a name
         // this caller holds no server under reads `stopped`, because a record is only ever dropped by a
@@ -408,7 +413,7 @@ export class ToolBridge {
         case "/doc":
           return Response.json({
             ok: true,
-            specs: await docSpecs(String(body.path ?? ""), caller.workdir),
+            ...await docSpecs(String(body.path ?? ""), caller.workdir),
           });
         case "/worker/spawn":
           return Response.json(await this.#spawn(caller, body as unknown as SpawnRequest));
@@ -561,7 +566,13 @@ export class ToolBridge {
     );
     // `runsOn`: a sub-agent's model and context budget, so the spawner's report says what it started.
     const runsOn = (w as { runsOn?: string }).runsOn;
-    return { ok: true, id: w.id, logDir: w.logDir, ...(runsOn ? { runsOn } : {}) };
+    return {
+      ok: true,
+      id: w.id,
+      logDir: w.logDir,
+      ...(runsOn ? { runsOn } : {}),
+      ...(w.brief ? { description: w.brief } : {}),
+    };
   }
 
   /**

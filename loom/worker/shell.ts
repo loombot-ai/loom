@@ -101,6 +101,10 @@ export class ShellWorker extends Worker {
     }
   }
 
+  override get brief(): string {
+    return this.#cmd.trim().split("\n")[0];
+  }
+
   /** The command line, for whoever asks what it is — otherwise a process is a name with no clue in it. */
   override describe(): Describe {
     return { ...super.describe(), cmd: this.#cmd };

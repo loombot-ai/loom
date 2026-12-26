@@ -809,6 +809,12 @@ export abstract class Worker {
     return undefined;
   }
 
+  /** The first line of what it was started to do — a shell worker's command, a sub-agent's task — which is
+   * how `help(workers)` tells two workers apart. Absent when it was given none. */
+  get brief(): string | undefined {
+    return undefined;
+  }
+
   /** What sort of worker this is. On the BASE because the tree holds more than one sort again — a
    * process worker has no transcript, so anything walking `workers` has to be able to ask. */
   abstract readonly kind: WorkerKind;

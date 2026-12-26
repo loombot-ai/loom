@@ -2302,10 +2302,10 @@ Deno.test("stopWorker ALWAYS takes a name: a finished worker is stopped by name,
     "and the one thing about this kind that cannot be discovered by asking: it speaks first",
   );
   assertStringIncludes(seen, "workers.quick.stdin(text)", "with the way to answer it");
-  assertStringIncludes(
+  assertMatch(
     seen,
-    "workers.live: shell | workers.quick: shell",
-    "both workers, with their kind",
+    /workers\.live: shell — [^|]+ \| workers\.quick: shell — /,
+    "both workers, with their kind and their command",
   );
   assertStringIncludes(
     seen,
@@ -2325,7 +2325,7 @@ Deno.test("stopWorker ALWAYS takes a name: a finished worker is stopped by name,
   );
   assertStringIncludes(
     seen,
-    '"stillListed":"workers.live: shell"',
+    '"stillListed":"workers.live: shell — sleep 30"',
     "the live worker is all that is left in the inventory",
   );
   assertStringIncludes(

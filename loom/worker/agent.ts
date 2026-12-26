@@ -733,6 +733,10 @@ function finishSaid(un: UnparsedArguments): string {
 export class AgentWorker extends Worker {
   readonly kind = "agent" as const;
 
+  override get brief(): string | undefined {
+    return (this.init.task ?? "").trim().split("\n")[0] || undefined;
+  }
+
   readonly transcript: ChatMessage[];
   /**
    * My `trace/trace.jsonl`, saved after EVERY turn and at every handoff (`persistTrace`) — so a SIGKILL

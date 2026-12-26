@@ -39,5 +39,9 @@ tools and naming the non-callables, then every tool's typed signature (`ns.f({ a
 `help(tools.<ns>.<tool>)` for one tool's full docs. Read it instead of guessing argument names; that is
 the whole reason it returns anything. There is no cap of its own.
 
+**Say what the module is for in an `@module` comment** at the top of the file: the first clause of it is
+the module's line in `help(tools)`. `deno doc` reads a top comment as the module's only when it carries
+`@module`; without one, the line names the export count and nothing more.
+
 Order is **sorted, not declaration order** — a module namespace object's keys are sorted by the
 language, whatever order the file lists them in.

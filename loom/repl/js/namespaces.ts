@@ -32,6 +32,11 @@ interface WorkerMeta {
   /** The harness's accounting key (`w-3`), for the two stdin routes. The agent never sees it: the NAME
    * it chose is the address, and it is what that worker's messages are labelled with. */
   id?: string;
+  /** One line saying what it is for, from what already says so: an MCP server's `initialize` instructions, a
+   * shell worker's command, a sub-agent's task. Absent when there is none — nothing is invented. A shell
+   * worker's or sub-agent's arrives with every push; a server's, like its `logDir`, only in the repl that
+   * started it, since a tool spec carries neither. */
+  description?: string;
 }
 
 /** What this repl knows about its agent's workers, by name: what it started itself, plus every shell
@@ -107,11 +112,20 @@ function toolLines(root: string, name: string, ns: Record<string, unknown>): str
   const lines = tools.map((k) => {
     const t = specOf(ns[k]);
     if (!t) return help(ns[k]).split("\n")[0];
-    const clause = t.description?.trim().split(/\n|(?<=[.;])\s/)[0];
+    const clause = firstClause(t.description);
     return clause ? `${signature(t, true)}\n  ${clause}` : signature(t, true);
   });
   return [...lines, `help(${root}.${name}.<tool>) for one tool's full docs.`].join("\n\n");
 }
+
+/** Text up to its first line break or sentence end: what a one-line listing shows of a description. */
+export function firstClause(text?: string): string | undefined {
+  return text?.trim().split(/\n|(?<=[.;])\s/)[0] || undefined;
+}
+
+/** A description as an inventory line shows it: at most `LINE` characters, a longer one cut with `…`. */
+const LINE = 120;
+const short = (s: string) => s.length > LINE ? s.slice(0, LINE - 1) + "…" : s;
 
 /** How many tools a namespace has: its functions, the same filter `toolLines` lists. */
 const count = (ns: Record<string, unknown>) => {
@@ -174,9 +188,12 @@ function inventory(
 ): string {
   const names = Object.keys(root).sort();
   const started = names.length
-    ? names.map((n) => `workers.${n}: ${kindOfWorker(n)}${ended[n] ? ` (${ended[n]})` : ""}`).join(
-      "\n",
-    )
+    ? names.map((n) => {
+      const about = workerMeta[n]?.description;
+      return `workers.${n}: ${kindOfWorker(n)}${ended[n] ? ` (${ended[n]})` : ""}${
+        about ? ` — ${short(about)}` : ""
+      }`;
+    }).join("\n")
     : "workers: (none started)";
   return `${started}` +
     `\nstartWorker.mcp(name, command, args?, opts?): start an MCP server — a command path, or an` +
@@ -186,9 +203,9 @@ function inventory(
     `\nstopWorker(name): stop one worker, whichever kind, from whichever repl of yours started it — its` +
     ` process goes with it. Always by NAME, and it works on one that has already finished, which drops` +
     ` the record still listing it.` +
-    `\nhelp(workers.<name>): one worker's surface, and where its output goes` +
     `\nloadTools(name, path) is the other category: a local module as tools.<name>.* — no process, this` +
-    ` repl only, and help(tools) lists what is loaded.`;
+    ` repl only, and help(tools) lists what is loaded.` +
+    `\nhelp(workers.<name>): one worker's surface, and where its output goes`;
 }
 
 /** Namespaces `loadTools` created, in THIS repl. Keyed by name, so loading the same name again replaces
@@ -196,6 +213,10 @@ function inventory(
  * name from here, and it is THIS OBJECT that has to forget rather than `g.tools`: the root is REBUILT from
  * it on every load, so a hand-rolled `delete tools.x` is undone by the next unrelated load. */
 export const loadedTools: Record<string, Record<string, unknown>> = {};
+
+/** Each loaded module's own one line — the first clause of its `@module` doc comment — by name. Set (or
+ * cleared) on every load, so a reload of a module that lost its comment shows none. */
+export const moduleDocs: Record<string, string> = {};
 
 /**
  * The `tools` root: what this repl has LOADED, and nothing else.
@@ -247,7 +268,8 @@ function toolsInventory(root: Record<string, Record<string, unknown>>): string {
   const listed = names.length
     ? names.map((n) => {
       const k = Object.keys(root[n]).length;
-      return `tools.${n}: ${k} export${k === 1 ? "" : "s"}`;
+      const about = moduleDocs[n];
+      return `tools.${n}: ${k} export${k === 1 ? "" : "s"}${about ? ` — ${short(about)}` : ""}`;
     }).join("\n")
     : "tools: (nothing loaded)";
   return `${listed}` +

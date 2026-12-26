@@ -548,6 +548,8 @@ export class Session {
       // a second time: `stopWorker`'s answer names it, and
       // two places deriving the run layout is two places that can be wrong about it.
       logDir: (name, owner) => session.#clients.get(session.#keyOf(owner))?.get(name)?.logDir,
+      instructions: (name, owner) =>
+        session.#clients.get(session.#keyOf(owner))?.get(name)?.instructions,
     };
     // How `/app/*` reaches something that can serve a page. Passed straight through rather than wrapped:
     // the layer's whole job is state the Session does not hold, and the identity the routes need is
