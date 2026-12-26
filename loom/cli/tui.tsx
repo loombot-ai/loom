@@ -1051,7 +1051,7 @@ export function Picker(
  * Logical lines → the DISPLAY rows they occupy at `width`, plus where each logical line starts.
  *
  * The pager scrolls display rows, not logical lines, and that is not cosmetic. A transcript line is
- * routinely hundreds of columns (a tool result is one JSON line, capped at `maxInlineBytes` = 8 KiB;
+ * routinely hundreds of columns (a tool result is one JSON line, capped at `maxInlineBytes`, 16 KiB by default;
  * the system prompt has an 843-column bullet), so a viewport of N logical lines laid out N*k rows tall.
  * Once that exceeds the terminal, ink takes its `outputHeight >= stdout.rows` branch and writes
  * `clearTerminal + fullStaticOutput + output` — the ENTIRE conversation re-dumped, on every keystroke.

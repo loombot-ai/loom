@@ -10,6 +10,7 @@ import { systemStatus } from "../loom/cli/status.ts";
 import { fakeSession, sendAndSettle, testProvider } from "./rollout_fixtures.ts";
 import { join } from "@std/path";
 import { Rollout } from "../loom/worker/rollout.ts";
+import { DEFAULT_MAX_INLINE_BYTES } from "../loom/worker/output.ts";
 import { ScriptedProvider } from "../loom/providers/scripted.ts";
 import type { AssistantTurn, ChatMessage, GenerateOptions } from "../loom/providers/types.ts";
 import { FRONT_END_LINE, type FrontEnd } from "../loom/worker/system_prompt.ts";
@@ -497,15 +498,20 @@ Deno.test("the compactor is OFF the agent process budget, because compaction is 
 
 Deno.test("a summary larger than maxInlineBytes survives whole, middle included", async () => {
   // The report is the last PROSE-ONLY assistant turn of the compactor, not its handoff. A handoff is
-  // flushed through `OutputBuffer`, which caps at `maxInlineBytes` (8 KB) and replaces the middle with a
+  // flushed through `OutputBuffer`, which caps at `maxInlineBytes` and replaces the middle with a
   // marker — so taking it would silently truncate exactly the message this design exists to stop
   // truncating silently, and the loss would be invisible in the log line, which reports only a length.
-  const summary = "S".repeat(6000) + "|THE-MIDDLE|" + "E".repeat(6000);
+  // 1.5x the cap in all, so a capped handoff would lose the middle.
+  const side = DEFAULT_MAX_INLINE_BYTES * 0.75;
+  const summary = "S".repeat(side) + "|THE-MIDDLE|" + "E".repeat(side);
   const { rollout, root } = await forkRun(summary);
   try {
     const landed = JSON.stringify(root.transcript[1]);
     assertStringIncludes(landed, "|THE-MIDDLE|");
-    assert(landed.length > 12_000, `the summary landed at ${landed.length} chars`);
+    assert(
+      landed.length > 2 * side,
+      `the summary landed at ${landed.length} chars`,
+    );
     // The ARCHIVE POINTER rides with it, or compaction is forgetting rather than demotion.
     assertStringIncludes(landed, join("root", "trace", "history-1.jsonl"));
   } finally {

@@ -25,6 +25,7 @@ import {
 import { scratchDir } from "./fixtures/scratch.ts";
 import { AGENT_LOG, replLogDir, rootAgentDir } from "../loom/layout.ts";
 import { NEVER } from "./fixtures/never.ts";
+import { DEFAULT_MAX_INLINE_BYTES } from "../loom/worker/output.ts";
 
 Deno.test("e2e: an exec's metadata is a FIELD beside its value, never a block inside it", async () => {
   // JSON ending in `}` — the value the glued format made ambiguous. The stored tool message must hold the
@@ -290,7 +291,10 @@ Deno.test("e2e: a large payload spills to a file with a head+tail preview", asyn
   assertStringIncludes(seen, "line 0"); // head
   assertStringIncludes(seen, "line 4999"); // tail — the answer is usually at the end
   assertStringIncludes(seen, "output truncated");
-  assert(seen.length < 20_000, `preview should be bounded, got ${seen.length} B`);
+  assert(
+    seen.length < DEFAULT_MAX_INLINE_BYTES + 4096,
+    `preview should be bounded, got ${seen.length} B`,
+  );
   assert(/read the rest from (\S+) with code/.test(seen), "the marker must name a path");
 });
 
@@ -419,7 +423,7 @@ Deno.test("e2e: maxInlineBytes is configurable — the context budget is a knob"
   const { result: big } = await run([js(body), { final: "ok" }]);
   assert(
     !agentSaw(big.transcript).includes("output truncated"),
-    "820 B should fit inline under the 4 KiB default",
+    "820 B should fit inline under the default cap",
   );
 });
 

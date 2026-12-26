@@ -42,7 +42,7 @@
 // the caller is a program and can cut its own result.
 //
 // THE HIT CAP CAME BACK, as a fixed number per FILE and not an option, because the caller's program is not
-// the only reader: the agent reads the VALUE, and the repl shows about 8 KB of it. Measured on 0.3.20: a search of
+// the only reader: the agent reads the VALUE, and the repl shows `DEFAULT_MAX_INLINE_BYTES` of it. Measured on 0.3.20: a search of
 // a library entry folder holding a 300-case file returned 400 hit lines and 59 KB, so the agent got a
 // preview and a pointer to a log (the test's 300-case file: 38.7 KB before the cap, 2.9 KB after). HITS_PER_FILE says why it is 20; `more` keeps the count, and the
 // lines themselves are `read`'s, from the line numbers the hits already give.
@@ -155,7 +155,7 @@ const SIZE_CAP = 1_000_000; // bytes; bigger files are skipped (generated, data,
 const LINE_CAP = 160; // chars of one hit line
 export const DEFAULTS = { files: 100, budgetMs: 10_000 };
 // MATCHING LINES PER FILE. A hit is at most LINE_CAP chars plus ~30 bytes of JSON, so 20 of them are under 4 KB
-// — half of the ~8 KB the repl shows of a value, leaving the other half for the rest of the result. That bound
+// — a quarter of what the repl shows of a value (`DEFAULT_MAX_INLINE_BYTES`, 16 KiB), leaving the rest for the other files. That bound
 // is for the hit lines alone: `context: n` asks for up to 2n more lines per hit, and gets them. And 20
 // lines are enough to see where a file matches and pick a narrower query or a `read` range.
 export const HITS_PER_FILE = 20;

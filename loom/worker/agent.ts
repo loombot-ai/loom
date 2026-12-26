@@ -49,7 +49,7 @@ import { readScope, Repl } from "../repl/repl.ts";
 // installation, not an answer to this call - see the rethrow in `repl_run` below.
 import { ReplUnavailableError } from "../deno_cli.ts";
 import type { SendScope } from "../blocks.ts";
-import { DEFAULT_MAX_INLINE_IMAGES } from "./output.ts";
+import { DEFAULT_MAX_INLINE_BYTES, DEFAULT_MAX_INLINE_IMAGES } from "./output.ts";
 import { Worker, type WorkerInit } from "./worker.ts";
 import type { ProcScan } from "../proctree.ts";
 import { settleAll } from "../teardown.ts";
@@ -346,7 +346,9 @@ ASYNCHRONOUS: either the value is this call's result, or the code KEEPS GOING in
 
 A payload whose text is awkward inside \`code\` goes in \`literal\` — its own description says what it is for and what a missing one does.\n\nNothing is echoed: \`return\` a value or you see nothing. \`console.log\` goes to the repl's log file, never to you, and the result says how many lines went there. ONE value per call, delivered when the body ends: a string, number, boolean, null, a plain object/array, or a list of those — and an Attachment anywhere in it, which is what \`read(path)\` returns for a file whose bytes are an image (PNG/JPEG/GIF/WEBP) or a document (PDF, CSV, DOC/DOCX, XLS/XLSX, HTML, TXT, MD). An Attachment puts that file in front of YOU, or of a child; ![alt](path) in your reply puts it in front of the HUMAN, and putting a file on the HUMAN's screen to read or edit is the File Viewer's job, not \`read\`'s. An \`undefined\` field is dropped (\`null\` in an array) and a Date becomes its ISO string, which \`[meta]\` reports as \`coerced\`; anything else throws, naming what it choked on.
 
-Large output is CAPPED, not refused: about 8 KB survives as a head+tail preview, with a marker naming the \
+Large output is CAPPED, not refused: about ${
+      DEFAULT_MAX_INLINE_BYTES / 1024
+    } KB survives as a head+tail preview, with a marker naming the \
 lines and bytes dropped and the log file holding the rest — a file your own repl can \`read()\`.
 
 The LAST line of every result is loom's metadata about the call, never part of your value: \`[meta] {"elapsed_ms":273,"procs_free":7,"returned":true}\`. \`logged\` counts the lines that went to the log, and \`message\` says why there is no value here.
