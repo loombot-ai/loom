@@ -35,21 +35,29 @@ const HEAD = 120;
 const notATrace = (path: string) =>
   new Error(
     `${path}: no {role, content} messages — looked for ATIF \`steps\`, JSON lines, an array of messages, ` +
-      "or arrays of them one level down — and it is not a loom run folder",
+      "or arrays of them one level down",
   );
 
-/** A conversation: a non-empty array whose every element is a message, an object with a string `role`. */
+/**
+ * A conversation: a non-empty array whose every element is a message, an object with a string `role`. EVERY,
+ * where JSON lines keep only their lines that have one: loom's own stream interleaves rows that are not
+ * messages, while an array of other objects is some other data.
+ */
 const isMessages = (v: unknown): v is J[] =>
   Array.isArray(v) && v.length > 0 && v.every((m) => typeof m?.role === "string");
 
 /**
  * The conversations a JSON document holds: itself, when it is one; each element, when it is a list of them
- * (sessions); and the same one level down, under any key of an object (`{messages: [...]}`,
- * `{haystack_sessions: [[...], ...]}`).
+ * (sessions, where an empty one keeps its number); and the same one level down, under any key of an object
+ * (`{messages: [...]}`, `{haystack_sessions: [[...], ...]}`).
  */
 function sessionsIn(doc: unknown): J[][] {
   const here = (v: unknown): J[][] =>
-    isMessages(v) ? [v] : Array.isArray(v) && v.length && v.every(isMessages) ? v : [];
+    isMessages(v)
+      ? [v]
+      : Array.isArray(v) && v.some(isMessages) && v.every((x) => isMessages(x) || x?.length === 0)
+      ? v
+      : [];
   const top = here(doc);
   if (top.length || !doc || typeof doc !== "object" || Array.isArray(doc)) return top;
   return Object.values(doc).flatMap(here);
@@ -63,7 +71,7 @@ async function load(path: string): Promise<J[]> {
   let steps: J[] = [];
   if ((await Deno.stat(path)).isDirectory) {
     if (!(await Deno.stat(join(path, "root")).catch(() => null))?.isDirectory) {
-      throw notATrace(path);
+      throw new Error(`${path}: a folder, but not a loom run folder (no root/)`);
     }
     steps = (await buildLoomTrajectory(path, { version: "" })).steps;
   } else {
@@ -76,7 +84,7 @@ async function load(path: string): Promise<J[]> {
     else {
       let sessions = sessionsIn(doc);
       if (!sessions.length) sessions = [parseJsonl(text).filter((m) => typeof m.role === "string")];
-      if (!sessions[0].length) throw notATrace(path);
+      if (!sessions.some((x) => x.length)) throw notATrace(path);
       for (const [k, msgs] of sessions.entries()) {
         const got = (await messageSteps(msgs.map((m): [J, boolean] => [m, false]))).steps;
         steps.push(...(sessions.length > 1 ? got.map((st) => ({ ...st, session: k + 1 })) : got));
@@ -103,8 +111,8 @@ const argText = (a: J) =>
     .join("\n");
 
 /**
- * One row per step: `i` (the number `step` takes), `session` (only in a file of several conversations), `source` (system / user / agent), `tools` (the names it
- * called), `resultBytes` (its results' text, UTF-8), `head` (its message, else its first call's arguments,
+ * One row per step: `i` (the number `step` takes), `session` (only in a file of several conversations),
+ * `source` (system / user / agent), `tools` (the names it called), `resultBytes` (its results' text, UTF-8), `head` (its message, else its first call's arguments,
  * else its first result, on one line) and `flags` (the union of its results' flags).
  */
 export async function steps(path: string) {

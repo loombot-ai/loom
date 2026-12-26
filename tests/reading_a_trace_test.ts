@@ -175,7 +175,11 @@ Deno.test("trace: a file with no {role, content} messages, or a folder that is n
     Error,
     "no {role, content} messages — looked for ATIF `steps`, JSON lines, an array of messages",
   );
-  await assertRejects(() => trace.steps(join(f.run, "root")), Error, "not a loom run folder");
+  await assertRejects(
+    () => trace.steps(join(f.run, "root")),
+    Error,
+    "a folder, but not a loom run folder",
+  );
   await assertRejects(() => trace.step(f.atif, 9), RangeError, "no step 9");
 });
 
@@ -239,6 +243,18 @@ Deno.test("trace.steps: any JSON holding {role, content} messages — an array, 
   assertEquals(split.map((r) => r.i), [1, 2, 3, 4, 5]);
   assertEquals(split.map((r) => r.session), [1, 1, 2, 2, 2]);
   assertEquals(split.map(({ session: _, ...r }) => r), want);
+  // An empty session keeps its number; a gzipped array reads like a plain one; a one-line JSON-lines file
+  // (one message, so one JSON object) is still a trace.
+  const gapped = await trace.steps(
+    await put("d.json", [[], MESSAGES.slice(0, 3), [], MESSAGES.slice(3)]),
+  );
+  assertEquals(gapped.map((r) => r.session), [2, 2, 4, 4, 4]);
+  const gz = join(dir, "a.json.gz");
+  await Deno.writeFile(gz, (await gzipBytes(new TextEncoder().encode(JSON.stringify(MESSAGES))))!);
+  assertEquals(await trace.steps(gz), want);
+  const one = join(dir, "one.jsonl");
+  await Deno.writeTextFile(one, JSON.stringify(MESSAGES[0]) + "\n");
+  assertEquals(await trace.steps(one), want.slice(0, 1));
 });
 
 Deno.test("trace.steps: the LongMemEval shape — haystack_sessions, content as a string or as blocks", async () => {
