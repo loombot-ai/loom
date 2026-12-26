@@ -784,7 +784,9 @@ below come from here. Read-only.`,
       system.replace(/\/+$/, "")
     }/<name>')\` — the entry's own text, then the entries directly under it. For entries under the \
 other two roots, search that root.\n\n${
-      entries.map((s) => `- **${basename(s.path)}** — ${s.description || "(no description)"}`).join("\n")
+      entries.map((s) => `- **${basename(s.path)}** — ${s.description || "(no description)"}`).join(
+        "\n",
+      )
     }`
     : "";
 
