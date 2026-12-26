@@ -282,7 +282,7 @@ Deno.test("start sweep: a second `loom acp` in a workdir sweeps a DEAD run's lef
   /** The pid the repl answered `return Deno.pid` with, in the session's updates from `from`. */
   const pidOf = (acp: typeof a.acp, sid: string, from: number) =>
     acp.updates(sid, from).filter((u) => u.sessionUpdate === "tool_call_update")
-      .map((u) => (u.rawOutput as { output?: string } | undefined)?.output).find(Boolean);
+      .map((u) => (u.content as { content: { text: string } }[])[0].content.text).find(Boolean);
   try {
     const sidA = await a.acp.open();
     assertEquals((await a.acp.prompt(sidA, "first")).error, undefined);

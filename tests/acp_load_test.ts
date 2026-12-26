@@ -109,7 +109,7 @@ Deno.test("session/load replays a stored conversation, mounts the client's serve
     const updates = acp.updates("20261220T000000-old1", from);
     // mounted on LOAD, in the opening, as `session/new` mounts: its summary first, then the model's call answered
     const results = updates.filter((u) => u.sessionUpdate === "tool_call_update").map((u) =>
-      String((u.rawOutput as Msg | undefined)?.output)
+      String(((u.content as Msg[])[0].content as Msg).text)
     );
     assertEquals(results[0], "mini: started");
     assertStringIncludes(results.at(-1)!, "5");

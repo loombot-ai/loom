@@ -260,8 +260,9 @@ export function project(messages: ChatMessage[], agent?: AgentLabel): Update[] {
         sessionUpdate: "tool_call_update",
         toolCallId: callIdOf(String(m.tool_call_id), agent),
         status: failed ? "failed" : "completed",
+        // The result goes once, in `content` (what an ACP client shows): a client may read each JSON-RPC message as
+        // one line under a fixed limit (asyncio's 64 KiB).
         content: [{ type: "content", content: { type: "text", text } }],
-        rawOutput: { output: text, ...(m.meta ? { meta: m.meta } : {}) },
         ...meta,
       });
     }

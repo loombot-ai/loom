@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- **`loom acp` sends a tool result ONCE per `tool_call_update`, in `content`.** `rawOutput` carried the same text
+  again (`rawOutput.output`), so a ~32 KiB repl result made a JSON-RPC line over 64 KiB — the per-line limit of
+  asyncio's `StreamReader`, which a common ACP client reads each message with (`LimitOverrunError: Separator is found,
+  but chunk is longer than limit`) — and that client's session died mid-task. `rawOutput` is no longer sent.
 - **The file viewer's editor only flushes text into the file it holds.** `flush()` now checks
   `ed.path() === cur.path`: a markdown file's view mode never reloads the editor, so after switching
   files the editor still held the PREVIOUS file's text while `cur` was the new one, and pressing Edit
