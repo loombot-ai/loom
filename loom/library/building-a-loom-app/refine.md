@@ -16,8 +16,8 @@ nothing — a version is the number of your app's assets, not of its registratio
 (`loombot/registered.ts` `register`). A page is never sent anything about a publish — there is nothing to push
 at one, and `app_replaced` (a frame on a page's socket) is deleted with the socket.
 
-The start REPORTS what it added — both signatures, every argument with its own line — so what `send`
-takes arrives with the call that started the channel rather than from a follow-up `help`.
+The start REPORTS what it added — each tool by name and what it does — and `help(workers.<name>.send)`
+gives what `send` takes, every argument with its own line.
 
 You get the three GENERIC tools, plus whatever the app's own `rules.ts` declares:
 

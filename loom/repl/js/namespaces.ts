@@ -6,8 +6,8 @@
 // `globalThis.workers` and reads the mutable `catalogue` that a push replaces. `buildWorkers` takes the
 // catalogue as an ARGUMENT — it always did, and that is what let this half move at all.
 
-import { attachHelp, help, specOf, toolFn } from "./help.ts";
-import { signature, type ToolSpec } from "../verbspecs.ts";
+import { attachHelp, specOf, toolFn } from "./help.ts";
+import { member, type ToolSpec } from "../verbspecs.ts";
 
 /**
  * What one worker IS, beside the surface it exposes: its KIND, and where its output goes.
@@ -101,21 +101,20 @@ export function buildWorkers(
 
 /**
  * A namespace's TOOLS as its help shows them — which is also what starting or loading it returns: each tool's
- * typed one-line signature (`?` on an optional argument) with its description's first clause under it, then
- * the call that gives one tool's full docs. A NAME IS NOT A SURFACE: an agent shown only `post` guessed its
- * arguments, and a guessed call can change state. Sorted, because a loaded module's exports arrive sorted (a
- * module namespace object orders its keys), so sorted is the one order a server and a module can share. A
- * tool with no spec shows its help's first line, its call shape.
+ * name with its description's first clause, one line each, then the call that gives one tool's arguments —
+ * where each argument's own prose is, which a one-line listing cannot carry. Sorted,
+ * because a loaded module's exports arrive sorted (a module namespace object orders its keys), so sorted is
+ * the one order a server and a module can share.
  */
 function toolLines(root: string, name: string, ns: Record<string, unknown>): string {
   const tools = Object.keys(ns).filter((k) => typeof ns[k] === "function").sort();
   const lines = tools.map((k) => {
-    const t = specOf(ns[k]);
-    if (!t) return help(ns[k]).split("\n")[0];
-    const clause = firstClause(t.description);
-    return clause ? `${signature(t, true)}\n  ${clause}` : signature(t, true);
+    const clause = firstClause(specOf(ns[k])?.description);
+    return `${name}${member(k)}${clause ? ` — ${clause}` : ""}`;
   });
-  return [...lines, `help(${root}.${name}.<tool>) for one tool's full docs.`].join("\n\n");
+  return `${
+    lines.join("\n")
+  }\n\nhelp(${root}.${name}.<tool>) for a tool's arguments — look it up before you call it.`;
 }
 
 /** Text up to its first line break or sentence end: what a one-line listing shows of a description. */

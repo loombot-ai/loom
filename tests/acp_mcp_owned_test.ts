@@ -292,7 +292,10 @@ Deno.test("loom acp: two runs with the same servers send a BYTE-IDENTICAL openin
     return JSON.stringify(opening(msgs).mine.map(({ at: _, ...m }) => m));
   };
   const [one, two] = [await bytes(), await bytes()];
-  assertStringIncludes(one, "help(workers.verbose.<tool>) for one tool's full docs.");
+  assertStringIncludes(
+    one,
+    "help(workers.verbose.<tool>) for a tool's arguments — look it up before you call it.",
+  );
   assertStringIncludes(one, "workers.b (mcp): 1 tool");
   assertEquals(one, two);
 });

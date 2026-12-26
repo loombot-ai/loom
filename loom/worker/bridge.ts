@@ -234,9 +234,9 @@ export class ToolBridge {
    * routes and authenticates, the Session owns the connections and their lifetime. Unset — a Rollout
    * used on its own, as most tests do — means the routes refuse rather than throw.
    *
-   * The SPECS, not the names, come back from `mount`: `startWorker.mcp` reports the signature of
-   * everything it added, and a name cannot carry one. It also means the repl can seed its own catalogue
-   * with real `inputSchema`s instead of stubs, so `help` right after a mount is not empty. See
+   * The SPECS, not the names, come back from `mount`: `startWorker.mcp` reports each tool's first clause,
+   * and a name cannot carry one. It also means the repl can seed its own catalogue with real
+   * `inputSchema`s instead of stubs, so `help` of a tool right after a mount is not empty. See
    * `toolLines` in `repl/js/namespaces.ts`. The shape itself is `McpLayer` (`types.ts`), because a WORKER needs
    * two of its methods as well — what its servers cost, and how they die with it.
    */

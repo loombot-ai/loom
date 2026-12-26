@@ -284,12 +284,12 @@ function stdinWorker(name: string): Record<string, unknown> {
 
 /**
  * What starting a STDIN worker reports: the surface it just created, in the shape the two tool kinds report
- * their signatures.
+ * theirs.
  *
  * **Every load and every start returns the surface it created, with no exceptions**, so the rule an agent
- * learns is "the call tells you what you can now do". The two tool kinds return signatures, which is the
- * fix for an agent inferring a tool's arguments from its NAME and getting them wrong; a shell worker and a
- * sub-agent have no tools to sign, so what there is to report is the stdin they answer on, that they will
+ * learns is "the call tells you what you can now do". The two tool kinds return each tool with the call that
+ * gives its arguments, so an agent looks them up instead of inferring them from the NAME; a shell worker and a
+ * sub-agent have no tools, so what there is to report is the stdin they answer on, that they will
  * speak again on their own, and where their output goes. Before this they returned a HANDLE — an object
  * whose id was the thing you had to keep, which is the mistake the name replaced.
  */
@@ -1118,9 +1118,8 @@ function paramSource(fn: (...a: unknown[]) => unknown): string {
  *  - **Loading again is idempotent as an ADDRESS**, because the namespace is keyed by name rather than
  *    merged into one flat scope: an edited file replaces its own namespace and nothing else. What it does
  *    NOT do is unload the old instance, which stays resident with its timers and anything it spawned.
- *  - **It returns `help(tools.<name>)`**: every documented export's typed signature, because the creating call IS where
- *    a surface belongs, and a name says a tool exists where the call needs its arguments, their spelling
- *    and which are required (`toolLines` in `js/namespaces.ts`).
+ *  - **It returns `help(tools.<name>)`**: every export's name and first clause, because the creating call IS
+ *    where a surface belongs; each one's arguments are a `help` away (`toolLines` in `js/namespaces.ts`).
  *
  * Two traps still spelled once rather than per call: the path resolves against the working directory (a
  * bare specifier would resolve against this module) and it is cache-busted, since Deno caches by
@@ -1403,7 +1402,7 @@ async function freeStaleWorker(verb: string, name: string): Promise<void> {
 
 /**
  * `startWorker.mcp(name, command, args?, opts?)` — start an MCP server and mount its tools as
- * `workers.<name>.<tool>`, returning the signature of each one.
+ * `workers.<name>.<tool>`, returning each one's name and first clause.
  *
  * `command` is a bare command: a path (`/Users/me/mcp-servers/slack-mcp`) or something on PATH
  * (`slack-mcp`), with `args` if it needs any. **A `command` beginning `http://` or `https://` is a
@@ -1430,7 +1429,7 @@ async function freeStaleWorker(verb: string, name: string): Promise<void> {
  * an app is told it keeps nothing across runs. Per-run state declares nothing: `TMPDIR` is already this
  * run's own scratch directory. A remote server is refused the option — the directory is on THIS machine.
  *
- * Returns `help(workers.<name>)` — the same contract `loadTools` has: every tool's typed signature.
+ * Returns `help(workers.<name>)` — the same contract `loadTools` has: every tool's name and first clause.
  *
  * The specs come back from `/mcp/mount` ITSELF rather than from the catalogue push, which fixes a second
  * defect of the same kind on the way. This seeded the local catalogue with `{server, name}` STUBS so the
@@ -1713,7 +1712,7 @@ for (
           "true if this app keeps DURABLE data — something that must survive the run (a leaderboard, a settings file). The harness then creates ~/.loom/app-data/<name> and passes it as LOOM_APP_DATA_DIR; omit it and that variable is ABSENT, which is how the app is told it keeps nothing durable. Per-run state needs nothing declared: TMPDIR is already the run's own scratch, swept with the run",
         ),
       }),
-      "Start an MCP server and mount its tools as workers.<name>.<tool>. The command is spawned by the harness and needs subprocesses to be permitted; a command beginning http:// or https:// is a REMOTE server instead (Streamable HTTP only; the older SSE transport is not spoken) and is not gated — what you start and stop there is your LOCAL end of it, since the remote server was never yours. Nothing is declared in config anywhere — a library entry is what names the servers this machine has. A command that is not an MCP server fails in ~15s rather than hanging. Costs one slot of your process budget. If a local server's process ends on its own you get ONE message, [loom] mcp:<name> exited code=N (or failed), its slot comes back, and workers.<name>.status() says how it ended until stopWorker(name) drops the record. Returns the SIGNATURE of every tool it added — the same text help(workers.<name>.<tool>) renders — truncated with a note naming what was dropped if the server is a big one. Every tool it adds returns { text, files, data? }: files are local paths (images and embedded resources saved to scratch) that read() takes, data is the result as structure, if it has any (the server's structuredContent, else its text when that is JSON) — so parenthesise, (await workers.<name>.<tool>(args)).files[0].",
+      "Start an MCP server and mount its tools as workers.<name>.<tool>. The command is spawned by the harness and needs subprocesses to be permitted; a command beginning http:// or https:// is a REMOTE server instead (Streamable HTTP only; the older SSE transport is not spoken) and is not gated — what you start and stop there is your LOCAL end of it, since the remote server was never yours. Nothing is declared in config anywhere — a library entry is what names the servers this machine has. A command that is not an MCP server fails in ~15s rather than hanging. Costs one slot of your process budget. If a local server's process ends on its own you get ONE message, [loom] mcp:<name> exited code=N (or failed), its slot comes back, and workers.<name>.status() says how it ended until stopWorker(name) drops the record. Returns help(workers.<name>): every tool it added, by name and the first clause of its description; help(workers.<name>.<tool>) gives one tool's arguments, so look a tool up before you call it. Every tool it adds returns { text, files, data? }: files are local paths (images and embedded resources saved to scratch) that read() takes, data is the result as structure, if it has any (the server's structuredContent, else its text when that is JSON) — so parenthesise, (await workers.<name>.<tool>(args)).files[0].",
       ["name", "command", "args"],
     ],
     [
@@ -1779,7 +1778,7 @@ attachHelp(
           "path to a .ts/.js module, resolved against your working directory",
         ),
       }).describe(
-        "Load a local module's exports as tools.<name>.*. NO PROCESS: it is code in THIS repl, so it costs nothing from your process budget and no other repl of yours can see it — where a worker is yours and answers from all of them. Re-read each time, so an edit is picked up; it documents itself with ordinary JSDoc, or by exporting `spec` keyed by export name. There is no stopWorker for it: loading the same name again replaces the handle and runs nothing, unloadTools(name) drops the namespace and runs the module's dispose() if it has one, and repl_stop is what frees its timers, sockets and memory. Returns the SIGNATURE of everything it added — the same text help(tools.<name>.<fn>) renders — so what each one takes arrives with the call that created it.",
+        "Load a local module's exports as tools.<name>.*. NO PROCESS: it is code in THIS repl, so it costs nothing from your process budget and no other repl of yours can see it — where a worker is yours and answers from all of them. Re-read each time, so an edit is picked up; it documents itself with ordinary JSDoc, or by exporting `spec` keyed by export name. There is no stopWorker for it: loading the same name again replaces the handle and runs nothing, unloadTools(name) drops the namespace and runs the module's dispose() if it has one, and repl_stop is what frees its timers, sockets and memory. Returns help(tools.<name>): everything it added, by name and the first clause of its description; help(tools.<name>.<fn>) gives one function's arguments, so look it up before you call it.",
       ),
       { async: true, positional: ["name", "path"] },
     )

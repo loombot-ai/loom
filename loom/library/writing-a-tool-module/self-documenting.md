@@ -34,10 +34,9 @@ documents itself the ordinary way and was never given a `spec`.
 ## What the load hands back
 
 The load returns `help(tools.<name>)`, the same string a later `help` gives: a head line counting the
-tools and naming the non-callables, then every tool's typed signature (`ns.f({ a: string, b?: number })`,
-`?` on an optional argument) with its description's first clause, then a last line pointing to
-`help(tools.<ns>.<tool>)` for one tool's full docs. Read it instead of guessing argument names; that is
-the whole reason it returns anything. There is no cap of its own.
+tools and naming the non-callables, then one line per tool, its name and its description's first clause
+(`ns.f — Posts a message.`), then a last line pointing to `help(tools.<ns>.<tool>)` for a tool's arguments.
+Look a tool up before you call it rather than guessing its arguments. There is no cap of its own.
 
 **Say what the module is for in an `@module` comment** at the top of the file: the first clause of it is
 the module's line in `help(tools)`. `deno doc` reads a top comment as the module's only when it carries

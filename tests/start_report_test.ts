@@ -1,7 +1,7 @@
-// What starting a server returns IS `help(workers.<ns>)`, and that help gives EVERY tool its typed
-// one-line signature (`?` on an optional argument) and its description's first clause, then the call for
-// one tool's full docs. The surface is WorkBench-shaped: six tools covering a required and an optional
-// argument, an enum, a union, an array and a nested object.
+// What starting a server returns IS `help(workers.<ns>)`, and that help gives EVERY tool its name and its
+// description's first clause, no arguments, then the call that gives one tool's arguments. The surface is
+// WorkBench-shaped: six tools covering a required and an optional argument, an enum, a union, an array and a
+// nested object.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Session } from "../loom/session.ts";
@@ -53,41 +53,29 @@ async function startWb(
 const typeOf = (v: { type: string | string[]; enum?: string[] }) =>
   v.enum ? v.enum.map((e) => JSON.stringify(e)).join(" | ") : [v.type].flat().join(" | ");
 
-/** The one-line signature a tool must get: every argument, typed, the optional ones marked `?`. */
-function typedSignature(t: (typeof TOOLS)[number]): string {
-  const args = Object.entries(t.inputSchema.properties).map(([k, v]) =>
-    (t.inputSchema.required.includes(k) ? k : k + "?") + ": " +
-    typeOf(v)
-  );
-  return "wb." + t.name + "({ " + args.join(", ") + " })";
-}
-
 Deno.test("start report: what startWorker.mcp returns IS help(workers.<ns>)", async () => {
   const { report, nsHelp } = await startWb();
   assertEquals(report, nsHelp);
 });
 
-Deno.test("start report: every WorkBench-shaped tool, each its typed signature with ? on optionals, and its first clause", async () => {
+Deno.test("start report: every WorkBench-shaped tool by its name and first clause, and none of its arguments", async () => {
   const { report } = await startWb();
   assertStringIncludes(report, "workers.wb (mcp): 6 tools");
-  const missing = TOOLS.filter((t) => !report.includes(typedSignature(t))).map((t) => t.name);
-  assertEquals(missing, [], "every tool's typed signature is in the report");
-  // Each shape as the signature prints it: optional, a union, an enum, an array, a nested object.
+  const line = (t: (typeof TOOLS)[number]) => "wb." + t.name + " — " + t.description.split(". ")[0];
+  const missing = TOOLS.filter((t) => !report.includes(line(t))).map((t) => t.name);
+  assertEquals(missing, [], "every tool's name and first clause is in the report");
   assertStringIncludes(
     report,
-    "wb.email_search_emails({ query?: string, date_min?: string, page?: integer | null })",
+    "wb.email_get_email_information_by_id — Retrieves specific details of an email by its ID.\n",
   );
-  assertStringIncludes(
-    report,
-    'status: "Qualified" | "Won" | "Lost" | "Lead" | "Proposal", notes?: string })',
+  const args = TOOLS.flatMap((t) => Object.keys(t.inputSchema.properties)).filter((k) =>
+    report.includes(k + ":") || report.includes(k + "?:")
   );
-  assertStringIncludes(
-    report,
-    "wb.email_send_email({ recipients: array, subject: string, body?: string })",
+  assertEquals(args, [], "no argument is named in the namespace's help");
+  assertEquals(
+    report.split("\n").at(-1),
+    "help(workers.wb.<tool>) for a tool's arguments — look it up before you call it.",
   );
-  assertStringIncludes(report, "wb.calendar_create_event({ event_name: string, when: object })");
-  assertStringIncludes(report, "  Retrieves specific details of an email by its ID.");
-  assertEquals(report.split("\n").at(-1), "help(workers.wb.<tool>) for one tool's full docs.");
 });
 
 Deno.test("start report: help() of one tool is still its full docs — description and every argument", async () => {
