@@ -1,7 +1,7 @@
 /**
  * WHAT THE RUN'S END STOPS, AND THE ONE WAY PAST IT. loom stops what it started by process GROUP
  * (`loom/proctree.ts`), so at the run's end a backgrounded `nohup` job and a shell worker go with their repl,
- * while a process started in a session of its own (`setsid`) is left running. A task checked after the agent
+ * while a process started in a session of its own (`setsid`, or a program's own daemon mode) is left running. A task checked after the agent
  * finishes (a server, a daemon the check talks to) needs exactly that, so every text that tells the agent
  * what the run's end stops also names the way past it — the second test pins those texts to the first's fact.
  */
@@ -19,7 +19,11 @@ const SETSID =
     ? "setsid"
     : "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
 
-Deno.test("the run's end stops a nohup job and a shell worker; a process in its own session survives", async () => {
+/** A self-daemonizing program, the shape of `git daemon --detach`: it writes its pid to the file it is given. */
+const DAEMON =
+  `perl -MPOSIX -e 'fork and exit; POSIX::setsid(); open my $f, ">", shift; print $f $$; close $f; exec "sleep", "3014"'`;
+
+Deno.test("the run's end stops a nohup job and a shell worker; a process in its own session or daemon mode survives", async () => {
   const dir = await scratchDir("run-end-survivors");
   const pid = (f: string) => Number(Deno.readTextFileSync(join(dir, f)).trim());
   try {
@@ -29,6 +33,8 @@ Deno.test("the run's end stops a nohup job and a shell worker; a process in its 
         `await sh(${
           JSON.stringify(SETSID)
         } + " nohup sleep 3012 >/dev/null 2>&1 </dev/null & echo $! > ${dir}/setsid");`,
+        // A program's own daemon mode: fork, the child leaves for a session of its own, the parent returns.
+        `await sh(${JSON.stringify(DAEMON)} + " ${dir}/daemon >/dev/null 2>&1 </dev/null");`,
         `await sh("mkfifo ${dir}/ready");`,
         `await startWorker.shell("svc", "echo $$ > ${dir}/worker; echo up > ${dir}/ready; exec sleep 3013");`,
         // The worker's pid is on disk once its line lands in the fifo, which this read blocks on.
@@ -48,10 +54,13 @@ Deno.test("the run's end stops a nohup job and a shell worker; a process in its 
       { timeoutMs: 20_000 },
     );
     assert(pidAlive(pid("setsid")), "a process in a session of its own outlives the run");
+    assert(pidAlive(pid("daemon")), "and so does a program in its own daemon mode");
   } finally {
-    try {
-      Deno.kill(pid("setsid"), "SIGKILL");
-    } catch { /* never started, or already gone */ }
+    for (const f of ["setsid", "daemon"]) {
+      try {
+        Deno.kill(pid(f), "SIGKILL");
+      } catch { /* never started, or already gone */ }
+    }
     await Deno.remove(dir, { recursive: true });
   }
 });

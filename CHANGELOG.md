@@ -4,6 +4,7 @@
 
 - **The texts about what the run's end stops now name the way past it.** `sh`'s and `repl_sh`'s `killAfterSec`,
   `startWorker.shell` and the prompt say that workers and repl jobs stop when the run ends, and that a service the
+  task asks you to leave running is started in its own daemon mode, else `setsid nohup cmd >log 2>&1 </dev/null &`, never as a worker or a plain `nohup … &`, which stop with the run.
   task asks you to leave running is started in its own daemon mode, else `setsid nohup cmd >log 2>&1 </dev/null &`, never as a worker.
   task asks you to leave running is started in its own daemon mode, else `setsid nohup … &`, never as a worker.
 - **The repl's inline output cap is 16 KiB** (`DEFAULT_MAX_INLINE_BYTES`, was 8 KiB): a result up to
