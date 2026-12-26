@@ -7,7 +7,7 @@
 // catalogue as an ARGUMENT — it always did, and that is what let this half move at all.
 
 import { attachHelp, help, specOf, toolFn } from "./help.ts";
-import { signature, type ToolSpec } from "../verbspecs.ts";
+import { member, signature, type ToolSpec } from "../verbspecs.ts";
 
 /**
  * What one worker IS, beside the surface it exposes: its KIND, and where its output goes.
@@ -106,14 +106,27 @@ export function buildWorkers(
  * arguments, and a guessed call can change state. Sorted, because a loaded module's exports arrive sorted (a
  * module namespace object orders its keys), so sorted is the one order a server and a module can share. A
  * tool with no spec shows its help's first line, its call shape.
+ *
+ * A tool whose arguments carry prose gets a line naming the call that shows it. A typed signature looks
+ * complete, and the prose is where a unit or a meaning lives: on a structured-answer task, 46 of 60 rollouts
+ * shown only signatures never read the answer tool's help and scored 0.68 on the graded figures, against 0.86
+ * for the 14 that read it; one task's three all answered in `incidents` where the argument doc said `USD`.
  */
 function toolLines(root: string, name: string, ns: Record<string, unknown>): string {
   const tools = Object.keys(ns).filter((k) => typeof ns[k] === "function").sort();
   const lines = tools.map((k) => {
     const t = specOf(ns[k]);
     if (!t) return help(ns[k]).split("\n")[0];
-    const clause = firstClause(t.description);
-    return clause ? `${signature(t, true)}\n  ${clause}` : signature(t, true);
+    const documented = Object.values<{ description?: string }>(t.inputSchema?.properties ?? {})
+      .filter((v) => v.description).length;
+    return [
+      signature(t, true),
+      firstClause(t.description),
+      documented &&
+      `help(${root}.${name}${member(k)}) documents its ${documented} argument${
+        documented === 1 ? "" : "s"
+      }.`,
+    ].filter(Boolean).join("\n  ");
   });
   return [...lines, `help(${root}.${name}.<tool>) for one tool's full docs.`].join("\n\n");
 }

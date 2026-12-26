@@ -35,7 +35,8 @@ documents itself the ordinary way and was never given a `spec`.
 
 The load returns `help(tools.<name>)`, the same string a later `help` gives: a head line counting the
 tools and naming the non-callables, then every tool's typed signature (`ns.f({ a: string, b?: number })`,
-`?` on an optional argument) with its description's first clause, then a last line pointing to
+`?` on an optional argument) with its description's first clause and, when its arguments carry prose, the
+`help(tools.<ns>.<tool>)` call that shows it; then a last line pointing to
 `help(tools.<ns>.<tool>)` for one tool's full docs. Read it instead of guessing argument names; that is
 the whole reason it returns anything. There is no cap of its own.
 

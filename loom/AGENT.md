@@ -281,8 +281,9 @@ afterwards.
   misses the spelling that is actually in the file, and the passage goes in twice. Take anchors from the
   file, never by hand.
 - **What `loadTools` returns IS `help(tools.<ns>)`**: every documented export's typed signature and its description's
-  first clause, sorted. A first clause is what every load costs, so put what an agent must know before
-  calling in the first sentence, and the rest after it, where `help(tools.<ns>.<export>)` shows it.
+  first clause, sorted, and for an export whose arguments carry prose, the `help(...)` call that shows it.
+  A first clause is what every load costs, so put what an agent must know before calling in the first
+  sentence, and the rest after it, where `help(tools.<ns>.<export>)` shows it.
 - **`deno doc` derives NOTHING for a module loaded from OUTSIDE the repo tree** - the same bytes render a
   derived `readBoard` at 179 chars instead of 2317, which CHANGES what its help shows. A measurement of
   derived help on a scratch copy is a measurement of a different surface.

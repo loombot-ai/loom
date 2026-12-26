@@ -1672,6 +1672,35 @@ Deno.test("loadTools: what a load returns IS help(tools.<ns>) — every tool's t
   await Deno.remove(workdir, { recursive: true });
 });
 
+Deno.test("loadTools: a tool whose arguments carry prose names the help that shows it; one without does not", async () => {
+  const MOD = [
+    "export const pay = (a: unknown) => a;",
+    "export const ping = (a: unknown) => a;",
+    "export const spec = {",
+    '  pay: { description: "Pay.", inputSchema: { type: "object", properties: { amount: { type: "integer", description: "in USD" } } } },',
+    '  ping: { description: "Ping.", inputSchema: { type: "object", properties: { host: { type: "string" } } } },',
+    "};",
+  ].join("\n");
+  const { result, workdir } = await run([
+    js(
+      "await Deno.writeTextFile('m.ts', " + JSON.stringify(MOD) + ");" +
+        "return await loadTools('m', 'm.ts');",
+    ),
+    { final: "done" },
+  ]);
+  const seen = agentSaw(result.transcript);
+  assertStringIncludes(
+    seen,
+    "m.pay({ amount?: integer })\n  Pay.\n  help(tools.m.pay) documents its 1 argument.",
+  );
+  assertStringIncludes(seen, "m.ping({ host?: string })\n  Ping.\n\n");
+  assert(
+    !seen.includes("help(tools.m.ping) documents"),
+    "no prose, no pointer: " + seen.slice(0, 400),
+  );
+  await Deno.remove(workdir, { recursive: true });
+});
+
 Deno.test("tools: NO name is RESERVED — a module called `mount` loads and is reachable", async () => {
   // The verbs are GLOBALS, so neither root holds one: no verb, no field, nothing to shadow, and no name
   // is reserved. So every name an agent might pick has to work,

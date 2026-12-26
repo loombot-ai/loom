@@ -90,6 +90,18 @@ Deno.test("start report: every WorkBench-shaped tool, each its typed signature w
   assertEquals(report.split("\n").at(-1), "help(workers.wb.<tool>) for one tool's full docs.");
 });
 
+Deno.test("start report: a tool whose arguments carry prose names the help that shows it, with the count", async () => {
+  const { report } = await startWb();
+  for (const t of TOOLS) {
+    const n = Object.values(t.inputSchema.properties).filter((v) => v.description).length;
+    assertStringIncludes(
+      report,
+      "  help(workers.wb." + t.name + ") documents its " + n + " argument" + (n === 1 ? "" : "s") +
+        ".",
+    );
+  }
+});
+
 Deno.test("start report: help() of one tool is still its full docs — description and every argument", async () => {
   const { report, help } = await startWb();
   const add = TOOLS.find((t) => t.name === "customer_relationship_manager_add_customer")!;
