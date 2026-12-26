@@ -329,7 +329,10 @@ const WITH_SH = (SHELL_NOTE: string) =>
 returns decoded text: \`const r = await sh("cd src && pytest -x"); return r.stdout\` (also \
 \`r.code\`, \`r.stderr\`, and \`sh(cmd, {killAfterSec})\` — it kills the \
 command, setting \`r.timedOut\`; with \`killAfterSec\`, anything it backgrounds dies when the call \
-ends — use \`startWorker.shell\` for a lasting server).${SHELL_NOTE} \
+ends, and the run's end stops every repl and worker; a service the task asks you to leave running is \
+started in its own daemon mode (\`git daemon --detach\`, \`service <name> start\`), else \
+\`setsid nohup cmd >log 2>&1 </dev/null &\` — never as a worker or a plain \`nohup … &\`, which stop \
+with the run).${SHELL_NOTE} \
 \`new Deno.Command(...)\` is there when you need argv precisely. Prefer a worker's tools where one \
 covers the need: structured beats parsing a page.`;
 
