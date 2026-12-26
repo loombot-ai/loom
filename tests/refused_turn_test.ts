@@ -1,7 +1,7 @@
 // A REQUEST REFUSED AS INVALID, REPAIRED BY REWRITING WHAT IT ADDED AS TEXT (`loom/refused_turn.ts`,
 // `worker/agent.ts` `#repair`). End to end through the REAL adapters and SDKs against local endpoints that
 // refuse in the services' measured words. One test per refusal shape loom handles or has hit, plus the
-// two WebArena loops replayed, the cap, and "too long" going to compaction instead.
+// two WebArena loops replayed, the cap, and "too long" going to compaction first, then to the rewrite.
 import { assert, assertEquals, assertMatch, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
 import { BedrockProvider, toConverse } from "../loom/providers/bedrock.ts";
@@ -614,6 +614,43 @@ for (
     });
   });
 }
+
+Deno.test("too long, and the excess is ONE document the last call returned: set aside as text, sent again", async () => {
+  // MEASURED (a PDF benchmark, 2026-12): the agent's first call read a 73-page PDF, and every request after
+  // it was "prompt is too long: 208228 tokens > 200000 maximum". Compaction cannot cure that: the document
+  // is the newest result, which every cut keeps. Rewriting what the
+  // refused request ADDED as text does.
+  const sentence = "prompt is too long: 208228 tokens > 200000 maximum";
+  const pdf = "%PDF-1.4\n" + "1 0 obj <</Type /Page>> endobj\n".repeat(73);
+  const doc = {
+    type: "document",
+    media_type: "application/pdf",
+    format: "pdf",
+    name: "document-pdf",
+    data: b64(new TextEncoder().encode(pdf)),
+  };
+  await withConverse({
+    refuse: (body) => JSON.stringify(body.messages).includes('"document"') ? sentence : undefined,
+  }, async (fake, dir) => {
+    const history = resumed(dir, [
+      human("document.pdf is a 73-page PDF. Which tables give bulk density?"),
+      said("", {
+        tool_calls: [call("a", "repl_run", '{"code":"return await read(\'document.pdf\')"}')],
+      }),
+      result("a", "repl_run", [{ type: "text", text: "[attachment 1]" }, doc]),
+    ]);
+    const run = await oneTurn(new BedrockProvider("test-model", 16), history, dir);
+    assertEquals(run.status, "idle", run.handoff);
+    assertEquals(fake.answers.at(-1), "ok", JSON.stringify(fake.answers));
+    const [notice] = notices(run.transcript);
+    assert(notice, "the model is told what was set aside");
+    assertStringIncludes(textOf(notice), quoteProvider(sentence));
+    assert(
+      !JSON.stringify(fake.bodies.at(-1).messages).includes('"document"'),
+      "the accepted request carries the description, not the PDF",
+    );
+  });
+});
 
 Deno.test("isTooLong: every provider's length sentence, and not a content refusal", () => {
   for (

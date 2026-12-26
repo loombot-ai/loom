@@ -29,8 +29,8 @@ import { homeOf } from "../home.ts";
  */
 const PROGRESS_TICK_MS = 1000;
 /**
- * How many COMPACTIONS for requests refused as too long, in a row (`AgentWorker.#repair`), before the turn
- * fails with the provider's own words. Counted apart from the REWRITES, which are bounded by what they are:
+ * How many COMPACTIONS for requests refused as too long, in a row (`AgentWorker.#repair`), before the
+ * rewrites are tried instead. Counted apart from the REWRITES, which are bounded by what they are:
  * one of what the refused request added, one of the whole history, each at most once in a row. A
  * compaction must not use up a rewrite: a too-long refusal followed by one about an old picture needs the
  * compaction AND the whole-history rewrite. Two, because a second compaction is what a summary that came
@@ -1776,17 +1776,14 @@ export class AgentWorker extends Worker {
         // again on every later turn, because the history is re-sent. So the history is changed and the
         // request sent again AT ONCE, in this turn: what the refused request ADDED is rewritten as text
         // (`../refused_turn.ts`), then — if that did not cure it — the whole history; a request refused
-        // for its LENGTH is compacted instead (at most `MAX_COMPACTIONS` in a row, counted apart from the
-        // rewrites, of which there are at most two). A repair that changes nothing is no repair: then the
+        // for its LENGTH is compacted first (at most `MAX_COMPACTIONS` in a row, counted apart from the
+        // rewrites, of which there are at most two), then rewritten the same way. A repair that changes nothing is no repair: then the
         // turn fails with the provider's own words, ONCE. The model's next
         // answer is to the rewritten history, which tells it what it tried and why it was refused, so it
         // carries on from there — the same "add the error and let the agent continue" as before, without
         // the harness ever having to know which block the provider meant.
         //
-        // It used to end the turn after one repair and send its notice as the next turn. Nothing bounded
-        // that across turns, and a repair that swapped a placeholder for a placeholder counted as done:
-        // 5,347 refusals in one 30-minute rollout (WebArena, 2026-12). Anything else — a throttle, an
-        // interrupt — is thrown exactly as it always was.
+        // Anything else — a throttle, an interrupt — is thrown.
         //
         // ONE EXCEPTION IS RE-SENT, AND IT IS NOT A REFUSAL: a turn whose reasoning ran into the output cap
         // with no answer (`ReasoningOnlyTurn`). Nothing in the request is wrong — how long a model thinks is
@@ -2319,7 +2316,7 @@ export class AgentWorker extends Worker {
 
   /**
    * Compact NOW, whatever the numbers say, and splice the result in: true when the transcript was
-   * replaced. For a request the provider refused as too LONG — the one refusal a rewrite cannot cure, and
+   * replaced. For a request the provider refused as too LONG — a refusal a rewrite cures only when the excess is an attachment, and
    * which `#maybeCompact`'s marks did not foresee (they are an estimate; the provider counted). A summary
    * that cannot be had falls back to truncation behind an archive pointer (`#compact`), so this shortens
    * the request either way; it returns false only when there was nothing to cut. Never for a compactor.
@@ -2695,6 +2692,9 @@ export class AgentWorker extends Worker {
    *
    *     too long                      compact now (`#compactNow`) — a rewrite keeps the text, so the
    *                                   retry would be just as long
+   *     too long, and compaction      the rewrites below: the excess is in the newest turns, which every
+   *     did not cure it               cut keeps — a PDF read whole is past a 200K window by itself — and
+   *                                   an attachment is the one thing a rewrite does shorten
    *     the first refusal of a run    rewrite what the refused request ADDED as text (`sinceAccepted`)
    *     a refusal after a rewrite,    rewrite the WHOLE history — the refusal is about older content:
    *     or nothing new to rewrite     a signature whose prefix moved, a resumed session, a provider that
@@ -2703,33 +2703,32 @@ export class AgentWorker extends Worker {
    *                                   no rule about history shape, so if that is still refused the
    *                                   refusal is not about history at all
    *
-   * False — and the turn fails with the provider's words — after `MAX_COMPACTIONS` compactions in a row,
-   * after the whole-history rewrite, or when the repair would change nothing. A compaction never uses up a
-   * rewrite, nor a rewrite a compaction. Nothing here asks WHICH block the provider meant.
+   * False — and the turn fails with the provider's words — after the whole-history rewrite, or when the
+   * repair would change nothing. A compaction never uses up a rewrite, nor a rewrite a compaction. Nothing
+   * here asks WHICH block the provider meant.
    */
   async #repair(e: ProviderRejection): Promise<boolean> {
-    let changed: boolean;
-    if (e.tooLong) {
-      if (this.#compactedForLength >= MAX_COMPACTIONS) return false;
-      changed = await this.#compactNow();
-      if (changed) {
+    if (e.tooLong && this.#compactedForLength < MAX_COMPACTIONS) {
+      if (await this.#compactNow()) {
         this.#compactedForLength++;
+        this.#repairs++;
         const line =
           "[loom] the request was too long for the model, so the conversation was compacted " +
           "and sent again.";
         this.output.notice(line + "\n");
         this.logs.writeLine(`${line} The provider said: ${e.message}`);
+        return true;
       }
+    }
+    if (this.#rewrote === "whole") return false;
+    const delta = this.#rewrote === "none" ? sinceAccepted(this.transcript) : 1;
+    let changed: boolean;
+    if (delta > 1 && this.#rewrite(e, delta)) {
+      this.#rewrote = "delta";
+      changed = true;
     } else {
-      if (this.#rewrote === "whole") return false;
-      const delta = this.#rewrote === "none" ? sinceAccepted(this.transcript) : 1;
-      if (delta > 1 && this.#rewrite(e, delta)) {
-        this.#rewrote = "delta";
-        changed = true;
-      } else {
-        changed = this.#rewrite(e, 1);
-        if (changed) this.#rewrote = "whole";
-      }
+      changed = this.#rewrite(e, 1);
+      if (changed) this.#rewrote = "whole";
     }
     if (changed) this.#repairs++;
     return changed;
