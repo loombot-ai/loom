@@ -74,7 +74,7 @@ Deno.test("start report: every WorkBench-shaped tool by its name and first claus
   assertEquals(args, [], "no argument is named in the namespace's help");
   assertEquals(
     report.split("\n").at(-1),
-    "help(workers.wb.<tool>) for a tool's arguments — look it up before you call it.",
+    "Before you use a tool, call help(workers.wb.<tool>) to learn its full schema.",
   );
 });
 

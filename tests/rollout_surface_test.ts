@@ -1493,7 +1493,7 @@ Deno.test("loadTools: the RESULT names each tool and where its arguments are, an
   );
   assertStringIncludes(
     seen,
-    "help(tools.channel.<tool>) for a tool's arguments",
+    "Before you use a tool, call help(tools.channel.<tool>)",
     "and where its arguments are",
   );
   // THE assertion: the argument a name cannot tell you about, its SPELLING, and that it is optional.
@@ -1679,7 +1679,7 @@ Deno.test("loadTools: what a load returns IS help(tools.<ns>) — every tool's n
   assertStringIncludes(seen, '"head":"tools.many: 150 tools"');
   assertStringIncludes(
     seen,
-    '"last":"help(tools.many.<tool>) for a tool\'s arguments — look it up before you call it."',
+    '"last":"Before you use a tool, call help(tools.many.<tool>) to learn its full schema."',
   );
   await Deno.remove(workdir, { recursive: true });
 });

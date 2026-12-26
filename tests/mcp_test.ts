@@ -1068,7 +1068,7 @@ Deno.test("mcp: mounting a SERVER reports every tool by name and first clause, a
       "mini.shout — uppercase a string",
       "for every tool, not just the first",
     );
-    assertStringIncludes(saw, "help(workers.mini.<tool>) for a tool's arguments");
+    assertStringIncludes(saw, "Before you use a tool, call help(workers.mini.<tool>)");
     assertStringIncludes(
       saw,
       '"sameAsHelp":true',

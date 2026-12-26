@@ -114,7 +114,7 @@ function toolLines(root: string, name: string, ns: Record<string, unknown>): str
   });
   return `${
     lines.join("\n")
-  }\n\nhelp(${root}.${name}.<tool>) for a tool's arguments — look it up before you call it.`;
+  }\n\nBefore you use a tool, call help(${root}.${name}.<tool>) to learn its full schema.`;
 }
 
 /** Text up to its first line break or sentence end: what a one-line listing shows of a description. */

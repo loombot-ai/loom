@@ -294,7 +294,7 @@ Deno.test("loom acp: two runs with the same servers send a BYTE-IDENTICAL openin
   const [one, two] = [await bytes(), await bytes()];
   assertStringIncludes(
     one,
-    "help(workers.verbose.<tool>) for a tool's arguments — look it up before you call it.",
+    "Before you use a tool, call help(workers.verbose.<tool>) to learn its full schema.",
   );
   assertStringIncludes(one, "workers.b (mcp): 1 tool");
   assertEquals(one, two);
