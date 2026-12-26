@@ -172,7 +172,13 @@ function metrics(u: J): J {
     prompt_tokens: i + cr + cw,
     completion_tokens: Number(u.output ?? 0),
     cached_tokens: cr,
-    extra: { uncached_input_tokens: i, cache_write_tokens: cw, usage_source: "loom_usage" },
+    // `cache_write_1h_tokens` is the 1-hour part of `cache_write_tokens`; the rest is 5-minute.
+    extra: {
+      uncached_input_tokens: i,
+      cache_write_tokens: cw,
+      cache_write_1h_tokens: Number(u.cacheWrite1h ?? 0),
+      usage_source: "loom_usage",
+    },
   };
 }
 

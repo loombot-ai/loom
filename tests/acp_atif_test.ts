@@ -4,7 +4,7 @@
  */
 import { assert, assertEquals, assertNotEquals } from "@std/assert";
 import { join } from "@std/path";
-import { writeLoomTrajectory } from "../loom/acp/atif.ts";
+import { buildLoomTrajectory, writeLoomTrajectory } from "../loom/acp/atif.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
 
 Deno.test("writeLoomTrajectory replaces the file atomically (temp file + rename) and leaves no temp behind", async () => {
@@ -24,4 +24,30 @@ Deno.test("writeLoomTrajectory replaces the file atomically (temp file + rename)
   const left = [...Deno.readDirSync(join(dir, "out"))].map((e) => e.name);
   assertEquals(left, ["loom-trajectory.json"]);
   assert(first.ino !== null);
+});
+
+Deno.test("a step's metrics carry the 1-hour part of its cache write from usage.jsonl", async () => {
+  const run = join(await scratchDir("acp-atif-"), "run");
+  await Deno.mkdir(join(run, "root", "trace"), { recursive: true });
+  const line = (o: unknown) => JSON.stringify(o) + "\n";
+  await Deno.writeTextFile(
+    join(run, "root", "trace", "trace.jsonl"),
+    line({ role: "assistant", at: 1000, content: "hi" }),
+  );
+  await Deno.writeTextFile(
+    join(run, "root", "trace", "usage.jsonl"),
+    line({
+      at: 1000,
+      status: "ok",
+      input: 1,
+      cacheRead: 2,
+      cacheWrite: 30,
+      cacheWrite1h: 20,
+      output: 3,
+    }),
+  );
+  const traj = await buildLoomTrajectory(run, { version: "0" });
+  const step = traj.steps.find((s: { source: string }) => s.source === "agent");
+  assertEquals(step.metrics.extra.cache_write_tokens, 30);
+  assertEquals(step.metrics.extra.cache_write_1h_tokens, 20);
 });
