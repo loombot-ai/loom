@@ -227,7 +227,7 @@ Deno.test("workers: a shell worker started in one repl is listed, callable and s
     // ...and then everything else, from the repl that did NOT mount it.
     assertStringIncludes(
       saw,
-      JSON.stringify("workers.echoer: shell"),
+      '"workers.echoer: shell — ',
       "help(workers) must list it: " + saw,
     );
     assertStringIncludes(saw, JSON.stringify("object"), "workers.echoer must BE something there");
@@ -303,7 +303,7 @@ Deno.test("workers: a worker outlives the repl that started it, and another repl
     const saw = r.saw();
     assertStringIncludes(
       saw,
-      JSON.stringify("workers.orphan: shell"),
+      '"workers.orphan: shell — ',
       "listed in a FRESH repl: " + saw,
     );
     assertStringIncludes(
@@ -489,7 +489,7 @@ Deno.test("tools: LOADED CODE stays repl-local — listed and callable only in t
     // be callable, and `tools.m` in that repl would be neither.
     assertStringIncludes(
       saw,
-      '"listed":"workers.noise: shell"',
+      '"listed":"workers.noise: shell — ',
       "the other repl lists the shell worker it started, and nothing else: " + saw,
     );
     assertStringIncludes(
@@ -583,7 +583,7 @@ Deno.test("workers: stopping a finished worker in one repl leaves no stale handl
     assertStringIncludes(saw, '"live":"running"', "while the LIVE worker is left alone, callable");
     assertStringIncludes(
       saw,
-      JSON.stringify("workers.live: shell"),
+      '"workers.live: shell — ',
       "and still listed where it was started",
     );
     assertEquals(r.named("quick"), undefined, "the harness must have dropped the record");

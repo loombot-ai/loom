@@ -33,7 +33,9 @@ interface WorkerMeta {
    * it chose is the address, and it is what that worker's messages are labelled with. */
   id?: string;
   /** One line saying what it is for, from what already says so: an MCP server's `initialize` instructions, a
-   * shell worker's command, a sub-agent's task. Absent when there is none — nothing is invented. */
+   * shell worker's command, a sub-agent's task. Absent when there is none — nothing is invented. A shell
+   * worker's or sub-agent's arrives with every push; a server's, like its `logDir`, only in the repl that
+   * started it, since a tool spec carries neither. */
   description?: string;
 }
 
@@ -116,12 +118,16 @@ function toolLines(root: string, name: string, ns: Record<string, unknown>): str
   return [...lines, `help(${root}.${name}.<tool>) for one tool's full docs.`].join("\n\n");
 }
 
-/** How many tools a namespace has: its functions, the same filter `toolLines` lists. */
 /** Text up to its first line break or sentence end: what a one-line listing shows of a description. */
 export function firstClause(text?: string): string | undefined {
   return text?.trim().split(/\n|(?<=[.;])\s/)[0] || undefined;
 }
 
+/** A description as an inventory line shows it: at most `LINE` characters, a longer one cut with `…`. */
+const LINE = 120;
+const short = (s: string) => s.length > LINE ? s.slice(0, LINE - 1) + "…" : s;
+
+/** How many tools a namespace has: its functions, the same filter `toolLines` lists. */
 const count = (ns: Record<string, unknown>) => {
   const n = Object.keys(ns).filter((k) => typeof ns[k] === "function").length;
   return `${n} tool${n === 1 ? "" : "s"}`;
@@ -185,7 +191,7 @@ function inventory(
     ? names.map((n) => {
       const about = workerMeta[n]?.description;
       return `workers.${n}: ${kindOfWorker(n)}${ended[n] ? ` (${ended[n]})` : ""}${
-        about ? ` — ${about}` : ""
+        about ? ` — ${short(about)}` : ""
       }`;
     }).join("\n")
     : "workers: (none started)";
@@ -263,7 +269,7 @@ function toolsInventory(root: Record<string, Record<string, unknown>>): string {
     ? names.map((n) => {
       const k = Object.keys(root[n]).length;
       const about = moduleDocs[n];
-      return `tools.${n}: ${k} export${k === 1 ? "" : "s"}${about ? ` — ${about}` : ""}`;
+      return `tools.${n}: ${k} export${k === 1 ? "" : "s"}${about ? ` — ${short(about)}` : ""}`;
     }).join("\n")
     : "tools: (nothing loaded)";
   return `${listed}` +

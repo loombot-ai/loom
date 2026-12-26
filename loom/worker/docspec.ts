@@ -26,7 +26,6 @@ import { denoCommand } from "../deno_cli.ts";
 // deno-lint-ignore no-explicit-any
 type Node = Record<string, any>;
 
-/** Specs by `path:mtime:size`, so an unchanged file is never re-read. Bounded; see `docSpecs`. */
 /** What one `deno doc` run says of a module: a spec per export, and the module's own doc (its `@module`
  * comment), which is how `help(tools)` says what the module is for. */
 export interface ModuleDoc {
@@ -34,6 +33,7 @@ export interface ModuleDoc {
   module?: string;
 }
 
+/** Specs by `path:mtime:size`, so an unchanged file is never re-read. Bounded; see `docSpecs`. */
 const docCache = new Map<string, ModuleDoc>();
 
 /** The shape `loadTools` already understands, keyed by export name. */
@@ -119,7 +119,7 @@ function typeLiteral(p: Node): Node[] | undefined {
  * network call. Measured: such a module exits 1 with no JSON even under `--no-remote`, which is why
  * every caller needs a fallback rather than treating this as authoritative.
  *
- * Returns an empty object on any failure — a missing description is a smaller problem than a mount
+ * Returns no specs (`{ specs: {} }`) on any failure — a missing description is a smaller problem than a mount
  * that throws because a doc tool disagreed with a type checker.
  */
 export async function docSpecs(path: string, workdir: string): Promise<ModuleDoc> {

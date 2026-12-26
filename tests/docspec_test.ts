@@ -2,7 +2,7 @@
 //
 // Unit-level rather than through a mount, because the interesting cases are ones a mount cannot even
 // reach: a path outside the workdir fails the repl's own read grant first, and a module with a remote
-// import cannot be `import()`ed at all. The contract that matters is that every failure yields `{}` so
+// import cannot be `import()`ed at all. The contract that matters is that every failure yields no specs so
 // the caller can fall back, never a throw.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { join } from "@std/path";
@@ -68,7 +68,7 @@ Deno.test("docSpecs: a defaulted parameter is not required", async () => {
   assertEquals(spec.inputSchema.required, ["a"], "b has a default, so it is optional");
 });
 
-Deno.test("docSpecs: every failure yields {} so the caller can fall back", async () => {
+Deno.test("docSpecs: every failure yields no specs so the caller can fall back", async () => {
   // The harness runs with `-A`, so this is the only thing standing between an agent-supplied path and
   // an arbitrary file read. Both sides are `realPath`d, which closes the symlink hole that AGENTS.md §8
   // documents for the repl's own read checks — there, a read is checked on the path as WRITTEN.
