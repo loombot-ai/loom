@@ -199,6 +199,11 @@ export class McpConnection {
   /** The server's name, for the one error a dead server's tools answer with. */
   name?: string;
 
+  /** The `instructions` of the server's `initialize` result, when it sent some. */
+  get instructions(): string | undefined {
+    return this.client.getInstructions();
+  }
+
   constructor(
     private client: Client,
     tmpDir?: string,

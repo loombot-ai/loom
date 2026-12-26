@@ -35,7 +35,7 @@ export async function findNote(
 ): Promise<string> { return version + opts.limit + opts.caseSensitive; }
 `,
   });
-  const spec = (await docSpecs("t.ts", dir)).findNote;
+  const spec = (await docSpecs("t.ts", dir)).specs.findNote;
   assertEquals(spec.positional, ["version"], "the options bag is not a positional parameter");
   assertEquals(spec.inputSchema.required, ["version"]);
   assertEquals(spec.description, "Search the changelog.");
@@ -56,14 +56,14 @@ Deno.test("docSpecs: an unrecognised type is left UNTYPED rather than guessed", 
   const dir = ws({
     "t.ts": `export function f(cb: (x: number) => void, xs: string[]) { return [cb, xs]; }\n`,
   });
-  const spec = (await docSpecs("t.ts", dir)).f;
+  const spec = (await docSpecs("t.ts", dir)).specs.f;
   assertEquals(spec.inputSchema.properties.cb, {}, "a function type has no JSON Schema equivalent");
   assertEquals(spec.inputSchema.properties.xs, { type: "array", items: { type: "string" } });
 });
 
 Deno.test("docSpecs: a defaulted parameter is not required", async () => {
   const dir = ws({ "t.ts": `export function f(a: string, b = 2) { return a + b; }\n` });
-  const spec = (await docSpecs("t.ts", dir)).f;
+  const spec = (await docSpecs("t.ts", dir)).specs.f;
   assertEquals(spec.positional, ["a", "b"]);
   assertEquals(spec.inputSchema.required, ["a"], "b has a default, so it is optional");
 });
@@ -82,24 +82,32 @@ Deno.test("docSpecs: every failure yields {} so the caller can fall back", async
   });
   Deno.symlinkSync(join(outside, "secret.ts"), join(dir, "link.ts"));
 
-  assertEquals(await docSpecs("link.ts", dir), {}, "a symlink out of the workdir is refused");
+  assertEquals(
+    await docSpecs("link.ts", dir),
+    { specs: {} },
+    "a symlink out of the workdir is refused",
+  );
   assertEquals(
     await docSpecs(join(outside, "secret.ts"), dir),
-    {},
+    { specs: {} },
     "an absolute path outside is refused",
   );
-  assertEquals(await docSpecs("../escape.ts", dir), {}, "`..` is refused");
-  assertEquals(await docSpecs("missing.ts", dir), {}, "a missing file is not an error");
+  assertEquals(await docSpecs("../escape.ts", dir), { specs: {} }, "`..` is refused");
+  assertEquals(await docSpecs("missing.ts", dir), { specs: {} }, "a missing file is not an error");
   // Measured: `--no-remote` does NOT rescue this — deno doc exits 1 with no JSON either way, which is
   // exactly why the fallback is mandatory rather than decorative.
-  assertEquals(await docSpecs("remote.ts", dir), {}, "an unresolvable graph yields nothing");
+  assertEquals(
+    await docSpecs("remote.ts", dir),
+    { specs: {} },
+    "an unresolvable graph yields nothing",
+  );
 });
 
 Deno.test("docSpecs: a non-function export is skipped, not half-described", async () => {
   const dir = ws({
     "t.ts": `export const version = "1.2.3";\nexport function f(a: string) { return a; }\n`,
   });
-  const specs = await docSpecs("t.ts", dir);
+  const { specs } = await docSpecs("t.ts", dir);
   assertEquals(Object.keys(specs), ["f"]);
 });
 
@@ -128,7 +136,7 @@ export function edit(path: string, new_: string, opts: { all?: boolean } = {}) {
 }
 `,
   });
-  const specs = await docSpecs("t.ts", dir);
+  const { specs } = await docSpecs("t.ts", dir);
   // Derived as a bare `...` when only `left` was unwrapped, which cost the parameter its name.
   assertEquals(specs.glue.positional, ["...paths"]);
   assertEquals(specs.glue.inputSchema.properties["...paths"].type, "array");
@@ -164,7 +172,7 @@ Deno.test("docSpecs: canonical JSDoc — dotted @param, @returns, @throws", asyn
 export function f(path: string, opts: { from?: number; to?: number } = {}) { return path + opts.from; }
 `,
   });
-  const spec = (await docSpecs("t.ts", dir)).f;
+  const spec = (await docSpecs("t.ts", dir)).specs.f;
   assertEquals(spec.description, "Do the thing.");
   assertEquals(
     spec.inputSchema.properties.from.description,
@@ -191,7 +199,7 @@ Deno.test("docSpecs: @returns {braces} is a TYPE annotation and gets stripped", 
 export function f(a: string) { return a; }
 `,
   });
-  const spec = (await docSpecs("t.ts", dir)).f;
+  const spec = (await docSpecs("t.ts", dir)).specs.f;
   assertEquals(spec.returns, "— decoded", "the braced part is consumed as a type");
 });
 
@@ -209,7 +217,7 @@ Deno.test("docSpecs: a tag placed BEFORE the prose swallows it", async () => {
 export function f(a: string) { return a; }
 `,
   });
-  const spec = (await docSpecs("t.ts", dir)).f;
+  const spec = (await docSpecs("t.ts", dir)).specs.f;
   assertEquals(spec.description, "First line.");
   assertStringIncludes(
     spec.inputSchema.properties.a.description as string,

@@ -43,6 +43,8 @@ export interface WorkerInfo {
   /** The harness's accounting key (`w-3`). The agent never sees it: the NAME is the address. */
   id: WorkerId;
   logDir: string;
+  /** `Worker.brief`: the first line of its command or task, as `help(workers)` names it. */
+  description?: string;
 }
 
 export type Progress = () => void;
@@ -73,6 +75,9 @@ export interface McpLayer {
    * agent constructing a run-folder path by hand.
    */
   logDir?(name: string, owner?: Worker): string | undefined;
+  /** The `instructions` the server sent in its `initialize` result, if it sent any — how `help(workers)` says
+   * what the server is for. Optional for the same reason `logDir` is. */
+  instructions?(name: string, owner?: Worker): string | undefined;
   /** How many servers this worker holds. One process each, charged like a repl. */
   count(owner: Worker): number;
   /**

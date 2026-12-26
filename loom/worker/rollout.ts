@@ -454,7 +454,13 @@ interface ChildModel {
  * `workers`.
  */
 function workersOf(w: Worker): WorkerInfo[] {
-  return w.children.map((c) => ({ name: c.name, kind: c.kind, id: c.id, logDir: c.logDir }));
+  return w.children.map((c) => ({
+    name: c.name,
+    kind: c.kind,
+    id: c.id,
+    logDir: c.logDir,
+    ...(c.brief ? { description: c.brief } : {}),
+  }));
 }
 
 /** One agent's trace record. `dir` is the agent's own folder, which is where its trace goes: the rollout

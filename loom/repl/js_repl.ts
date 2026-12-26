@@ -47,8 +47,10 @@ import { attachHelp, attachSpec, help, specHelp } from "./js/help.ts";
 import {
   buildTools,
   buildWorkers,
+  firstClause,
   kindOfWorker,
   loadedTools,
+  moduleDocs,
   stdinWorkers,
   whereItLogs,
   workerMeta,
@@ -171,7 +173,7 @@ const workerVerbs = Object.assign(startRefused, {
 function syncStdinWorkers(list: WorkerInfo[]): void {
   const named = new Set(list.map((a) => a.name));
   for (const a of list) {
-    workerMeta[a.name] = { kind: a.kind, id: a.id, logDir: a.logDir };
+    workerMeta[a.name] = { kind: a.kind, id: a.id, logDir: a.logDir, description: a.description };
     // The OBJECT is kept if there is one: an agent may hold a reference taken before the push, and
     // `stdinWorker` looks the id up at CALL time anyway, so replacing it would gain nothing.
     stdinWorkers[a.name] ??= stdinWorker(a.name);
@@ -318,9 +320,9 @@ function stdinMethods(): string {
 function addStdinWorker(
   name: string,
   kind: "shell" | "agent",
-  r: { id: string; logDir?: string; runsOn?: string },
+  r: { id: string; logDir?: string; runsOn?: string; description?: string },
 ): string {
-  workerMeta[name] = { kind, id: r.id, logDir: r.logDir };
+  workerMeta[name] = { kind, id: r.id, logDir: r.logDir, description: r.description };
   stdinWorkers[name] = stdinWorker(name);
   g.workers = buildWorkers(catalogue, stdinWorkers, serverStatus);
   // A sub-agent's model and context budget, as the harness decided them at the spawn.
@@ -1167,12 +1169,15 @@ async function loadTools(name: string, path: string): Promise<string> {
   // yields nothing, and the `toString()` fallback below still gives the call shape. A mount must not
   // fail because a documentation tool was unhappy.
   let derived: Record<string, Omit<ToolSpec, "name" | "server">> = {};
+  let moduleDoc: string | undefined;
   // WHETHER the call answered is kept, not just its answer: the fallback below has to assert
   // something different in the two cases, and this `catch` used to discard the one fact that
   // separates them. See `undocumentedWhy`.
   let answered = true;
   try {
-    derived = (await call("/doc", { path })).specs ?? {};
+    const doc = await call("/doc", { path });
+    derived = doc.specs ?? {};
+    moduleDoc = firstClause(doc.module);
   } catch {
     answered = false; // the fallback still covers it, and now says WHICH case it is covering
   }
@@ -1197,6 +1202,8 @@ async function loadTools(name: string, path: string): Promise<string> {
     }
   }
   loadedTools[name] = ns;
+  if (moduleDoc) moduleDocs[name] = moduleDoc;
+  else delete moduleDocs[name];
   g.tools = buildTools(loadedTools);
   // What a load returns IS the namespace's help: one rendering, so the two cannot disagree.
   return help(g.tools[name]);
@@ -1269,6 +1276,7 @@ async function unloadTools(name: string): Promise<string | false> {
     cleaned = "it exports no dispose() function, so NOTHING was cleaned up";
   }
   delete loadedTools[name];
+  delete moduleDocs[name];
   g.tools = buildTools(loadedTools);
   return `tools.${name} removed — ${cleaned}. The MODULE ITSELF stays resident in this process: anything ` +
     `dispose() did not stop is still running, now with no handle to reach it, and repl_stop is the only ` +
@@ -1498,7 +1506,13 @@ async function startMcp(
   catalogue = [...catalogue.filter((c) => c.server !== name), ...added];
   // WHERE ITS STDERR GOES, as the harness named it — what `stopWorker`'s answer says survives the stop.
   // `logDir` is absent for a connection the harness made on nobody's behalf.
-  workerMeta[name] = { kind: "mcp", ...(r.logDir ? { logDir: String(r.logDir) } : {}) };
+  workerMeta[name] = {
+    kind: "mcp",
+    ...(r.logDir ? { logDir: String(r.logDir) } : {}),
+    // What the server says it is for, in its `initialize` instructions. Its serverInfo name is not a
+    // description, so a server that sends no instructions gets none.
+    description: firstClause(r.instructions),
+  };
   g.workers = buildWorkers(catalogue, stdinWorkers, serverStatus);
   // What a start returns IS the namespace's help: one rendering, so the two cannot disagree.
   return help(g.workers[name]);

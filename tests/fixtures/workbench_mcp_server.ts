@@ -3,8 +3,14 @@
  * required and an optional argument, an enum, a union (`["integer", "null"]`), an array and a nested object.
  * Each description opens with one sentence and says more after it.
  *
- *   deno run -A workbench_mcp_server.ts
+ *   deno run -A workbench_mcp_server.ts [--instructions]
+ *
+ * `--instructions` puts `INSTRUCTIONS` in its `initialize` result, as a server says what it is for.
  */
+
+/** What the server says it is for, when started with `--instructions`. */
+export const INSTRUCTIONS =
+  "Tools for a small office: email, calendar and a CRM. Search before you add.";
 
 const str = (description: string) => ({ type: "string", description });
 
@@ -111,6 +117,7 @@ if (import.meta.main) {
           protocolVersion: m.params?.protocolVersion ?? "2025-06-18",
           capabilities: { tools: {} },
           serverInfo: { name: "workbench", version: "0.0.1" },
+          ...(Deno.args.includes("--instructions") ? { instructions: INSTRUCTIONS } : {}),
         });
       } else if (m.method === "tools/list") reply(m.id, { tools: TOOLS });
       else if (m.method === "tools/call") reply(m.id, { content: [{ type: "text", text: "ok" }] });
