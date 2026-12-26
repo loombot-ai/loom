@@ -1723,7 +1723,7 @@ for (
         name: z.string().describe("unique among your own LIVING workers; it labels its messages"),
         cmd: z.string().describe("a command line; it runs in your workdir"),
       }),
-      "Run a long-lived command LINE whose every printed line arrives as a message, even while you are parked — a scheduler, a log tail, a build watcher. Its stderr goes to its log only. Drive it with workers.<name>.stdin(text), which reaches its real pipe. Costs one slot of your process budget and keeps the run alive only while it speaks — after your answer the run waits two minutes of silence for it, then ends and stops it with everything it started, nohup or not, so stopWorker(name) it when done. Returns the surface it created: stdin, status, and where its output goes.",
+      "Run a long-lived command LINE whose every printed line arrives as a message, even while you are parked — a scheduler, a log tail, a build watcher. Its stderr goes to its log only. Drive it with workers.<name>.stdin(text), which reaches its real pipe. Costs one slot of your process budget and keeps the run alive only while it speaks — after your answer the run waits two minutes of silence for it, then ends and stops it with everything it started, nohup or not, so stopWorker(name) it when done. It is for what you use while you work; a service the task asks you to leave running is started in its own daemon mode, else `setsid nohup … &`. Returns the surface it created: stdin, status, and where its output goes.",
       ["name", "cmd"],
     ],
     [

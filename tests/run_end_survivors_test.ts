@@ -1,0 +1,83 @@
+/**
+ * WHAT THE RUN'S END STOPS, AND THE ONE WAY PAST IT. loom stops what it started by process GROUP
+ * (`loom/proctree.ts`), so at the run's end a backgrounded `nohup` job and a shell worker go with their repl,
+ * while a process started in a session of its own (`setsid`) is left running. A task checked after the agent
+ * finishes (a server, a daemon the check talks to) needs exactly that, so every text that tells the agent
+ * what the run's end stops also names the way past it — the second test pins those texts to the first's fact.
+ */
+import { assert, assertEquals, assertStringIncludes } from "@std/assert";
+import { join } from "@std/path";
+import { agentSaw, js, run } from "./rollout_fixtures.ts";
+import { pidAlive } from "./spawned.ts";
+import { scratchDir } from "./fixtures/scratch.ts";
+
+/** `setsid` where the machine has the command (Linux); macOS has none, and perl makes the same call. */
+const SETSID =
+  new Deno.Command("sh", { args: ["-c", "command -v setsid"], stdout: "null" }).outputSync()
+      .success
+    ? "setsid"
+    : "perl -MPOSIX -e 'POSIX::setsid(); exec @ARGV'";
+
+Deno.test("the run's end stops a nohup job and a shell worker; a process in its own session survives", async () => {
+  const dir = await scratchDir("run-end-survivors");
+  const pid = (f: string) => Number(Deno.readTextFileSync(join(dir, f)).trim());
+  try {
+    await run([
+      js([
+        `await sh("nohup sleep 3011 >/dev/null 2>&1 </dev/null & echo $! > ${dir}/nohup");`,
+        `await sh(${
+          JSON.stringify(SETSID)
+        } + " nohup sleep 3012 >/dev/null 2>&1 </dev/null & echo $! > ${dir}/setsid");`,
+        `await sh("mkfifo ${dir}/ready");`,
+        `await startWorker.shell("svc", "echo $$ > ${dir}/worker; echo up > ${dir}/ready; exec sleep 3013");`,
+        // The worker's pid is on disk once its line lands in the fifo, which this read blocks on.
+        `await sh("cat ${dir}/ready");`,
+        `return "up";`,
+      ].join("\n")),
+      { final: "done" },
+    ], { allowSh: true, rollout: { quiesceGraceMs: 400 } });
+    // `run()` returns after `close()`, the same path the end of a real run takes.
+    assertEquals(
+      pidAlive(pid("nohup")),
+      false,
+      "a nohup job stays in the repl's group and goes with it",
+    );
+    assertEquals(pidAlive(pid("worker")), false, "a shell worker goes with the run");
+    assert(pidAlive(pid("setsid")), "a process in a session of its own outlives the run");
+  } finally {
+    try {
+      Deno.kill(pid("setsid"), "SIGKILL");
+    } catch { /* never started, or already gone */ }
+    await Deno.remove(dir, { recursive: true });
+  }
+});
+
+Deno.test("every text that says what the run's end stops names the way past it", async () => {
+  const { result } = await run([
+    js(`return "<<" + help(startWorker.shell) + ">>";`),
+    { final: "done" },
+  ], { allowSh: true });
+  const shellHelp = agentSaw(result.transcript).match(/<<([\s\S]*?)>>/)?.[1];
+  assert(shellHelp, "help(startWorker.shell) must come back");
+  const { buildSystem, toolSchemas } = await import("../loom/worker/agent.ts");
+  const { NATIVE_SPECS } = await import("../loom/repl/verbspecs.ts");
+  for (
+    const [where, said] of [
+      [
+        "sh's killAfterSec",
+        String(NATIVE_SPECS.sh.inputSchema.properties.killAfterSec.description),
+      ],
+      [
+        "repl_sh's killAfterSec",
+        String(
+          toolSchemas().find((t) => t.name === "repl_sh")!.parameters.properties.killAfterSec
+            .description,
+        ),
+      ],
+      ["help(startWorker.shell)", shellHelp],
+      ["the system prompt", buildSystem({ allowSh: true, shell: "bash" })],
+    ]
+  ) {
+    assertStringIncludes(said, "setsid nohup", where + " must name what survives the run's end");
+  }
+});

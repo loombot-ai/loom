@@ -15,7 +15,7 @@ Measured: it keeps running across later turns and later `repl_run` calls. It cos
 
 **The redirect is not decoration: `&` ALONE DOES NOT BACKGROUND.** `sh` reads the command's stdout to end-of-file, and a backgrounded child inherits that pipe, so the read does not finish until the child does. Measured: `sh('sleep 3 &')` returned after **3022ms** — it waited out the whole sleep — while `sh('sleep 3 >/dev/null 2>&1 &')` returned in **11ms**. Redirect both streams, every time, or you have written a slow synchronous call that looks asynchronous.
 
-**NOT WITH `killAfterSec`. A bounded call owns everything it starts: when the call ends, so does its tree.** `sh(cmd, { killAfterSec })` runs in a process group of its own, and when the shell exits — on time or not — whatever it left running is killed. So `sh("server >log 2>&1 &", { killAfterSec: 30 })` returns with the server already dead. A plain `sh()` may leave things running until the repl stops; for a server or watcher that has to LAST, use `startWorker.shell`.
+**NOT WITH `killAfterSec`. A bounded call owns everything it starts: when the call ends, so does its tree.** `sh(cmd, { killAfterSec })` runs in a process group of its own, and when the shell exits — on time or not — whatever it left running is killed. So `sh("server >log 2>&1 &", { killAfterSec: 30 })` returns with the server already dead. A plain `sh()` may leave things running until the repl stops; for one that has to outlive the RUN, see below.
 
 **Keep the PID if you might want to stop it**, because loom does not list this process: it is absent from `help(workers)`, and the only thing that ends it is the repl ending (`repl_stop`, the run's end).
 
