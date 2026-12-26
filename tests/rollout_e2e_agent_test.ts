@@ -1235,7 +1235,7 @@ Deno.test("e2e: every machine message is labelled kind:name", async () => {
   assert(!/\(w\d+\)/.test(all), `no worker ids in a header: ${all.slice(0, 400)}`);
 });
 
-Deno.test("e2e: a skill listed in the prompt can be READ straight from its path", async () => {
+Deno.test("e2e: a skill listed in the prompt can be READ at root + name, and so can one nested under it", async () => {
   // The whole discovery path, end to end, through the interface the prompt actually offers.
   //
   // Two designs preceded this. A hand-written `## Here` list in the root duplicated every child's
