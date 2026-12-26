@@ -83,7 +83,7 @@ Deno.test("loom acp: a prompt runs a full loom turn, streams its calls, and leav
     ]);
     assertEquals(updates[0].title, "repl_run");
     assertEquals(resultOf(updates[2]), "mini: started");
-    assertStringIncludes(resultOf(updates[3]), "workers.mini: ");
+    assertStringIncludes(resultOf(updates[3]), "workers.mini (mcp): 6 tools");
     const turn = updates.slice(4);
     const kinds = turn.map((u) => u.sessionUpdate);
     // the MCP call the repl code made is streamed INSIDE its repl_run: opened after it, closed before its result

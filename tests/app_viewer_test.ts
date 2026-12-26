@@ -421,7 +421,8 @@ Deno.test("app viewer: markdown arrives RENDERED, and raw HTML in the file arriv
       // ONE TOOL, read off the mount report — which is also the moment the agent is told what it takes.
       assert(
         r.tail().includes("workers." + APP) &&
-          r.tail().includes(APP + ".show({ path, readonly?, line? })"),
+          new RegExp(APP + "\\.show\\(\\{ path: \\w+, readonly\\?: \\w+, line\\?: \\w+ \\}\\)")
+            .test(r.tail()),
         "the mount report must name the one tool and its argument: " + r.tail(),
       );
       let tabs = await r.tabs();

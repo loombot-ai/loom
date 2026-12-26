@@ -354,8 +354,8 @@ Deno.test("app e2e: the agent writes it, mounts it, and a real browser plays it 
       // off the mount report, which also proves the agent was told what each TAKES at the moment it
       // mounted the channel.
       assert(
-        r.tail().includes("workers.tally: 4 tools") &&
-          r.tail().includes("tally.send({ action, data? })"),
+        /workers\.tally \(\w+\): 4 tools/.test(r.tail()) &&
+          /tally\.send\(\{ action: [^,]+, data\?: /.test(r.tail()),
         "four tools, the app's own decision tool among them: " + r.tail(),
       );
       // The verdict tool's own signature is past the report's tail cap (the fixed three's blocks come
