@@ -197,12 +197,13 @@ Deno.test("the shipped list names its root ONCE, and every description is one li
   const long = all(BUILTIN_DIR).filter((r) => r.description.length > 120)
     .map((r) => r.name + " " + r.description.length);
   assertEquals(long, [], "descriptions over 120 characters");
-  // A parent that lists its children gives each one's own description, so the two cannot drift apart.
+  // A parent lists every child with the child's own description, so the two cannot drift apart.
   for (const parent of rows) {
     const text = Deno.readTextFileSync(join(parent.path, "README.md"));
     for (const child of subEntries(parent.path)) {
       const line = text.split("\n").find((l) => l.startsWith(`- [${basename(child.path)}](`));
-      if (line) assert(line.endsWith(" — " + child.description), "parent row drifted: " + line);
+      assert(line, `${parent.name} lists its child ${basename(child.path)}`);
+      assert(line.endsWith(" — " + child.description), "parent row drifted: " + line);
     }
   }
 });

@@ -750,8 +750,9 @@ below come from here. Read-only.`,
   // is here too, written ONCE in the read form — which means reading one is the `read` verb it already
   // has, with no mount, no new namespace, and no second decision. The row's name is its folder, so
   // root + name is the path, and the prefix every row shares is paid once per request rather than per
-  // row. Length is proportional to the number of top-level CATEGORIES — not constant, as the roots-only design wanted, but not proportional to every leaf
-  // either, which is what an unbounded walk cost. A section whose length never grows and whose
+  // row. Length is proportional to the number of top-level CATEGORIES — not constant, as the
+  // roots-only design wanted, but not proportional to every leaf either, which is what an unbounded
+  // walk cost. A section whose length never grows and whose
   // contents are never read is free and useless; one that grows without bound is a bill that arrives
   // later.
   // ONLY the system tree is listed, and the reason is that this string is built ONCE — in the
@@ -767,9 +768,9 @@ below come from here. Read-only.`,
   // what a root's own `README.md` naming its children is for. Same split as depth-1: descriptions are
   // pushed only where they cannot go stale.
   //
-  // ONE WALKER, AND IT IS `subEntries`: the rows below are that function's, rendered as bullets — a folder's
-  // name and its description, under the root named once. The listing used to be its own walk (`listEntries`, one line per entry
-  // FILE), which is how one folder holding both entry files became two lines in every prompt while
+  // ONE WALKER, AND IT IS `subEntries`: the rows below are that function's, rendered as bullets — a
+  // folder's name and its description, under the root named once. The listing used to be its own walk
+  // (`listEntries`, one line per entry FILE), which is how one folder holding both entry files became two lines in every prompt while
   // `read(<folder>)` showed it once. The prompt calls the ROW function and
   // not `read`: `read(<folder>)` is a RENDERING (numbered lines, then a `Sub-entries (N):` block), the
   // root's own `README.md` is already pasted in whole above, and every digit of that numbering is a token a
