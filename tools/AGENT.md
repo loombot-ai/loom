@@ -48,7 +48,7 @@ gate. Reachability alone missed 54 of the tree's `.ts`/`.tsx` - `loombot/main.ts
 spawned fixtures, the MCP servers, the hand-run tools, the `loadTools` payloads.
 
 - Two files are excluded BY NAME, each with its reason, and both are plain JavaScript in a `.ts` file that
-  `loadTools` dynamically imports (`loom/library/browser-for-online-tasks/{chrome,safari}.ts`).
+  `loadTools` dynamically imports (`loom/library/web/browser-for-online-tasks/{chrome,safari}.ts`).
   `tests/check_tree_test.ts` asserts each exclusion still exists and still FAILS `deno check`, so one that
   becomes checkable turns the suite red instead of rotting.
 - `deno.json`'s own `exclude` is the STRONGER hole: naming a file under an excluded directory as a `deno

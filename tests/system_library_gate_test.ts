@@ -67,7 +67,10 @@ Deno.test("01 the system library carries no coordinate", async () => {
     "every entry is either judged or exempt, and the counts add up",
   );
   assert(
-    judged.includes("a-raised-timeout-is-a-postponed-failure"),
+    judged.includes("software-engineering") &&
+      result.scanned.includes(
+        "software-engineering/a-raised-timeout-is-a-postponed-failure/README.md",
+      ),
     "the entry that was rewritten is JUDGED, not exempt: its lesson is universal",
   );
   assert(

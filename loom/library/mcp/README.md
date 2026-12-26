@@ -1,6 +1,6 @@
 ---
 name: mcp
-description: "Read when a person wants to publish what is in ~/.loom/library/share/, list somebody's public entries, or fetch one into a folder the viewer and `read` can open — the three verbs of `loom/library/mcp/`, the wire they speak, and the refusals they give instead of sending."
+description: "Read when a person wants to publish their shared library entries, list someone's public entries, or fetch one."
 as_of: "2026-11-08"
 keywords: library, publish, share, sync, entry, list, get
 ---

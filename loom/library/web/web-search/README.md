@@ -1,6 +1,6 @@
 ---
 name: "web-search"
-description: "Read when a question needs a SEARCH rather than a known URL - a plain fetch cannot do it: DuckDuckGo answers a headless browser with its bot challenge (measured 2026-11-22), so this drives a real Chrome and reads result rows from the DOM."
+description: "Read when a question needs a web SEARCH rather than a known URL: a plain fetch is refused, so drive Chrome."
 as_of: "2026-11-22"
 ---
 

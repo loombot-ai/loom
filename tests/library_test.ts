@@ -98,12 +98,12 @@ Deno.test("skills: the prompt names the roots AND lists every skill with its pat
       `no per-workdir root is named unless a caller names one: ${rootsNamed(ctx)}`,
     );
     assertStringIncludes(ctx, "reading-code", "every skill is named");
-    // THE LISTED PATH IS THE FOLDER: `read(<folder>)` is the call,
+    // THE ROOT IS WRITTEN ONCE, IN THE READ FORM: root + name is the folder `read(<folder>)` takes,
     // and it returns the entry's own text plus what is directly under it.
     assertStringIncludes(
       ctx,
-      join(BUILTIN_DIR, "reading-code"),
-      "with the path to read it from, so no verb is needed to find it",
+      `await read('${BUILTIN_DIR.replace(/\/+$/, "")}/<name>')`,
+      "with the root to read it from, so no verb is needed to find it",
     );
     assert(!ctx.includes("## Memory"), "no memory section without README.md");
   });
@@ -278,8 +278,8 @@ Deno.test("memory: an entry, NOT a verbatim paste — and README.md makes a fold
   );
   assertStringIncludes(
     ctx,
-    join(system, "endpoint"),
-    "and its path is the FOLDER — the one `read` takes",
+    `await read('${system}/<name>')`,
+    "and root + name is the FOLDER — the one `read` takes",
   );
   assertStringIncludes(lineOf("how-to"), "how to do the thing", "beside the README.md entries");
 });
@@ -373,9 +373,9 @@ Deno.test("library: a human run's section names the personal root by default, an
         "the system entry is listed with its description",
       );
       assertStringIncludes(
-        ctx.split("\n")[entry + 1] ?? "",
-        join(system, "a"),
-        "and the folder `read` takes",
+        ctx,
+        `await read('${system}/<name>')`,
+        "and the root `read` takes it under",
       );
     };
     const mine = contextFor(system);

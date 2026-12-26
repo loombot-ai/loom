@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The prompt's list of shipped library entries is ~10 KB smaller.** The root is written once, in the read form
+  (`await read('<root>/<name>')`), and each row is the entry's name and a when-to-read sentence of at most 120
+  characters. Browser and web entries are nested under `web`, Gmail and Drive under `google-accounts`, and the
+  red-gate, timeout, module-cache and shared-repo entries under `software-engineering`. Four entries about changing
+  loom itself moved beside the code they are about: `client/AGENT-layout.md`, `loom/providers/AGENT-prompt-cache.md`,
+  `loom/AGENT-forcing-compaction.md` and `docs/modes-in-loom/`.
 - **`help(<ns>)` — and so what a start or a load returns — lists each tool by name and the first clause of
   its description**, one line each, and its last line says `help(<root>.<ns>.<tool>)` gives a tool's arguments, to
   look up before calling it. `startWorker.mcp`'s and `loadTools`' descriptions say the same.

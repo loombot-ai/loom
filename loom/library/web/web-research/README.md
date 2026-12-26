@@ -1,6 +1,6 @@
 ---
 name: web-research
-description: "Read before answering a question whose answer is on the web — which endpoints a bot can actually reach, and which silently refuse"
+description: "Read before answering a question whose answer is on the web: which endpoints a bot can reach, which refuse."
 as_of: "2026-10-10"
 ---
 

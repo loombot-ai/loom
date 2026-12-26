@@ -1,12 +1,19 @@
 ---
 name: software-engineering
-description: "Read when someone hands you a bug report, error or failing test in code you can change — that is a request to fix it — or before changing code you did not write: how to make a fix that holds, and verify it before saying it is done; and whether to take a git worktree, because another session is probably writing the same repo"
+description: "Read when handed a bug, error or failing test, or before changing code: fixes that hold, red gates, worktrees."
 as_of: "2026-12-23"
 ---
 
 # Changing code you did not write
 
 **Fix the class of bug, re-run what already passed, read every check you run, and report what you verified — the short sections below.** Before the first edit, decide whether you are the only writer (usually not: take a git worktree) and check the branch — [branches-and-writers.md](branches-and-writers.md). Proving a guard by breaking it, and why a type is not a guard at a JSON boundary: [guards.md](guards.md). Test workarounds, hangs, failures that never throw, mutation runs and test seams: [tests.md](tests.md). Disagreements about a number, and baselines you were handed: [measuring.md](measuring.md).
+
+The entries in this folder, each with when to read it:
+
+- [a-red-gate-is-a-question](a-red-gate-is-a-question/README.md) — when a gate (tests, type check, lint) goes red and the first instinct is to run it again another way.
+- [a-raised-timeout-is-a-postponed-failure](a-raised-timeout-is-a-postponed-failure/README.md) — before raising a timeout on a flaky test, or when a suite fails a DIFFERENT test each run under load.
+- [a-module-imported-by-url-is-cached](a-module-imported-by-url-is-cached/README.md) — before measuring an edited file in a process that already imported it.
+- [parallel-agents-one-repo](parallel-agents-one-repo/README.md) — before editing a repo you are not the only writer of.
 
 A problem report about code you can change — an issue, an error, a failing test — is a request to fix it here: find the cause, change the code, and run the check that shows it fixed. Answer with an explanation or a question instead only when the person asked for one, or when the fix needs a decision only they can make.
 
