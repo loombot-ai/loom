@@ -1,6 +1,6 @@
 ---
 name: test-it-in-a-browser-you-can-see
-description: Read before reporting that a web UI works, or that a fix 'had no effect' — a page is only tested when you have LOOKED at a real browser. Open one, log in, click the thing, refresh it, read the screen. Every rule about harnesses in this file exists because a page was believed for hours on the strength of a rig nobody checked.
+description: "Read before reporting that a web UI works, or that a fix had no effect: look at a real browser first."
 as_of: 2026-10-18
 ---
 

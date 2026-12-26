@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **The prompt's list of shipped library entries is ~10 KB smaller.** The root is written once, in the read form
+  (`await read('<root>/<name>')`), and each row is the entry's name and a when-to-read sentence of at most 120
+  characters. Browser and web entries are nested under `web`, Gmail and Drive under `google-accounts`, and the
+  red-gate, timeout, module-cache and shared-repo entries under `software-engineering`. Four entries about changing
+  loom itself moved beside the code they are about: `client/AGENT-layout.md`, `loom/providers/AGENT-prompt-cache.md`,
+  `loom/AGENT-forcing-compaction.md` and `docs/modes-in-loom/`.
 - **The repl's inline output cap is 16 KiB** (`DEFAULT_MAX_INLINE_BYTES`, was 8 KiB): a result up to
   16 KiB arrives whole, and the prompt and `help(search)` now derive the number they state from the constant.
 - **A system-library entry, `reading-a-trace`, reads a trace by step.** Its `trace.ts` (`loadTools('trace', …)`)

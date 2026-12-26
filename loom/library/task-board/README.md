@@ -1,6 +1,6 @@
 ---
 name: task-board
-description: Read when work has to outlive the sentence that asked for it — putting a task on disk, claiming one before starting it so two agents cannot start the same one, or handing a task to a sub-agent as a brief. Six verbs over one file per task, and a read-only page over the same records.
+description: "Read when work must outlive the sentence that asked for it: a task on disk, claimed before it starts, handed on."
 as_of: "2026-11-08"
 ---
 

@@ -1,6 +1,6 @@
 ---
 name: keeping-the-library-alive
-description: "Read at the END of any task that cost real time, and before writing a new library entry - how a lesson becomes an entry that the next agent actually finds (the trigger in `description`, the number that proved it), when an entry should be DELETED instead of extended, and the three shapes of entry that are worth writing: a trap with its measurement, a procedure with its sequence, and a fact about the world that moved."
+description: "Read at the end of a task that cost real time, and before writing, extending or deleting a library entry."
 keywords: library, memory, skill, entry, 记忆, 经验
 as_of: 2026-12-18
 ---

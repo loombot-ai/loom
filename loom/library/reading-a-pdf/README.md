@@ -1,6 +1,6 @@
 ---
 name: reading-a-pdf
-description: "Read when a PDF's text has to become TEXT — a table, a number, a quote you can search — or when a task needs more documents than one request can carry (the per-request cap; a sixth PDF pushes the first out, and attaching it again only pushes another out). The tool to reach for when pdftotext is not installed, which in a container it is not."
+description: "Read when a PDF must become searchable text, or a task needs more PDFs than one request holds: an offline tool."
 as_of: "2026-12-06"
 ---
 

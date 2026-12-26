@@ -1,6 +1,6 @@
 ---
 name: terse-turns
-description: Read when a task is taking many turns, or when you notice yourself writing long repl_run bodies — what a turn costs, and which shapes are worth the extra lines.
+description: "Read when a task is taking many turns or your repl_run bodies are getting long: what a turn costs."
 as_of: "2026-10-10"
 ---
 

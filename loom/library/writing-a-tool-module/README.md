@@ -1,6 +1,6 @@
 ---
 name: writing-a-tool-module
-description: "Read before writing the .ts file that `loadTools(name, path)` loads — how exports become `tools.<name>.*`, how a module documents itself so the load report is useful, and what a RELOAD leaves running (a timer, a port or a child survives it, and loom will NOT clean up for you). Also before loading the same name twice."
+description: "Read before writing the .ts file that loadTools loads, or loading the same name twice."
 as_of: "2026-10-19"
 ---
 

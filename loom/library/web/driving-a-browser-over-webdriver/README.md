@@ -1,6 +1,6 @@
 ---
 name: driving-a-browser-over-webdriver
-description: Read before driving Safari (or any browser) through an external WebDriver — `execute/sync` wraps your script as a function body, so its `null` means the call produced nothing and NOT that the element is absent, which cost three Safari runs; and the endpoints, the real window, and the screenshot worth looking at
+description: "Read before driving a browser over WebDriver: a null from execute/sync means no value, not no element."
 as_of: 2026-10-02
 ---
 

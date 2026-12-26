@@ -1,6 +1,6 @@
 ---
 name: loom-itself
-description: Read when someone asks what loom IS - its two entry points and which one they want, how a session differs from a browser tab, where the library sits, and what the pieces on the wire are called. The facts a loom agent needs to answer questions about loom without guessing.
+description: "Read when someone asks what loom IS: its two entry points, what a session is, where the library sits."
 keywords: what is loom, loombot, loom CLI, entry points, session, self
 as_of: 2026-12-22
 ---

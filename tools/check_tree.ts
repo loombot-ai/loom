@@ -52,7 +52,7 @@ export type Exclusion = { path: string; reason: string };
 /** Files that cannot be type-checked, each with the reason and the measurement behind it. */
 export const EXCLUDED: Exclusion[] = [
   {
-    path: "loom/library/browser-for-online-tasks/safari.ts",
+    path: "loom/library/web/browser-for-online-tasks/safari.ts",
     reason:
       'plain JS in a `.ts` file, and its own header says so: "Plain JS inside a .ts file on purpose: ' +
       'nothing to type-strip wrongly when loadTools loads it". `loadTools` transpiles it; `deno check` ' +

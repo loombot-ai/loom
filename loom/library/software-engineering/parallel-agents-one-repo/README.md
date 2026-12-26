@@ -1,6 +1,6 @@
 ---
 name: parallel-agents-one-repo
-description: Read before editing a repo you are not the only writer of — the DEFAULT is your own git worktree, the one exception, and what sharing the tree measurably costs
+description: "Read before editing a repo you are not the only writer of: the default is your own git worktree."
 as_of: 2026-12-05
 ---
 

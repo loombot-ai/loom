@@ -1,6 +1,6 @@
 ---
 name: "drive"
-description: "Read when a Google Drive has to be reachable from an agent on this machine - searching ALL of a Drive (which drive.file cannot do), reading Docs/Sheets as text, and uploading files; the scope list to pin, the state directory, the run script, and what drive.file will refuse."
+description: "Read when a Google Drive has to be reachable from an agent: searching ALL of it, Docs as text, uploads."
 as_of: "2026-11-22"
 ---
 

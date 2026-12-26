@@ -1,6 +1,6 @@
 ---
 name: reading-a-trace
-description: "Read when you need a detail a compaction summary omitted (the summary names the history file that holds it), or when you are reading another agent's trajectory — an ATIF file, a loom trace.jsonl or history-<n>.jsonl(.gz), a run folder, or any JSON of {role, content} messages such as a dataset's sessions — and it is too big for read(): load trace.ts and page it by step instead of reading it whole."
+description: "Read when you need a detail a compaction summary left out, or another agent's trajectory too big for read()."
 keywords: trajectory, ATIF, history, transcript, 轨迹
 as_of: "2026-12-24"
 ---

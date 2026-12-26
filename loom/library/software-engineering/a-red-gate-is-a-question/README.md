@@ -1,6 +1,6 @@
 ---
 name: a-red-gate-is-a-question
-description: Read when a gate goes red - a test suite, a type check, a lint - and the first instinct is to run it again, or under different conditions. Three numbers from one night, all from ONE root, and why running it a different way is the most expensive way to not fix it.
+description: "Read when a gate (tests, type check, lint) goes red and the first instinct is to run it again another way."
 as_of: 2026-10-18
 ---
 

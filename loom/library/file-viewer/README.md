@@ -1,6 +1,6 @@
 ---
 name: file-viewer
-description: "Read when someone asks to SEE or EDIT a file — or a FOLDER — on screen in the loom web UI (\"show me <file>\", \"let me edit <file>\") rather than in the transcript: markdown rendered, code highlighted, a PDF, an image, and a folder as its listing, click-through built in; text is editable, written through to the file as they type, and kept up to date when the file changes on disk. A picture in your reply needs none of this: `![alt](path)`."
+description: "Read when someone asks to SEE or EDIT a file or folder on screen in the loom web UI, not in the transcript."
 as_of: "2026-12-24"
 ---
 

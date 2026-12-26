@@ -183,12 +183,19 @@ Deno.test("the shipped list names its root ONCE, and every description is one li
   const listing = section.slice(section.indexOf("### The entries that ship with loom"));
   const rows = subEntries(BUILTIN_DIR);
   assert(rows.length > 0, "the build ships entries");
-  assertEquals(listing.split(root).length - 1, 1, "the root path is written once, in the read form");
+  assertEquals(
+    listing.split(root).length - 1,
+    1,
+    "the root path is written once, in the read form",
+  );
   assertEquals(
     listing.split("\n").filter((l) => l.startsWith("- ")),
     rows.map((r) => `- **${basename(r.path)}** — ${r.description}`),
     "one line per shipped entry: its folder's name and its description, no path",
   );
-  const long = rows.filter((r) => r.description.length > 120).map((r) => r.name + " " + r.description.length);
+  // And every entry nested under them, which `read(<folder>)` lists the same way.
+  const all = (dir: string): typeof rows => subEntries(dir).flatMap((r) => [r, ...all(r.path)]);
+  const long = all(BUILTIN_DIR).filter((r) => r.description.length > 120)
+    .map((r) => r.name + " " + r.description.length);
   assertEquals(long, [], "descriptions over 120 characters");
 });

@@ -23,7 +23,7 @@ const TREE = (Deno.args[0] ?? decodeURIComponent(new URL("../..", import.meta.ur
 const OUT = Deno.args[1] ?? await Deno.makeTempDir({ prefix: "rig-statusrow-" });
 const CDP_PORT = Number(Deno.args[2] ?? 9581);
 const WIDTH = Number(Deno.args[3] ?? 1280);
-const chrome = await import("file://" + TREE + "/loom/library/browser-for-online-tasks/chrome.ts");
+const chrome = await import("file://" + TREE + "/loom/library/web/browser-for-online-tasks/chrome.ts");
 const { Registry } = await import("file://" + TREE + "/loombot/registry.ts");
 const { parseLoombotArgv, serveRegistry, sessionOptionsFor } = await import(
   "file://" + TREE + "/loombot/serve.ts"

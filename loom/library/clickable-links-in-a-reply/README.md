@@ -1,6 +1,6 @@
 ---
 name: clickable-links-in-a-reply
-description: Read before writing a reply that names a URL or a file — a URL goes in a markdown link a person can press, a file goes in an image or the File Viewer, and the two are never mixed
+description: "Read before writing a reply that names a URL or a file: a URL is a markdown link, a file an image or the viewer."
 as_of: "2026-12-19"
 keywords: markdown link, 链接, url, clickable, file viewer
 ---
