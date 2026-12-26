@@ -112,13 +112,17 @@ function toolLines(root: string, name: string, ns: Record<string, unknown>): str
   return [...lines, `help(${root}.${name}.<tool>) for one tool's full docs.`].join("\n\n");
 }
 
-const count = (n: number) => `${n} tool${n === 1 ? "" : "s"}`;
+/** How many tools a namespace has: its functions, the same filter `toolLines` lists. */
+const count = (ns: Record<string, unknown>) => {
+  const n = Object.keys(ns).filter((k) => typeof ns[k] === "function").length;
+  return `${n} tool${n === 1 ? "" : "s"}`;
+};
 
 /** One SERVER worker's surface: what you can call under it, and where its output goes. */
 function serverHelp(name: string, ns: Record<string, unknown>, ended?: string): string {
-  return `workers.${name} (${kindOfWorker(name)}${endedNote(ended)}): ${
-    count(Object.keys(ns).length)
-  }\n  ${whereItLogs(name)}${
+  return `workers.${name} (${kindOfWorker(name)}${endedNote(ended)}): ${count(ns)}\n  ${
+    whereItLogs(name)
+  }${
     Object.hasOwn(ns, "status") && !Object.keys(ns).includes("status")
       ? `\n  workers.${name}.status() is its live state: running, exited, failed or stopped`
       : ""
@@ -215,8 +219,7 @@ export function buildTools(
 function toolsHelp(name: string, ns: Record<string, unknown>): string {
   // A non-function export is reachable as `tools.<ns>.<key>` but has no signature: named, in one clause.
   const values = Object.keys(ns).filter((k) => typeof ns[k] !== "function" && k !== "spec").sort();
-  const tools = Object.keys(ns).length - values.length - (Object.hasOwn(ns, "spec") ? 1 : 0);
-  return `tools.${name}: ${count(tools)}${
+  return `tools.${name}: ${count(ns)}${
     values.length ? `, plus ${values.length} non-callable: ${values.join(", ")}` : ""
   }\n  ` +
     `loaded code in THIS repl: no process, no log folder, and another repl of yours cannot see it. ` +

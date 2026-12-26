@@ -1,6 +1,6 @@
 /**
- * A stdio MCP server with FORTY verbose tools — a start report well past the repl's output cap — and every tool answers `ENV=<SECRET_TOKEN>`, so a test can see an environment value
- * reach the server without it reaching the transcript.
+ * A stdio MCP server with FORTY verbose tools, and every tool answers `ENV=<SECRET_TOKEN>`, so a test
+ * can see an environment value reach the server without it reaching the transcript.
  *
  *   deno run -A verbose_mcp_server.ts
  */

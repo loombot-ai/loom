@@ -1116,7 +1116,7 @@ function paramSource(fn: (...a: unknown[]) => unknown): string {
  *  - **Loading again is idempotent as an ADDRESS**, because the namespace is keyed by name rather than
  *    merged into one flat scope: an edited file replaces its own namespace and nothing else. What it does
  *    NOT do is unload the old instance, which stays resident with its timers and anything it spawned.
- *  - **It returns `help(tools.<name>)`**: every export's typed signature, because the creating call IS where
+ *  - **It returns `help(tools.<name>)`**: every documented export's typed signature, because the creating call IS where
  *    a surface belongs, and a name says a tool exists where the call needs its arguments, their spelling
  *    and which are required (`toolLines` in `js/namespaces.ts`).
  *

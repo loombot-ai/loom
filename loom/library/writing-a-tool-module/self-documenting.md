@@ -37,8 +37,7 @@ The load returns `help(tools.<name>)`, the same string a later `help` gives: a h
 tools and naming the non-callables, then every tool's typed signature (`ns.f({ a: string, b?: number })`,
 `?` on an optional argument) with its description's first clause, then a last line pointing to
 `help(tools.<ns>.<tool>)` for one tool's full docs. Read it instead of guessing argument names; that is
-the whole reason it returns anything. There is no cap of its own: a big module is a big value, cut by the
-repl's ordinary output cap like any other.
+the whole reason it returns anything. There is no cap of its own.
 
 Order is **sorted, not declaration order** — a module namespace object's keys are sorted by the
 language, whatever order the file lists them in.

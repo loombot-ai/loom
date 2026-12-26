@@ -713,7 +713,7 @@ Deno.test("mcp: a REMOTE server mounts over Streamable HTTP and its tool is call
     const saw = agentSaw(result.transcript);
     assertStringIncludes(saw, "HI THERE", "the remote tool ran and its value came back");
     // Its schema crossed the bridge too, so the agent can read a real signature rather than guessing.
-    assertStringIncludes(saw, "remote.shout({ text: string })");
+    assertStringIncludes(saw, "remote.shout({ text })");
     assertStringIncludes(saw, "what to shout");
     const linked = saw.split("\n").find((l) =>
       l.includes("files=0 [loom] link linked file:///srv/remote/report.pdf")

@@ -1651,7 +1651,7 @@ function manyTools(n: number): string {
 }
 
 Deno.test("loadTools: what a load returns IS help(tools.<ns>) — every tool's typed signature, however many", async () => {
-  // No cap of its own: a big surface is a big value, and the repl's ordinary output cap handles it.
+  // No cap of its own: every one of 150 tools is in the value.
   const { result, workdir } = await run([
     js(
       "await Deno.writeTextFile('many.ts', " + JSON.stringify(manyTools(150)) + ");" +
@@ -1671,6 +1671,7 @@ Deno.test("loadTools: what a load returns IS help(tools.<ns>) — every tool's t
   assertStringIncludes(seen, '"last":"help(tools.many.<tool>) for one tool\'s full docs."');
   await Deno.remove(workdir, { recursive: true });
 });
+
 Deno.test("tools: NO name is RESERVED — a module called `mount` loads and is reachable", async () => {
   // The verbs are GLOBALS, so neither root holds one: no verb, no field, nothing to shadow, and no name
   // is reserved. So every name an agent might pick has to work,
