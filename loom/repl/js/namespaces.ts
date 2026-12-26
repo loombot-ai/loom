@@ -6,8 +6,8 @@
 // `globalThis.workers` and reads the mutable `catalogue` that a push replaces. `buildWorkers` takes the
 // catalogue as an ARGUMENT — it always did, and that is what let this half move at all.
 
-import { attachHelp, toolFn } from "./help.ts";
-import { member, type ToolSpec } from "../verbspecs.ts";
+import { attachHelp, help, specOf, toolFn } from "./help.ts";
+import { signature, type ToolSpec } from "../verbspecs.ts";
 
 /**
  * What one worker IS, beside the surface it exposes: its KIND, and where its output goes.
@@ -16,8 +16,9 @@ import { member, type ToolSpec } from "../verbspecs.ts";
  * `describe().logDir` was how an agent found where a worker's output went, and the handle it hung off is
  * gone with the rename — leaving an agent to construct a run-folder path by hand, which it gets wrong.
  * The path is decided when the worker starts and never changes, so it is legitimately DOCUMENTATION
- * rather than state, and `help(workers.<name>)` is where it belongs. It is reported by the HARNESS with the
- * start (`/worker/spawn`, `/mcp/mount`) rather than derived here, because a second place that computes
+ * rather than state: `help(workers.<name>)` names it for a shell worker or a sub-agent, and `stopWorker`'s
+ * answer for every kind. It is reported by the HARNESS with the start (`/worker/spawn`, `/mcp/mount`) rather
+ * than derived here, because a second place that computes
  * the run layout is a second place that can be wrong about it. For a shell worker or a sub-agent it also
  * arrives in the catalogue push (`WorkerInfo`), so a repl that did not start one can still say where it
  * writes.
@@ -93,17 +94,42 @@ export function buildWorkers(
   return root;
 }
 
-/** One SERVER worker's surface: what you can call under it, and where its output goes. */
+/**
+ * A namespace's TOOLS as its help shows them — which is also what starting or loading it returns: each tool's
+ * typed one-line signature (`?` on an optional argument) with its description's first clause under it, then
+ * the call that gives one tool's full docs. A NAME IS NOT A SURFACE: an agent shown only `post` guessed its
+ * arguments, and a guessed call can change state. Sorted, because a loaded module's exports arrive sorted (a
+ * module namespace object orders its keys), so sorted is the one order a server and a module can share. A
+ * tool with no spec shows its help's first line, its call shape.
+ */
+function toolLines(root: string, name: string, ns: Record<string, unknown>): string {
+  const tools = Object.keys(ns).filter((k) => typeof ns[k] === "function").sort();
+  const lines = tools.map((k) => {
+    const t = specOf(ns[k]);
+    if (!t) return help(ns[k]).split("\n")[0];
+    const clause = t.description?.trim().split(/\n|(?<=[.;])\s/)[0];
+    return clause ? `${signature(t, true)}\n  ${clause}` : signature(t, true);
+  });
+  return [...lines, `help(${root}.${name}.<tool>) for one tool's full docs.`].join("\n\n");
+}
+
+/** How many tools a namespace has: its functions, the same filter `toolLines` lists. */
+const count = (ns: Record<string, unknown>) => {
+  const n = Object.keys(ns).filter((k) => typeof ns[k] === "function").length;
+  return `${n} tool${n === 1 ? "" : "s"}`;
+};
+
+/**
+ * One SERVER worker's surface: what you can call under it. No log folder: a failed call names the server's
+ * stderr log (`McpConnection.callTool`), and so do a crash notice and `stopWorker`'s answer — so this text,
+ * which is also what a start returns, is the same in every run.
+ */
 function serverHelp(name: string, ns: Record<string, unknown>, ended?: string): string {
-  // A name that is not an identifier is listed in the bracket form it is called with: ["files.read"].
-  const names = Object.keys(ns).sort().map((k) => member(k).replace(/^\./, ""));
-  return `workers.${name} (${kindOfWorker(name)}${endedNote(ended)}): ${names.join(", ")}\n  ${
-    whereItLogs(name)
-  }${
+  return `workers.${name} (${kindOfWorker(name)}${endedNote(ended)}): ${count(ns)}${
     Object.hasOwn(ns, "status") && !Object.keys(ns).includes("status")
       ? `\n  workers.${name}.status() is its live state: running, exited, failed or stopped`
       : ""
-  }`;
+  }\n\n${toolLines("workers", name, ns)}`;
 }
 
 /** A worker's kind. A namespace that arrived in the catalogue without this repl starting it is a server:
@@ -194,14 +220,19 @@ export function buildTools(
 /** One loaded module's surface: what you can call under it, and the two facts that make it not a worker —
  * it is THIS repl's, and there is nothing to stop. */
 function toolsHelp(name: string, ns: Record<string, unknown>): string {
-  return `tools.${name}: ${Object.keys(ns).sort().join(", ")}\n  ` +
+  // A non-function export is reachable as `tools.<ns>.<key>` but has no signature: named, in one clause.
+  const values = Object.keys(ns).filter((k) => typeof ns[k] !== "function" && k !== "spec").sort();
+  return `tools.${name}: ${count(ns)}${
+    values.length ? `, plus ${values.length} non-callable: ${values.join(", ")}` : ""
+  }\n  ` +
     `loaded code in THIS repl: no process, no log folder, and another repl of yours cannot see it. ` +
     `loadTools(${
       JSON.stringify(name)
     }, path) again replaces this handle and runs nothing; unloadTools(${
       JSON.stringify(name)
     }) drops it, awaiting this module's dispose() first if it exports one. Either way the old instance ` +
-    `stays RESIDENT — repl_stop is what frees its timers, sockets and memory.`;
+    `stays RESIDENT — repl_stop is what frees its timers, sockets and memory.\n\n` +
+    toolLines("tools", name, ns);
 }
 
 /**

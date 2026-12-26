@@ -143,7 +143,7 @@ Deno.test("loom acp: the client's servers COUNT against the root's budget, and o
     t
   );
   assertEquals(
-    reports.filter((r) => /^workers\.[abc]: 1 tool\n/.test(r)).length,
+    reports.filter((r) => /^workers\.[abc] \(mcp\): 1 tool\n/.test(r)).length,
     2,
     "two load reports",
   );
@@ -210,7 +210,7 @@ Deno.test("loom acp: the opening is ONE harness turn before the first message, a
   assertEquals(results.get("loom_opening_1"), "a: started");
   // The model's OWN start of the same server, through the same verb, after stopping the opening's.
   const own = msgs.filter((m) => m.role === "tool" && !/^loom_opening_/.test(m.tool_call_id))[0];
-  assertStringIncludes(text(own), "workers.a: 1 tool");
+  assertStringIncludes(text(own), "workers.a (mcp): 1 tool");
   assertEquals(results.get("loom_opening_2"), text(own), "the same report, byte for byte");
   for (const m of mine.filter((m) => m.role === "tool")) {
     assert(!("elapsed_ms" in m.meta), "no time: it differs run to run");
@@ -286,14 +286,14 @@ Deno.test("opening: a call that outlasts the repl's wait ceiling still answers I
   }
 });
 
-Deno.test("loom acp: two runs with the same servers send a BYTE-IDENTICAL opening, a capped report included", async () => {
+Deno.test("loom acp: two runs with the same servers send a BYTE-IDENTICAL opening, a forty-tool report included", async () => {
   const bytes = async () => {
     const { msgs } = await acpRun([], ["verbose", "b"], [{ final: "done" }]);
     return JSON.stringify(opening(msgs).mine.map(({ at: _, ...m }) => m));
   };
   const [one, two] = [await bytes(), await bytes()];
-  assertStringIncludes(one, "not shown (4000-char cap)");
-  assertStringIncludes(one, "workers.b: 1 tool");
+  assertStringIncludes(one, "help(workers.verbose.<tool>) for one tool's full docs.");
+  assertStringIncludes(one, "workers.b (mcp): 1 tool");
   assertEquals(one, two);
 });
 

@@ -545,7 +545,7 @@ export class Session {
       },
       closeAll: (owner, scan) => session.#closeServers(owner.id, scan),
       // Where the server's stderr goes, answered from the CONNECTION that holds it rather than computed
-      // a second time: `help(workers.<name>)` is where an agent reads it now that the handle is gone, and
+      // a second time: `stopWorker`'s answer names it, and
       // two places deriving the run layout is two places that can be wrong about it.
       logDir: (name, owner) => session.#clients.get(session.#keyOf(owner))?.get(name)?.logDir,
     };
@@ -818,8 +818,8 @@ export class Session {
       // Every live repl learns the new namespace, and so does the next one created — see
       // `Rollout.refreshCatalogue`, which is what makes a post-open mount reachable at all.
       this.rollout.refreshCatalogue();
-      // The SPECS, in the order the server listed them. `.map((t) => t.name)` stood here, and the repl
-      // could then only report names — see `startReport` in `js_repl.ts` for what that cost.
+      // The SPECS, not the names: the repl's start report is every tool's typed signature
+      // (`toolLines` in `repl/js/namespaces.ts`), and a name cannot carry one.
       return this.rollout.bridge.catalogue(key).filter((t) => t.server === name);
     } catch (e) {
       // A SERVER THAT NEVER MOUNTED HOLDS NO CREDENTIAL. The child may have been spawned before the
@@ -948,8 +948,8 @@ export class Session {
    * It is treated the way `Worker.finish` treats a shell worker or a sub-agent that ended: ONE message
    * on the owner's queue in the handoff shape (`[loom] mcp:<name> exited code=0`, `failed code=3`), its
    * slot released (`count` skips it), its credential and apps given back now rather than at the stop, and
-   * its RECORD kept — `help(workers)` lists it as ended, `status()` answers, `help(workers.<name>)` still
-   * names its log folder — until `stopWorker` drops it. Measured on main before this (2026-09-29): no
+   * its RECORD kept — `help(workers)` lists it as ended, `status()` answers, and the notice names its log
+   * folder — until `stopWorker` drops it. Measured on main before this (2026-09-29): no
    * message in 6s, clean or crash; the dead server still held its slot; a call failed only then, with
    * `Not connected`.
    *

@@ -161,9 +161,9 @@ export class McpConnection {
   /**
    * Where this server's stderr goes, when the caller gave it a folder.
    *
-   * PUBLIC and read back out, because `help(workers.<name>)` is where an agent finds a worker's output now
-   * that `describe().logDir` has gone with the handle. Held by the connection rather than recomputed by
-   * whoever asks: one place derives the run layout, so there is only one place to be wrong about it.
+   * PUBLIC because the crash notice (`Session`) names it; a failed call names the stderr file in it
+   * (`callTool`). Held by the connection rather than recomputed by whoever asks: one place derives the run
+   * layout, so there is only one place to be wrong about it.
    */
   readonly logDir?: string;
 
@@ -252,7 +252,22 @@ export class McpConnection {
    * was silently DROPPED, which read exactly like a tool that did nothing — so a block this cannot keep
    * says so in `text` instead.
    */
+  /**
+   * One tool call. A FAILED one — an `isError` result, or a call that threw — ends its error with the line
+   * naming this server's stderr log, when it has one: that file is where a server says why.
+   */
   async callTool(name: string, args: Record<string, unknown>): Promise<ToolResult> {
+    try {
+      return await this.#call(name, args);
+    } catch (e) {
+      if (this.logDir && e instanceof Error) {
+        e.message += `\nthe server's stderr: ${join(this.logDir, "stderr")}`;
+      }
+      throw e;
+    }
+  }
+
+  async #call(name: string, args: Record<string, unknown>): Promise<ToolResult> {
     // DELIBERATELY NOT `HANDSHAKE_MS`. A handshake that is slow is broken; a TOOL that is slow may be
     // working — a build, a query, a model call behind an MCP server. So a call is bounded by SILENCE,
     // not by duration: `CALL_IDLE_MS` (the SDK's own 60s) with no answer and no progress, restarted by

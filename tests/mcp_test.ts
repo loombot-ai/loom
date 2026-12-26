@@ -130,9 +130,8 @@ Deno.test("mcp: a mounted server is callable and inspectable from agent code", a
     const res = await runToPark(rollout, "use the mini server");
     const seen = agentSaw(res.transcript);
     assertStringIncludes(seen, "workers.mini: mcp"); // the inventory: the app, and what kind it is
-    // ...and the app's own surface, namespaced under it. The log folder comes with it, which is where
-    // `describe().logDir` went when the handle died — unset here, since this mount named no owner.
-    assertStringIncludes(seen, "workers.mini (mcp): add, chart, chart_file, report, rows, shout");
+    // ...and the app's own surface, namespaced under it.
+    assertStringIncludes(seen, "workers.mini (mcp): 6 tools");
     assertStringIncludes(seen, "mini.add({ a, b })"); // inputSchema survived the hop
     assertStringIncludes(seen, "add two numbers"); // ...and so did the description
     assertStringIncludes(seen, "42"); // an actual round trip
@@ -987,11 +986,11 @@ Deno.test("mcp: the VERB dispatches an https:// command to the remote transport"
     // The url branch: mounted over HTTP and its tool answered.
     assertStringIncludes(
       saw,
-      '"added":"workers.remote: 2 tools',
+      '"added":"workers.remote (mcp): 2 tools',
       "an https:// command must mount as a REMOTE server",
     );
     // ...and the REPORT is a signature, over the remote transport as much as over stdio.
-    assertStringIncludes(saw, "remote.shout({ text })");
+    assertStringIncludes(saw, "remote.shout({ text: string })");
     assertStringIncludes(saw, "HI");
     // The command branch: spawned on stdio, with args, in the same run.
     assertStringIncludes(saw, '"added":true');
@@ -1027,11 +1026,10 @@ Deno.test("mcp: a dotted tool name is reported and listed in the bracket form th
   });
   try {
     const saw = agentSaw((await oneTask(session, "probe")).transcript);
-    assertStringIncludes(saw, 'mini["files.read"]({ path? })', "the mount report's signature");
     assertStringIncludes(
       saw,
-      'add, chart, chart_file, ["files.read"], report',
-      "help(workers.mini)",
+      'mini["files.read"]({ path?: string })',
+      "the mount report's signature",
     );
     assertStringIncludes(saw, "read /x", "and the printed form is the one that calls it");
     assert(!saw.includes("mini.files.read"), saw);
@@ -1045,10 +1043,9 @@ Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and 
   // guess its parameters (`post` also takes `paths`; the key is `channelId`, not `channel_id`), and a
   // guess that is ignored fails silently.
   //
-  // `sameAsHelp` is the assertion that cannot drift: the report is built from the help text of the
-  // FUNCTION OBJECTS the mount installed, so a second private formatter fails here the moment it differs
-  // by one byte. Both probes below run in the SAME exec as the mount, so `help` there must already carry
-  // each tool's `inputSchema`.
+  // `sameAsHelp` is the assertion that cannot drift: the report IS `help(workers.mini)`, so a second
+  // formatter cannot exist. Both probes below run in the SAME exec as the mount, so `help` there must
+  // already carry each tool's `inputSchema`.
   const workdir = await scratchDir("loom-mount-report-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1058,7 +1055,7 @@ Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and 
         tool: "repl_run",
         args: {
           code: `const r = await startWorker.mcp("mini", "deno", ["run", "-A", "${SERVER}"]);
-                 return { chars: r.length, sameAsHelp: r.includes(help(workers.mini.add)), report: r };`,
+                 return { sameAsHelp: r === help(workers.mini), add: help(workers.mini.add), report: r };`,
         },
       },
       { final: "done" },
@@ -1066,39 +1063,30 @@ Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and 
   });
   try {
     const saw = agentSaw((await oneTask(session, "probe")).transcript);
-    assertStringIncludes(saw, "workers.mini: 6 tools", "the head counts the whole surface");
-    assertStringIncludes(saw, "mini.add({ a, b })", "the call SHAPE, from the real inputSchema");
+    assertStringIncludes(saw, "workers.mini (mcp): 6 tools", "the head counts the whole surface");
+    assertStringIncludes(
+      saw,
+      "mini.add({ a: number, b: number })",
+      "the TYPED call shape, from the real inputSchema",
+    );
     assertStringIncludes(saw, "add two numbers", "the tool's own description");
-    // THE assertion. Names come back either way; an argument with its own prose does not.
-    assertStringIncludes(
-      saw,
-      "a: number — the first addend",
-      "each ARGUMENT with its type and its description — a name is not a signature",
-    );
-    assertStringIncludes(
-      saw,
-      "s: string — the text to raise",
-      "for every tool, not just the first",
-    );
+    assertStringIncludes(saw, "mini.shout({ s: string })", "for every tool, not just the first");
     assertStringIncludes(
       saw,
       '"sameAsHelp":true',
-      "the report IS help(workers.mini.add), byte for byte: one renderer, so nothing can drift",
+      "the report IS help(workers.mini), byte for byte: one renderer, so nothing can drift",
     );
-    // A five-tool server is nowhere near the cap, and the case that produced the defect was a
-    // TWO-tool one: the bound must be invisible here or it would truncate the thing it exists to fix.
-    assert(!saw.includes("not shown"), "a small server is reported in FULL: " + saw);
+    // One tool's help is still its full docs: each ARGUMENT with its type and its own prose.
+    assertStringIncludes(saw, "a: number — the first addend", "help(workers.mini.add)");
   } finally {
     await session.close();
   }
 });
-Deno.test("mcp: help(workers.<name>) names the server's LOG FOLDER, and the folder is really there", async () => {
-  // `help(workers.<name>)` names where the worker's output goes. It lives in help because it is decided
-  // at mount time and never changes: documentation rather than state. Two halves: the path is REPORTED BY
-  // THE HARNESS (`/mcp/mount` -> `McpLayer.logDir` -> the connection that holds it), and the folder it
-  // names exists with the server's stderr in it; a repl that derived a plausible path itself fails the
-  // second half.
-  const workdir = await scratchDir("loom-mcp-logdir-");
+Deno.test("mcp: a FAILED tool call names the server's stderr log, and help(workers.<name>) names no log folder", async () => {
+  // Where a server says why it failed is its stderr, so the error a failed call answers with ends by naming
+  // that file — for an `isError` result and for a JSON-RPC error alike. The folder is the harness's
+  // (`McpConnection.logDir`), and the file is really there.
+  const workdir = await scratchDir("loom-mcp-stderr-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
     workdir,
@@ -1107,7 +1095,9 @@ Deno.test("mcp: help(workers.<name>) names the server's LOG FOLDER, and the fold
         tool: "repl_run",
         args: {
           code: `await startWorker.mcp("mini", "deno", ["run", "-A", "${SERVER}"]);
-                 return help(workers.mini);`,
+                 const said = async (s) => { try { await workers.mini.shout({ s }); return "ok"; } catch (e) { return e.message; } };
+                 const r = { help: help(workers.mini), failed: await said("fail"), threw: await said("throw") };
+                 return { ...r, stopped: await stopWorker("mini") };`,
         },
       },
       { final: "done" },
@@ -1115,13 +1105,31 @@ Deno.test("mcp: help(workers.<name>) names the server's LOG FOLDER, and the fold
   });
   try {
     const saw = agentSaw((await oneTask(session, "probe")).transcript);
-    assertStringIncludes(saw, "workers.mini (mcp): add", "the surface, and its kind");
-    assertStringIncludes(saw, "log folder: ", "and WHERE its output goes — the handle is gone");
-    // The path itself, out of what the agent was told, and then off the disk.
-    const dir = saw.match(/log folder: (\S+)/)?.[1];
-    assert(dir, "no log folder in help(workers.mini): " + saw);
-    assertStringIncludes(dir!, join("mcp", "mini"), "the run layout, not a path someone invented");
-    assert((await Deno.stat(dir!)).isDirectory, `${dir} must exist: it is where the stderr goes`);
+    assertStringIncludes(saw, "workers.mini (mcp): 6 tools");
+    const helpText = saw.match(/"help":"(.*?)","failed"/)?.[1] ?? "";
+    assertStringIncludes(helpText, "mini.add({ a: number, b: number })");
+    assert(
+      !helpText.includes("log folder"),
+      "the start report and help name no log folder: " + helpText,
+    );
+    for (const [key, why] of [["failed", "cannot shout that"], ["threw", "shout broke"]]) {
+      const said = saw.match(new RegExp(`"${key}":"([^"]*)"`))?.[1] ?? "";
+      assertStringIncludes(said, why, key);
+      const log = said.match(/the server's stderr: (\S+)$/)?.[1];
+      assert(log, `${key}: the error ends naming the stderr log: ${said}`);
+      assertStringIncludes(
+        log!,
+        join("mcp", "mini", "stderr"),
+        "the run layout, not a path someone invented",
+      );
+      assert((await Deno.stat(log!)).isFile, `${log} must exist`);
+      assertEquals(said.split("the server's stderr").length, 2, "named once");
+    }
+    // What survives a stop is still named: the log folder, in stopWorker's answer.
+    const stopped = saw.match(/"stopped":"workers\.mini \(mcp\) removed — log folder: (\S+?),/)
+      ?.[1];
+    assert(stopped, "stopWorker names the log folder: " + saw);
+    assertStringIncludes(stopped!, join("mcp", "mini"));
   } finally {
     await session.close();
   }
@@ -1545,7 +1553,7 @@ Deno.test("mcp: a server that EXITS on its own tells its owner once, frees its s
       "help(workers) lists it as ended",
     );
     assertStringIncludes(saw, "workers.crash: mcp (failed code=3)");
-    assertStringIncludes(saw, "log folder: ", "the record still names where its stderr went");
+    assertStringIncludes(saw, "log folder: ", "the crash notice names where its stderr went");
     assertStringIncludes(
       saw,
       "workers.crash.status() is its live state",

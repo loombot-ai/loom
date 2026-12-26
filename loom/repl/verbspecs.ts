@@ -111,10 +111,16 @@ export function member(name: string): string {
   return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? "." + name : "[" + JSON.stringify(name) + "]";
 }
 
-export function signature(t: ToolSpec): string {
-  const props = t.inputSchema?.properties ?? {};
+/**
+ * The call shape: `server.name(pos, { kw, opt? })`. `typed` adds each argument's type
+ * (`{ kw: string, opt?: number }`) — the one line a namespace's help gives each of its tools.
+ */
+export function signature(t: ToolSpec, typed = false): string {
+  const props: Record<string, Record<string, unknown>> = t.inputSchema?.properties ?? {};
   const required: string[] = t.inputSchema?.required ?? [];
-  const mark = (k: string) => k.startsWith("...") || required.includes(k) ? k : `${k}?`;
+  const mark = (k: string) =>
+    (k.startsWith("...") || required.includes(k) ? k : `${k}?`) +
+    (typed && props[k] ? `: ${typeOf(props[k])}` : "");
   const pos = t.positional ?? [];
   const kw = Object.keys(props).filter((k) => !pos.includes(k));
   const parts = [
@@ -129,9 +135,17 @@ export function signature(t: ToolSpec): string {
   })`;
 }
 
-/** How many of an `enum`'s values an argument line shows, so one long list cannot push its tool out of a
- * capped start report. */
+/** How many of an `enum`'s values an argument line shows, so one long list cannot bury the rest of a line. */
 const ENUM_SHOWN = 10;
+
+/** An argument's type as `help` prints it: an enum's values (the first ENUM_SHOWN) replace the type, and a
+ * list of types (`["string", "null"]`) is a union. */
+function typeOf(v: Record<string, unknown>): string {
+  return Array.isArray(v.enum) && v.enum.length
+    ? v.enum.slice(0, ENUM_SHOWN).map((e) => JSON.stringify(e)).join(" | ") +
+      (v.enum.length > ENUM_SHOWN ? ` | … ${v.enum.length - ENUM_SHOWN} more` : "")
+    : [v.type ?? "any"].flat().join(" | ");
+}
 
 /**
  * What `help(verb)` PRINTS — and therefore what the system prompt carries for each verb.
@@ -151,16 +165,10 @@ export function renderSpec(t: ToolSpec): string {
     const inner = innerFields.length
       ? ` (${innerFields.map((f) => innerRequired.includes(f) ? f : `${f}?`).join(", ")})`
       : "";
-    // An enum's values replace the type (the first ENUM_SHOWN); a format goes beside it.
+    // A format goes beside the type.
     const format = typeof v.format === "string" ? ` (${v.format})` : "";
-    const values = Array.isArray(v.enum) && v.enum.length
-      ? v.enum.slice(0, ENUM_SHOWN).map((e) => JSON.stringify(e)).join(" | ") +
-        (v.enum.length > ENUM_SHOWN ? ` | … ${v.enum.length - ENUM_SHOWN} more` : "")
-      : undefined;
     lines.push(
-      `  ${k}: ${values ?? v.type ?? "any"}${format}${inner}${
-        v.description ? ` — ${v.description}` : ""
-      }`,
+      `  ${k}: ${typeOf(v)}${format}${inner}${v.description ? ` — ${v.description}` : ""}`,
     );
   }
   // `@returns` and `@throws`, when the source declares them. Both are things the agent needs BEFORE it

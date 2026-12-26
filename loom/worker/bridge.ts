@@ -237,7 +237,7 @@ export class ToolBridge {
    * The SPECS, not the names, come back from `mount`: `startWorker.mcp` reports the signature of
    * everything it added, and a name cannot carry one. It also means the repl can seed its own catalogue
    * with real `inputSchema`s instead of stubs, so `help` right after a mount is not empty. See
-   * `startReport` in `js_repl.ts`. The shape itself is `McpLayer` (`types.ts`), because a WORKER needs
+   * `toolLines` in `repl/js/namespaces.ts`. The shape itself is `McpLayer` (`types.ts`), because a WORKER needs
    * two of its methods as well — what its servers cost, and how they die with it.
    */
   mcp?: McpLayer;
@@ -342,9 +342,8 @@ export class ToolBridge {
           }
           const name = String(body.name ?? "");
           const tools = await this.mcp.mount(name, body.spec, caller);
-          // The log FOLDER travels with the mount, because `help(workers.<name>)` is where an agent now
-          // reads it: `describe().logDir` went with the handle, and an agent left to construct a
-          // run-folder path by hand gets it wrong. Absent for a layer that does not track one.
+          // The log FOLDER travels with the mount, for `stopWorker`'s answer, which names it as what
+          // survives the stop. Absent for a layer that does not track one.
           return Response.json({ ok: true, tools, logDir: this.mcp.logDir?.(name, caller) });
         }
         // `workers.<name>.status()` for a SERVER. Answered by the layer that holds the connection; a name

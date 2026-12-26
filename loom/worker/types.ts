@@ -65,7 +65,7 @@ export interface McpLayer {
   mount(name: string, spec?: unknown, owner?: Worker): Promise<ToolSpec[]>;
   unmount(name: string, owner?: Worker): Promise<boolean>;
   /**
-   * Where a mounted server's stderr goes, for the repl to report in `help(workers.<name>)`.
+   * Where a mounted server's stderr goes, for the repl to name in `stopWorker`'s answer.
    *
    * OPTIONAL, and that is deliberate: a `Rollout` used with no `Session` has no folder layout to answer
    * from. Undefined means "nobody named one", which
