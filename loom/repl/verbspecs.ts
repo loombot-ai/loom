@@ -112,16 +112,11 @@ export function member(name: string): string {
   return /^[A-Za-z_$][A-Za-z0-9_$]*$/.test(name) ? "." + name : "[" + JSON.stringify(name) + "]";
 }
 
-/**
- * The call shape: `server.name(pos, { kw, opt? })`. `typed` adds each argument's type
- * (`{ kw: string, opt?: number }`) — the one line a namespace's help gives each of its tools.
- */
-export function signature(t: ToolSpec, typed = false): string {
+/** The call shape: `server.name(pos, { kw, opt? })`. */
+export function signature(t: ToolSpec): string {
   const props: Record<string, Record<string, unknown>> = t.inputSchema?.properties ?? {};
   const required: string[] = t.inputSchema?.required ?? [];
-  const mark = (k: string) =>
-    (k.startsWith("...") || required.includes(k) ? k : `${k}?`) +
-    (typed && props[k] ? `: ${typeOf(props[k])}` : "");
+  const mark = (k: string) => k.startsWith("...") || required.includes(k) ? k : `${k}?`;
   const pos = t.positional ?? [];
   const kw = Object.keys(props).filter((k) => !pos.includes(k));
   const parts = [

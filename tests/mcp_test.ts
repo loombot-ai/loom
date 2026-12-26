@@ -989,8 +989,8 @@ Deno.test("mcp: the VERB dispatches an https:// command to the remote transport"
       '"added":"workers.remote (mcp): 2 tools',
       "an https:// command must mount as a REMOTE server",
     );
-    // ...and the REPORT is a signature, over the remote transport as much as over stdio.
-    assertStringIncludes(saw, "remote.shout({ text: string })");
+    // ...and the REPORT lists the tool, over the remote transport as much as over stdio.
+    assertStringIncludes(saw, "remote.shout — Upper-case the text.");
     assertStringIncludes(saw, "HI");
     // The command branch: spawned on stdio, with args, in the same run.
     assertStringIncludes(saw, '"added":true');
@@ -1028,8 +1028,8 @@ Deno.test("mcp: a dotted tool name is reported and listed in the bracket form th
     const saw = agentSaw((await oneTask(session, "probe")).transcript);
     assertStringIncludes(
       saw,
-      'mini["files.read"]({ path?: string })',
-      "the mount report's signature",
+      'mini["files.read"] — a tool whose name is not an identifier',
+      "the mount report's line for it",
     );
     assertStringIncludes(saw, "read /x", "and the printed form is the one that calls it");
     assert(!saw.includes("mini.files.read"), saw);
@@ -1038,14 +1038,12 @@ Deno.test("mcp: a dotted tool name is reported and listed in the bracket form th
   }
 });
 
-Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and all", async () => {
-  // A mount reports the surface it created, signatures and all: a bare tool NAME invites an agent to
-  // guess its parameters (`post` also takes `paths`; the key is `channelId`, not `channel_id`), and a
-  // guess that is ignored fails silently.
+Deno.test("mcp: mounting a SERVER reports every tool by name and first clause, and one tool's help its arguments", async () => {
+  // A mount reports the surface it created: every tool, what it does, and the call that gives its arguments.
   //
   // `sameAsHelp` is the assertion that cannot drift: the report IS `help(workers.mini)`, so a second
   // formatter cannot exist. Both probes below run in the SAME exec as the mount, so `help` there must
-  // already carry each tool's `inputSchema`.
+  // already carry each tool's description and `inputSchema`.
   const workdir = await scratchDir("loom-mount-report-");
   const session = await Session.open({
     maxContext: DEFAULT_MAX_CONTEXT,
@@ -1064,19 +1062,20 @@ Deno.test("mcp: mounting a SERVER reports every tool's signature, arguments and 
   try {
     const saw = agentSaw((await oneTask(session, "probe")).transcript);
     assertStringIncludes(saw, "workers.mini (mcp): 6 tools", "the head counts the whole surface");
+    assertStringIncludes(saw, "mini.add — add two numbers", "the tool and its own description");
     assertStringIncludes(
       saw,
-      "mini.add({ a: number, b: number })",
-      "the TYPED call shape, from the real inputSchema",
+      "mini.shout — uppercase a string",
+      "for every tool, not just the first",
     );
-    assertStringIncludes(saw, "add two numbers", "the tool's own description");
-    assertStringIncludes(saw, "mini.shout({ s: string })", "for every tool, not just the first");
+    assertStringIncludes(saw, "help(workers.mini.<tool>) for a tool's arguments");
     assertStringIncludes(
       saw,
       '"sameAsHelp":true',
       "the report IS help(workers.mini), byte for byte: one renderer, so nothing can drift",
     );
     // One tool's help is still its full docs: each ARGUMENT with its type and its own prose.
+    assertStringIncludes(saw, "mini.add({ a, b })", "help(workers.mini.add)");
     assertStringIncludes(saw, "a: number — the first addend", "help(workers.mini.add)");
   } finally {
     await session.close();
@@ -1107,7 +1106,7 @@ Deno.test("mcp: a FAILED tool call names the server's stderr log, and help(worke
     const saw = agentSaw((await oneTask(session, "probe")).transcript);
     assertStringIncludes(saw, "workers.mini (mcp): 6 tools");
     const helpText = saw.match(/"help":"(.*?)","failed"/)?.[1] ?? "";
-    assertStringIncludes(helpText, "mini.add({ a: number, b: number })");
+    assertStringIncludes(helpText, "mini.add — add two numbers");
     assert(
       !helpText.includes("log folder"),
       "the start report and help name no log folder: " + helpText,

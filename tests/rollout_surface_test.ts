@@ -1394,10 +1394,10 @@ Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", 
   ]);
   const seen = agentSaw(result.transcript);
   // It reports a SURFACE, not an array of names. The head clause is where the non-callable exports go, as
-  // a list of signatures cannot carry them: `mount = 1` and `sh = 2` are reachable as values with no signature.
+  // a list of tools cannot carry them: `mount = 1` and `sh = 2` are reachable as values with no signature.
   const head = seen.split("\n").find((l) => l.includes("tools.pdf: 1 tool")) ?? "";
   assertMatch(head, /\bmount, sh\b/, "one callable, and the values named rather than dropped");
-  assertStringIncludes(seen, "pdf.greet()", "the callable, by its call shape");
+  assertStringIncludes(seen, "\\n\\npdf.greet", "the callable, on a line of its own");
   assertStringIncludes(seen, '"called":"hi"');
   assertStringIncludes(
     seen,
@@ -1450,15 +1450,15 @@ Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", 
   await Deno.remove(workdir, { recursive: true });
 });
 
-Deno.test("loadTools: the RESULT is each tool's typed signature, and its help the arguments' prose", async () => {
-  // A NAME IS NOT A SURFACE. Measured cost, 2026-09-22: an agent mounted a Slack channel
+Deno.test("loadTools: the RESULT names each tool and where its arguments are, and its help gives their prose", async () => {
+  // A NAME ALONE IS NOT A SURFACE. Measured cost, 2026-09-22: an agent mounted a Slack channel
   // server, saw a tool called `post`, inferred from the name that it took text, and never learned about
   // `paths` — so it hand-rolled the upload against the MCP server, spelled `channel_id` where the
   // parameter is `channelId`, and the ignored key meant the file was created and never shared.
   //
   // The fixture is that tool, deliberately: the argument a name cannot tell you about, and a spelling
-  // that is wrong in the obvious guess. The assertion that matters is the one on `paths` WITH its prose —
-  // a mutant that returns names, or renders the shape and drops the descriptions, fails on it.
+  // that is wrong in the obvious guess. The load names the tool and says to look it up; the look-up is where
+  // `paths` and its prose are, and a mutant that drops the descriptions from it fails here.
   const CHANNEL = [
     "export const post = (a: unknown) => a;",
     "export const spec = {",
@@ -1486,13 +1486,22 @@ Deno.test("loadTools: the RESULT is each tool's typed signature, and its help th
   ]);
   const seen = agentSaw(result.transcript);
   assertStringIncludes(seen, "tools.channel: 1 tool", "the head says what was mounted");
-  // THE assertion: the argument a name cannot tell you about, its SPELLING, its type, and that it is optional.
   assertStringIncludes(
     seen,
-    "channel.post({ channelId: string, text: string, paths?: array })",
-    "the typed call shape, and which arguments are optional",
+    "channel.post — Post to the channel: text, and FILES when you name them.",
+    "the tool and its first clause",
   );
-  assertStringIncludes(seen, "Post to the channel", "the tool's first clause");
+  assertStringIncludes(
+    seen,
+    "help(tools.channel.<tool>) for a tool's arguments",
+    "and where its arguments are",
+  );
+  // THE assertion: the argument a name cannot tell you about, its SPELLING, and that it is optional.
+  assertStringIncludes(
+    seen,
+    "channel.post({ channelId, text, paths? })",
+    "which arguments are optional",
+  );
   // One tool's help still carries each argument's own prose.
   assertStringIncludes(
     seen,
@@ -1650,13 +1659,13 @@ function manyTools(n: number): string {
   return lines.join("\n");
 }
 
-Deno.test("loadTools: what a load returns IS help(tools.<ns>) — every tool's typed signature, however many", async () => {
+Deno.test("loadTools: what a load returns IS help(tools.<ns>) — every tool's name and first clause, however many", async () => {
   // No cap of its own: every one of 150 tools is in the value.
   const { result, workdir } = await run([
     js(
       "await Deno.writeTextFile('many.ts', " + JSON.stringify(manyTools(150)) + ");" +
         "const r = await loadTools('many', 'many.ts');" +
-        "return { same: r === help(tools.many), shown: (r.match(/many\\.tool\\d+\\(\\{ channelId: string \\}\\)/g) || []).length, head: r.split('\\n')[0], last: r.split('\\n').at(-1) };",
+        "return { same: r === help(tools.many), shown: (r.match(/many\\.tool\\d+ — tool \\d+: /g) || []).length, head: r.split('\\n')[0], last: r.split('\\n').at(-1) };",
     ),
     { final: "done" },
   ]);
@@ -1666,9 +1675,12 @@ Deno.test("loadTools: what a load returns IS help(tools.<ns>) — every tool's t
     '"same":true',
     "the load's value is the namespace's help: " + seen.slice(0, 400),
   );
-  assertStringIncludes(seen, '"shown":150', "every tool, by its typed signature");
+  assertStringIncludes(seen, '"shown":150', "every tool, by its name and first clause");
   assertStringIncludes(seen, '"head":"tools.many: 150 tools"');
-  assertStringIncludes(seen, '"last":"help(tools.many.<tool>) for one tool\'s full docs."');
+  assertStringIncludes(
+    seen,
+    '"last":"help(tools.many.<tool>) for a tool\'s arguments — look it up before you call it."',
+  );
   await Deno.remove(workdir, { recursive: true });
 });
 

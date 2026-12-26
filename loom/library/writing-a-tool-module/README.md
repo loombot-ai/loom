@@ -17,8 +17,9 @@ To start an MCP server instead, that is `startWorker.mcp` and a different entry
 
 ## The shape
 
-Any `.ts`/`.js` module. **Every export becomes a member of the namespace**; the functions get
-signatures, and a non-function export is reachable as `tools.<name>.<key>` too.
+Any `.ts`/`.js` module. **Every export becomes a member of the namespace**; the functions are listed
+by name and first clause, `help(tools.<name>.<fn>)` gives each one's arguments, and a non-function export
+is reachable as `tools.<name>.<key>` too.
 
     await loadTools("tally", "<this folder>/example.ts")
     tools.tally.watch(300)      // a function export

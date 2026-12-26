@@ -820,7 +820,7 @@ export class Session {
       // Every live repl learns the new namespace, and so does the next one created — see
       // `Rollout.refreshCatalogue`, which is what makes a post-open mount reachable at all.
       this.rollout.refreshCatalogue();
-      // The SPECS, not the names: the repl's start report is every tool's typed signature
+      // The SPECS, not the names: the repl's start report shows each tool's first clause
       // (`toolLines` in `repl/js/namespaces.ts`), and a name cannot carry one.
       return this.rollout.bridge.catalogue(key).filter((t) => t.server === name);
     } catch (e) {

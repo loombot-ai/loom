@@ -53,10 +53,9 @@ function pyJson(v: unknown): string {
   return "{" + pairs.join(", ") + "}";
 }
 
-// PER-ARGUMENT descriptions on `add` and `shout`, and they are load-bearing: `startWorker.mcp` REPORTS the
-// signature of every tool it added, and a test asserts an argument's own prose survives the hop
-// (mcp_test.ts, "mounting a SERVER reports"). Without them that test could only see names and types,
-// which is the thing the report exists to be more than.
+// PER-ARGUMENT descriptions on `add` and `shout`, and they are load-bearing: `help(workers.mini.add)` shows
+// each argument with its own prose, and a test asserts that prose survives the hop (mcp_test.ts, "mounting a
+// SERVER reports"). Without them that test could only see names and types.
 const TOOLS = [
   {
     name: "add",
