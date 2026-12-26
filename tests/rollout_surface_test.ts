@@ -961,23 +961,22 @@ Deno.test("prompt: the shell behind `sh` is named, or not mentioned at all", asy
   );
 });
 
-Deno.test("prompt: every skill is LISTED, with a path", async () => {
+Deno.test("prompt: every skill is LISTED, under the one root it is read from", async () => {
   // The measured failure this exists for: given a lister to mount and call, an agent
   // across four GAIA trials plus a local repro it called it ZERO times — while a skill
   // written for the obstacle it was failing sat unread in its own prompt. Asked outright it managed
   // the whole two-step path first try, so capability was never the barrier; the barrier is that a
   // skill's value cannot be judged before reading it, so "should I look?" is unanswerable.
   //
-  // So: names, descriptions and PATHS are pushed into the prompt, and reading one is the `read` verb
-  // that already exists. A listing with no path would send the agent hunting.
+  // So: names, descriptions and the ROOT they sit under are pushed into the prompt, and reading one is the
+  // `read` verb that already exists. A listing with no way to a path would send the agent hunting.
   const { libraryContext } = await import("../loom/library.ts");
   const ctx = libraryContext();
 
-  // `read`, in the root AND the listing line: Browsing what is inside an entry is search's listing.
-  // THE PATH IS A FOLDER: `read(<folder>)` returns the entry's own
-  // text and what is directly under it, so the listing names the folder and the agent has one call to make.
-  assertStringIncludes(ctx, "await read('<folder>')", "reading is the verb it already has");
-  assertStringIncludes(ctx, "await search({ in: '<folder>', depth: 1 })");
+  // THE ROOT IS WRITTEN ONCE, in the read form: root + name is a FOLDER, and `read(<folder>)` returns the
+  // entry's own text and what is directly under it, so the agent has one call to make.
+  const root = BUILTIN_DIR.replace(/\/+$/, "");
+  assertStringIncludes(ctx, `await read('${root}/<name>')`, "reading is the verb it already has");
 
   // Every system skill is named, described, and reachable at the path given.
   const system = [...Deno.readDirSync(BUILTIN_DIR)].filter((e) => e.isDirectory);
@@ -1000,9 +999,7 @@ Deno.test("prompt: every skill is LISTED, with a path", async () => {
       present.length > 0,
       `${e.name} holds ${ENTRY_FILES.join(" or ")}, or it is not an entry`,
     );
-    // EVERY ENTRY FOLDER IS ONE BULLET with ONE path — never one bullet per entry file — and a listed
-    // path that does not exist is worse than no listing.
-    assertStringIncludes(ctx, `${BUILTIN_DIR}${e.name}`, `${e.name} must be listed with its path`);
+    // EVERY ENTRY FOLDER IS ONE BULLET, named by its folder — never one bullet per entry file.
     assertEquals(
       ctx.split("\n").filter((l) => l === `- **${e.name}**` || l.startsWith(`- **${e.name}** — `))
         .length,

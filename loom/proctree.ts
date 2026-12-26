@@ -189,8 +189,8 @@ export class OwnedGroup {
  * table and exit 1, and only the code says so.
  *
  * NOT A TIMEOUT AND NOT A RETRY. A `ps` that exits 1 or prints garbage is not slow, it is wrong, and
- * asking it again buys a postponement rather than a fact (`loom/library/a-raised-timeout-is-a-postponed-
- * failure`). Nor is there anything else to ask: "is that grandchild still alive" has no second source from
+ * asking it again buys a postponement rather than a fact (`loom/library/software-engineering/a-raised-timeout-is-a-
+ * postponed-failure`). Nor is there anything else to ask: "is that grandchild still alive" has no second source from
  * here — `Deno.kill(pid, 0)` answers about the pid you already hold, not about the tree under it. So the
  * callers ACT on `unreadable` instead of asking twice: a test fails with a sentence, the sweep says so.
  */

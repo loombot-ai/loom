@@ -10,10 +10,10 @@ as_of: "2026-12-23"
 
 The entries in this folder, each with when to read it:
 
-- [a-red-gate-is-a-question](a-red-gate-is-a-question/README.md) — when a gate (tests, type check, lint) goes red and the first instinct is to run it again another way.
-- [a-raised-timeout-is-a-postponed-failure](a-raised-timeout-is-a-postponed-failure/README.md) — before raising a timeout on a flaky test, or when a suite fails a DIFFERENT test each run under load.
-- [a-module-imported-by-url-is-cached](a-module-imported-by-url-is-cached/README.md) — before measuring an edited file in a process that already imported it.
-- [parallel-agents-one-repo](parallel-agents-one-repo/README.md) — before editing a repo you are not the only writer of.
+- [a-red-gate-is-a-question](a-red-gate-is-a-question/README.md) — Read when a gate (tests, type check, lint) goes red and the first instinct is to run it again another way.
+- [a-raised-timeout-is-a-postponed-failure](a-raised-timeout-is-a-postponed-failure/README.md) — Read before raising a timeout on a flaky test, or when a suite fails a DIFFERENT test each run under load.
+- [a-module-imported-by-url-is-cached](a-module-imported-by-url-is-cached/README.md) — Read before measuring an edited file in a process that already imported it: Deno serves the old module.
+- [parallel-agents-one-repo](parallel-agents-one-repo/README.md) — Read before editing a repo you are not the only writer of: the default is your own git worktree.
 
 A problem report about code you can change — an issue, an error, a failing test — is a request to fix it here: find the cause, change the code, and run the check that shows it fixed. Answer with an explanation or a question instead only when the person asked for one, or when the fix needs a decision only they can make.
 
