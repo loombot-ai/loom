@@ -64,6 +64,15 @@ export type Progress = () => void;
 export interface McpLayer {
   mount(name: string, spec?: unknown, owner?: Worker): Promise<ToolSpec[]>;
   unmount(name: string, owner?: Worker): Promise<boolean>;
+  /**
+   * Where a mounted server's stderr goes, for the repl to name in `stopWorker`'s answer.
+   *
+   * OPTIONAL, and that is deliberate: a `Rollout` used with no `Session` has no folder layout to answer
+   * from. Undefined means "nobody named one", which
+   * is what the repl then says rather than inventing a path — the failure this exists to prevent is an
+   * agent constructing a run-folder path by hand.
+   */
+  logDir?(name: string, owner?: Worker): string | undefined;
   /** How many servers this worker holds. One process each, charged like a repl. */
   count(owner: Worker): number;
   /**

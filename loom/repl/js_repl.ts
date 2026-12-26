@@ -1496,7 +1496,9 @@ async function startMcp(
   // the same exec rather than only in a later one. Replaced wholesale for this server, never merged: a
   // restart of the same name must not leave a stale tool behind, and the harness end replaces too.
   catalogue = [...catalogue.filter((c) => c.server !== name), ...added];
-  workerMeta[name] = { kind: "mcp" };
+  // WHERE ITS STDERR GOES, as the harness named it — what `stopWorker`'s answer says survives the stop.
+  // `logDir` is absent for a connection the harness made on nobody's behalf.
+  workerMeta[name] = { kind: "mcp", ...(r.logDir ? { logDir: String(r.logDir) } : {}) };
   g.workers = buildWorkers(catalogue, stdinWorkers, serverStatus);
   // What a start returns IS the namespace's help: one rendering, so the two cannot disagree.
   return help(g.workers[name]);

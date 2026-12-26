@@ -544,6 +544,10 @@ export class Session {
         return conn ? (conn.ended?.status ?? "running") : undefined;
       },
       closeAll: (owner, scan) => session.#closeServers(owner.id, scan),
+      // Where the server's stderr goes, answered from the CONNECTION that holds it rather than computed
+      // a second time: `stopWorker`'s answer names it, and
+      // two places deriving the run layout is two places that can be wrong about it.
+      logDir: (name, owner) => session.#clients.get(session.#keyOf(owner))?.get(name)?.logDir,
     };
     // How `/app/*` reaches something that can serve a page. Passed straight through rather than wrapped:
     // the layer's whole job is state the Session does not hold, and the identity the routes need is
@@ -944,8 +948,8 @@ export class Session {
    * It is treated the way `Worker.finish` treats a shell worker or a sub-agent that ended: ONE message
    * on the owner's queue in the handoff shape (`[loom] mcp:<name> exited code=0`, `failed code=3`), its
    * slot released (`count` skips it), its credential and apps given back now rather than at the stop, and
-   * its RECORD kept — `help(workers)` lists it as ended, `status()` answers, `help(workers.<name>)` still
-   * names its log folder — until `stopWorker` drops it. Measured on main before this (2026-09-29): no
+   * its RECORD kept — `help(workers)` lists it as ended, `status()` answers, and the notice names its log
+   * folder — until `stopWorker` drops it. Measured on main before this (2026-09-29): no
    * message in 6s, clean or crash; the dead server still held its slot; a call failed only then, with
    * `Not connected`.
    *

@@ -16,8 +16,9 @@ import { signature, type ToolSpec } from "../verbspecs.ts";
  * `describe().logDir` was how an agent found where a worker's output went, and the handle it hung off is
  * gone with the rename — leaving an agent to construct a run-folder path by hand, which it gets wrong.
  * The path is decided when the worker starts and never changes, so it is legitimately DOCUMENTATION
- * rather than state, and `help(workers.<name>)` is where it belongs. It is reported by the HARNESS with the
- * start (`/worker/spawn`, `/mcp/mount`) rather than derived here, because a second place that computes
+ * rather than state: `help(workers.<name>)` names it for a shell worker or a sub-agent, and `stopWorker`'s
+ * answer for every kind. It is reported by the HARNESS with the start (`/worker/spawn`, `/mcp/mount`) rather
+ * than derived here, because a second place that computes
  * the run layout is a second place that can be wrong about it. For a shell worker or a sub-agent it also
  * arrives in the catalogue push (`WorkerInfo`), so a repl that did not start one can still say where it
  * writes.

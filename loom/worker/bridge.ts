@@ -342,7 +342,9 @@ export class ToolBridge {
           }
           const name = String(body.name ?? "");
           const tools = await this.mcp.mount(name, body.spec, caller);
-          return Response.json({ ok: true, tools });
+          // The log FOLDER travels with the mount, for `stopWorker`'s answer, which names it as what
+          // survives the stop. Absent for a layer that does not track one.
+          return Response.json({ ok: true, tools, logDir: this.mcp.logDir?.(name, caller) });
         }
         // `workers.<name>.status()` for a SERVER. Answered by the layer that holds the connection; a name
         // this caller holds no server under reads `stopped`, because a record is only ever dropped by a

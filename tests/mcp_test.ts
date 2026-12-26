@@ -130,8 +130,7 @@ Deno.test("mcp: a mounted server is callable and inspectable from agent code", a
     const res = await runToPark(rollout, "use the mini server");
     const seen = agentSaw(res.transcript);
     assertStringIncludes(seen, "workers.mini: mcp"); // the inventory: the app, and what kind it is
-    // ...and the app's own surface, namespaced under it. The log folder comes with it, which is where
-    // `describe().logDir` went when the handle died — unset here, since this mount named no owner.
+    // ...and the app's own surface, namespaced under it.
     assertStringIncludes(seen, "workers.mini (mcp): 6 tools");
     assertStringIncludes(seen, "mini.add({ a, b })"); // inputSchema survived the hop
     assertStringIncludes(seen, "add two numbers"); // ...and so did the description
@@ -1097,7 +1096,8 @@ Deno.test("mcp: a FAILED tool call names the server's stderr log, and help(worke
         args: {
           code: `await startWorker.mcp("mini", "deno", ["run", "-A", "${SERVER}"]);
                  const said = async (s) => { try { await workers.mini.shout({ s }); return "ok"; } catch (e) { return e.message; } };
-                 return { help: help(workers.mini), failed: await said("fail"), threw: await said("throw") };`,
+                 const r = { help: help(workers.mini), failed: await said("fail"), threw: await said("throw") };
+                 return { ...r, stopped: await stopWorker("mini") };`,
         },
       },
       { final: "done" },
@@ -1106,7 +1106,12 @@ Deno.test("mcp: a FAILED tool call names the server's stderr log, and help(worke
   try {
     const saw = agentSaw((await oneTask(session, "probe")).transcript);
     assertStringIncludes(saw, "workers.mini (mcp): 6 tools");
-    assert(!saw.includes("log folder"), "the start report and help name no log folder: " + saw);
+    const helpText = saw.match(/"help":"(.*?)","failed"/)?.[1] ?? "";
+    assertStringIncludes(helpText, "mini.add({ a: number, b: number })");
+    assert(
+      !helpText.includes("log folder"),
+      "the start report and help name no log folder: " + helpText,
+    );
     for (const [key, why] of [["failed", "cannot shout that"], ["threw", "shout broke"]]) {
       const said = saw.match(new RegExp(`"${key}":"([^"]*)"`))?.[1] ?? "";
       assertStringIncludes(said, why, key);
@@ -1118,7 +1123,13 @@ Deno.test("mcp: a FAILED tool call names the server's stderr log, and help(worke
         "the run layout, not a path someone invented",
       );
       assert((await Deno.stat(log!)).isFile, `${log} must exist`);
+      assertEquals(said.split("the server's stderr").length, 2, "named once");
     }
+    // What survives a stop is still named: the log folder, in stopWorker's answer.
+    const stopped = saw.match(/"stopped":"workers\.mini \(mcp\) removed — log folder: (\S+?),/)
+      ?.[1];
+    assert(stopped, "stopWorker names the log folder: " + saw);
+    assertStringIncludes(stopped!, join("mcp", "mini"));
   } finally {
     await session.close();
   }
@@ -1542,7 +1553,7 @@ Deno.test("mcp: a server that EXITS on its own tells its owner once, frees its s
       "help(workers) lists it as ended",
     );
     assertStringIncludes(saw, "workers.crash: mcp (failed code=3)");
-    assertStringIncludes(saw, "log folder: ", "the record still names where its stderr went");
+    assertStringIncludes(saw, "log folder: ", "the crash notice names where its stderr went");
     assertStringIncludes(
       saw,
       "workers.crash.status() is its live state",
