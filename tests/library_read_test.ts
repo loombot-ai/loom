@@ -10,8 +10,8 @@
 // own, one row per FILE, ranked) and keeps its own test here: what they must agree on is WHO IS AN ENTRY,
 // not how many rows a listing emits.
 import { assert, assertEquals } from "@std/assert";
-import { join } from "@std/path";
-import { libraryContext, subEntries } from "../loom/library.ts";
+import { basename, join } from "@std/path";
+import { BUILTIN_DIR, libraryContext, subEntries } from "../loom/library.ts";
 import { read } from "../loom/repl/js/fileverbs.ts";
 import { BEDROCK_LIMITS } from "../loom/providers/attachment_limits.ts";
 import { setChildLimits } from "../loom/repl/sendable.ts";
@@ -51,18 +51,19 @@ async function tree(): Promise<string> {
   return dir;
 }
 
-/** The bullets of the prompt's shipped-entries section, as `{ name, description, path }`. */
+/** The bullets of the prompt's shipped-entries section, as `{ name, description, path }`: the path is the
+ * root the section's read form names, joined with the bullet's name. */
 function bullets(section: string): { name: string; description: string; path: string }[] {
   const lines = section.split("\n");
   const from = lines.findIndex((l) => l.startsWith("### The entries that ship with loom"));
   assert(from >= 0, "the section is in the prompt");
+  const root = section.slice(from).match(/`await read\('(.+)\/<name>'\)`/);
+  assert(root, "the section shows the read form once, with the root in it");
   const rows: { name: string; description: string; path: string }[] = [];
   for (let i = from; i < lines.length; i++) {
     const m = lines[i].match(/^- \*\*(.+?)\*\* — (.*)$/);
     if (!m) continue;
-    // The path is the indented line UNDER the bullet, and it is a FOLDER: `await read('<folder>')`.
-    assertEquals(lines[i + 1].slice(0, 2), "  ", "a bullet carries its path on the next line");
-    rows.push({ name: m[1], description: m[2], path: lines[i + 1].trim().replace(/^`|`$/g, "") });
+    rows.push({ name: m[1], description: m[2], path: join(root[1], m[1]) });
   }
   return rows;
 }
@@ -134,7 +135,7 @@ Deno.test("the prompt's section IS subEntries' rows: one folder one bullet, and 
     assertEquals(
       listed,
       rows.map((r) => ({ name: r.name, description: r.description, path: r.path })),
-      "the prompt's bullets are subEntries' rows, row for row: name, description, folder path",
+      "the prompt's bullets are subEntries' rows, row for row: name, description, and root + name is the folder",
     );
     assertEquals(
       listed.filter((r) => r.name === "beta").length,
@@ -146,7 +147,7 @@ Deno.test("the prompt's section IS subEntries' rows: one folder one bullet, and 
       `a bullet names the FOLDER, which is what read() takes: ${JSON.stringify(listed)}`,
     );
     assert(
-      section.includes("`await read('<folder>')`"),
+      section.includes(`\`await read('${dir}/<name>')\``),
       "and it says which verb to call with it",
     );
     // `as_of` is NOT in the prompt (length), while `read(<folder>)` — a rendering a reader can act on —
@@ -171,4 +172,23 @@ Deno.test("the prompt's section IS subEntries' rows: one folder one bullet, and 
   } finally {
     await Deno.remove(dir, { recursive: true });
   }
+});
+
+Deno.test("the shipped list names its root ONCE, and every description is one line of at most 120 characters", () => {
+  // The list is in every request of every agent, so its bytes are paid on every call: a 70-character absolute
+  // path per line was ~2 KB of it, and descriptions ran to 519 characters. A row says WHEN TO READ; the detail
+  // is the entry's body.
+  const root = BUILTIN_DIR.replace(/\/+$/, "");
+  const section = libraryContext(BUILTIN_DIR);
+  const listing = section.slice(section.indexOf("### The entries that ship with loom"));
+  const rows = subEntries(BUILTIN_DIR);
+  assert(rows.length > 0, "the build ships entries");
+  assertEquals(listing.split(root).length - 1, 1, "the root path is written once, in the read form");
+  assertEquals(
+    listing.split("\n").filter((l) => l.startsWith("- ")),
+    rows.map((r) => `- **${basename(r.path)}** — ${r.description}`),
+    "one line per shipped entry: its folder's name and its description, no path",
+  );
+  const long = rows.filter((r) => r.description.length > 120).map((r) => r.name + " " + r.description.length);
+  assertEquals(long, [], "descriptions over 120 characters");
 });
