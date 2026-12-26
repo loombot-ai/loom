@@ -1393,8 +1393,8 @@ Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", 
     { final: "done" },
   ]);
   const seen = agentSaw(result.transcript);
-  // It reports a SURFACE, not an array of names — `startReport` in js_repl.ts carries why. The head
-  // clause is where the non-callable exports go, a list of signatures cannot carry them: `mount = 1` and `sh = 2` are reachable as values and have no signature.
+  // It reports a SURFACE, not an array of names. The head clause is where the non-callable exports go, as
+  // a list of signatures cannot carry them: `mount = 1` and `sh = 2` are reachable as values with no signature.
   const head = seen.split("\n").find((l) => l.includes("tools.pdf: 1 tool")) ?? "";
   assertMatch(head, /\bmount, sh\b/, "one callable, and the values named rather than dropped");
   assertStringIncludes(seen, "pdf.greet()", "the callable, by its call shape");
@@ -1407,10 +1407,15 @@ Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", 
   // No KIND on this line, and that is the split doing its work: everything under `tools` is loaded code,
   // so what the help says instead is the pair of facts that distinguish it from a worker — no process, and
   // this repl only. A reader who knows which root they are in already knows the kind.
-  assertStringIncludes(seen, "tools.pdf: greet, mount, sh", "listed by help(), with its exports");
+  assertStringIncludes(
+    seen,
+    "tools.pdf: 1 tool, plus 2 non-callable: mount, sh",
+    "listed by help(), with its exports",
+  );
   const seenLines = seen.split("\n");
-  const toolsHelp =
-    seenLines[seenLines.findIndex((l) => l.includes("tools.pdf: greet, mount, sh")) + 1];
+  const toolsHelp = seenLines[
+    seenLines.findLastIndex((l) => l.includes("tools.pdf: 1 tool, plus 2 non-callable")) + 1
+  ];
   for (const fact of ["no process", "THIS repl"]) {
     assertStringIncludes(toolsHelp, fact, "and the two facts that are not derivable from the name");
   }
@@ -1445,10 +1450,8 @@ Deno.test("loadTools: a module becomes tools.<name>.*, and can shadow NOTHING", 
   await Deno.remove(workdir, { recursive: true });
 });
 
-Deno.test("loadTools: the RESULT is each tool's signature, arguments and descriptions", async () => {
-  // The defect, and it was a documented intention: both mount verbs returned bare NAMES, arguing that
-  // "the surface is learned from the call that created it — ... why neither needs a follow-up `help`".
-  // Right about WHERE, wrong about WHAT. Measured cost, 2026-09-22: an agent mounted a Slack channel
+Deno.test("loadTools: the RESULT is each tool's typed signature, and its help the arguments' prose", async () => {
+  // A NAME IS NOT A SURFACE. Measured cost, 2026-09-22: an agent mounted a Slack channel
   // server, saw a tool called `post`, inferred from the name that it took text, and never learned about
   // `paths` — so it hand-rolled the upload against the MCP server, spelled `channel_id` where the
   // parameter is `channelId`, and the ignored key meant the file was created and never shared.
@@ -1477,20 +1480,20 @@ Deno.test("loadTools: the RESULT is each tool's signature, arguments and descrip
     js(
       "await Deno.writeTextFile('chan.ts', " + JSON.stringify(CHANNEL) + ");" +
         "const r = await loadTools('channel', 'chan.ts');" +
-        "return { sameAsHelp: r.includes(help(tools.channel.post)), report: r };",
+        "return { sameAsHelp: r === help(tools.channel), post: help(tools.channel.post), report: r };",
     ),
     { final: "done" },
   ]);
   const seen = agentSaw(result.transcript);
   assertStringIncludes(seen, "tools.channel: 1 tool", "the head says what was mounted");
+  // THE assertion: the argument a name cannot tell you about, its SPELLING, its type, and that it is optional.
   assertStringIncludes(
     seen,
-    "channel.post({ channelId, text, paths? })",
-    "the call shape, and which arguments are optional",
+    "channel.post({ channelId: string, text: string, paths?: array })",
+    "the typed call shape, and which arguments are optional",
   );
-  assertStringIncludes(seen, "Post to the channel", "the tool's one-line description");
-  // THE assertion: the argument names AND their own prose. Names come back under any mutant; this does
-  // not, and neither does a render that keeps the shape and drops the descriptions.
+  assertStringIncludes(seen, "Post to the channel", "the tool's first clause");
+  // One tool's help still carries each argument's own prose.
   assertStringIncludes(
     seen,
     "paths: array — file attachments; a NAME cannot tell you this exists",
@@ -1501,12 +1504,11 @@ Deno.test("loadTools: the RESULT is each tool's signature, arguments and descrip
     "channelId: string — the channel — spelled channelId, never channel_id",
     "including the SPELLING, which is what the failure actually turned on",
   );
-  // One renderer, pinned by construction rather than by two assertions agreeing: the report is built
-  // from the help text of the function objects the mount installed.
+  // One renderer, pinned by construction rather than by two assertions agreeing.
   assertStringIncludes(
     seen,
     '"sameAsHelp":true',
-    "the report IS help(tools.channel.post) — a second formatter fails this the moment it differs",
+    "the report IS help(tools.channel) — a second formatter fails this the moment it differs",
   );
   await Deno.remove(workdir, { recursive: true });
 });
@@ -1628,7 +1630,7 @@ Deno.test("help: a LOADED verb prints only arguments a caller can pass, and the 
   );
 });
 
-/** N documented tools, each verbose enough that rendering them all would be several times the cap. */
+/** N documented tools, each with a long description. */
 function manyTools(n: number): string {
   const long = "a description long enough to spend characters, ".repeat(6);
   const lines: string[] = [];
@@ -1648,43 +1650,25 @@ function manyTools(n: number): string {
   return lines.join("\n");
 }
 
-Deno.test("loadTools: a big surface is CAPPED, and says what it dropped and how to get it", async () => {
-  // The bound is in CHARACTERS, not tool count, because one verbose tool is the same problem as thirty
-  // terse ones. 150 tools is past the cap even as one typed signature each, so this is the case where
-  // tools are DROPPED — and a silent truncation would be the same class of bug as the one the report
-  // exists to fix, so what is dropped is counted, named while the names fit, and paired with the verb
-  // that gets the rest.
+Deno.test("loadTools: what a load returns IS help(tools.<ns>) — every tool's typed signature, however many", async () => {
+  // No cap of its own: a big surface is a big value, and the repl's ordinary output cap handles it.
   const { result, workdir } = await run([
     js(
       "await Deno.writeTextFile('many.ts', " + JSON.stringify(manyTools(150)) + ");" +
         "const r = await loadTools('many', 'many.ts');" +
-        "return { chars: r.length, shown: (r.match(/many\\.tool\\d+\\(\\{ channelId: string \\}\\)/g) || []).length, report: r };",
+        "return { same: r === help(tools.many), shown: (r.match(/many\\.tool\\d+\\(\\{ channelId: string \\}\\)/g) || []).length, head: r.split('\\n')[0], last: r.split('\\n').at(-1) };",
     ),
     { final: "done" },
   ]);
   const seen = agentSaw(result.transcript);
-  const chars = Number(seen.match(/"chars":(\d+)/)?.[1]);
-  assert(chars > 0, "the exec must report the size: " + seen);
-  assert(chars <= 4000, "the whole report stays under the 4,000-char cap, got " + chars);
   assertStringIncludes(
     seen,
-    "tools.many: 150 tools",
-    "the head counts the WHOLE surface, not the shown part",
+    '"same":true',
+    "the load's value is the namespace's help: " + seen.slice(0, 400),
   );
-  // What was dropped: counted, named, and routed to the verb that answers for it.
-  const dropped = seen.match(/\+(\d+) not shown \(4000-char cap\): (tool\d+)/);
-  assert(dropped, "truncation must NAME what it dropped and why: " + seen);
-  assertStringIncludes(
-    seen,
-    "help(tools.many.<tool>) for one tool's full docs",
-    "and the verb that gets a dropped signature",
-  );
-  assertStringIncludes(seen, "help(tools.many) for every name", "and the one that lists them all");
-  // Every tool is accounted for: shown + dropped = the surface. A mutant that drops tools without
-  // counting them, or counts them wrong, fails here rather than merely looking tidy.
-  const shown = Number(seen.match(/"shown":(\d+)/)?.[1]);
-  assertEquals(shown + Number(dropped[1]), 150, "shown plus dropped is the whole surface");
-  assert(shown > 50, "the room goes to typed signatures, not to one tool's prose, got " + shown);
+  assertStringIncludes(seen, '"shown":150', "every tool, by its typed signature");
+  assertStringIncludes(seen, '"head":"tools.many: 150 tools"');
+  assertStringIncludes(seen, '"last":"help(tools.many.<tool>) for one tool\'s full docs."');
   await Deno.remove(workdir, { recursive: true });
 });
 Deno.test("tools: NO name is RESERVED — a module called `mount` loads and is reachable", async () => {

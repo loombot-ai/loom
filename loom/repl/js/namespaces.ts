@@ -6,8 +6,8 @@
 // `globalThis.workers` and reads the mutable `catalogue` that a push replaces. `buildWorkers` takes the
 // catalogue as an ARGUMENT — it always did, and that is what let this half move at all.
 
-import { attachHelp, toolFn } from "./help.ts";
-import { member, type ToolSpec } from "../verbspecs.ts";
+import { attachHelp, help, specOf, toolFn } from "./help.ts";
+import { signature, type ToolSpec } from "../verbspecs.ts";
 
 /**
  * What one worker IS, beside the surface it exposes: its KIND, and where its output goes.
@@ -93,17 +93,36 @@ export function buildWorkers(
   return root;
 }
 
+/**
+ * A namespace's TOOLS as its help shows them — which is also what starting or loading it returns: each tool's
+ * typed one-line signature (`?` on an optional argument) with its description's first clause under it, then
+ * the call that gives one tool's full docs. A NAME IS NOT A SURFACE: an agent shown only `post` guessed its
+ * arguments, and a guessed call can change state. Sorted, because a loaded module's exports arrive sorted (a
+ * module namespace object orders its keys), so sorted is the one order a server and a module can share. A
+ * tool with no spec shows its help's first line, its call shape.
+ */
+function toolLines(root: string, name: string, ns: Record<string, unknown>): string {
+  const tools = Object.keys(ns).filter((k) => typeof ns[k] === "function").sort();
+  const lines = tools.map((k) => {
+    const t = specOf(ns[k]);
+    if (!t) return help(ns[k]).split("\n")[0];
+    const clause = t.description?.trim().split(/\n|(?<=[.;])\s/)[0];
+    return clause ? `${signature(t, true)}\n  ${clause}` : signature(t, true);
+  });
+  return [...lines, `help(${root}.${name}.<tool>) for one tool's full docs.`].join("\n\n");
+}
+
+const count = (n: number) => `${n} tool${n === 1 ? "" : "s"}`;
+
 /** One SERVER worker's surface: what you can call under it, and where its output goes. */
 function serverHelp(name: string, ns: Record<string, unknown>, ended?: string): string {
-  // A name that is not an identifier is listed in the bracket form it is called with: ["files.read"].
-  const names = Object.keys(ns).sort().map((k) => member(k).replace(/^\./, ""));
-  return `workers.${name} (${kindOfWorker(name)}${endedNote(ended)}): ${names.join(", ")}\n  ${
-    whereItLogs(name)
-  }${
+  return `workers.${name} (${kindOfWorker(name)}${endedNote(ended)}): ${
+    count(Object.keys(ns).length)
+  }\n  ${whereItLogs(name)}${
     Object.hasOwn(ns, "status") && !Object.keys(ns).includes("status")
       ? `\n  workers.${name}.status() is its live state: running, exited, failed or stopped`
       : ""
-  }`;
+  }\n\n${toolLines("workers", name, ns)}`;
 }
 
 /** A worker's kind. A namespace that arrived in the catalogue without this repl starting it is a server:
@@ -194,14 +213,20 @@ export function buildTools(
 /** One loaded module's surface: what you can call under it, and the two facts that make it not a worker —
  * it is THIS repl's, and there is nothing to stop. */
 function toolsHelp(name: string, ns: Record<string, unknown>): string {
-  return `tools.${name}: ${Object.keys(ns).sort().join(", ")}\n  ` +
+  // A non-function export is reachable as `tools.<ns>.<key>` but has no signature: named, in one clause.
+  const values = Object.keys(ns).filter((k) => typeof ns[k] !== "function" && k !== "spec").sort();
+  const tools = Object.keys(ns).length - values.length - (Object.hasOwn(ns, "spec") ? 1 : 0);
+  return `tools.${name}: ${count(tools)}${
+    values.length ? `, plus ${values.length} non-callable: ${values.join(", ")}` : ""
+  }\n  ` +
     `loaded code in THIS repl: no process, no log folder, and another repl of yours cannot see it. ` +
     `loadTools(${
       JSON.stringify(name)
     }, path) again replaces this handle and runs nothing; unloadTools(${
       JSON.stringify(name)
     }) drops it, awaiting this module's dispose() first if it exports one. Either way the old instance ` +
-    `stays RESIDENT — repl_stop is what frees its timers, sockets and memory.`;
+    `stays RESIDENT — repl_stop is what frees its timers, sockets and memory.\n\n` +
+    toolLines("tools", name, ns);
 }
 
 /**

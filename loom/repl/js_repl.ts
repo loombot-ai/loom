@@ -28,15 +28,7 @@ import { recordSpawn } from "../spawns.ts";
 import { AsyncLocalStorage } from "node:async_hooks";
 // The verb specs are SHARED with the harness, which renders their signatures into the system prompt.
 // See `verbspecs.ts` for why they cannot live in this file.
-import {
-  member,
-  NATIVE_SPECS,
-  renderLoomHelp,
-  renderSpec,
-  signature,
-  spec,
-  type ToolSpec,
-} from "./verbspecs.ts";
+import { NATIVE_SPECS, renderLoomHelp, signature, spec, type ToolSpec } from "./verbspecs.ts";
 import type { McpServerSpec } from "../mcp.ts";
 import { makeSearch } from "../search.ts";
 // TYPE-ONLY, so nothing from the harness is loaded into this process: the wire shape of one stdin worker,
@@ -51,7 +43,7 @@ import { TERMINAL_STATUSES, type WorkerInfo } from "../worker/types.ts";
 import { call, connect, emit } from "./js/wire.ts";
 import { Attachment } from "./js/attachment.ts";
 import { coercedSummary, type Coercion, encode, type Part, valueError } from "./js/value.ts";
-import { attachHelp, help, specHelp } from "./js/help.ts";
+import { attachHelp, attachSpec, help, specHelp } from "./js/help.ts";
 import {
   buildTools,
   buildWorkers,
@@ -1124,11 +1116,9 @@ function paramSource(fn: (...a: unknown[]) => unknown): string {
  *  - **Loading again is idempotent as an ADDRESS**, because the namespace is keyed by name rather than
  *    merged into one flat scope: an edited file replaces its own namespace and nothing else. What it does
  *    NOT do is unload the old instance, which stays resident with its timers and anything it spawned.
- *  - **It returns the SIGNATURES.** What was believed here was "the names are enough, so the surface is
- *    learned from the call that created it rather than from a second look". The second half is right —
- *    the creating call IS where a surface belongs — and the first was wrong: a name says a tool exists,
- *    where the argument, its spelling and whether it is required are what writing the call needs. It
- *    cost a real failure; `startReport` carries the measurement and the bound.
+ *  - **It returns `help(tools.<name>)`**: every export's typed signature, because the creating call IS where
+ *    a surface belongs, and a name says a tool exists where the call needs its arguments, their spelling
+ *    and which are required (`toolLines` in `js/namespaces.ts`).
  *
  * Two traps still spelled once rather than per call: the path resolves against the working directory (a
  * bare specifier would resolve against this module) and it is cache-busted, since Deno caches by
@@ -1186,43 +1176,30 @@ async function loadTools(name: string, path: string): Promise<string> {
   } catch {
     answered = false; // the fallback still covers it, and now says WHICH case it is covering
   }
-  // Declaration order, not alphabetical: with a cap in play the ORDER decides what gets shown, and a
-  // module lists its exports in the order its author thought about them.
-  const order: string[] = [];
-  const values: string[] = [];
   for (const [k, v] of Object.entries(mod)) {
     ns[k] = v;
-    if (typeof v !== "function" || k === "spec") {
-      if (k !== "spec") values.push(k);
-      continue;
-    }
-    order.push(k);
+    if (typeof v !== "function") continue;
     // A hand-written `spec` WINS over the derived one: the author is describing intent to an agent,
     // where `deno doc` can only describe types. Derived fills the far commoner case of a module that
     // documents itself the ordinary way, with JSDoc.
     const d = declared[k] ?? derived[k];
-    attachHelp(
-      v,
-      d
-        ? () => renderSpec({ server: name, name: k, ...d })
-        // Nothing declared: give the CALL SHAPE, which is what stops a TypeError, and say plainly that
-        // the prose is absent rather than implying the function takes nothing — plus WHY it is absent,
-        // since "write the JSDoc" and "expect no derived docs in this run" are opposite responses.
-        : () =>
+    if (d) attachSpec(v, { server: name, name: k, ...d });
+    // Nothing declared: give the CALL SHAPE, which is what stops a TypeError, and say plainly that
+    // the prose is absent rather than implying the function takes nothing — plus WHY it is absent,
+    // since "write the JSDoc" and "expect no derived docs in this run" are opposite responses.
+    else {
+      attachHelp(
+        v,
+        () =>
           `${name}.${k}(${paramSource(v as (...a: unknown[]) => unknown)})\n` +
           `  ${undocumentedWhy(answered, Object.keys(derived).length > 0)}`,
-    );
+      );
+    }
   }
   loadedTools[name] = ns;
   g.tools = buildTools(loadedTools);
-  // AFTER the rebuild, and off the function objects themselves: the report is the help text, not a
-  // second rendering of the same spec. `order` is the callables only — a non-function export is
-  // reachable as `tools.<ns>.<key>` but has no signature to report.
-  const specs = order.map((k) => {
-    const d = declared[k] ?? derived[k];
-    return d && { server: name, name: k, ...d };
-  });
-  return startReport("tools", name, order, specs, values);
+  // What a load returns IS the namespace's help: one rendering, so the two cannot disagree.
+  return help(g.tools[name]);
 }
 
 /**
@@ -1330,127 +1307,6 @@ function undocumentedWhy(answered: boolean, anyDerived: boolean): string {
     "export — JSDoc on it will not help; a `spec` export is what documents it)";
 }
 
-/**
- * What a load or a start REPORTS: the SIGNATURE of every tool it added, capped in CHARACTERS.
- *
- * Both verbs used to return bare NAMES, and their doc comments argued that this was enough — "the
- * surface is learned from the call that created it ... why neither needs a follow-up `help`". That is
- * half right, and the wrong half cost real work. WHERE is correct: the call that creates a surface is
- * exactly where the surface should arrive. What is wrong is that a NAME IS NOT A SURFACE.
- *
- * Measured, 2026-09-22. An agent started a Slack channel server, read `help(workers.channel)`, saw one
- * tool called `post` and inferred from the name that it took text. `post` also takes `paths` — file
- * attachments. So it reimplemented uploading by calling the underlying MCP server by hand, passed
- * `channel_id` where the parameter is spelled `channelId`, and the ignored key meant the file was
- * created and never shared: the human said twice that he could not see the screenshots that had
- * supposedly been sent. Every one of those steps follows from having been given names and no arguments.
- *
- * The FULL form is taken off the FUNCTION OBJECTS the call just installed: `help(fn)` reads the same
- * WeakMap entry `help(<root>.<ns>.<tool>)` reads, so it is the same string, by construction, for both
- * verbs. The SHORT forms are `signature(spec, true)` — the first line of that help with each argument's
- * type — and that line plus the description's first clause.
- *
- * THE CAP IS MEASURED, not guessed. slack-mcp on this machine renders 108 tools in 66,515 characters:
- * mean 616, and one tool (`edit_canvas`) alone at 7,890 — which is why the bound is in CHARACTERS and
- * not in tool count, because one verbose tool is the same problem as thirty terse ones. 66 KB is ~17k
- * tokens, paid on every turn for the rest of the session, for a surface one question was asked about.
- * 4,000 is ~1k tokens and half the repl's own ~8 KB output preview, so one call cannot dominate the
- * exec it happened in; it bounds the WHOLE report, truncation line included. The case that produced the
- * defect is never truncated at all — the app channel's two tools render in ~900 characters, the mini
- * test server's five in ~400 — which is the point: the cap exists for the servers whose surface an
- * agent cannot read anyway, and the small one keeps its full signatures.
- *
- * EVERY TOOL GETS ITS TYPED SIGNATURE BEFORE ANY TOOL GETS MORE. On WorkBench's 27 tools, full docs in
- * order fit 3 in the cap; a model shown only a NAME does not call `help`, it guesses the arguments, and
- * a guessed call can change state. The 27 typed signatures are ~2.5 KB. So the report fills in LEVELS — every tool's typed signature, then every
- * tool's first clause, then every tool's full help — each level first-fit in server order, so one
- * verbose tool cannot hide the tools after it. What did not fit even as a signature is NAMED, and a
- * shortened report says which verb gives a tool's full docs — a truncation nobody is told about is the
- * same class of bug as a name passed off as a signature.
- */
-const START_REPORT_MAX = 4000;
-/**
- * Room held back for the truncation line, so naming what was dropped can never be the thing that puts
- * the report over `START_REPORT_MAX`. It also bounds the NAME LIST: 108 names is ~1.9 KB on its own,
- * which is a flood of its own kind, so the names run out into a count and `help(<root>.<ns>)`.
- */
-const START_REPORT_TAIL = 700;
-
-/**
- * The report both verbs return, addressed under the ROOT the surface actually landed in — `tools` for a
- * loaded module, `workers` for a server. The root is passed rather than derived because it is the one
- * thing the two callers know and this function cannot: a name says nothing about which category it is.
- */
-function startReport(
-  root: "tools" | "workers",
-  ns: string,
-  names: string[],
-  specs: (ToolSpec | undefined)[],
-  values: string[] = [],
-): string {
-  // Both verbs reach here AFTER `g.tools`/`g.workers` is rebuilt, which is what makes the lookup below
-  // the real surface rather than a description of it.
-  const surface = (g[root] as Record<string, Record<string, unknown>>)[ns] ?? {};
-  // A module may export data as well as functions, and a value has no signature to report — but it IS
-  // reachable as `tools.<ns>.<key>`, and the old return listed it, so dropping it silently would be a
-  // regression of exactly the kind this change is about. One clause, names only.
-  const also = values.length ? `, plus ${values.length} non-callable: ${values.join(", ")}` : "";
-  if (!names.length) {
-    return `${root}.${ns}: ready, and it exposes NO tools — nothing to call under this namespace${
-      values.length ? ` (${values.length} non-callable export: ${values.join(", ")})` : ""
-    }.`;
-  }
-  const head = `${root}.${ns}: ${names.length} tool${names.length === 1 ? "" : "s"}${also}`;
-  // Each tool's forms, shortest first: its typed signature, that plus its description's first clause,
-  // its full help. A tool with no spec (a loaded export nothing documents) has only its help, whose first
-  // line is its call shape. A tool with no entry cannot happen from either verb; it renders as its bare
-  // call site rather than throwing, because a start that WORKED must not fail here.
-  const forms = names.map((n, i) => {
-    const fn = surface[n];
-    const full = typeof fn === "function" ? help(fn) : `${ns}.${n}(…)`;
-    const spec = specs[i];
-    const sig = spec ? signature(spec, true) : full.split("\n")[0];
-    const first = spec?.description?.trim().split(/\n|(?<=[.;])\s/)[0] ?? "";
-    const clause = first.length > 100 ? first.slice(0, 99) + "…" : first;
-    return [sig, clause ? `${sig}\n  ${clause}` : sig, full];
-  });
-  const cost = (s: string) => s.length + 2; // + the blank line that joins it
-  if (head.length + forms.reduce((s, f) => s + cost(f[2]), 0) <= START_REPORT_MAX) {
-    return [head, ...forms.map((f) => f[2])].join("\n\n");
-  }
-  const suffix =
-    `help(${root}.${ns}.<tool>) for one tool's full docs, help(${root}.${ns}) for every name.`;
-  const hint = `Shortened to fit the ${START_REPORT_MAX}-char cap — ${suffix}`;
-  // The last line names what did not fit: just the hint when every signature fits, else the dropped names.
-  const sigs = forms.reduce((s, f) => s + cost(f[0]), head.length);
-  let room = START_REPORT_MAX - head.length -
-    (sigs + cost(hint) <= START_REPORT_MAX ? cost(hint) : START_REPORT_TAIL);
-  const level = forms.map(() => -1);
-  for (let l = 0; l < 3; l++) {
-    forms.forEach((f, i) => {
-      if (level[i] !== l - 1) return;
-      const more = cost(f[l]) - (l ? cost(f[l - 1]) : 0);
-      if (more <= room) [level[i], room] = [l, room - more];
-    });
-  }
-  const blocks = forms.flatMap((f, i) => level[i] < 0 ? [] : [f[level[i]]]);
-  const dropped = names.filter((_, i) => level[i] < 0);
-  if (!dropped.length) return [head, ...blocks, hint].join("\n\n");
-  // Names are cheap and they are the index `help` needs, so as many as fit go in — then a count, so the
-  // report says how much of the surface it is not showing and what to call for the rest.
-  const prefix = `+${dropped.length} not shown (${START_REPORT_MAX}-char cap): `;
-  const shown: string[] = [];
-  let left = START_REPORT_TAIL - prefix.length - suffix.length - 3 - 24; // 3: " — "; 24: ", +NNN more"
-  for (const d of dropped) {
-    const n = member(d).replace(/^\./, ""); // ["files.read"], the form that calls it
-    if (left - n.length - 2 < 0) break;
-    shown.push(n);
-    left -= n.length + 2;
-  }
-  const rest = dropped.length - shown.length;
-  const tail = prefix + shown.join(", ") + (rest ? `, +${rest} more` : "") + " — " + suffix;
-  return [head, ...blocks, tail].join("\n\n");
-}
 /**
  * The one name check every WORKER verb runs, before anything is spawned.
  *
@@ -1566,10 +1422,7 @@ async function freeStaleWorker(verb: string, name: string): Promise<void> {
  * an app is told it keeps nothing across runs. Per-run state declares nothing: `TMPDIR` is already this
  * run's own scratch directory. A remote server is refused the option — the directory is on THIS machine.
  *
- * Returns the SIGNATURES — the same contract `loadTools` has. The claim that used to stand here was
- * "the tool names, so the surface is learned from the call that created it ... why neither needs a
- * follow-up `help`": right about the call, wrong about the name, and `startReport` carries what the
- * difference cost.
+ * Returns `help(workers.<name>)` — the same contract `loadTools` has: every tool's typed signature.
  *
  * The specs come back from `/mcp/mount` ITSELF rather than from the catalogue push, which fixes a second
  * defect of the same kind on the way. This seeded the local catalogue with `{server, name}` STUBS so the
@@ -1636,9 +1489,7 @@ async function startMcp(
     );
   }
   const r = await call("/mcp/mount", { name, spec });
-  // Full specs, in the order the SERVER listed them — `inputSchema` and all, which is what makes both
-  // the report below and an immediate `help` real. Server order because the cap makes order matter and a
-  // server lists its important tools first; `help(workers.<ns>)` still sorts, being an index.
+  // Full specs — `inputSchema` and all, which is what makes the help returned below real.
   const added = ((r.tools ?? []) as ToolSpec[]).map((t) => ({ ...t, server: name }));
   // The harness pushes a fresh catalogue as part of connecting, but that push is a separate message and
   // may not have been drained yet. Applying it here means the namespace is usable on the NEXT LINE of
@@ -1649,7 +1500,8 @@ async function startMcp(
   // and must not guess. `logDir` is absent for a connection the harness made on nobody's behalf.
   workerMeta[name] = { kind: "mcp", ...(r.logDir ? { logDir: String(r.logDir) } : {}) };
   g.workers = buildWorkers(catalogue, stdinWorkers, serverStatus);
-  return startReport("workers", name, added.map((t) => t.name), added);
+  // What a start returns IS the namespace's help: one rendering, so the two cannot disagree.
+  return help(g.workers[name]);
 }
 
 /**
@@ -1700,7 +1552,7 @@ async function startMcp(
  * say, so neither is part of this rename.
  */
 /**
- * What a stop took away, and what it left. The mirror of `startReport`, and it exists for the same
+ * What a stop took away, and what it left. The mirror of what a start returns, and it exists for the same
  * reason: a verb that CHANGES the surface should say what the surface now is, or the agent has to go and
  * ask. Xiaohu, 2026-09-23: "let's make sure loadTools/startWorker/stopWorker informs loom the schema of
  * the tools and workers loaded".

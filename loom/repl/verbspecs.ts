@@ -113,7 +113,7 @@ export function member(name: string): string {
 
 /**
  * The call shape: `server.name(pos, { kw, opt? })`. `typed` adds each argument's type
- * (`{ kw: string, opt?: number }`) — the one-line form a capped start report gives every tool.
+ * (`{ kw: string, opt?: number }`) — the one line a namespace's help gives each of its tools.
  */
 export function signature(t: ToolSpec, typed = false): string {
   const props: Record<string, Record<string, unknown>> = t.inputSchema?.properties ?? {};
@@ -135,8 +135,7 @@ export function signature(t: ToolSpec, typed = false): string {
   })`;
 }
 
-/** How many of an `enum`'s values an argument line shows, so one long list cannot push its tool out of a
- * capped start report. */
+/** How many of an `enum`'s values an argument line shows, so one long list cannot bury the rest of a line. */
 const ENUM_SHOWN = 10;
 
 /** An argument's type as `help` prints it: an enum's values (the first ENUM_SHOWN) replace the type, and a

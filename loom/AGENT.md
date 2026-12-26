@@ -280,12 +280,11 @@ afterwards.
   is 0 - before re-running a write: a guard written from memory (`s.includes('the other direction')`)
   misses the spelling that is actually in the file, and the passage goes in twice. Take anchors from the
   file, never by hand.
-- **`loadTools`'s report is CAPPED** (`START_REPORT_MAX` 4000): past it every export keeps its typed
-  signature and the prose is cut, by levels, in order - which export keeps its full help cannot be read off
-  the source. Count before adding prose to a spec, and let the module's `README.md` name
-  `help(tools.<ns>.<export>)` for the rest.
+- **What `loadTools` returns IS `help(tools.<ns>)`**: every export's typed signature and its description's
+  first clause, sorted. A first clause is what every load costs, so put what an agent must know before
+  calling in the first sentence, and the rest after it, where `help(tools.<ns>.<export>)` shows it.
 - **`deno doc` derives NOTHING for a module loaded from OUTSIDE the repo tree** - the same bytes render a
-  derived `readBoard` at 179 chars instead of 2317, which CHANGES which exports get dropped. A measurement of
+  derived `readBoard` at 179 chars instead of 2317, which CHANGES what its help shows. A measurement of
   derived help on a scratch copy is a measurement of a different surface.
 - `repl.ts #spawn` runs the child as a SEPARATE `deno` process against the SNAPSHOT of its module graph,
   never the file on disk, with the copied config - so a grant, an env var or a config change reaches a NEW

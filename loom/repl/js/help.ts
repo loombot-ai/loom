@@ -31,6 +31,20 @@ const INSPECT = Symbol.for("Deno.customInspect");
 /** Renderers by subject, filled by `attachHelp` and read by `help`. Weak, so nothing is kept alive. */
 const helpText = new WeakMap<object, () => string>();
 
+/** Each tool's spec, by its function: what its namespace's help renders the tool's one line from. */
+const toolSpecs = new WeakMap<object, ToolSpec>();
+
+/** Document a tool function by its spec: `help(fn)` is the full rendering, and its namespace reads the spec. */
+export function attachSpec(fn: object, t: ToolSpec): void {
+  toolSpecs.set(fn, t);
+  attachHelp(fn, specHelp(() => t));
+}
+
+/** The spec `attachSpec` gave `fn`, if any. */
+export function specOf(fn: unknown): ToolSpec | undefined {
+  return typeof fn === "function" ? toolSpecs.get(fn) : undefined;
+}
+
 // Agent-facing prose lives in `NATIVE_SPECS.help`, not here.
 export function help(subject: unknown): string {
   if (subject === null || (typeof subject !== "object" && typeof subject !== "function")) {
@@ -144,6 +158,6 @@ export function toolFn(t: ToolSpec) {
     });
     return decode(r.result);
   };
-  attachHelp(fn, specHelp(() => t));
+  attachSpec(fn, t);
   return fn;
 }

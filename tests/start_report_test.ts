@@ -1,6 +1,7 @@
-// A capped start report gives EVERY tool its typed signature before any tool gets longer docs
-// (`startReport` in loom/repl/js_repl.ts). The surface is WorkBench-shaped — 27 tools with real argument
-// names and docstring-length descriptions — where full docs in order fit only 3 tools in the cap.
+// What starting a server returns IS `help(workers.<ns>)`, and that help gives EVERY tool its typed
+// one-line signature (`?` on an optional argument) and its description's first clause, then the call for
+// one tool's full docs. The surface is WorkBench-shaped: 27 tools with real argument names and
+// docstring-length descriptions.
 import { assert, assertEquals, assertStringIncludes } from "@std/assert";
 import { fromFileUrl, join } from "@std/path";
 import { Session } from "../loom/session.ts";
@@ -10,18 +11,16 @@ import { until } from "./poll.ts";
 import { TOOLS } from "./fixtures/workbench_mcp_server.ts";
 
 const SERVER = fromFileUrl(import.meta.resolve("./fixtures/workbench_mcp_server.ts"));
-const VERBOSE = fromFileUrl(import.meta.resolve("./fixtures/verbose_mcp_server.ts"));
 
-/** Start a server as `wb` in a real session, and read back its start report and one tool's help. */
+/** Start a server as `wb` in a real session: what the start returned, the namespace's help, one tool's help. */
 async function startWb(
-  argv: string[],
   tool = "customer_relationship_manager_add_customer",
-  server = SERVER,
-): Promise<{ report: string; help: string }> {
+): Promise<{ report: string; nsHelp: string; help: string }> {
   const dir = await scratchDir("start-report-");
-  const args = JSON.stringify(["run", "-A", server, ...argv]);
+  const args = JSON.stringify(["run", "-A", SERVER]);
   const code = "const r = await startWorker.mcp('wb', " + JSON.stringify(Deno.execPath()) + ", " +
     args + ");\nawait Deno.writeTextFile('report.txt', r);\n" +
+    "await Deno.writeTextFile('ns.txt', help(workers.wb));\n" +
     "await Deno.writeTextFile('help.txt', help(workers.wb." + tool + "));\n" +
     "await stopWorker('wb');\nreturn 'ok';";
   await Deno.writeTextFile(
@@ -38,9 +37,11 @@ async function startWb(
     const root = session.start();
     session.send("start it");
     await until("the turn", () => root.transcript.some((m) => m.from === "agent") && !session.busy);
+    const read = (f: string) => Deno.readTextFile(join(dir, f));
     return {
-      report: await Deno.readTextFile(join(dir, "report.txt")),
-      help: await Deno.readTextFile(join(dir, "help.txt")),
+      report: await read("report.txt"),
+      nsHelp: await read("ns.txt"),
+      help: await read("help.txt"),
     };
   } finally {
     await session.close();
@@ -61,44 +62,25 @@ function typedSignature(t: (typeof TOOLS)[number]): string {
   return "wb." + t.name + "({ " + args.join(", ") + " })";
 }
 
-function assertEveryTool(report: string): void {
-  assert(report.length <= 4000, "the whole report stays within the cap, got " + report.length);
-  assertStringIncludes(report, "workers.wb: 27 tools");
+Deno.test("start report: what startWorker.mcp returns IS help(workers.<ns>)", async () => {
+  const { report, nsHelp } = await startWb();
+  assertEquals(report, nsHelp);
+});
+
+Deno.test("start report: all 27 WorkBench-shaped tools, each its typed signature with ? on optionals, and its first clause", async () => {
+  const { report } = await startWb();
+  assertStringIncludes(report, "workers.wb (mcp): 27 tools");
   const missing = TOOLS.filter((t) => !report.includes(typedSignature(t))).map((t) => t.name);
   assertEquals(missing, [], "every tool's typed signature is in the report");
-  assertStringIncludes(report, "help(workers.wb.<tool>) for one tool's full docs");
-}
-
-Deno.test("start report: all 27 WorkBench-shaped tools get a typed signature within the cap", async () => {
-  const { report } = await startWb([]);
-  assertEveryTool(report);
-  // The room left after the signatures goes to the descriptions' first clauses.
-  assertStringIncludes(report, "Retrieves specific details of an email by its ID.");
+  assertStringIncludes(report, "wb.email_search_emails({ query?: string, date_min?: string, ");
+  assertStringIncludes(report, "  Retrieves specific details of an email by its ID.");
+  assertEquals(report.split("\n").at(-1), "help(workers.wb.<tool>) for one tool's full docs.");
 });
 
-Deno.test("start report: one tool with a huge description does not push the others out", async () => {
-  const { report } = await startWb(["huge"]);
-  assertEveryTool(report);
-  assert(!report.includes("Very long notes."), "the huge description is not what fills the cap");
-});
-
-Deno.test("start report: room left after every signature and clause goes to full help, in order", async () => {
-  // 40 tools whose signatures and first clauses leave room: the first tools get their whole help.
-  const { report, help } = await startWb([], "tool_0", VERBOSE);
-  assert(report.length <= 4000, "within the cap, got " + report.length);
-  assertStringIncludes(report, "Shortened to fit the 4000-char cap");
-  assertStringIncludes(report, help, "tool_0's full help is in the report");
-  assertStringIncludes(
-    report,
-    "wb.tool_39({ alpha: string, beta?: number })",
-    "and the last tool's signature",
-  );
-});
-
-Deno.test("help() of a tool a capped report shortened shows its full schema", async () => {
-  const { report, help } = await startWb([]);
+Deno.test("start report: help() of one tool is still its full docs — description and every argument", async () => {
+  const { report, help } = await startWb();
   const add = TOOLS.find((t) => t.name === "customer_relationship_manager_add_customer")!;
-  assert(!report.includes(add.description), "the report shortened this tool");
+  assert(!report.includes(add.description), "the namespace shows the first clause, not the whole");
   assertStringIncludes(help, "wb.customer_relationship_manager_add_customer({ customer_name, ");
   assertStringIncludes(help, add.description, "its whole description");
   for (const [k, v] of Object.entries(add.inputSchema.properties)) {

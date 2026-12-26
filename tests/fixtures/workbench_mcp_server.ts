@@ -1,10 +1,9 @@
 /**
  * A stdio MCP server whose 27 tools are shaped like WorkBench's (email, calendar, analytics, project
- * management, CRM, directory): real argument names and types (one a union, `["integer", "null"]`), and docstring-length descriptions, so the
- * whole surface is well past a start report's cap. `huge` as the first argument gives the FIRST tool a
- * 20,000-character description.
+ * management, CRM, directory): real argument names and types (one a union, `["integer", "null"]`), and
+ * docstring-length descriptions.
  *
- *   deno run -A workbench_mcp_server.ts [huge]
+ *   deno run -A workbench_mcp_server.ts
  */
 
 type Arg = [name: string, type: string, required: boolean, description: string];
@@ -236,7 +235,6 @@ export const TOOLS = [
 ];
 
 if (import.meta.main) {
-  if (Deno.args[0] === "huge") TOOLS[0].description += " Very long notes.".repeat(1200);
   const enc = new TextEncoder();
   const reply = (id: unknown, result: unknown) =>
     Deno.stdout.writeSync(enc.encode(JSON.stringify({ jsonrpc: "2.0", id, result }) + "\n"));
