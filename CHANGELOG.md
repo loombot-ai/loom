@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 — 2026-12-26
+
+**THE FILE VIEWER WRITES THROUGH TO THE FILE — NO SAVE — AND THE SHELL IS NOW THE VISUAL VIEWPORT'S BAND
+(OFFSET AND HEIGHT), SO THE COMPOSER SITS ABOVE THE PHONE'S KEYBOARD.**
 
 - **The prompt's list of shipped library entries is ~10 KB smaller.** The root is written once, in the read form
   (`await read('<root>/<name>')`), and each row is the entry's name and a when-to-read sentence of at most 120
