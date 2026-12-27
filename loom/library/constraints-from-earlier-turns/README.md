@@ -1,6 +1,6 @@
 ---
 name: constraints-from-earlier-turns
-description: "Read when a conversation has several turns — before answering the latest one, collect what every earlier turn set."
+description: "Replying in a conversation of several turns: list every constraint and fact the earlier turns set and check the reply against each; on a revision, change only what was asked."
 keywords: conversation, chat history, earlier messages, follow-up, previous request, revise, rewrite, remember, preferences
 as_of: "2026-12-26"
 ---

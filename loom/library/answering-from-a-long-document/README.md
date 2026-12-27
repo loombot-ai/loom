@@ -1,6 +1,6 @@
 ---
 name: answering-from-a-long-document
-description: "Read when a question is answered from a long document: the bare value, a list literal, the exact title, every match."
+description: "Answering from a long document: give the bare value of the right type, a list as a list literal like ['a', 'b'], a title copied exactly, and search the whole text for \"list all\" or \"how many\"."
 keywords: PDF, report, manual, extract, table, figure, page, quote, list all, how many, title, document, long document, reading, reading-a-pdf
 as_of: "2026-12-26"
 ---

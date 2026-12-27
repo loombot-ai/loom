@@ -1,6 +1,6 @@
 ---
 name: measuring-countable-constraints
-description: "Read when a reply must meet countable rules — words, sentences, paragraphs, bullets, how often a word or letter appears."
+description: "Writing a reply with countable rules (words, sentences, paragraphs, bullets, letters): count each with code before sending, and send only the requested content."
 keywords: word count, word limit, at least, at most, exactly, paragraphs, bullet points, sentences, capital letters, format
 as_of: "2026-12-26"
 ---
