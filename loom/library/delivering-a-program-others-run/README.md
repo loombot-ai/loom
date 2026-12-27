@@ -1,6 +1,6 @@
 ---
 name: delivering-a-program-others-run
-description: "Building a script, tool or service someone else will run: test every stated case, errors included (stderr, exit code), then run it exactly as they will."
+description: "Read when building a program others run: test every stated case, errors too (stderr, exit code), then run it as they do."
 keywords: command line, CLI, script, exit code, stderr, error handling, tests, deliverable, build, install, service, output file
 as_of: "2026-12-26"
 ---

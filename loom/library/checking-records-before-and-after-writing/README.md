@@ -1,6 +1,6 @@
 ---
 name: checking-records-before-and-after-writing
-description: "Changing records in a system: read every record the task covers before the first write, read each write back from the system, and report from the read-back."
+description: "Read before changing records: read every one before the first write, read each write back, report from the read-back."
 keywords: audit, records, update, bulk change, fix data, verify a write, tickets, accounts, database, backfill, reconciliation, restatement, recertification
 as_of: "2026-12-26"
 ---
