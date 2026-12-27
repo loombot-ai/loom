@@ -1,7 +1,7 @@
 ---
 name: answering-from-a-long-document
 description: "Read when a question is answered from a long document: the bare value, a list literal, the exact title, every match."
-keywords: PDF, report, manual, extract, table, figure, page, quote, list all, how many, title
+keywords: PDF, report, manual, extract, table, figure, page, quote, list all, how many, title, document, long document, reading, reading-a-pdf
 as_of: "2026-12-26"
 ---
 

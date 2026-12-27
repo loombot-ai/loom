@@ -1,7 +1,7 @@
 ---
 name: checking-records-before-and-after-writing
 description: "Read before changing records you audit or fix in a system: read every one before the first write, read each write back."
-keywords: audit, records, update, bulk change, fix data, verify a write, tickets, accounts, database
+keywords: audit, records, update, bulk change, fix data, verify a write, tickets, accounts, database, backfill, reconciliation, restatement, recertification
 as_of: "2026-12-26"
 ---
 
