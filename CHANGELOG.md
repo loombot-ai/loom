@@ -1,6 +1,9 @@
 # Changelog
 
-## Unreleased
+## 0.4.1 — 2026-12-26
+
+**THE FILE VIEWER WRITES THROUGH TO THE FILE — NO SAVE — AND THE SHELL IS NOW THE VISUAL VIEWPORT'S BAND
+(OFFSET AND HEIGHT), SO THE COMPOSER SITS ABOVE THE PHONE'S KEYBOARD.**
 
 - **The file viewer's editor only flushes text into the file it holds.** `flush()` now checks
   `ed.path() === cur.path`: a markdown file's view mode never reloads the editor, so after switching
