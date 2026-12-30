@@ -85,6 +85,8 @@ export interface DownloadRoute {
   offer(abs: string, name: string, bytes: number): Download;
   /** The frame fields for a file at `abs` this viewer could not render, and the offer that goes with them. */
   view(abs: string, reason: string, bytes: number): DownloadView;
+  /** IS THIS TOKEN THE ONE ON OFFER NOW — the question `chunk` refuses on, asked before a frame offers it. */
+  offering(token: string): boolean;
   /** The bytes at `offset` of the ONE file on offer, in one answer. Throws `Refused` for anything else. */
   chunk(token: string, offset: number): Promise<Chunk>;
 }
@@ -169,6 +171,7 @@ export function downloadRoute(opts: { log?: (line: string) => void } = {}): Down
 
   return {
     offer,
+    offering: (token: string) => held !== null && held.token === token,
     view(abs, reason, bytes) {
       const name = abs.slice(abs.lastIndexOf("/") + 1);
       return {
