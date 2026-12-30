@@ -314,14 +314,6 @@ export const RUNTIME_FILES: readonly string[] = [
   // no shutdown.ts beside them.
   "loom/markdown/parse.js",
   "loom/proctree.ts",
-  // AND THE LIBRARY MCP SERVER'S ONE HARNESS FILE (2026-11-08). `mcp/library_mcp.ts` imports the front-matter
-  // reader so that its LOCAL refusal ("no name/description/as_of in share/<entry>/README.md") is the same
-  // answer as the gate's and the account's, rather than one more reading of the same block. Everything else
-  // that server needs is beside it under `loom/library/mcp/` and arrives with LIBRARY.
-  "loom/front_matter.ts",
-  // THE MAP BESIDE THE LIBRARY SERVER (2026-11-11): a shipped program runs as SOURCE from the tarball, so a
-  // bare specifier resolves only through the nearest config - which is this file, and why it is carried.
-  "loom/library/mcp/deno.json",
   "loom/worker/compactor.md",
   // **THE LICENCE TRAVELS WITH THE BYTES** (2026-12-05): AGPL-3.0 section 4 asks that a copy be given with
   // the program, and `brew install` hands a person this tarball and nothing else. Measured before this line:
@@ -648,16 +640,6 @@ async function systemEntriesOnDisk(): Promise<number> {
 }
 
 /**
- * THE LINE EACH SHIPPED PROGRAM PRINTS WHEN ITS OWN STARTUP HAS RUN - what the smoke check looks for after an
- * unpacked tarball has been started with no checkout around it. A program with no entry here keeps the bridge
- * rule, which is what the servers that need `LOOM_BRIDGE_URL` say when they are started without it.
- */
-const STARTUP_MARKERS: Record<string, string> = {
-  // `systemPrograms`/`mcpPrograms` give `<folder>/<file>` under the system library root.
-  "mcp/library_mcp.ts": "library: up",
-};
-
-/**
  * THE SYSTEM LIBRARY INSIDE THE RELEASE, counted against the checkout - asked of the launcher in the
  * tarball, because a bundle reads a library BESIDE itself and can be built without one.
  *
@@ -790,12 +772,7 @@ async function verifySystemPrograms(
             said.trim().split("\n")[0].slice(0, 300),
         );
       }
-      // EACH PROGRAM NAMES THE LINE ONLY ITS OWN STARTUP PRINTS (2026-11-11). `LOOM_BRIDGE_URL` was the
-      // marker because every server refused without loom's bridge env; the library's server takes no bridge
-      // (it is the local share/publish door), so with none it starts anyway and prints `library: up` - which
-      // the check read as "never reached startup", exit 0 and all. The table says which line to look for.
-      const marker = STARTUP_MARKERS[program] ?? "LOOM_BRIDGE_URL";
-      if (!said.includes(marker)) {
+      if (!said.includes("LOOM_BRIDGE_URL")) {
         throw new Error(
           label + " started " + program + " from " + root +
             " and it never reached its own startup\n" +
