@@ -977,7 +977,7 @@ function handle(action, data) {
 /** The generation of the paint in flight — a draw that awaits must not finish after a newer one. */
 let paintGen = 0;
 
-function resetPaint() {
+function resetPaint(next) {
   el("noedit").textContent = "";
   // NO CRUMB: no segments, and the row it sits in takes no pixel.
   el("crumb").textContent = "";
@@ -985,8 +985,14 @@ function resetPaint() {
   el("list").classList.remove("on");
   el("list").textContent = "";
   // about:blank rather than removing the attribute: dropping an <iframe>'s src does not navigate it, so
-  // the old PDF would stay loaded behind a display:none element.
-  pdf.setAttribute("src", "about:blank");
+  // the old PDF would stay loaded behind a display:none element. **EXCEPT WHEN THE NEXT DRAW IS THE SAME
+  // PDF** (`next`, the frame `draw` is about to paint): coming back to the tab re-reads the file, and
+  // blanking here first meant `drawUrl`'s same-src compare never saw the src it guards, so the PDF
+  // reloaded — a flash and back to page 1 — on every return (test/browser-test/viewer_pdf_survives_a_return.ts).
+  // `?v=` makes "the same" a string compare, so a file that changed still reloads.
+  if (!(next && next.kind === "pdf" && next.src === pdf.getAttribute("src"))) {
+    pdf.setAttribute("src", "about:blank");
+  }
   pdf.classList.remove("on");
   img.classList.remove("on");
   notice.textContent = "";
@@ -1154,7 +1160,7 @@ async function draw(d, kept = false) {
   // arrive while this paint has an await in it (the CodeMirror import), and a paint that resumed after a
   // newer draw would put its own kind's chrome on top of the other kind's screen.
   const gen = ++paintGen;
-  resetPaint();
+  resetPaint(d);
   // A DRAW IS A LANDING, so a Back waiting for the view to move is over — whatever moved, and even if what
   // landed is a file the person opened some other way.
   backSettled();

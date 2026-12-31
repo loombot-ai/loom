@@ -453,6 +453,23 @@ green after. `tests/app_viewer_edit_test.ts` carries the same rule in the fake D
 suite), and the fix itself is `loom/library/file-viewer/src/app.js` `draw()`: a draw that lands on the file
 already on show, in edit mode, keeps the editor. Re-run this rig whenever the viewer's draw path moves.
 
+## A PDF across a tab return: `viewer_pdf_survives_a_return.ts`
+
+The owner, 2026-11-11: `我切换程序离开浏览器再回来的时候viewer里面的pdf会闪一下`. Coming back to the tab re-reads the
+file, and the PDF reloaded — a flash, and back to page 1. 57c54556 put a same-src compare in `drawUrl`, and it
+never fired: `draw()` begins at `resetPaint()`, which pointed `#pdf` at `about:blank` first, so the compare saw
+`about:blank` every time. The compare was not tested in a browser, which is how it shipped dead.
+
+    deno run -A test/browser-test/viewer_pdf_survives_a_return.ts [--evidence <dir>]
+
+It serves the BUILT page (`assets/`) from a fake app server (no loombot, port 0) that answers every
+`__event` with a PDF frame (`src: doc.pdf?v=N`, as `viewer_mcp.ts` sends it). The PDF is served with
+`no-store` and counted. Three cells: the synthetic `visibilitychange`, a real second tab activated and then
+this one, and `version-moved` (the file changed while away), which is the positive control and MUST reload.
+For each cell it records the PDF serves, every `src` the element got, and every `load` the frame fired, and it
+asserts that the re-read really asked the app. It went red on the two return cells before the fix (one serve,
+`["about:blank","doc.pdf?v=1"]`, one load) and is 17/17 green after. About a minute, one headless Chrome.
+
 ## The per-role gate, and why a count could not do it: `deno task role-gate`
 
 `role_gate.ts` answers the question `settings_page_shots.ts`'s type census could not: **for each ROLE, is there
