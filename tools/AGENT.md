@@ -86,6 +86,9 @@ spawned fixtures, the MCP servers, the hand-run tools, the `loadTools` payloads.
   never uploaded because the upload list and the verify list were the same filtered list, and Cloudflare
   caches a 404 - re-fetch with a cache-busting query. A re-cut tag replaces same-named assets and leaves
   the old ones; **timestamps are the only thing that tells the batches apart**.
+- The bucket's root `install.sh` is published and verified by `release:r2` since 2026-12-27; before that it
+  was a hand step and v0.4.1 shipped with the pre-`loombot` script still served (a `loomd` launcher for a
+  file the bundle does not have).
 
 ## Adding a tool adds rows to the gate
 

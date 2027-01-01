@@ -60,8 +60,11 @@
 #                       launcher, which still refuses a version outside the range the release was built for.
 #
 # PUBLISHING THIS FILE. It is served at the version-INDEPENDENT key `install.sh` at the bucket root, so an
-# installer of any age reads the release the `current` pointer names. Publish it by hand, and only the
-# bytes that were reviewed:
+# installer of any age reads the release the `current` pointer names. `deno task release:r2` publishes it
+# from the checkout whose deno.json names that version - the tagged tree, in the release workflow - before
+# it moves the pointer, and refuses when the checkout is another version's (2026-12-27: v0.4.1 shipped
+# with the bucket still serving the `loomd` script, so a fresh install got a launcher pointing at a file
+# the bundle no longer has). By hand, for a fix between releases, and only the bytes that were reviewed:
 #     npx wrangler r2 object put loom-downloads/install.sh --file install.sh --remote
 # `--remote` is not optional: without it wrangler writes to its LOCAL simulated bucket and still
 # prints "Upload complete", and a read-back through wrangler then hits the same mock.

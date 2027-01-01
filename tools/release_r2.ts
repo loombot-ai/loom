@@ -8,7 +8,8 @@
  *
  * THE ORDER IS THE POINT. The version-independent pointer, "current", is written LAST: it is what an
  * install.sh of any age reads, and moving it before the artifacts are up would point readers at a directory
- * that is still empty. Every artifact, then SHA256SUMS, then the pointer.
+ * that is still empty. Every artifact, then SHA256SUMS, then the bucket's root `install.sh` (this checkout's,
+ * because it names the launchers and the tarball this release has - see INSTALL_SH below), then the pointer.
  *
  * WHAT MAKES IT FAIL LOUDLY: its last act re-fetches every object from the PUBLIC host, anonymously, and
  * compares sha256 with the file on disk. Anything missing, or present as different bytes, exits non-zero.
@@ -20,10 +21,23 @@
  *   deno task release:r2 --version v0.2.0             publish that tag GitHub release's artifacts
  *   deno task release:r2 --version v0.2.0 --check     verify only: upload nothing
  *   deno task release:r2 --version v0.2.0 --from dist publish a local directory instead
+ *
+ * `--from <dir>` replaces the ARTIFACTS; the bucket's root `install.sh` always comes from this checkout,
+ * and only when the checkout names the version being published (`deno.json`).
  */
 
 const BUCKET_DEFAULT = "loom-downloads";
 const BASE_DEFAULT = "https://downloads.loombot.dev";
+
+// **THE BUCKET'S ROOT `install.sh` IS THE CHECKOUT'S OWN** (2026-12-27). It was a hand step that was
+// FORGOTTEN: v0.4.1 shipped with the bucket still serving the script from before the `loomd` -> `loombot`
+// rename, which wrote a `loomd` launcher pointing at a file the bundle no longer has and no `loombot`
+// launcher at all. It names the release's own shape, so it is published here, from the tree this release
+// was tagged from, before the pointer moves - and verified with the rest.
+// POSIX only, like the artifact itself (a `sh` script): the path is a URL pathname, not a file URL.
+const INSTALL_SH_PATH = decodeURIComponent(new URL("../install.sh", import.meta.url).pathname);
+// THE BUCKET'S TEXT OBJECTS (`current`, the root `install.sh`) are served as UTF-8 text, not a download.
+const TEXT_PLAIN_HEADERS = ["--content-type", "text/plain; charset=utf-8"];
 
 function usage(): never {
   console.error(
@@ -88,6 +102,16 @@ async function must(argv: string[]): Promise<string> {
 
 const args = parse(Deno.args);
 console.log("release:r2 " + args.version + (args.check ? "  (check only)" : ""));
+// **THE ROOT `install.sh` NAMES ONE RELEASE'S SHAPE, SO ONLY THE TREE THAT NAMES THIS VERSION PUBLISHES IT.**
+// `deno.json`'s version IS the version a checkout is (`release.yml` refuses a tag that disagrees with it),
+// and the `--from dist` lane bumps it before it builds. Without this, a by-hand `release:r2` from main
+// after the next bump would write main's `install.sh` at the version-independent root key under an older
+// `current`, and the read-back would compare the bucket with the same wrong checkout and pass.
+const installBytes = await Deno.readFile(INSTALL_SH_PATH);
+const installDigest = await sha256(installBytes);
+const checkoutVersion = "v" +
+  (JSON.parse(await Deno.readTextFile(new URL("../deno.json", import.meta.url))).version ?? "");
+const installIsThisRelease = checkoutVersion === args.version;
 
 // ---- 1. the artifact set: the GITHUB RELEASE by default, because that is the one CI built and ran --------
 let staging = args.from;
@@ -217,15 +241,23 @@ if (!args.check) {
     console.log("  put " + args.version + "/" + name);
     await putObject(args.bucket + "/" + args.version + "/" + name, staging + "/" + name);
   }
+  if (installIsThisRelease) {
+    console.log("  put install.sh (this checkout's)");
+    await putObject(args.bucket + "/install.sh", INSTALL_SH_PATH, TEXT_PLAIN_HEADERS);
+  } else {
+    console.error(
+      "  REFUSED install.sh: this checkout is " + checkoutVersion + ", not " + args.version +
+        " - check out that tag (the root key names the newest release, so publishing this tree's would" +
+        " be wrong under " + args.version + "'s pointer)",
+    );
+    Deno.exit(1);
+  }
   const pointer = staging + "/.current";
   await Deno.writeTextFile(pointer, args.version + "\n");
   console.log("  put current -> " + args.version + "   (LAST, on purpose)");
   // THE SAME LIST THE ARTIFACTS USE: `wrangler` when one is on the PATH and `npx wrangler` otherwise. On a CI runner
   // npx cannot pick the package's executable ("npm error could not determine executable to run").
-  await putObject(args.bucket + "/current", pointer, [
-    "--content-type",
-    "text/plain; charset=utf-8",
-  ]);
+  await putObject(args.bucket + "/current", pointer, TEXT_PLAIN_HEADERS);
 }
 
 // ---- 4. and now the half that catches a silent failure: read it back from the PUBLIC host ----------------
@@ -251,6 +283,33 @@ for (const name of names) {
     bad++;
   }
 }
+// THE SCRIPT A FRESH INSTALL RUNS: the bucket's root `install.sh` must be THIS checkout's bytes — only
+// when this checkout is the release being checked; another version's tree cannot say what the root key
+// holds under ITS pointer.
+if (!installIsThisRelease) {
+  console.log(
+    "  --  install.sh: this checkout is " + checkoutVersion + ", not " + args.version +
+      " (not compared)",
+  );
+} else {
+  const ir = await fetch(args.base + "/install.sh" + bust, {
+    headers: { "cache-control": "no-cache" },
+  });
+  if (!ir.ok) {
+    console.error("  HTTP " + ir.status + "  install.sh");
+    bad++;
+  } else {
+    const got = await sha256(new Uint8Array(await ir.arrayBuffer()));
+    if (got !== installDigest) {
+      console.error(
+        "  MISMATCH install.sh\n    published " + got + "\n    on disk   " + installDigest,
+      );
+      bad++;
+    } else {
+      console.log("  ok  install.sh");
+    }
+  }
+}
 const pr = await fetch(args.base + "/current" + bust, { headers: { "cache-control": "no-cache" } });
 const pointed = pr.ok ? (await pr.text()).trim() : "(HTTP " + pr.status + ")";
 if (pointed !== args.version) {
@@ -260,7 +319,7 @@ if (pointed !== args.version) {
   console.log("  ok  current -> " + pointed);
 }
 if (bad > 0) {
-  console.error(bad + " of " + (names.length + 1) + " did not arrive from " + args.base);
+  console.error(bad + " of " + (names.length + 2) + " did not arrive from " + args.base);
   console.error(
     "NOTE: the pointer may already name " + args.version +
       " -- fix the bucket before readers see it.",
@@ -268,6 +327,6 @@ if (bad > 0) {
   Deno.exit(1);
 }
 console.log(
-  "published and verified: " + args.version + ", " + names.length + " objects, current -> " +
+  "published and verified: " + args.version + ", " + (names.length + 1) + " objects, current -> " +
     args.version,
 );

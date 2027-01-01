@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- **`release:r2` publishes the bucket's root `install.sh` with every release, before it moves `current`.**
+  It was a hand step and it was forgotten: v0.4.1 shipped with the bucket still serving the script from
+  before the `loomd` -> `loombot` rename, which wrote a `loomd` launcher pointing at a file the bundle no
+  longer has and no `loombot` launcher at all. It is published only from the checkout whose `deno.json`
+  names the release being published (another tree's script under an older pointer is refused), and
+  re-fetched from the public host and compared with the checkout's bytes, like every other object.
+
 ## 0.4.1 — 2026-12-26
 
 **THE FILE VIEWER WRITES THROUGH TO THE FILE — NO SAVE — AND THE SHELL IS NOW THE VISUAL VIEWPORT'S BAND
