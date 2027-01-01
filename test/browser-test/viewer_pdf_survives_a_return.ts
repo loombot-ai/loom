@@ -163,6 +163,8 @@ async function realReturn(chrome: Chrome, self: string): Promise<void> {
   await chrome.cdp.send("Target.activateTarget", { targetId: other });
   await sleep(700);
   await chrome.cdp.send("Target.activateTarget", { targetId: self });
+  // THE BELT: activation alone is the browser's decision, and headless keeps a background tab hidden.
+  await chrome.cdp.send("Page.bringToFront");
   await sleep(300);
   await chrome.cdp.send("Target.closeTarget", { targetId: other });
 }
@@ -182,11 +184,16 @@ try {
     { what: "the PDF drawn", timeoutMs: 30_000 },
   );
   await sleep(1500);
+  // **BY URL, NOT `type === "page"`**: `launchChrome` opens its own `about:blank` target besides the one this
+  // rig navigated, and `find(type === "page")` picked whichever Chrome listed first — on the measuring box
+  // the blank one, so `another-tab` never came back visible and the cell measured nothing (10/17, not 17/17).
   const targets = await chrome.cdp.send("Target.getTargets");
   const self = String(
-    ((targets.result as { targetInfos?: { targetId: string; type: string }[] }).targetInfos ?? [])
-      .find((t) => t.type === "page")?.targetId ?? "",
+    ((targets.result as { targetInfos?: { targetId: string; type: string; url?: string }[] })
+      .targetInfos ?? [])
+      .find((t) => t.type === "page" && (t.url ?? "").startsWith(origin))?.targetId ?? "",
   );
+  if (!self) throw new Error("no page target at " + origin + " to bring back to the front");
 
   for (const cell of ["visibilitychange-event", "another-tab", "version-moved"]) {
     await evaluate(chrome, WATCH);
@@ -209,6 +216,15 @@ try {
       pdfServes: served.pdf - before.pdf,
     };
     report[cell] = row;
+    // **A CELL WHOSE PAGE NEVER CAME BACK HAS MEASURED NOTHING**, and the cells after it would be claims
+    // about a hidden page (no re-read, so "nothing reloaded" is true about nothing): stop here, by name.
+    if (seen.hidden) {
+      throw new Error(
+        cell +
+          ": the page did not become visible again — no cell after this one can measure a return (" +
+          JSON.stringify(row) + ")",
+      );
+    }
     const want = "doc.pdf?v=" + version;
     check(cell + ": the return re-read the file (an ask reached the app)", row.asks > 0, true);
     check(cell + ": the page is visible again", seen.hidden, false);
