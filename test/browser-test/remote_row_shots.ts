@@ -657,12 +657,24 @@ try {
   console.log("\n=== 4-failed");
   box.hang = false;
   box.on = false;
-  // **A LINK THAT EXISTS AND IS NOT UP** (2027-01-01): the machine's socket keeps closing, which is the state a
-  // bound machine is stuck in, and the one the row now names out loud (`shared/account_line.ts`
-  // `RECONNECTING_LINE`) instead of the generic sentence. `box.on` stays FALSE - a link that is dialling is not
+  // **THE PAGE LOADS WHILE THE LINK IS GONE, AND THE PRESS LANDS ON A LINK THAT IS RECONNECTING** (2027-01-01).
+  // That difference is the whole of the claim below: the paragraph in THIS document was drawn with the generic
+  // sentence in it, and the sentence the press must end on is the one the machine serves now
+  // (`shared/account_line.ts` `RECONNECTING_LINE`, copied by `client/panel.js` `acctSay`). A rig that loaded the
+  // reconnecting row and then pressed it could not tell a copy from a snapshot - which is exactly how a copy
+  // that never ran passed this file once.
+  box.link = null;
+  const prePress = await openDrawer(chrome);
+  holds(
+    "4-failed: the page loaded with the GENERIC sentence in it, hidden",
+    prePress.said === FAILED_LINE && !prePress.saidShown,
+    { said: prePress.said, shown: prePress.saidShown },
+    { said: FAILED_LINE, shown: false },
+  );
+  // AND NOW THE MACHINE'S LINK IS SOMETHING ELSE: the socket keeps closing, which is the state a bound machine
+  // is stuck in, and the one the row names out loud. `box.on` stays FALSE - a link that is dialling is not
   // "working", which is the judgement this whole file exists to pin.
   box.link = { state: "reconnecting", failures: 1379, since: Date.now() - 3_700_000 };
-  await openDrawer(chrome);
   const dialled = box.started;
   await pressSelector(chrome, "#acctbtn");
   await park(chrome);
