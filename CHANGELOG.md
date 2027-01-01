@@ -22,6 +22,9 @@
   leaves the frame alone when the next frame is the same PDF (same `src`, `?v=` included); a changed file, another
   file or another kind still clears it (`test/browser-test/viewer_pdf_survives_a_return.ts`).
 
+- **`loombot --help` and the README state the real `--max-processes` default (32, was printed as 24).** The usage
+  line now prints `DEFAULT_MAX_PROCESSES` rather than a literal, so it cannot drift again.
+
 ## 0.4.1 — 2026-12-26
 
 **THE FILE VIEWER WRITES THROUGH TO THE FILE — NO SAVE — AND THE SHELL IS NOW THE VISUAL VIEWPORT'S BAND

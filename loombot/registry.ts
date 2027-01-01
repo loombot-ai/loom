@@ -521,7 +521,7 @@ function lastUsed(wroteAt: number, created: number): number {
  * finds out later. Explicit stop is honest: the human knows what they started.
  *
  * The cost is a real one and is left visible rather than papered over: `maxProcesses` lives on `Rollout`
- * and defaults to 24, so the budget is PER AGENT and ten open agents could mean 240 processes. If that
+ * and defaults to `DEFAULT_MAX_PROCESSES` (32), so the budget is PER AGENT and ten open agents could mean 320 processes. If that
  * bites, the answer is a REFUSAL to open the eleventh — a thing the person can see and act on — not a
  * silent close of something they were using.
  */
