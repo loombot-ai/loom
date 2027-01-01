@@ -14,8 +14,8 @@ import {
   LEASE_ARM_MAX_MS,
   LEASE_ASK_RETRY_MS,
   leaseArmDelay,
-  linkIsUp,
   RELAY_TICK_MS,
+  shouldRebuild,
   startRelay,
   webSocketTransport,
 } from "../loombot/relay.ts";
@@ -1030,8 +1030,7 @@ Deno.test("loombot: a lease on file is offered beside the token, and one that ra
     handle?.stop();
   }
 });
-
-Deno.test("loombot: the lease timer sleeps at most a minute, and a link in its backoff is not left alone", async () => {
+Deno.test("loombot: the lease timer sleeps at most a minute, and a link in its backoff is rebuilt", async () => {
   // **THE TWO HALVES OF THE 2027-01-01 DEFECT**, both measured on one machine that sat for 39 hours saying
   // `waiting Nms after K failures (socket closed: code=0 reason="")` and nothing else: a lease that expired
   // unseen, and a press that could not restart the link that was dialling with it.
@@ -1039,9 +1038,9 @@ Deno.test("loombot: the lease timer sleeps at most a minute, and a link in its b
   const day = 24 * 60 * 60 * 1000;
   /** THE LAST ASK WAS AN INSTANT AGO, so the ask interval's own floor is what the delay must respect. */
   const askedAt = now - 1_000;
-  // ① THE DELAY. A wire with a day left on it used to arm ONE timer a day out, and `setTimeout` counts a clock
-  // that stops while the machine sleeps: the renewal was due at the lease's expiry and did not happen for 39
-  // hours. NOTHING THE LEASE TIMER ARMS MAY BE MORE THAN A MINUTE AWAY.
+  // ① THE DELAY ITSELF. A wire with a day left on it used to arm ONE timer a day out, and `setTimeout` counts a
+  // clock that stops while the machine sleeps: the renewal was due at the lease's expiry and did not happen for
+  // 39 hours. NOTHING THE LEASE TIMER ARMS MAY BE MORE THAN A MINUTE AWAY.
   assertEquals(
     leaseArmDelay(now + day, Number.NEGATIVE_INFINITY, now),
     LEASE_ARM_MAX_MS,
@@ -1066,36 +1065,95 @@ Deno.test("loombot: the lease timer sleeps at most a minute, and a link in its b
     LEASE_ASK_RETRY_MS - 1_000,
     "AND NEVER SOONER THAN A MINUTE AFTER THE LAST ASK: the wire's own expiry is not allowed to pull it in",
   );
-  // ② THE LINK. `POST /apis/account/relay` is the press a person makes when remote access is not working, and
-  // it must not be a no-op in the one state a person presses it from.
+  assertEquals(
+    leaseArmDelay(now - day, Number.NEGATIVE_INFINITY, now),
+    0,
+    "a wire that is ALREADY expired arms for NOW - never a negative delay, which `setTimeout` fires at once",
+  );
+  // ② THE RULE THE PRESS OBEYS. `loombot/serve.ts` `relayBox.start` is `POST /apis/account/relay`, and it asks
+  // THIS function. Putting the guard back to the old `!== "idle"` test makes these assertions red.
+  assert(
+    shouldRebuild("dialing"),
+    "a link in its reconnect backoff is a link a press must REBUILD",
+  );
+  assert(shouldRebuild("idle"), "a link that has never dialled is a link a press must rebuild");
+  assert(shouldRebuild("waiting"), "and one that is waiting out its ladder");
+  assert(shouldRebuild("stopped"), "and one that has been stopped");
+  assert(!shouldRebuild("live"), "THE ONE STATE A PRESS MUST NOT TOUCH is the link that is up");
+  // ③ THE CALL SITE. The delay above is only a number until the LINK hands it to `setTimeout`, and a right
+  // pure function with a caller still passing `exp - now` would fix nothing. FakeTime owns `setTimeout` here,
+  // so this spy records what the link asked for and passes it straight on.
   using time = new FakeTime(0);
-  const key = await newLeaseKey();
-  const wire = await wireFor(key.jwk, day);
-  const transport = new FakeTransport();
-  const handle = (await startRelay({
-    config: CONFIG,
-    port: PORT,
-    transport,
-    log: () => {},
-    lease: wire,
-    renew: () => Promise.resolve({ lease: wire, said: "renewed" }),
-  }))!;
+  const realSetTimeout = globalThis.setTimeout;
+  const armed: number[] = [];
+  globalThis.setTimeout = ((handler: () => void, timeout?: number) => {
+    armed.push(timeout ?? 0);
+    return realSetTimeout(handler, timeout);
+  }) as typeof globalThis.setTimeout;
   try {
-    assert(
-      !linkIsUp(handle.client.state),
-      "a link that has not connected yet is not one to leave alone: " + handle.client.state,
-    );
-    transport.open();
-    assertEquals(handle.client.state, "live");
-    assert(linkIsUp(handle.client.state), "a link that IS up is the one a press must not stack on");
-    transport.drop(1006);
-    await advance(time, RELAY_TICK_MS);
-    assert(
-      handle.client.state !== "live" && !linkIsUp(handle.client.state),
-      "a dropped link is in its backoff, and that is a state a press may replace: " +
-        handle.client.state,
-    );
+    const key = await newLeaseKey();
+    const wire = await wireFor(key.jwk, day);
+    const transport = new FakeTransport();
+    const handle = (await startRelay({
+      config: CONFIG,
+      port: PORT,
+      transport,
+      log: () => {},
+      lease: wire,
+      renew: () => Promise.resolve({ lease: wire, said: "renewed" }),
+    }))!;
+    try {
+      assertEquals(
+        armed[0],
+        LEASE_ARM_MAX_MS,
+        "the LINK armed its lease timer at the ceiling, not at the wire's expiry: " +
+          JSON.stringify(armed.slice(0, 4)),
+      );
+      assert(
+        shouldRebuild(handle.client.state),
+        "a link that has not connected yet is not one to leave alone: " + handle.client.state,
+      );
+      transport.open();
+      assertEquals(handle.client.state, "live");
+      assert(
+        !shouldRebuild(handle.client.state),
+        "a link that IS up is the one a press must not stack on",
+      );
+      transport.drop(1006);
+      await advance(time, RELAY_TICK_MS);
+      assert(
+        shouldRebuild(handle.client.state),
+        "a dropped link is in its backoff, which is a state a press may replace: " +
+          handle.client.state,
+      );
+    } finally {
+      handle.stop();
+    }
+    // ④ AND THE CEILING COSTS A HEALTHY MACHINE NO REQUEST: a wire with 120 seconds on it is asked for at ITS
+    // OWN expiry - nothing at the minute mark, one ask once the 120 seconds are gone.
+    const wire2 = await wireFor(key.jwk, 120_000);
+    const transport2 = new FakeTransport();
+    let asks = 0;
+    const handle2 = (await startRelay({
+      config: CONFIG,
+      port: PORT,
+      transport: transport2,
+      log: () => {},
+      lease: wire2,
+      renew: () => {
+        asks++;
+        return Promise.resolve({ lease: wire2, said: "renewed" });
+      },
+    }))!;
+    try {
+      await advance(time, 60_000);
+      assertEquals(asks, 0, "a wire with a minute left on it is asked for NOTHING");
+      await advance(time, 61_000);
+      assertEquals(asks, 1, "and it is asked for once its own 120 seconds have run out");
+    } finally {
+      handle2.stop();
+    }
   } finally {
-    handle.stop();
+    globalThis.setTimeout = realSetTimeout;
   }
 });

@@ -66,6 +66,7 @@ import {
   FAILED_LINE,
   PRESS_BIND,
   PRESS_UNBIND,
+  RECONNECTING_LINE,
   ROW_LABEL,
 } from "../../shared/account_line.ts";
 
@@ -500,6 +501,15 @@ try {
     { said: signedOut.saidShown, animations: signedOut.animations },
     { said: false, animations: 0 },
   );
+  // **AND THE SENTENCE IT WOULD LEAVE IS STILL THE GENERIC ONE** (2027-01-01): a machine with no link view and
+  // no account has nothing to say about WHY, so `#accterr` carries `FAILED_LINE` - in the document, hidden,
+  // until a press fails. A machine that does have a link view gets its own sentence: see 4-failed.
+  holds(
+    "1-enable: the sentence it would leave is the generic one, and it is hidden",
+    signedOut.said === FAILED_LINE && !signedOut.saidShown,
+    { said: signedOut.said, shown: signedOut.saidShown },
+    { said: FAILED_LINE, shown: false },
+  );
   oneRow("1-enable", signedOut);
 
   // ── 2-disable-green: the link is live ───────────────────────────────────────────────────────────────────────
@@ -647,7 +657,11 @@ try {
   console.log("\n=== 4-failed");
   box.hang = false;
   box.on = false;
-  box.link = null;
+  // **A LINK THAT EXISTS AND IS NOT UP** (2027-01-01): the machine's socket keeps closing, which is the state a
+  // bound machine is stuck in, and the one the row now names out loud (`shared/account_line.ts`
+  // `RECONNECTING_LINE`) instead of the generic sentence. `box.on` stays FALSE - a link that is dialling is not
+  // "working", which is the judgement this whole file exists to pin.
+  box.link = { state: "reconnecting", failures: 1379, since: Date.now() - 3_700_000 };
   await openDrawer(chrome);
   const dialled = box.started;
   await pressSelector(chrome, "#acctbtn");
@@ -677,10 +691,10 @@ try {
     { label: ROW_LABEL, disabled: false, ink: "grey" },
   );
   holds(
-    "4-failed: ONE line under it, and it is the sentence the decision names",
-    failed.saidShown && failed.said === FAILED_LINE && failed.paragraphs === 1,
+    "4-failed: ONE line under it, and it NAMES THE LINK'S STATE rather than a generic apology",
+    failed.saidShown && failed.said === RECONNECTING_LINE && failed.paragraphs === 1,
     { said: failed.said, shown: failed.saidShown, paragraphs: failed.paragraphs },
-    { said: FAILED_LINE, shown: true, paragraphs: 1 },
+    { said: RECONNECTING_LINE, shown: true, paragraphs: 1 },
   );
   oneRow("4-failed", failed);
 

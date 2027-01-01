@@ -35,6 +35,7 @@ import {
 import { b64urlDecode } from "./b64.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../relay/admission.ts";
 import { parseLease, usableLease } from "../relay/lease.ts";
+import type { ConnectionState } from "../relay/protocol.ts";
 import { DialOut, type RelayConnection, type RelayTransport } from "../relay/dial_out.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { deviceSessions } from "../relay/device.ts";
@@ -68,9 +69,10 @@ export const LEASE_ASK_RETRY_MS = 60_000;
  * `keepLease` is the only other reader of `wire`.
  *
  * SO THE TIMER IS CAPPED AT A MINUTE - the same order as `LEASE_ASK_RETRY_MS`, a cadence this file already
- * holds to be one a machine may pay. An awake link then re-arms once a minute, and an arm costs nothing while
- * the wire is good (`keepLease` compares before it asks, so an ask is still at most one a minute); a link that
- * wakes to a wire that died while the lid was shut asks at once, not a day later.
+ * holds to be one a machine may pay. WHAT THAT COSTS A HEALTHY MACHINE IS A WAKE-UP A MINUTE: `keepLease` runs
+ * `usableLease` and `parseLease` on the wire it holds and then re-arms - two compares and a parse, NO REQUEST
+ * (`ask` is still made only when the wire is unusable, so at most one a minute). What it buys is the link that
+ * wakes to a wire which died while the lid was shut asking at once, instead of a day later.
  */
 export const LEASE_ARM_MAX_MS = 60_000;
 
@@ -95,16 +97,19 @@ export function leaseArmDelay(exp: number | null, askedAt: number, now: number):
 }
 
 /**
- * **WHETHER A LINK MAY BE LEFT EXACTLY AS IT IS** - only one that is UP (2027-01-01).
+ * **WHETHER A PRESS MUST REBUILD THE LINK** - `loombot/serve.ts` `relayBox.start`, which is what
+ * `POST /apis/account/relay` runs: THE PRESS A PERSON MAKES WHEN REMOTE ACCESS IS NOT WORKING.
  *
- * `loombot/serve.ts` `relayBox.start` is what `POST /apis/account/relay` runs: THE PRESS A PERSON MAKES WHEN
- * REMOTE ACCESS IS NOT WORKING, and it asked whether the link was `!== "idle"` - which is TRUE of a link
- * sitting in its own reconnect backoff. So the press answered 303 and changed nothing, and a row that said
- * "Try again in a moment" was a button that could not (measured: a socket that had closed 1379 times in a
- * row). Only `live` is left alone; `idle`, `dialing` and `stopped` are all states the press exists to replace.
+ * It asked `state !== "idle"`, which is TRUE of a link sitting in its own reconnect backoff - the one state a
+ * person presses this for - so the press answered 303 and changed nothing, and a row that said "Try again in a
+ * moment" was a button that could not (measured: a socket that had closed 1379 times in a row). ONLY A `live`
+ * LINK IS LEFT ALONE: `idle`, `dialing`, `waiting` and `stopped` are the states the press exists to replace.
+ *
+ * THE STATE'S TYPE IS THE WIRE'S OWN (`relay/protocol.ts` `ConnectionState`), so a state added to the protocol
+ * cannot slip past this decision unwritten - the type is the list, and there is no second list here.
  */
-export function linkIsUp(state: string | null | undefined): boolean {
-  return state === "live";
+export function shouldRebuild(state: ConnectionState): boolean {
+  return state !== "live";
 }
 
 /**

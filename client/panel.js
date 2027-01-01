@@ -4940,6 +4940,13 @@ function acctTake(btn, served) {
   btn.form.setAttribute("action", fresh.form.getAttribute("action"));
   acctLabel(btn, label.textContent);
   mine.setAttribute("style", icon.getAttribute("style") || "");
+  // **AND THE SENTENCE, WHICH IS THE MACHINE'S OWN** (2027-01-01): `#accterr` is in the document from the load
+  // - whichever state THAT page was drawn in - so a row that copied the button and not its paragraph would keep
+  // saying the thing the old state said. The served row's TEXT is copied across, never its markup: this file
+  // assembles no HTML out of a string (`tests/web_test.ts`), and this sentence is prose the daemon wrote.
+  const servedSaid = served.querySelector("#accterr");
+  const mineSaid = document.getElementById("accterr");
+  if (servedSaid && mineSaid) mineSaid.textContent = servedSaid.textContent;
   acctErr(false);
 }
 
