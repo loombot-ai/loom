@@ -22,7 +22,9 @@ import {
   ENABLE_LABEL,
   ENABLING_LABEL,
   FAILED_LINE,
+  NO_LEASE_LINE,
   PRESS_UNBIND,
+  RECONNECTING_LINE,
   ROW_LABEL,
   SIGNED_OUT,
   UNSIGNED_LINE,
@@ -471,4 +473,63 @@ Deno.test("account row: aria-pressed says the state beside the name, in EVERY st
       name + ": the served document's row has no aria-pressed",
     );
   }
+});
+
+Deno.test("account row: a link that is not up says which way it is not up", () => {
+  // **THE LINE UNDER A PRESS THAT DID NOT COME OFF IS THE MACHINE'S OWN** (2027-01-01). A bound machine whose
+  // link was looping drew three words that named nothing, and the row is handed the link (`relayLink`), so it
+  // can say what the link is doing with no second request and with no word written by the script.
+  const trying = accountBlock({
+    signedIn: true,
+    account: ACCOUNT,
+    relayOn: true,
+    relayLink: TRYING,
+  });
+  assertStringIncludes(trying, RECONNECTING_LINE);
+  assert(
+    !trying.includes(FAILED_LINE),
+    "a state the machine knows is not answered with the generic line: " + trying,
+  );
+  // AND IT IS STILL THE ONE HIDDEN PARAGRAPH IN THE SAME PLACE: the script unhides `#accterr`, it writes no
+  // prose of its own (`client/panel.js` `acctErr`).
+  assert(
+    /<p id="accterr"[^>]*hidden/.test(trying),
+    "the sentence is hidden until a press fails: " + trying,
+  );
+  assertEquals(trying.split("<p ").length - 1, 1, "one paragraph, as before: " + trying);
+  // A LINK THAT HAS NEVER DIALLED IS THE MACHINE WITH NO USABLE LEASE (`loombot/relay.ts`: an expired or
+  // wrong-device lease means no dial at all), so the press is what asks the account for one.
+  const off = accountBlock({
+    signedIn: true,
+    account: ACCOUNT,
+    relayOn: false,
+    relayLink: { state: "off", since: 1 },
+  });
+  assertStringIncludes(off, NO_LEASE_LINE);
+  // NEITHER MOVES THE PRESS: the dial is what re-reads the section and the lease, so both keep it.
+  // `cannotDial` stays the address refusal alone.
+  assertStringIncludes(trying, 'action="/apis/account/relay"');
+  assertStringIncludes(trying, 'data-press="dial"');
+  assertStringIncludes(off, 'action="/apis/account/relay"');
+  assertStringIncludes(off, 'data-press="dial"');
+  // THE ADDRESS REFUSAL SPEAKS ITS OWN SENTENCE - the one that names the address to fix, which used to reach
+  // the log and nothing a person reads - and it is ESCAPED, because it is the one sentence here built from a
+  // url.
+  const refused = accountBlock({
+    ...ENABLE_SIGNED_IN,
+    relayLink: {
+      state: "off",
+      since: 1,
+      why: "set relay.url to <wss://relay.example/server/x/device>",
+    },
+  });
+  assertStringIncludes(refused, "set relay.url to &lt;wss://relay.example/server/x/device&gt;");
+  assertStringIncludes(refused, 'action="/apis/account/bind"');
+  // AND A MACHINE WITH NOTHING TO SAY KEEPS THE GENERIC SENTENCE.
+  assertStringIncludes(accountBlock(ENABLE_SIGNED_IN), FAILED_LINE);
+  assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), FAILED_LINE);
+  assertStringIncludes(
+    accountBlock({ signedIn: false, relayOn: false, relayLink: TRYING }),
+    FAILED_LINE,
+  );
 });

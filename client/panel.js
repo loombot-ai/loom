@@ -4893,6 +4893,24 @@ function acctErr(said) {
   if (line) line.hidden = !said;
 }
 
+/**
+ * **PUT THE MACHINE'S OWN SENTENCE UNDER THE PRESS** (2027-01-01).
+ *
+ * `#accterr` comes down in the document WITH THE STATE THAT PAGE WAS LOADED IN, and a press runs against a
+ * machine whose link has moved on since: the page loaded while it was `off` says one thing, and the press that
+ * lands a `reconnecting` link must say the other. `shared/account_line.ts` `pressLine` composes that sentence
+ * on the server, so this file copies the TEXT and never invents prose or markup (`tests/web_test.ts`: nothing
+ * here assembles HTML out of a string).
+ *
+ * ONLY THE NON-WORKING PATH CALLS IT. A working row has no `#accterr` to read (`acctTake`'s own argument), so
+ * the served sentence exists only on the answer that did NOT end in a working machine.
+ */
+function acctSay(said) {
+  if (typeof said !== "string" || said === "") return;
+  const line = document.getElementById("accterr");
+  if (line) line.textContent = said;
+}
+
 /** THE PRESS'S OWN ANSWER, BEFORE ANYTHING IS ASKED OF THE MACHINE: the words change and the button stops. */
 function acctBusy(btn) {
   const label = btn.querySelector(".acctlabel");
@@ -4940,6 +4958,10 @@ function acctTake(btn, served) {
   btn.form.setAttribute("action", fresh.form.getAttribute("action"));
   acctLabel(btn, label.textContent);
   mine.setAttribute("style", icon.getAttribute("style") || "");
+  // NO SENTENCE HERE, AND THAT IS THE POINT: this function is called for a row the machine says is WORKING, and
+  // a working row carries no `#accterr` at all (`shared/account_line.ts` returns the unbind press and nothing
+  // else). The sentence a press that did NOT come off leaves is the one `acctComesUp` keeps and `acctSay` puts
+  // under the press - see there.
   acctErr(false);
 }
 
@@ -4955,6 +4977,10 @@ function acctTake(btn, served) {
  */
 async function acctComesUp(btn) {
   const until = Date.now() + ACCT_WAIT_MS;
+  // **THE SENTENCE THE MACHINE LAST SERVED**, kept for the answer that is NOT `working`: that row is the only
+  // one that carries an `#accterr` (`shared/account_line.ts` `pressLine`), and the paragraph in THIS document
+  // still holds the words of the state the page was loaded in.
+  let said = null;
   for (;;) {
     // A POLL, AND WHY NO EVENT REPLACES IT: the link is loombot's relay dialer (`loombot/relay.ts`), and no socket
     // frame carries its state to a page; the row is server-rendered markup (`shared/account_line.ts`) that this page
@@ -4970,12 +4996,21 @@ async function acctComesUp(btn) {
     } catch {
       // THE MACHINE IS BUSY DIALING, or the request lost a race with the page: the next ask is the answer.
     }
+    if (served) {
+      const err = served.querySelector("#accterr");
+      if (err) said = (err.textContent || "").trim();
+    }
     const fresh = served ? served.querySelector("#acctbtn") : null;
     if (fresh && fresh.dataset.state === "working") {
       acctTake(btn, served);
       return true;
     }
-    if (Date.now() > until) return false;
+    if (Date.now() > until) {
+      // THE PRESS DID NOT COME OFF, so the line that appears under it is the machine's own: the last answer's
+      // sentence replaces whatever the page-load snapshot left there (`acctSay`), and `acctRest` unhides it.
+      acctSay(said);
+      return false;
+    }
   }
 }
 

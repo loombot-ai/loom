@@ -73,7 +73,7 @@ import {
 // `RelayBox` is the ONE mutable thing handed to the routes: the panel's Sign in and Sign out press on it
 // (`routes.ts`), and this file is what owns the link behind it.
 import { type RelayBox, serveRegistry } from "./routes.ts";
-import { relayConfigOf, type RelayHandle, startRelay } from "./relay.ts";
+import { relayConfigOf, type RelayHandle, shouldRebuild, startRelay } from "./relay.ts";
 import { relayPathOf } from "../loom/providers/config.ts";
 // THE LINK'S OWN FILE: every line the dial-out says, kept in "<scope>/.loom/loombot/relay.log" beside
 // "shutdown.log", because stderr is a terminal that scrolls and a night of failures there leaves NOTHING to
@@ -844,11 +844,15 @@ export async function main(argv: string[]): Promise<number> {
    * dialled, which is the machine with no wire, and "remote access is off" is what that means to a reader
    * (`routes.ts` `relayOn`, `shared/account_line.ts`). Every other state has a dial out or a socket behind it.
    *
-   * `start` IS IDEMPOTENT FOR A LINK THAT IS UP: a second sign-in cannot stack a second dialer, and a failure
-   * at boot (a relay that refused) is not remembered here - the next sign-in tries again, which is exactly what
-   * a person pressing Sign in after fixing their config means. A link that has NEVER DIALLED is replaced
-   * instead, because this call is what reads the lease again and the link it replaces owns a timer.
+   * `start` IS IDEMPOTENT FOR A LINK THAT IS UP, AND ONLY FOR ONE THAT IS UP (`relay.ts` `linkIsUp`): a second
+   * sign-in cannot stack a second dialer, and a failure at boot (a relay that refused) is not remembered here -
+   * the next sign-in tries again, which is exactly what a person pressing Sign in after fixing their config
+   * means. A link that has NEVER DIALLED, and one sitting in its own reconnect backoff, are both REPLACED:
+   * this call is what reads the section and the lease again, and the link it replaces owns a timer. A press
+   * answered by doing nothing is how "Try again in a moment" became a button that could not (2027-01-01).
    */
+  // THE START THAT IS IN FLIGHT, if one is: `relayBox.start` below shares it, so two presses make one link.
+  let starting: Promise<void> | null = null;
   const relayBox: RelayBox = {
     isOn: () => relay !== undefined && relay.client.state !== "idle",
     // **THE SERVER'S OWN IDENTITY, ASKED RATHER THAN REMEMBERED**.
@@ -899,10 +903,24 @@ export async function main(argv: string[]): Promise<number> {
     state: (frame) => relay?.state(frame) ?? false,
     tunnelMark,
     start: async () => {
-      if (relay !== undefined && relay.client.state !== "idle") return;
-      relay?.stop();
-      relay = undefined;
-      await startRelayLink();
+      // ONLY A LINK THAT IS UP IS LEFT ALONE (`relay.ts` `shouldRebuild`, whose own test pins the rule). This
+      // used to read `!== "idle"`, which is TRUE of a link in its own reconnect backoff - the one state a person
+      // presses this for - so the press answered 303 and changed nothing.
+      if (relay !== undefined && !shouldRebuild(relay.client.state)) return;
+      // **AND TWO PRESSES ARE ONE START.** This call awaits: it reads the section, reads the lease and asks the
+      // account for a wire. A second press arriving inside that window - two tabs, or a reload while the ask is
+      // slow - saw `relay === undefined` and started a SECOND link, and whichever finished first was orphaned in
+      // `relay` (its 1 s interval and its lease timer never cleared) while two dialers claimed one device id and
+      // evicted each other (4004). The promise is shared, so the second press joins the first and awaits it.
+      if (starting !== null) return await starting;
+      starting = (async () => {
+        relay?.stop();
+        relay = undefined;
+        await startRelayLink();
+      })().finally(() => {
+        starting = null;
+      });
+      await starting;
     },
     stop: () => {
       relay?.stop();

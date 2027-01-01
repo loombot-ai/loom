@@ -35,6 +35,7 @@ import {
 import { b64urlDecode } from "./b64.ts";
 import { admissionProtocols, admissionToken, deviceIdOfKey } from "../relay/admission.ts";
 import { parseLease, usableLease } from "../relay/lease.ts";
+import type { ConnectionState } from "../relay/protocol.ts";
 import { DialOut, type RelayConnection, type RelayTransport } from "../relay/dial_out.ts";
 import { hkdfKey, runtimeAead } from "../relay/crypto.ts";
 import { deviceSessions } from "../relay/device.ts";
@@ -54,6 +55,62 @@ export const RELAY_TICK_MS = 1000;
  * wire is asked for nothing at all, so this interval never delays a healthy machine's renewal.
  */
 export const LEASE_ASK_RETRY_MS = 60_000;
+
+/**
+ * **THE LONGEST THIS LINK EVER SLEEPS BEFORE IT LOOKS AT ITS LEASE AGAIN** (2027-01-01).
+ *
+ * `armLease` armed ONE timer for the whole life of the wire - up to 24 hours - and on the owner's machine it
+ * did not fire: the last `renewed` was at 2026-12-30T02:34:12Z, the lease's `exp` was 2026-12-31T02:34:12Z, and
+ * 39 hours later the log held nothing but `waiting Nms after K failures (socket closed: code=0 reason="")`,
+ * 1379 of them in a row. **THE TWO CLOCKS ARE NOT THE SAME CLOCK**: a lease's `exp` is wall time (`Date.now()`)
+ * while `setTimeout` counts the monotonic clock, which does not advance while the machine sleeps - a laptop
+ * asleep four fifths of the time reaches a 24-hour deadline four days later, and in every hour in between the
+ * link dials with a wire the relay refuses. Nothing else looked: the one-second tick is the dialer's, and
+ * `keepLease` is the only other reader of `wire`.
+ *
+ * SO THE TIMER IS CAPPED AT A MINUTE - the same order as `LEASE_ASK_RETRY_MS`, a cadence this file already
+ * holds to be one a machine may pay. WHAT THAT COSTS A HEALTHY MACHINE IS A WAKE-UP A MINUTE: `keepLease` runs
+ * `usableLease` and `parseLease` on the wire it holds and then re-arms - two compares and a parse, NO REQUEST
+ * (`ask` is still made only when the wire is unusable, so at most one a minute). What it buys is the link that
+ * wakes to a wire which died while the lid was shut asking at once, instead of a day later.
+ */
+export const LEASE_ARM_MAX_MS = 60_000;
+
+/**
+ * **HOW LONG THE LEASE TIMER SLEEPS**, which is never more than `LEASE_ARM_MAX_MS`.
+ *
+ * `exp` is the held wire's own expiry, or null when the machine has nothing usable; `askedAt` is when the last
+ * ask was made (`Number.NEGATIVE_INFINITY` before the first). The two floors are the ones the timer always
+ * had - not before the wire dies, and never sooner than `LEASE_ASK_RETRY_MS` after the last ask (a clock
+ * running ahead of the account's by nearly a lease life must not become a request a second). The CEILING is
+ * the fix; see `LEASE_ARM_MAX_MS`.
+ *
+ * EXPORTED FOR ITS OWN TEST: the delay is the whole of the defect and a `setTimeout` that is never reached is
+ * not a thing a test can see.
+ */
+export function leaseArmDelay(exp: number | null, askedAt: number, now: number): number {
+  const ms = Math.max(
+    exp === null ? LEASE_ASK_RETRY_MS : exp - now,
+    askedAt + LEASE_ASK_RETRY_MS - now,
+  );
+  return Math.min(Math.max(ms, 0), LEASE_ARM_MAX_MS);
+}
+
+/**
+ * **WHETHER A PRESS MUST REBUILD THE LINK** - `loombot/serve.ts` `relayBox.start`, which is what
+ * `POST /apis/account/relay` runs: THE PRESS A PERSON MAKES WHEN REMOTE ACCESS IS NOT WORKING.
+ *
+ * It asked `state !== "idle"`, which is TRUE of a link sitting in its own reconnect backoff - the one state a
+ * person presses this for - so the press answered 303 and changed nothing, and a row that said "Try again in a
+ * moment" was a button that could not (measured: a socket that had closed 1379 times in a row). ONLY A `live`
+ * LINK IS LEFT ALONE: `idle`, `dialing`, `waiting` and `stopped` are the states the press exists to replace.
+ *
+ * THE STATE'S TYPE IS THE WIRE'S OWN (`relay/protocol.ts` `ConnectionState`), so a state added to the protocol
+ * cannot slip past this decision unwritten - the type is the list, and there is no second list here.
+ */
+export function shouldRebuild(state: ConnectionState): boolean {
+  return state !== "live";
+}
 
 /**
  * THE RELAY THIS MACHINE IS REGISTERED WITH, or null when it is not registered.
@@ -417,11 +474,11 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
   });
 
   /**
-   * THE LEASE'S ONE TIMER: armed at the wire's own `exp` while the wire is usable, because that
-   * instant is the event a lease has - nothing about it changes before then, so there is nothing to look at - and
-   * `LEASE_ASK_RETRY_MS` after an ask that landed nothing usable, which is a retry after a failure. Not a
-   * check on the 1 s heartbeat tick: re-reading `exp` every second only notices the moment this timer is
-   * armed for. The page's credential has the same shape (`client/platform.relay.js` `armRenewal`).
+   * THE LEASE'S ONE TIMER: armed at the wire's own `exp` while the wire is usable, and at `LEASE_ASK_RETRY_MS`
+   * after an ask that landed nothing usable, which is a retry after a failure - and NEVER MORE THAN A MINUTE
+   * OUT (`LEASE_ARM_MAX_MS`, which is the ceiling a `setTimeout` needs to be trustworthy at all, since it
+   * counts a clock that stops while the machine sleeps). The page's credential has the same shape
+   * (`client/platform.relay.js` `armRenewal`).
    *
    * **AND THIS IS THE OCCASION THAT BREAKS THE DEADLOCK**: a machine
    * whose lease has run out is a machine the dialer REFUSES TO DIAL, so an occasion hung off "before a dial"
@@ -435,15 +492,9 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
     const exp = usableLease(wire, deviceId, Date.now()) === null
       ? null
       : parseLease(wire)?.fields.exp ?? null;
-    // AND NEVER SOONER THAN `LEASE_ASK_RETRY_MS` AFTER THE LAST ASK: a clock running ahead of the account's by
-    // nearly a lease life makes every fresh lease expire a moment after it lands, and that must still be one
-    // ask a minute rather than one a second.
-    const ms = Math.max(
-      exp === null ? LEASE_ASK_RETRY_MS : exp - Date.now(),
-      askedAt + LEASE_ASK_RETRY_MS - Date.now(),
-    );
-    // CLAMPED to what `setTimeout` can hold: a longer delay fires AT ONCE, and `keepLease` would re-arm it
-    // forever. A lease that outlives 24.8 days is re-armed here once per clamp, which is not a poll.
+    // HOW LONG IT SLEEPS IS `leaseArmDelay`'s, AND IT IS CAPPED AT A MINUTE (`LEASE_ARM_MAX_MS`): this timer
+    // used to be armed for the whole life of the wire - up to 24 hours of a clock that stops while the machine
+    // sleeps - and it was measured to not fire for 39 hours.
     // AND ITS REJECTION IS SAID, NOT LEFT UNHANDLED: an unhandled rejection ends a Deno process, so a throw in
     // `keepLease` would take loombot down with it. The `finally` there re-arms this timer either way.
     leaseTimer = setTimeout(
@@ -451,7 +502,7 @@ export async function startRelay(opts: StartRelayOptions): Promise<RelayHandle |
         keepLease().catch((e) =>
           log("relay: lease renewal failed: " + (e instanceof Error ? e.message : String(e)))
         ),
-      Math.min(Math.max(ms, 0), 2 ** 31 - 1),
+      leaseArmDelay(exp, askedAt, Date.now()),
     );
   }
 
