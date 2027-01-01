@@ -537,9 +537,27 @@ Deno.test("web: a notice from ANOTHER DAY is stamped with its date, and one from
   const when = (k: number) =>
     log.children[k].children[0].children.find((c: El) => c.className === "noticewhen")!.textContent;
   const d = new Date(old);
-  const date = d.toLocaleDateString(undefined, { month: "short", day: "numeric" });
+  // **THE YEAR IS PART OF THE STAMP ONLY WHEN IT IS NOT THIS YEAR** (`stamp()`, client/conversation.js), so
+  // the expectation is built the same way: on 1 January a two-day-old item is from LAST year and carries it.
+  // (Measured 2027-01-01, TZ=UTC: the page stamped `Dec 30, 2026 12:50:39 AM` and this expected `Dec 30`.)
+  const opts: Intl.DateTimeFormatOptions = { month: "short", day: "numeric" };
+  if (d.getFullYear() !== new Date(now).getFullYear()) opts.year = "numeric";
+  const date = d.toLocaleDateString(undefined, opts);
   assertEquals(when(0), date + " " + d.toLocaleTimeString(), "the date, then the time");
   assertEquals(when(1), new Date(now).toLocaleTimeString(), "today: the time alone, as before");
+  // AND A DATE FROM ANOTHER YEAR ALWAYS CARRIES IT, whatever day this runs on.
+  const lastYear = new Date(new Date(now).getFullYear() - 1, 5, 15, 12, 0, 0).getTime();
+  deliver({ type: "state", items: [item(lastYear, "last year")], busy: false });
+  assertEquals(
+    when(0),
+    new Date(lastYear).toLocaleDateString(undefined, {
+      month: "short",
+      day: "numeric",
+      year: "numeric",
+    }) +
+      " " + new Date(lastYear).toLocaleTimeString(),
+    "another year's date says the year",
+  );
 });
 /**
  * STOP LIVES IN THE WORKSPACE'S ⋯ MENU, and an interrupt is sent on an OPEN socket or not at all, never
