@@ -131,8 +131,11 @@ const base = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
  * **THE ADDRESS THIS RIG'S CREDENTIAL CARRIES** (owner, 2026-01-01): the row is the ACCOUNT now, so the label this
  * rig asserts in its bound states is an address and not the facility's name. A FIXTURE - no account service
  * answered it, and it is nobody's mailbox.
+ *
+ * **39 CHARACTERS, ON PURPOSE** (review of #223): the "the label is not clipped" claim below is measured against
+ * an address the row's width could fail to hold - a short fixture would measure nothing.
  */
-const EMAIL = "someone@example.test";
+const EMAIL = "someone.with.a.long.address@example.test";
 
 async function setBound(bound: boolean): Promise<void> {
   if (bound) {

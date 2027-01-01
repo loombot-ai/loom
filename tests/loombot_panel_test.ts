@@ -4603,8 +4603,14 @@ Deno.test("panel: a press that comes off copies the served row's WORDS, its name
     FakeDOMParser,
   );
   fire("submit", { target: form, preventDefault: () => {} });
-  // `acctComesUp` waits `ACCT_STEP_MS` (700) before it asks for the document, so the copy lands a moment later.
-  await new Promise((done) => setTimeout(done, 1400));
+  // **A POLL ON THE COPY HAVING LANDED, NOT A SLEEP**: `acctComesUp` waits `ACCT_STEP_MS` (700) before it asks
+  // for the document and then copies the answer, so a fixed sleep would be a wall-clock margin (2x that step)
+  // that a loaded machine can miss. The condition is the served state on the button; the cap is what keeps a
+  // branch that never runs from hanging the suite - it then fails the assertions below, which name the fault.
+  const landed = Date.now() + 5000;
+  while (btn.dataset.state !== "working" && Date.now() < landed) {
+    await new Promise((done) => setTimeout(done, 10));
+  }
 
   assertEquals(btn.dataset.state, "working", "the served state was not taken");
   assertEquals(btn.getAttribute("aria-pressed"), "true", "aria-pressed was not taken");
