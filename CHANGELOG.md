@@ -9,6 +9,13 @@
   names the release being published (another tree's script under an older pointer is refused), and
   re-fetched from the public host and compared with the checkout's bytes, like every other object.
 
+- **The file viewer's download offer belongs to the file on show, not to one frame of it.** Every show frame
+  drawn for the same file (a fresh page's `ready`, a retitle, a re-read) minted a new token, withdrawing the
+  one the page held — so editing a file and then pressing Download answered `refused: this viewer is not
+  offering that download any more` (the editor was open, so the frame was adopted, not drawn, and the new
+  token never reached the page). The offer is kept on the frame, a re-read of the same file carries it over,
+  and the page takes a frame's offer with its text.
+
 ## 0.4.1 — 2026-12-26
 
 **THE FILE VIEWER WRITES THROUGH TO THE FILE — NO SAVE — AND THE SHELL IS NOW THE VISUAL VIEWPORT'S BAND

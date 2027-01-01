@@ -1390,6 +1390,11 @@ function adopt(d) {
   // AN OLDER VERSION IS NEVER APPLIED: it arrived late, and the next keystroke would write its text at
   // the version this page holds. The same version with other text is news (a stale edit's re-sync).
   if (!cur || d.path !== cur.path || d.version < cur.version) return;
+  // THE DOWNLOAD OFFER IS TAKEN WITH THE TEXT: a show frame landing while the editor is open is adopted
+  // here, not drawn, and the server may have minted a new token for this file (the disk changed it, and
+  // the offer was re-minted). A page keeping a withdrawn token is a Download that refuses (2026-12-27:
+  // "this viewer is not offering that download any more").
+  if (d.download) cur.download = d.download;
   if (d.version === cur.version && d.text === cur.text) return;
   const echo = d.text === sending;
   Object.assign(cur, {

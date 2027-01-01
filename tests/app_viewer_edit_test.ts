@@ -52,6 +52,7 @@ import {
 } from "../loom/library/file-viewer/files.ts";
 import { markdownHtml } from "../loom/library/file-viewer/render.ts";
 import { VIEWER_MAX_APP_BYTES as MAX_APP_BYTES } from "../loom/library/file-viewer/viewer_mcp.ts";
+import { DOWNLOAD_SENTENCE } from "../loom/library/file-viewer/download.ts";
 import { appPlayer } from "../loombot/app_channel.ts";
 import { Registry } from "../loombot/registry.ts";
 import { serveRegistry } from "../loombot/serve.ts";
@@ -1137,6 +1138,112 @@ Deno.test("viewer server: a download's bytes come in chunks over the channel, an
       "press Download again",
     );
   });
+});
+
+/**
+ * **THE OFFER IS FOR THE FILE ON SHOW, NOT FOR ONE FRAME OF IT** (2026-12-27: the owner edited a file, then
+ * pressed Download and got "this viewer is not offering that download any more"). A fresh page's `ready`
+ * is answered with a show frame for the SAME file, and every such frame minted a new token — which
+ * withdrew the one the page held and could not take (an editor was open, so the frame was adopted, not
+ * drawn). The offer lives on the frame and the token stays while that file is on show.
+ *
+ * MUTANTS: the offer minted on every `showFrame` call -> the second token differs; the `note` decided by
+ * `!!cur.download` instead of the kind -> the plain text file's second frame says it cannot be displayed.
+ */
+Deno.test("viewer server: a second frame for the same file offers the same download token", async () => {
+  await withViewer(async (r) => {
+    const page = await r.page();
+    await Deno.writeFile(r.ws + "/big.bin", new Uint8Array(17)); // a NUL: not text, so the frame offers the bytes
+    await r.call({ path: "big.bin" });
+    const first = await page.next("show", (g) => g.kind === "download");
+    const t1 = String((first.download as Frame).token);
+    const at = page.got.length;
+    page.send("ready", { id: "again" });
+    const again = await page.next("show", (g) => g.id === "again", at);
+    assertEquals(
+      String((again.download as Frame).token),
+      t1,
+      "a re-sent frame for the same file withdrew the offer the page held",
+    );
+    const back = page.got.length;
+    page.send("download", { token: t1, offset: 0 });
+    const answer = await page.next("bytes", (d) => d.offset === 0, back);
+    assertEquals(answer.length, 17, "the page's own token still answers the bytes");
+
+    // A PLAIN TEXT FILE BY THE SAME TWO FRAMES: its token stays too, and neither frame says it cannot be
+    // displayed (the sentence belongs to the kind the download frame is, not to having an offer).
+    await Deno.writeTextFile(r.ws + "/a.ts", "one\n");
+    const oneAt = page.got.length;
+    const oneCall = await r.call({ path: "a.ts" });
+    // AND THE AGENT IS TOLD WHAT THE PAGE SHOWS: a text file is editable, not "cannot be displayed".
+    assertStringIncludes(oneCall.text, "The human can Edit it");
+    assert(
+      !oneCall.text.includes(DOWNLOAD_SENTENCE),
+      "a text file's answer carried the download sentence: " + oneCall.text,
+    );
+    const one = await page.next("show", (g) => g.kind === "code", oneAt);
+    const tt = String((one.download as Frame).token);
+    assertEquals(one.note, undefined, "a text file is not a file that cannot be displayed");
+    const twoAt = page.got.length;
+    page.send("ready", { id: "third" });
+    const two = await page.next("show", (g) => g.id === "third", twoAt);
+    assertEquals(
+      [String((two.download as Frame).token), two.note],
+      [tt, undefined],
+      "the second frame of a text file: same token, no sentence",
+    );
+
+    // AND A RE-READ OF THE SAME FILE ON DISK KEEPS IT: the `text` frame carries no offer, so the next
+    // `ready` is what would mint another one — the offer is carried over onto the frame the re-read builds.
+    await Deno.writeTextFile(r.ws + "/a.ts", "two\n");
+    await page.next("text", (g) => g.text === "two\n", twoAt);
+    const threeAt = page.got.length;
+    page.send("ready", { id: "fourth" });
+    const three = await page.next("show", (g) => g.id === "fourth", threeAt);
+    assertEquals(
+      String((three.download as Frame).token),
+      tt,
+      "a disk re-read of the file on show withdrew its offer",
+    );
+  });
+});
+
+/**
+ * **AN OPEN EDITOR TAKES A SHOW FRAME'S NEW OFFER** (2026-12-27): a show frame for the file being edited is
+ * ADOPTED, not drawn, so the token it carries has to be taken with the text — a page keeping the old one
+ * presses Download with a token the server has withdrawn.
+ *
+ * MUTANT: `if (d.download) cur.download = d.download;` removed from `adopt` -> the request carries tok-1.
+ */
+Deno.test("viewer page: an open editor takes a show frame's new download token", async () => {
+  const p = await runPage();
+  const offer = (token: string) => ({ token, name: "a.md", bytes: 4, chunk: 512 });
+  const A = {
+    ...TS,
+    kind: "markdown",
+    path: "/w/a.md",
+    display: "a.md",
+    text: "# A\n",
+    html: "<h1>A</h1>",
+    download: offer("tok-1"),
+  };
+  await p.up(A);
+  await p.click("edit");
+  assertEquals(p.mode(), "edit");
+  await p.changed({ ...A, download: offer("tok-2") });
+  assertEquals(p.mode(), "edit", "a show frame for the same file does not close the editor");
+  await p.click("download");
+  const asked = p.sent.filter((f) => f.event === "download");
+  assertEquals(
+    asked.length >= 1,
+    true,
+    "the page asked for the bytes: " + JSON.stringify(p.sent.map((f) => f.event)),
+  );
+  assertEquals(
+    asked[asked.length - 1].data.token,
+    "tok-2",
+    "the adopted frame's offer, not the withdrawn one",
+  );
 });
 
 /**

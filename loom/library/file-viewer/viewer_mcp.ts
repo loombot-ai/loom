@@ -287,10 +287,10 @@ interface Current {
   /** The agent's `readonly: true`, kept so a re-read of the file (`refresh`) reads it the same way. */
   readonly: boolean;
   /**
-   * THE BYTES OF A FILE THIS VIEWER CANNOT RENDER: the ONE thing on the
-   * frame that the old gating branches were — a `downloadable: true` frame carries this and nothing to
-   * draw, so the page ASKS FOR THE BYTES instead of pretending to render. Absent on every other kind.
-   * A TOKEN and a size, never a URL and never a path (`download.ts`).
+   * **THE OFFER FOR THE FILE ON SHOW** — a TOKEN and a size, never a URL and never a path (`download.ts`).
+   * Every file frame carries one (a rendered PDF or markdown is worth saving too), and `showFrame` keeps it
+   * on this object so the token stays the same while the file is the one on show. It does NOT say the file
+   * is undisplayable: that is `kind === "download"`.
    */
   download?: Download;
   /** Where the agent asked for the caret; kept so a re-read of the file lands there too. */
@@ -577,6 +577,35 @@ async function readCurrent(
 
 /** The frame the page draws from. Markdown carries its RENDERING too: view mode is the rendered page. */
 function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<string, unknown> {
+  // **ONE OFFER FOR AS LONG AS THIS FILE IS THE ONE ON SHOW** (2026-12-27: the owner edited a file, pressed
+  // Download, and got "this viewer is not offering that download any more"). A frame is drawn many times
+  // for the same file (a fresh page's `ready`, a retitle, a re-read) and every draw minted a new token,
+  // withdrawing the one the page held. The offer is kept ON the frame, so only a DIFFERENT file - a new
+  // `current` - mints another.
+  // THE SENTENCE IS THE DOWNLOAD FRAME'S OWN — `cur.kind === "download"`, the kind `download.view` sets.
+  // NOT `!!cur.download`: this frame keeps the offer on `cur`, so after the first draw every later frame
+  // would call a plain text file undisplayable.
+  const undisplayable = cur.kind === "download";
+  const offer = cur.download;
+  // AND THE OFFER MUST BE THE ONE THE SLOT HOLDS: a read that was discarded (a stale re-read, a register
+  // that failed) may have moved the slot to a token no page was told, and re-showing the old one would be
+  // refused for ever.
+  if (
+    cur.abs && cur.kind !== "listing" && cur.kind !== "empty" &&
+    (!offer || !download.offering(offer.token))
+  ) {
+    cur.download = download.offer(
+      cur.abs,
+      cur.abs.slice(cur.abs.lastIndexOf("/") + 1),
+      (() => {
+        try {
+          return Deno.statSync(cur.abs).size;
+        } catch {
+          return 0;
+        }
+      })(),
+    );
+  }
   // `rendered` is left out of `rest`: the frame carries its HTML and nothing else of it (and the ids it
   // also holds are the SERVER's business — the page scrolls to an id, it never checks one). A listing's
   // three fields go the same way: `listingFrame` is the frame builder for that kind, and no file frame
@@ -602,18 +631,8 @@ function showFrame(cur: Current, extra: Record<string, unknown> = {}): Record<st
     ...(cur.abs && cur.kind !== "listing" && cur.kind !== "empty"
       ? {
         downloadable: true,
-        ...(cur.download ? { note: DOWNLOAD_SENTENCE } : {}),
-        download: cur.download ?? download.offer(
-          cur.abs,
-          cur.abs.slice(cur.abs.lastIndexOf("/") + 1),
-          (() => {
-            try {
-              return Deno.statSync(cur.abs).size;
-            } catch {
-              return 0;
-            }
-          })(),
-        ),
+        ...(undisplayable ? { note: DOWNLOAD_SENTENCE } : {}),
+        download: cur.download,
       }
       : {}),
     // THE CRUMB TRAVELS WITH WHAT IS ON SHOW:
@@ -776,6 +795,8 @@ async function edit(data: Record<string, unknown>): Promise<void> {
     lines: w.lines,
     version: was.version + 1,
     rendered,
+    // THE OFFER SAYS HOW BIG THE FILE IS, and the edit just changed that: the page's progress reads it.
+    ...(was.download ? { download: { ...was.download, bytes: w.bytes } } : {}),
   };
   moved("file");
   const frame = textFrame(current, { by: "page" });
@@ -808,7 +829,15 @@ async function refresh(): Promise<void> {
   logLine("re-read " + rel(was.abs) + ": " + (same ? "unchanged" : "version " + (was.version + 1)));
   if (same) return;
   const wasAsset = urlAsset;
-  current = { ...next.cur, version: was.version + 1 };
+  // THE SAME FILE ON SHOW KEEPS ITS OFFER: re-reading it is not showing another one, and a page's token
+  // must not be withdrawn under it. (`downloadCurrent` builds its own, so that one stands.)
+  current = {
+    ...next.cur,
+    version: was.version + 1,
+    ...(was.download && !next.cur.download
+      ? { download: { ...was.download, bytes: next.cur.bytes } }
+      : {}),
+  };
   urlAsset = next.asset;
   if (current.kind === "pdf" || current.kind === "image" || current.kind !== was.kind) {
     try {
@@ -1257,7 +1286,7 @@ async function showAbs(
 
   const facts = [current.kind, kib(current.bytes)];
   if (current.kind === "code" || current.kind === "markdown") facts.push(current.lines + " lines");
-  const edit = current.download
+  const edit = current.kind === "download"
     // A FILE THIS VIEWER CANNOT RENDER: the agent is told the same sentence the page shows, and why —
     // the bytes ARE on their way, and that is the thing worth knowing (`downloadCurrent`).
     ? ". " + DOWNLOAD_SENTENCE + " (" + current.noEdit + ")"
