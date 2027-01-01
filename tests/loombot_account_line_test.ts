@@ -317,14 +317,13 @@ Deno.test("account row: the phone's row carries the MACHINE'S answer, and escape
   );
   assertStringIncludes(hostile, "a&quot;b&lt;c&gt;d&amp;e@x.test");
   assertEquals(hostile.includes("<c>"), false, "an address was written into the markup as markup");
-  // AND THE LOCAL ROW IS UNTOUCHED: it is one press, and an address beside it would be a second thing to read
-  // on a control that does one thing (`AccountView.email` says so).
+  // **AND THE LOCAL ROW WEARS IT NOW** (owner, 2026-01-01): the same address the phone's row says is the LOCAL
+  // row's LABEL while this machine is signed in, so the desktop row and the phone row say the same thing.
+  // Inside the label's own span, escaped like the phone's - and the facility stays named on `aria-label`/`title`.
   const local = accountBlock({ signedIn: true, relayOn: true, email: "owner@example.test" });
-  assertEquals(
-    local.includes("owner@example.test"),
-    false,
-    "the local row started printing the address",
-  );
+  assertStringIncludes(local, '<span class="acctlabel">owner@example.test</span>');
+  assertStringIncludes(local, 'aria-label="' + ROW_LABEL + '"');
+  assertStringIncludes(local, 'title="' + ROW_LABEL + '"');
 });
 
 Deno.test("account row: the build's hole stays a hole", () => {
@@ -405,20 +404,86 @@ Deno.test("drawer rows: every boxed row leads with a mark, and the three are dra
 Deno.test("account row: the label, the words a press says in flight, and the line it leaves", () => {
   // ONE COPY EACH, exported, because the SCRIPT writes the third and a test that spelled it again would pass
   // while the two disagreed.
-  // THE ROW NAMES THE FACILITY IN EVERY STATE (owner, 2026-11-27): `Remote access`, and the icon's ink says on or
-  // off. The verbs live where a press acts: `enable` on the row's own state, `disable` in the card.
+  // **THE ROW'S WORDS ARE THE ACCOUNT WHEN IT IS KNOWN, THE FACILITY OTHERWISE** (owner, 2026-01-01): the phone's
+  // row already said the address, and the local row now says the same thing. `ROW_LABEL` is therefore what an
+  // UNSIGNED machine - or a signed-in one that knows no address - reads, and ALWAYS what the button is called to
+  // a screen reader and on hover. The verbs live where a press acts: `enable` on the row's own state, `disable`
+  // in the card.
   assertEquals(ROW_LABEL, "Remote access");
   assertEquals(ENABLE_LABEL, "Enable remote access");
-  // THE ROW NAMES THE FACILITY IN EVERY STATE (owner, 2026-11-27): the verb that turns it off lives in the
-  // confirmation card, so the row's own label is the constant. `DISABLE_LABEL` is the CARD'S action.
+  // THE VERB THAT TURNS IT OFF LIVES IN THE CONFIRMATION CARD, so `DISABLE_LABEL` is the CARD'S action.
   assertEquals(DISABLE_LABEL, "disable");
   assertEquals(ENABLING_LABEL, "Enabling…");
   // THE LABEL IS ITS OWN SPAN, and that is the script's contract: it swaps the words and leaves the phone where
   // it is (`client/panel.js` `acctLabel`), so the icon cannot be lost to a `textContent = ""`.
   assertStringIncludes(accountBlock(ENABLE_SIGNED_OUT), '<span class="acctlabel">');
-  // AND A WORKING MACHINE SAYS THE SAME WORDS, with the phone's ink carrying the state (owner, 2026-11-27): the row
-  // is the facility in both states, so the two rows are one shape and the difference is the mark.
-  assertStringIncludes(accountBlock({ signedIn: true, relayOn: true }), ROW_LABEL);
+  // A SIGNED-IN MACHINE THAT KNOWS NO ADDRESS SAYS THE FACILITY, with the phone's ink carrying the state.
+  assertStringIncludes(
+    accountBlock({ signedIn: true, relayOn: true }),
+    '<span class="acctlabel">' + ROW_LABEL + "</span>",
+  );
+  // **AND ONE THAT KNOWS AN ADDRESS SAYS THE ACCOUNT, IN EVERY SIGNED-IN STATE** (owner, 2026-01-01): working and
+  // not working alike, and the state stays where it was - the ink, `aria-pressed`, `data-state`, `data-press`.
+  const signed: Array<[string, AccountView]> = [
+    ["working", { signedIn: true, relayOn: true, email: "someone@example.com", relayLink: UP }],
+    ["not working", {
+      signedIn: true,
+      relayOn: true,
+      email: "someone@example.com",
+      relayLink: TRYING,
+    }],
+  ];
+  for (const [name, view] of signed) {
+    assertStringIncludes(
+      accountLine(view),
+      '<span class="acctlabel">someone@example.com</span>',
+      name + ": a machine signed in with an address did not say the account",
+    );
+  }
+  for (const [name, view] of signed) {
+    // AND THE FACILITY IS STILL NAMED, which is what the visible word no longer does on that machine.
+    const html = accountLine(view);
+    assertStringIncludes(
+      html,
+      'aria-label="' + ROW_LABEL + '"',
+      name + ": no aria-label naming the facility",
+    );
+    assertStringIncludes(
+      html,
+      'title="' + ROW_LABEL + '"',
+      name + ": no title naming the facility",
+    );
+    assertEquals(
+      html.includes('<span class="acctlabel">' + ROW_LABEL + "</span>"),
+      false,
+      name + ": the row still says the facility over the account",
+    );
+  }
+  // **THE ADDRESS IS ESCAPED** - a value the account service answered, the same rule the phone's row follows.
+  const hostileRow = accountLine({ signedIn: true, relayOn: true, email: 'a"b<c>d&e@x.test' });
+  assertStringIncludes(
+    hostileRow,
+    '<span class="acctlabel">a&quot;b&lt;c&gt;d&amp;e@x.test</span>',
+  );
+  assertEquals(
+    hostileRow.includes("<c>"),
+    false,
+    "an address was written into the markup as markup",
+  );
+  // AND AN ADDRESS THAT IS ABSENT, EMPTY OR BLANK IS THE FACILITY AGAIN - never an empty label.
+  for (const blank of [undefined, "", "   "]) {
+    assertStringIncludes(
+      accountLine({ signedIn: true, relayOn: true, email: blank }),
+      '<span class="acctlabel">' + ROW_LABEL + "</span>",
+      "an address of " + JSON.stringify(blank) + " was drawn as the label",
+    );
+  }
+  // **AND A SIGNED-OUT MACHINE NEVER WEARS AN ADDRESS**: a credential left on disk with no account behind it
+  // draws the plain facility (`AccountView.email`).
+  assertStringIncludes(
+    accountLine({ signedIn: false, relayOn: false, email: "someone@example.com" }),
+    '<span class="acctlabel">' + ROW_LABEL + "</span>",
+  );
 });
 
 Deno.test("account row: the row is reachable by the id the page and the rig look for", () => {

@@ -852,10 +852,10 @@ export function serveRegistry(
       signedIn: account !== null,
       ...(bound === null ? {} : { account: bound }),
       // **AND THE ADDRESS THE MACHINE IS BOUND TO**, read off the same credential and nothing else:
-      // no call, no cookie, no second source. It is here for ONE reader - the phone's row, which a request that
-      // came down the relay link draws (`account_line.ts` `phoneRow`) - and it is ABSENT rather than empty when
-      // this machine's credential lacks the field, so the row falls back to its plain word and asks the
-      // account service.
+      // no call, no cookie, no second source. TWO readers (owner, 2026-01-01): the phone's row, which a request
+      // that came down the relay link draws (`account_line.ts` `phoneRow`), and the LOCAL row, which wears the
+      // address as its LABEL while the machine is signed in. It is ABSENT rather than empty when this machine's
+      // credential lacks the field, so both rows fall back to their plain word.
       ...(account?.accountEmail === undefined ? {} : { email: account.accountEmail }),
       relayOn: relay.isOn(),
       // AND THE TUNNEL'S OWN STATE, when this server has a link at all: read at the moment the document is

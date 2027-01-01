@@ -10,10 +10,11 @@
  *
  * THE THREE PRESSES, IN ORDER, and every one of them measured at 390x844 in a real Chrome:
  *
- *   1. press `Remote access`          the card appears and NOTHING IS POSTED - the row underneath is unchanged.
+ *   1. press the row                 the card appears and NOTHING IS POSTED - the row underneath is unchanged.
  *   2. press `cancel`                 still nothing posted, and the row is exactly where it was.
  *   3. press the card's `disable`     ONE POST to `/apis/account/unbind`, and the row the server answers with is
- *                                    the enable press again - SAME NAME (`Remote access`), grey ink,
+ *                                    the enable press again - the credential is gone, so the words are back to
+ *                                    the facility's name (`Remote access`), grey ink,
  *                                    `aria-pressed="false"`, posting to the bind.
  *
  * **AND THE ROW'S NAME NEVER CHANGES, WHICH IS WHAT MAKES THIS RIG WORTH RE-READING** (the owner, 2026-11-28): the

@@ -4919,11 +4919,12 @@ function acctPause(ms) {
  *
  * NOT ITS MARKUP: nothing on this page assembles markup out of a string - the rule `tests/web_test.ts` holds
  * over this file, because one `innerHTML` where model output is rendered is an injection - and nothing here
- * needs to. The two resting states are the same elements with FIVE facts different, and every one of them is
- * READ OFF what the daemon just served (`acctComesUp`): the ink, `aria-pressed` (the state said beside the name -
- * the label is ONE name in both, `shared/account_line.ts`), the state the script asks about, and the address the
- * press posts to. So the row a person ends on is the daemon's answer, and this file still cannot write a word of
- * its own into it.
+ * needs to. The two resting states are the same elements with a handful of facts different, and every one of them
+ * is READ OFF what the daemon just served (`acctComesUp`): the WORDS (`.acctlabel` - the ACCOUNT ADDRESS once
+ * this machine is signed in and knows one, `Remote access` otherwise, `shared/account_line.ts` `rowLabel`), the
+ * ink, `aria-pressed` (the state said beside the name), the facility's `aria-label`/`title`, the state the script
+ * asks about, and the address the press posts to. So the row a person ends on is the daemon's answer, and this
+ * file still cannot write a word of its own into it.
  */
 function acctTake(btn, served) {
   const fresh = served.querySelector("#acctbtn");
@@ -4934,10 +4935,19 @@ function acctTake(btn, served) {
   btn.disabled = false;
   delete btn.form.dataset.press;
   btn.dataset.state = fresh.dataset.state;
-  // THE STATE SAID BESIDE THE NAME, copied like the ink: the words do not change, so a row that repainted
-  // its ink and kept `aria-pressed="false"` would tell a screen reader the opposite of what the colour says.
+  // THE STATE SAID BESIDE THE NAME, copied like the ink: a row that repainted its ink and kept
+  // `aria-pressed="false"` would tell a screen reader the opposite of what the colour says.
   btn.setAttribute("aria-pressed", fresh.getAttribute("aria-pressed") || "false");
+  // AND THE FACILITY'S NAME, which the visible word no longer carries on a signed-in machine: the words are the
+  // account address there, and `aria-label`/`title` are what say `Remote access`.
+  for (const name of ["aria-label", "title"]) {
+    const said = fresh.getAttribute(name);
+    if (said) btn.setAttribute(name, said);
+  }
   btn.form.setAttribute("action", fresh.form.getAttribute("action"));
+  // **THE WORDS TOO, AND THAT IS NEW** (owner, 2026-01-01): the label is the account address once this machine
+  // is signed in, so a press that LANDS an account (`bind`) or loses it (`unbind`) changes the served row's
+  // words - a row that copied only the ink and the state would keep the label it had before the press.
   acctLabel(btn, label.textContent);
   mine.setAttribute("style", icon.getAttribute("style") || "");
   acctErr(false);
@@ -4951,7 +4961,8 @@ function acctTake(btn, served) {
  * derivation here is a second answer that can disagree with the one a reload would draw.
  *
  * THE WAIT IS BOUNDED, and that is the half that keeps the button alive: a link that will never come up must
- * end in the row's own name (`Remote access`) and a sentence, not in `enabling…` for ever.
+ * end in the row's own words (`shared/account_line.ts` `rowLabel`: the account when known, `Remote access`
+ * otherwise) and a sentence, not in `enabling…` for ever.
  */
 async function acctComesUp(btn) {
   const until = Date.now() + ACCT_WAIT_MS;
@@ -4991,8 +5002,9 @@ async function acctComesUp(btn) {
  *
  *   * IT DOES NOT BECOME THE THING THAT ACTS. The card's action SUBMITS THE ROW'S OWN FORM, so the request is the
  *     same POST a script-less page makes, to the same route - and the daemon's 303 to `/` is the answer a person
- *     reads, where the row comes back as the enable press off the server - SAME NAME (`Remote access`), grey ink,
- *     `aria-pressed="false"` - rather than off a word written here.
+ *     reads, where the row comes back as the enable press THE SERVER DRAWS - its own words (`rowLabel`: the
+ *     account when known, `Remote access` otherwise), grey ink, `aria-pressed="false"` - rather than off a word
+ *     written here.
  *   * IT DOES NOT PRESS FOR THEM ON A KEYBOARD. A confirm puts the caret on the way OUT (`dialogFocus`), so the
  *     Enter that opened the card cannot be the answer to it.
  *
