@@ -87,6 +87,7 @@ import {
   serverIdHere,
 } from "./account.ts";
 import { VERSION } from "../loom/version.ts";
+import { DEFAULT_MAX_PROCESSES } from "../loom/worker/rollout.ts";
 
 // The surface is unchanged: every name serve.ts exported before the split it still exports.
 export { serveRegistry };
@@ -106,7 +107,7 @@ access to your system.
   --port N             listen on 127.0.0.1:N (default ${DEFAULT_PORT}); one server per port
   --public-host NAME   a name this loombot answers to besides loopback; repeatable
   --add-dir DIR        READ AND WRITE for every agent, in every session; repeatable
-  --max-processes N    live subprocesses an agent tree may have (default 24)
+  --max-processes N    live subprocesses an agent tree may have (default ${DEFAULT_MAX_PROCESSES})
   --max-inline-imgs N  images pasted into one turn, at most this many (default 4)
   --max-tokens N       one assistant turn's cap, in tokens
   --no-repl-sh         take the shell away from every agent (default: allowed)

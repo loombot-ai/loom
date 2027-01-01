@@ -159,7 +159,7 @@ deno task loombot            # or `loombot` once installed
 #   --port N                 default 7777
 #   --public-host NAME       a name this loombot answers to besides loopback: a tunnel's hostname
 #   --add-dir DIR            READ AND WRITE for every agent, in every session; repeatable
-#   --max-processes N        live subprocesses an agent tree may have at once (default 24)
+#   --max-processes N        live subprocesses an agent tree may have at once (default 32)
 #   --max-inline-imgs N      images pasted into one turn (default 4)
 #   --max-tokens N           one assistant turn's cap
 #   --no-repl-sh             take the shell away from every agent
