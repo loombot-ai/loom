@@ -319,11 +319,15 @@ Deno.test("account row: the phone's row carries the MACHINE'S answer, and escape
   assertEquals(hostile.includes("<c>"), false, "an address was written into the markup as markup");
   // **AND THE LOCAL ROW WEARS IT NOW** (owner, 2026-01-01): the same address the phone's row says is the LOCAL
   // row's LABEL while this machine is signed in, so the desktop row and the phone row say the same thing.
-  // Inside the label's own span, escaped like the phone's - and the facility stays named on `aria-label`/`title`.
+  // Inside the label's own span, escaped like the phone's - and the facility LEADS the accessible name and the
+  // `title`, with the visible word inside them (WCAG 2.5.3, Label in Name).
   const local = accountBlock({ signedIn: true, relayOn: true, email: "owner@example.test" });
   assertStringIncludes(local, '<span class="acctlabel">owner@example.test</span>');
-  assertStringIncludes(local, 'aria-label="' + ROW_LABEL + '"');
-  assertStringIncludes(local, 'title="' + ROW_LABEL + '"');
+  assertStringIncludes(
+    local,
+    'aria-label="' + ROW_LABEL + " — owner@example.test" + '"',
+  );
+  assertStringIncludes(local, 'title="' + ROW_LABEL + " — owner@example.test" + '"');
 });
 
 Deno.test("account row: the build's hole stays a hole", () => {
@@ -434,29 +438,30 @@ Deno.test("account row: the label, the words a press says in flight, and the lin
     }],
   ];
   for (const [name, view] of signed) {
-    assertStringIncludes(
-      accountLine(view),
-      '<span class="acctlabel">someone@example.com</span>',
-      name + ": a machine signed in with an address did not say the account",
-    );
-  }
-  for (const [name, view] of signed) {
-    // AND THE FACILITY IS STILL NAMED, which is what the visible word no longer does on that machine.
     const html = accountLine(view);
     assertStringIncludes(
       html,
-      'aria-label="' + ROW_LABEL + '"',
-      name + ": no aria-label naming the facility",
-    );
-    assertStringIncludes(
-      html,
-      'title="' + ROW_LABEL + '"',
-      name + ": no title naming the facility",
+      '<span class="acctlabel">someone@example.com</span>',
+      name + ": a machine signed in with an address did not say the account",
     );
     assertEquals(
       html.includes('<span class="acctlabel">' + ROW_LABEL + "</span>"),
       false,
       name + ": the row still says the facility over the account",
+    );
+    // **AND THE FACILITY STILL LEADS THE NAME A READER HEARS AND A HOVER SHOWS, WITH THE VISIBLE WORD INSIDE
+    // IT** (WCAG 2.5.3, Label in Name): `Remote access — <address>`, not the bare facility (which would drop the
+    // visible label) and not the bare address (which would lose what the control is for).
+    const name_ = ROW_LABEL + " — someone@example.com";
+    assertStringIncludes(
+      html,
+      'aria-label="' + name_ + '"',
+      name + ": the accessible name is not the facility + the visible word",
+    );
+    assertStringIncludes(
+      html,
+      'title="' + name_ + '"',
+      name + ": the title is not the facility + the visible word",
     );
   }
   // **THE ADDRESS IS ESCAPED** - a value the account service answered, the same rule the phone's row follows.
@@ -464,6 +469,15 @@ Deno.test("account row: the label, the words a press says in flight, and the lin
   assertStringIncludes(
     hostileRow,
     '<span class="acctlabel">a&quot;b&lt;c&gt;d&amp;e@x.test</span>',
+  );
+  // AND THE NAME AND TITLE ARE ESCAPED THE SAME WAY: they are written into a double-quoted attribute.
+  assertStringIncludes(
+    hostileRow,
+    'aria-label="' + ROW_LABEL + " — a&quot;b&lt;c&gt;d&amp;e@x.test" + '"',
+  );
+  assertStringIncludes(
+    hostileRow,
+    'title="' + ROW_LABEL + " — a&quot;b&lt;c&gt;d&amp;e@x.test" + '"',
   );
   assertEquals(
     hostileRow.includes("<c>"),
@@ -476,6 +490,12 @@ Deno.test("account row: the label, the words a press says in flight, and the lin
       accountLine({ signedIn: true, relayOn: true, email: blank }),
       '<span class="acctlabel">' + ROW_LABEL + "</span>",
       "an address of " + JSON.stringify(blank) + " was drawn as the label",
+    );
+    // AND THE NAME IS THE PLAIN FACILITY, with nothing dangling after the dash.
+    assertStringIncludes(
+      accountLine({ signedIn: true, relayOn: true, email: blank }),
+      'aria-label="' + ROW_LABEL + '"',
+      "an address of " + JSON.stringify(blank) + " left a name behind",
     );
   }
   // **AND A SIGNED-OUT MACHINE NEVER WEARS AN ADDRESS**: a credential left on disk with no account behind it

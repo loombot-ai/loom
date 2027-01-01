@@ -20,7 +20,9 @@
  * words, the dot and the door described above are gone, and `EXPECT` below says what replaced them. **AND SINCE
  * 2026-01-01 ITS WORDS ARE THE ACCOUNT** (owner): the address on the credential this rig writes - the same word
  * the phone's row says - while the machine is signed in and knows one, and `Remote access`, the facility's name,
- * only where there is no account to name. The facility stays on `aria-label` and `title` in every state. FOUR
+ * only where there is no account to name - and the accessible name and `title` are `Remote access` where the row
+ * says the facility and `Remote access — <address>` where it says the account (WCAG 2.5.3, the visible word
+ * inside the name). FOUR
  * LINK STATES, the four a relay box can answer:
  *
  *   unbound       no credential: grey, `bind`, and the unsigned machine's one sentence under it
@@ -342,13 +344,24 @@ try {
         read.pressText,
         wantLabel,
       );
-      // AND THE FACILITY IS STILL NAMED FOR A READER WHO HEARS THE BUTTON AND FOR A HOVER, in every state.
+      // **AND THE FACILITY IS STILL NAMED FOR A READER WHO HEARS THE BUTTON AND FOR A HOVER, WITH THE VISIBLE
+      // WORD INSIDE THE NAME** (WCAG 2.5.3, Label in Name): `Remote access` where the row says the facility, and
+      // `Remote access — <address>` where it says the account - so the name is never a word the row does not
+      // show, and a hover shows the WHOLE address even when the row could not fit it.
+      const wantName = state.bound ? ROW_LABEL + " — " + EMAIL : ROW_LABEL;
       holds(
-        name + ": the button is called " + JSON.stringify(ROW_LABEL) +
+        name + ": the button is called " + JSON.stringify(wantName) +
           " to a screen reader and on hover",
-        read.pressName === ROW_LABEL && read.pressTitle === ROW_LABEL,
+        read.pressName === wantName && read.pressTitle === wantName,
         { ariaLabel: read.pressName, title: read.pressTitle },
-        { ariaLabel: ROW_LABEL, title: ROW_LABEL },
+        { ariaLabel: wantName, title: wantName },
+      );
+      // AND THE VISIBLE WORD IS INSIDE THE ACCESSIBLE NAME, whether or not the row had the width for all of it.
+      holds(
+        name + ": the visible word is inside the accessible name",
+        String(read.pressName || "").includes(String(read.pressText || "\u0000")),
+        { name: read.pressName, visible: read.pressText },
+        "the visible label is a substring of the accessible name",
       );
       holds(
         name + ": the press is `" + want.act + "`, posting to " + want.action + ", data-state " +

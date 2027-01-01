@@ -99,7 +99,8 @@ Deno.test("against the product: the markup the rigs read is drawn", async () => 
   // **AND A SIGNED-IN MACHINE SAYS ITS ACCOUNT** (owner, 2026-01-01), the facility still on the button.
   const acct = accountLine({ signedIn: true, relayOn: true, email: "someone@example.com" });
   assert(
-    acct.includes(">someone@example.com</span>") && acct.includes('aria-label="' + ROW_LABEL + '"'),
+    acct.includes(">someone@example.com</span>") &&
+      acct.includes('aria-label="' + ROW_LABEL + " — someone@example.com" + '"'),
   );
   const drawn = await drawnNames();
   assertEquals(deadNames('q("#settingspage .settingsblock")', drawn), []);

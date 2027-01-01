@@ -20,6 +20,7 @@ import { appendSession, readName } from "../loom/sessions.ts";
 import { existsSync } from "@std/fs";
 import { AUTH, sessionCookie } from "./authed.ts";
 import { PANEL_JS, servedScript, SESSION_JS } from "./page_script.ts";
+import { ROW_LABEL } from "../shared/account_line.ts";
 import { DEFAULT_MAX_CONTEXT } from "../loom/worker/rollout.ts";
 import { clearProviderRegistry, writeConfig } from "../loom/providers/config.ts";
 import { scratchDir } from "./fixtures/scratch.ts";
@@ -4507,4 +4508,125 @@ Deno.test("panel: the press that takes remote access away ASKS first, in the pag
   again.cancel!.onclick!();
   assertEquals(posted.length, 1, "the action sends one POST, however many times it is pressed");
   assertEquals(dialog().shown, true, "and the card stays up: the answer is on its way");
+});
+
+Deno.test("panel: a press that comes off copies the served row's WORDS, its name and its ink (`acctTake`)", async () => {
+  // **THE SERVED ROW CAN NOW SAY SOMETHING THE ROW NEVER SAID** (owner, 2026-01-01): the label is the ACCOUNT's
+  // address once this machine is signed in, and the button's accessible name and `title` are
+  // `Remote access — <address>` (WCAG 2.5.3, Label in Name - the visible word inside the name). `acctTake` is
+  // the one place that copies all three off the row the daemon answered with; nothing else in the panel writes
+  // any of them (`tests/web_test.ts` holds the no-markup rule over this file). This is the unit that branch had
+  // nowhere else to run in: the rig in `test/browser-test/account_row_shots.ts` is the looking.
+  const ADDRESS = "someone.with.a.long.address@example.test";
+  const NAME = ROW_LABEL + " — " + ADDRESS;
+  const { document, byId, make, fire } = fakeDom();
+
+  // THE ROW THE PERSON IS HOLDING: a dial press, grey, saying the facility's name.
+  const form = make("form");
+  form.setAttribute("id", "acctline");
+  form.dataset.press = "dial";
+  form.setAttribute("action", "/apis/account/relay");
+  const btn = make("button");
+  btn.setAttribute("id", "acctbtn");
+  btn.dataset.state = "enable";
+  btn.setAttribute("aria-pressed", "false");
+  btn.setAttribute("aria-label", ROW_LABEL);
+  btn.setAttribute("title", ROW_LABEL);
+  const icon = make("span");
+  icon.className = "accticon";
+  icon.setAttribute("style", "display:inline-block;color:var(--dim)");
+  const label = make("span");
+  label.className = "acctlabel";
+  label.textContent = ROW_LABEL;
+  btn.appendChild(icon);
+  btn.appendChild(label);
+  form.appendChild(btn);
+  byId.set("acctline", form);
+  byId.set("acctbtn", btn);
+  (btn as unknown as { form: unknown }).form = form;
+
+  // THE ROW THE DAEMON ANSWERS WITH: the account landed, so the words are the ADDRESS, the name and the title
+  // carry it behind the facility's name, the phone is green and the press is the unbind.
+  const servedBtn = make("button");
+  servedBtn.setAttribute("id", "acctbtn");
+  servedBtn.dataset.state = "working";
+  servedBtn.setAttribute("aria-pressed", "true");
+  servedBtn.setAttribute("aria-label", NAME);
+  servedBtn.setAttribute("title", NAME);
+  const servedIcon = make("span");
+  servedIcon.className = "accticon";
+  servedIcon.setAttribute("style", "display:inline-block;color:var(--ok)");
+  const servedLabel = make("span");
+  servedLabel.className = "acctlabel";
+  servedLabel.textContent = ADDRESS;
+  servedBtn.appendChild(servedIcon);
+  servedBtn.appendChild(servedLabel);
+  const servedForm = make("form");
+  servedForm.setAttribute("action", "/apis/account/unbind");
+  servedForm.appendChild(servedBtn);
+  (servedBtn as unknown as { form: unknown }).form = servedForm;
+  const servedRow = make("div");
+  servedRow.appendChild(servedForm);
+
+  class FakeDOMParser {
+    parseFromString() {
+      return {
+        getElementById: (id: string) => id === "account" ? servedRow : null,
+      };
+    }
+  }
+  // THE PRESS IS ANSWERED, AND THEN THE PAGE ASKS FOR THE ROW THE DAEMON DRAWS NOW (`acctComesUp`).
+  const fetch = (url: string) =>
+    Promise.resolve(
+      url === "/" ? { ok: true, text: () => Promise.resolve("<html></html>") } : { ok: true },
+    );
+
+  const run = new Function(
+    "document",
+    "innerWidth",
+    "location",
+    "localStorage",
+    "fetch",
+    "DOMParser",
+    PANEL_JS + "; return {};",
+  );
+  const store = new Map<string, string>();
+  run(
+    document,
+    390,
+    AT,
+    {
+      getItem: (k: string) => store.get(k) ?? null,
+      setItem: (k: string, v: string) => void store.set(k, v),
+    },
+    fetch,
+    FakeDOMParser,
+  );
+  fire("submit", { target: form, preventDefault: () => {} });
+  // `acctComesUp` waits `ACCT_STEP_MS` (700) before it asks for the document, so the copy lands a moment later.
+  await new Promise((done) => setTimeout(done, 1400));
+
+  assertEquals(btn.dataset.state, "working", "the served state was not taken");
+  assertEquals(btn.getAttribute("aria-pressed"), "true", "aria-pressed was not taken");
+  assertEquals(
+    btn.querySelector(".acctlabel")!.textContent,
+    ADDRESS,
+    "the served WORDS were not taken: a press that landed an account left the facility's name on the row",
+  );
+  assertEquals(
+    btn.getAttribute("aria-label"),
+    NAME,
+    "the served ACCESSIBLE NAME was not taken: a screen reader would hear a name the row no longer shows",
+  );
+  assertEquals(btn.getAttribute("title"), NAME, "the served TITLE was not taken");
+  assertEquals(
+    form.getAttribute("action"),
+    "/apis/account/unbind",
+    "the served route was not taken",
+  );
+  assertEquals(
+    btn.querySelector(".accticon")!.getAttribute("style"),
+    "display:inline-block;color:var(--ok)",
+    "the served ink was not taken",
+  );
 });

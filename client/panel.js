@@ -4938,16 +4938,19 @@ function acctTake(btn, served) {
   // THE STATE SAID BESIDE THE NAME, copied like the ink: a row that repainted its ink and kept
   // `aria-pressed="false"` would tell a screen reader the opposite of what the colour says.
   btn.setAttribute("aria-pressed", fresh.getAttribute("aria-pressed") || "false");
-  // AND THE FACILITY'S NAME, which the visible word no longer carries on a signed-in machine: the words are the
-  // account address there, and `aria-label`/`title` are what say `Remote access`.
+  // **AND THE ACCESSIBLE NAME AND THE TITLE** (WCAG 2.5.3, Label in Name): the served row's are `Remote access`
+  // where the label is the facility's name and `Remote access — <address>` where it is the account's, so this
+  // copy IS LIVE - a press that lands an account or loses one changes both, and a row that kept the old name
+  // would announce the account it no longer has.
   for (const name of ["aria-label", "title"]) {
     const said = fresh.getAttribute(name);
     if (said) btn.setAttribute(name, said);
   }
   btn.form.setAttribute("action", fresh.form.getAttribute("action"));
-  // **THE WORDS TOO, AND THAT IS NEW** (owner, 2026-01-01): the label is the account address once this machine
-  // is signed in, so a press that LANDS an account (`bind`) or loses it (`unbind`) changes the served row's
-  // words - a row that copied only the ink and the state would keep the label it had before the press.
+  // **THE WORDS, ON THE LINE `main` ALREADY HAD** - this call is byte-identical: what is new (owner, 2026-01-01)
+  // is that the served words can now DIFFER from the row's. The label is the account address once this machine
+  // is signed in, so a bind press that LANDS one, or an unbind that loses one, changes the words the daemon
+  // served - and a row that copied only the ink and the state would keep the label it had before the press.
   acctLabel(btn, label.textContent);
   mine.setAttribute("style", icon.getAttribute("style") || "");
   acctErr(false);
