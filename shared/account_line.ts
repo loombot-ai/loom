@@ -155,6 +155,25 @@ export const UNBIND_LABEL = "disable";
 export const ENABLING_LABEL = "Enabling…";
 /** What a press says when it did not end in a working machine. Said once, and cleared by the next press. */
 export const FAILED_LINE = "Couldn't turn it on. Try again in a moment.";
+
+/**
+ * **THE TWO SENTENCES A LINK THAT EXISTS AND IS NOT UP LEAVES** (2027-01-01).
+ *
+ * `FAILED_LINE` says nothing about WHY, and that was the row's whole answer to a machine whose link was down:
+ * measured on the owner's machine, a bound machine with an expired lease whose socket had closed 1379 times in
+ * a row drew the same words as a machine that is simply switched off, and nothing in the document said which
+ * of the two it was. The link already knows, and the row is handed it (`relayLink`):
+ *
+ *   reconnecting  the dialer is out and the relay is not answering (`relayLink.state === "reconnecting"`);
+ *   off           the link has NEVER DIALLED, which is a machine with no usable lease (`loombot/relay.ts`: an
+ *                 expired or wrong-device lease means no dial at all), so a press is what asks for one.
+ *
+ * NEITHER MOVES THE PRESS. `cannotDial` is the address refusal alone; a machine whose link is merely down
+ * keeps its DIAL (`PRESS_DIAL`), because a dial is what re-reads the section and the lease again.
+ */
+export const RECONNECTING_LINE = "The relay isn't answering yet. Still trying.";
+export const NO_LEASE_LINE =
+  "This machine has no usable relay lease yet. Press to ask your account for one.";
 /**
  * THE ONE SENTENCE AN UNSIGNED MACHINE IS OWED (the owner, 2026-11-26). `Enable remote access` is the drawer's
  * first row, and on a machine with no account it is a control whose REASON is nowhere on the screen: the account
@@ -279,6 +298,27 @@ function cannotDial(view: AccountView): boolean {
   return view.signedIn === true && typeof why === "string" && why !== "";
 }
 
+/**
+ * **THE LINE UNDER A PRESS THAT DID NOT COME OFF**, which is the machine's own when it has one.
+ *
+ * A machine with no link to speak of, or no account, keeps `FAILED_LINE` - the generic sentence is right when
+ * there is nothing to say. Three cases have something to say, and all three come from the server's own bytes:
+ *
+ *   `relayLink.why`   the address refusal (`loombot/relay.ts` `onRefuse`): it names the address to fix, and it
+ *                     was reaching the log and `/apis/server` and nothing a person reads. Escaped, because it
+ *                     is the one sentence here built from a url.
+ *   reconnecting      see `RECONNECTING_LINE` above.
+ *   off               see `NO_LEASE_LINE` above.
+ */
+function pressLine(view: AccountView): string {
+  const link = view.relayLink;
+  if (view.signedIn !== true || link === undefined) return FAILED_LINE;
+  if (link.why !== undefined && link.why !== "") return esc(link.why);
+  if (link.state === "reconnecting") return RECONNECTING_LINE;
+  if (link.state === "off") return NO_LEASE_LINE;
+  return FAILED_LINE;
+}
+
 export function accountLine(view: AccountView): string {
   if (working(view)) {
     // **THE ROW NAMES THE FACILITY, NOT THE VERB** (owner, 2026-11-27): `Remote access` in every state, and the
@@ -298,7 +338,7 @@ export function accountLine(view: AccountView): string {
     // THE ONE LINE A FAILED PRESS LEAVES, drawn here and hidden: the script unhides it, so the sentence a person
     // reads is in the document before the press that needs it, and no script writes prose.
     '<p id="accterr" class="accterr" hidden style="margin:var(--sp-1) 0 0;font-size:var(--type-meta);' +
-    'color:var(--dim)">' + FAILED_LINE + "</p>";
+    'color:var(--dim)">' + pressLine(view) + "</p>";
 }
 
 /**

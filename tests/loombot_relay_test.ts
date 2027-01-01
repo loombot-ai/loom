@@ -11,7 +11,10 @@ import { until } from "./poll.ts";
 import { join } from "@std/path";
 import { FakeTime } from "@std/testing/time";
 import {
+  LEASE_ARM_MAX_MS,
   LEASE_ASK_RETRY_MS,
+  leaseArmDelay,
+  linkIsUp,
   RELAY_TICK_MS,
   startRelay,
   webSocketTransport,
@@ -1025,5 +1028,74 @@ Deno.test("loombot: a lease on file is offered beside the token, and one that ra
       assertEquals(offered[2], lease, what + ": THE lease itself, not a copy of it");
     }
     handle?.stop();
+  }
+});
+
+Deno.test("loombot: the lease timer sleeps at most a minute, and a link in its backoff is not left alone", async () => {
+  // **THE TWO HALVES OF THE 2027-01-01 DEFECT**, both measured on one machine that sat for 39 hours saying
+  // `waiting Nms after K failures (socket closed: code=0 reason="")` and nothing else: a lease that expired
+  // unseen, and a press that could not restart the link that was dialling with it.
+  const now = 1_798_700_000_000;
+  const day = 24 * 60 * 60 * 1000;
+  /** THE LAST ASK WAS AN INSTANT AGO, so the ask interval's own floor is what the delay must respect. */
+  const askedAt = now - 1_000;
+  // ① THE DELAY. A wire with a day left on it used to arm ONE timer a day out, and `setTimeout` counts a clock
+  // that stops while the machine sleeps: the renewal was due at the lease's expiry and did not happen for 39
+  // hours. NOTHING THE LEASE TIMER ARMS MAY BE MORE THAN A MINUTE AWAY.
+  assertEquals(
+    leaseArmDelay(now + day, Number.NEGATIVE_INFINITY, now),
+    LEASE_ARM_MAX_MS,
+    "a lease with a day on it must not put the renewal a day out",
+  );
+  assert(
+    LEASE_ARM_MAX_MS <= LEASE_ASK_RETRY_MS,
+    "the ceiling is no wider than the ask interval this file already pays",
+  );
+  assertEquals(
+    leaseArmDelay(now + 30_000, Number.NEGATIVE_INFINITY, now),
+    30_000,
+    "a wire that dies in thirty seconds is still looked at at ITS OWN expiry, not at the ceiling",
+  );
+  assertEquals(
+    leaseArmDelay(null, askedAt, now),
+    LEASE_ASK_RETRY_MS,
+    "a machine with no usable wire waits the whole ask interval, and not a tick",
+  );
+  assertEquals(
+    leaseArmDelay(now + 5_000, askedAt, now),
+    LEASE_ASK_RETRY_MS - 1_000,
+    "AND NEVER SOONER THAN A MINUTE AFTER THE LAST ASK: the wire's own expiry is not allowed to pull it in",
+  );
+  // ② THE LINK. `POST /apis/account/relay` is the press a person makes when remote access is not working, and
+  // it must not be a no-op in the one state a person presses it from.
+  using time = new FakeTime(0);
+  const key = await newLeaseKey();
+  const wire = await wireFor(key.jwk, day);
+  const transport = new FakeTransport();
+  const handle = (await startRelay({
+    config: CONFIG,
+    port: PORT,
+    transport,
+    log: () => {},
+    lease: wire,
+    renew: () => Promise.resolve({ lease: wire, said: "renewed" }),
+  }))!;
+  try {
+    assert(
+      !linkIsUp(handle.client.state),
+      "a link that has not connected yet is not one to leave alone: " + handle.client.state,
+    );
+    transport.open();
+    assertEquals(handle.client.state, "live");
+    assert(linkIsUp(handle.client.state), "a link that IS up is the one a press must not stack on");
+    transport.drop(1006);
+    await advance(time, RELAY_TICK_MS);
+    assert(
+      handle.client.state !== "live" && !linkIsUp(handle.client.state),
+      "a dropped link is in its backoff, and that is a state a press may replace: " +
+        handle.client.state,
+    );
+  } finally {
+    handle.stop();
   }
 });
