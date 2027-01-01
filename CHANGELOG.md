@@ -16,6 +16,12 @@
   token never reached the page). The offer is kept on the frame, a re-read of the same file carries it over,
   and the page takes a frame's offer with its text.
 
+- **The file viewer no longer reloads a PDF when the person comes back to the tab.** The tab-return re-read
+  draws the same file again, and the draw's reset set the PDF frame to `about:blank` before `drawUrl` could see
+  that the `src` was unchanged, so every return reloaded the PDF — a flash, and back to page 1. The reset now
+  leaves the frame alone when the next frame is the same PDF (same `src`, `?v=` included); a changed file, another
+  file or another kind still clears it (`test/browser-test/viewer_pdf_survives_a_return.ts`).
+
 ## 0.4.1 — 2026-12-26
 
 **THE FILE VIEWER WRITES THROUGH TO THE FILE — NO SAVE — AND THE SHELL IS NOW THE VISUAL VIEWPORT'S BAND
