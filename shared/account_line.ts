@@ -17,26 +17,32 @@
 //
 // FIVE STATES. Two are the server's, and are in the bytes a request is answered with:
 //
-//   enable    `Enable remote access`, the phone in grey. NOT SIGNED IN, and SIGNED IN WITH NO LIVE LINK - and
-//             it is ONE row for both, deliberately. Pressing it does whatever this machine needs (ask for a
-//             code and bind, or re-read the lease and dial), and the person never learns which: two rows that
-//             differed would tell them, and the difference is the machine's business. The two differ only in
-//             their form's `action`, which is invisible.
-//   working   `Disable remote access`, the phone in green. The link is live. THE ONE PRESS THAT TAKES SOMETHING
-//             AWAY, so it asks first: the script puts the page's card in front of the POST (2026-11-28), and a
-//             page whose script never runs posts the form itself.
+//   enable    the phone in grey. NOT SIGNED IN, and SIGNED IN WITH NO LIVE LINK - and it is ONE row for both,
+//             deliberately. Pressing it does whatever this machine needs (ask for a code and bind, or re-read
+//             the lease and dial), and the person never learns which: two rows that differed would tell them,
+//             and the difference is the machine's business. The two differ only in their form's `action`,
+//             which is invisible, and - on a machine whose credential names an address - in the words.
+//   working   the phone in green. The link is live. THE ONE PRESS THAT TAKES SOMETHING AWAY, so it asks first:
+//             the script puts the page's card in front of the POST (2026-11-28), and a page whose script never
+//             runs posts the form itself.
+//
+// **THE WORDS ARE THE SAME IN BOTH SERVER STATES** (owner, 2026-01-01): the ACCOUNT'S ADDRESS when this machine
+// is signed in and its credential carries one, and `Remote access` - the facility's name - otherwise. See
+// `rowLabel` below. So the words never say "on" or "off", and a machine that is signed in draws its account's
+// row.
 //
 // Three are the press's own, and belong to the script (`client/panel.js` `acctPress`), because they are about
 // a press that is in flight and no server knows about it:
 //
 //   enabling  `Enabling…`, DISABLED, the phone in grey. A press must answer on the spot or a person presses it
 //             three times and does three things.
-//   failed    back to `Enable remote access`, with ONE line under it: "Couldn't turn it on. Try again in a
-//             moment." Said once, and cleared by the next press - "pressed it and nothing happened" is how a
-//             button dies.
+//   failed    back to the words the row had before the press (`acctRest`), with ONE line under it: "Couldn't
+//             turn it on. Try again in a moment." Said once, and cleared by the next press - "pressed it and
+//             nothing happened" is how a button dies.
 //
-// **THE WORDS ARE THE SIGNAL and the colour only reinforces them.** Colour alone says nothing to a colour-blind
-// person or in sunlight, and the label already names the opposite action; the ink is there for the glance.
+// **THE STATE IS THE PHONE'S INK AND `aria-pressed`, NEVER THE WORDS** (owner, 2026-11-27, and 2026-01-01 for
+// the account label): colour alone says nothing to a colour-blind person or in sunlight, which is what
+// `aria-pressed` is for, and a word that said on or off would be a second copy of the state.
 //
 // THE ROW IS THE `Settings` ROW'S TWIN: it wears the same `class="open"` - one full width, one border, one
 // type, one gap - because they are the drawer's two controls and a person reads them as one column. THE FEW
@@ -75,8 +81,10 @@ export interface AccountView {
    * ABSENT IS THE ORDINARY OLD-INSTALL STATE AND NOT AN ERROR: a credential from before the field, or an account
    * no provider named, leaves it off, and every reader falls back exactly as it did before the field existed.
    *
-   * NOTHING ON THE LOCAL ROW PRINTS IT - that row is one press, and an address beside it would be a second thing
-   * to read on a control that does one thing - so the phone's row (`phoneRow`) is its only reader today.
+   * **BOTH ROWS READ IT NOW** (owner, 2026-01-01): the phone's row (`phoneRow`) says the address, else `account`;
+   * and the LOCAL row wears the address as its LABEL whenever this machine is signed in and the address is known,
+   * so the desktop row and the phone row say the same thing. The facility stays named in front of the visible
+   * word on `aria-label`/`title` (`Remote access — <address>`), which is what WCAG 2.5.3 asks for.
    */
   readonly email?: string | undefined;
   /** Whether the relay's box says the link is up (`loombot/serve.ts`). The fallback for `relayLink`. */
@@ -114,7 +122,12 @@ export const SIGNED_OUT: AccountView = { signedIn: false, relayOn: false };
  */
 export const ACCOUNT_SLOT = "\u0000account\u0000";
 
-/** THE TWO LABELS, and the line a failed press leaves. One copy each, so a test and the script read the same. */
+/**
+ * THE FACILITY'S NAME: the row's words whenever there is no account to name, and ALWAYS what the button's
+ * `aria-label` and `title` OPEN with - because the visible word is an account address once the machine is
+ * signed in and knows one (`rowLabel` below), and WCAG 2.5.3 (Label in Name) wants the visible word INSIDE the
+ * accessible name. One copy, so a test and the script read the same.
+ */
 export const ROW_LABEL = "Remote access";
 export const ENABLE_LABEL = "Enable remote access";
 /** THE CONFIRMATION CARD'S ACTION, lower case because it is what a press DOES (the row says `Remote access`). */
@@ -214,9 +227,16 @@ function phoneIcon(ink: string): string {
  * `#panel .open` sets the drawer rows' one line (`--lh-label`). An inline `line-height:inherit` took the FORM's,
  * the body's 1.5, and the row measured 39px against Settings' 37.6 (14px/21px against 14px/19.6px).
  * **`aria-pressed` SAYS THE STATE BESIDE THE NAME** (a3238282, dropped by the merge 8408af1a, restored 2026-12-20):
- * the label is `Remote access` in every state and the ink is colour alone, so `aria-pressed` is what tells a
- * reader that cannot see the phone whether this machine works - `true` exactly when it does. `client/panel.js`
- * `acctTake` copies it off the server's row after a press.
+ * the label may be an ACCOUNT ADDRESS (owner, 2026-01-01), and the ink is colour alone, so `aria-pressed` is what
+ * tells a reader that cannot see the phone whether this machine works - `true` exactly when it does.
+ * `client/panel.js` `acctTake` copies it (and the words) off the server's row after a press.
+ *
+ * **AND THE FACILITY IS STILL NAMED IN EVERY STATE, WITH THE VISIBLE WORD INSIDE THE NAME** (WCAG 2.5.3, Label
+ * in Name, raised in review of the account label): the accessible name and `title` are `ROW_LABEL` where the
+ * label is the facility's name, and `ROW_LABEL + " — " + label` where the label is an account address - so
+ * the visible word is a SUBSTRING of what a screen reader announces, and a hover over an address the row had
+ * to shorten still shows all of it. THIS NAME IS THE SERVED ROW'S OWN, so the script reads it back off the row
+ * after a press (`client/panel.js` `acctTake`): a press that lands an account changes it.
  *
  * `data-state` IS THE FACT THE SCRIPT READS BACK: it never guesses whether the machine works, it asks the
  * server for this row again and looks (`client/panel.js` `acctPress`).
@@ -228,10 +248,15 @@ function press(
   ink: string,
   label: string,
 ): string {
+  // THE NAME A READER HEARS AND A HOVER SHOWS: the facility's name, with the visible word inside it when that
+  // word is an account address (WCAG 2.5.3 Label in Name). `label` is ALREADY escaped (`rowLabel`), and it is
+  // written into a double-quoted attribute with its quotes escaped, so the escaping holds here too.
+  const name = label === ROW_LABEL ? ROW_LABEL : ROW_LABEL + " — " + label;
   return '<form id="acctline" class="acctpress" method="post" action="' + action + '"' +
     ' data-press="' + act + '"' +
     ' style="width:100%;margin:0"><button id="acctbtn" class="open acctbtn" type="submit" data-state="' +
     state + '" aria-pressed="' + (state === "working") +
+    '" aria-label="' + name + '" title="' + name +
     '"><span class="rowtext">' + phoneIcon(ink) +
     '<span class="acctlabel">' + label + "</span></span></button></form>";
 }
@@ -279,11 +304,33 @@ function cannotDial(view: AccountView): boolean {
   return view.signedIn === true && typeof why === "string" && why !== "";
 }
 
+/**
+ * **THE ROW'S WORDS: THE ACCOUNT WHEN THERE IS ONE, THE FACILITY OTHERWISE** (owner, 2026-01-01).
+ *
+ * THE PHONE'S ROW ALREADY DOES THIS (`phoneRow` below): the address when this machine knows one, the word
+ * `account` until it does. The local row now says the same thing, so a person reading the drawer on the machine
+ * and on the phone reads the same word in the same place, and a machine that IS signed in draws the ACCOUNT's
+ * row rather than a generic control.
+ *
+ * THE ADDRESS IS A VALUE THE ACCOUNT SERVICE ANSWERED, so it is ESCAPED (`esc`) exactly as the phone's row
+ * escapes it. **THE SIGNED-IN STATE DECIDES, NOT THE FIELD ALONE**: a credential left on disk with no account
+ * behind it draws the plain facility, and an absent, empty or blank address turns back into `ROW_LABEL` rather
+ * than an empty label - "signed in and nothing to name" is the ordinary old-install state.
+ *
+ * AND THE STATE IS WHERE IT WAS: the ink, `aria-pressed`, `data-state` and `data-press` are unchanged in every
+ * state; only the words (and the phone's colour) move.
+ */
+function rowLabel(view: AccountView): string {
+  const known = view.signedIn === true && typeof view.email === "string" ? view.email.trim() : "";
+  return known === "" ? ROW_LABEL : esc(known);
+}
+
 export function accountLine(view: AccountView): string {
+  const label = rowLabel(view);
   if (working(view)) {
-    // **THE ROW NAMES THE FACILITY, NOT THE VERB** (owner, 2026-11-27): `Remote access` in every state, and the
-    // phone icon's ink says on or off. The verb lives in the confirmation card, where the press that acts is.
-    return press("/apis/account/unbind", "working", PRESS_UNBIND, INK_ON, ROW_LABEL);
+    // THE WORDS ARE THE ACCOUNT WHEN IT IS KNOWN, the facility otherwise (`rowLabel` above); the phone icon's ink
+    // still says on or off, and the verb lives in the confirmation card, where the press that acts is.
+    return press("/apis/account/unbind", "working", PRESS_UNBIND, INK_ON, label);
   }
   // A BOUND MACHINE THAT CAN DIAL GETS THE DIAL; ONE WITH NO ACCOUNT, OR ONE LOOMBOT REFUSES TO DIAL, GETS THE BIND.
   const dial = view.signedIn === true && !cannotDial(view);
@@ -292,7 +339,7 @@ export function accountLine(view: AccountView): string {
     "enable",
     dial ? PRESS_DIAL : PRESS_BIND,
     INK_OFF,
-    ROW_LABEL,
+    label,
   ) +
     unsignedWhy(view) +
     // THE ONE LINE A FAILED PRESS LEAVES, drawn here and hidden: the script unhides it, so the sentence a person

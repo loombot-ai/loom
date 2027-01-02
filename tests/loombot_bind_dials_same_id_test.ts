@@ -278,9 +278,10 @@ Deno.test("bind: a credential for another server is re-bound, and the link then 
     // same bytes (`shared/account_line.ts`), so this attribute is the whole difference.
     assertStringIncludes(
       page,
-      // THE ROW IS A THING, NOT A VERB (owner, 2026-11-27): its label is the constant `Remote access` in every
-      // state, and the state is the phone icon's ink. So the row that is NOT dialling is pinned by its route
-      // (below), not by a verb in its words.
+      // THE ROW IS A THING, NOT A VERB (owner, 2026-11-27), AND ITS WORDS ARE THE ACCOUNT WHEN IT KNOWS ONE
+      // (owner, 2026-01-01): this machine's credential names no address, so the label is the facility's name
+      // `Remote access` - a machine that DID know one would wear that address here instead. The state is the
+      // phone icon's ink either way, so the row that is NOT dialling is pinned by its route (below).
       '<span class="acctlabel">Remote access</span>',
       "the row names the facility, not the action",
     );

@@ -96,6 +96,12 @@ Deno.test("against the product: the markup the rigs read is drawn", async () => 
   // THE MARKUP THE RIGS READ, from the very modules this file imports.
   assert(settingsPage({ machine: true }).includes('class="settingsblock"'));
   assert(accountLine({ signedIn: false, relayOn: false }).includes(ROW_LABEL));
+  // **AND A SIGNED-IN MACHINE SAYS ITS ACCOUNT** (owner, 2026-01-01), the facility still on the button.
+  const acct = accountLine({ signedIn: true, relayOn: true, email: "someone@example.com" });
+  assert(
+    acct.includes(">someone@example.com</span>") &&
+      acct.includes('aria-label="' + ROW_LABEL + " — someone@example.com" + '"'),
+  );
   const drawn = await drawnNames();
   assertEquals(deadNames('q("#settingspage .settingsblock")', drawn), []);
 });

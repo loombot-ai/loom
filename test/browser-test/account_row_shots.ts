@@ -16,9 +16,14 @@
  * phone at 390 with `Emulation.setDeviceMetricsOverride` (macOS clamps a real window at 500), light and dark with
  * `Emulation.setEmulatedMedia`.
  *
- * **SINCE 2026-11-24/28 THE ROW IS ONE BUTTON, `Remote access` IN EVERY STATE, AND THE STATE IS THE PHONE'S INK PLUS
- * `aria-pressed`** - the state words, the dot and the door described above are gone, and `EXPECT` below says what
- * replaced them. FOUR LINK STATES, the four a relay box can answer:
+ * **SINCE 2026-11-24/28 THE ROW IS ONE BUTTON, AND THE STATE IS THE PHONE'S INK PLUS `aria-pressed`** - the state
+ * words, the dot and the door described above are gone, and `EXPECT` below says what replaced them. **AND SINCE
+ * 2026-01-01 ITS WORDS ARE THE ACCOUNT** (owner): the address on the credential this rig writes - the same word
+ * the phone's row says - while the machine is signed in and knows one, and `Remote access`, the facility's name,
+ * only where there is no account to name - and the accessible name and `title` are `Remote access` where the row
+ * says the facility and `Remote access — <address>` where it says the account (WCAG 2.5.3, the visible word
+ * inside the name). FOUR
+ * LINK STATES, the four a relay box can answer:
  *
  *   unbound       no credential: grey, `bind`, and the unsigned machine's one sentence under it
  *   after-press   bound and the link is up: GREEN, pressed, `unbind` (which asks first)
@@ -122,6 +127,16 @@ const server = serveRegistry(reg, 0, {
 });
 const base = "http://127.0.0.1:" + (server.addr as Deno.NetAddr).port;
 
+/**
+ * **THE ADDRESS THIS RIG'S CREDENTIAL CARRIES** (owner, 2026-01-01): the row is the ACCOUNT now, so the label this
+ * rig asserts in its bound states is an address and not the facility's name. A FIXTURE - no account service
+ * answered it, and it is nobody's mailbox.
+ *
+ * **39 CHARACTERS, ON PURPOSE** (review of #223): the "the label is not clipped" claim below is measured against
+ * an address the row's width could fail to hold - a short fixture would measure nothing.
+ */
+const EMAIL = "someone.with.a.long.address@example.test";
+
 async function setBound(bound: boolean): Promise<void> {
   if (bound) {
     await writeAccount(
@@ -130,6 +145,7 @@ async function setBound(bound: boolean): Promise<void> {
         deviceId: DEVICE_ID,
         session: "row-rig-session",
         account: ACCOUNT,
+        accountEmail: EMAIL,
       },
       { scope: home, origin: DEFAULT_ACCOUNT_ORIGIN },
     );
@@ -164,8 +180,9 @@ const STATES = [
  * **THE DESIGN THIS TABLE WAS WRITTEN FOR IS GONE, AND THIS IS THE ONE THAT REPLACED IT** (rewritten 2026-12-20).
  * Until 2026-11-24 the row was a STATE IN WORDS (`loombot online` / `offline` / `on your phone`) with a live dot and
  * a door to the account page, over a press that said `Use from another device`. Two commits replaced all of that
- * (718cf8c6 "loses the dot", a3238282 "the row names the thing"): ONE button,
- * `Remote access` in EVERY state, and the state is the phone's INK - `--ok` green while the machine works, `--dim`
+ * (718cf8c6 "loses the dot", a3238282 "the row names the thing"): ONE button, whose words are the ACCOUNT once
+ * the machine knows one (owner, 2026-01-01) and `Remote access` otherwise, and the state is the phone's INK -
+ * `--ok` green while the machine works, `--dim`
  * grey while it does not - PLUS `aria-pressed`, the same fact for a reader who never sees a colour. So every claim
  * about state words, the dot, the door and the word count has no element left to be about; they are RETIRED, and
  * what this rig still measures that no other rig does is the LINK: four answers of a real relay box, at two widths
@@ -243,6 +260,8 @@ const READ = `(() => {
     pressAct: row ? row.getAttribute("data-press") : null,
     pressState: press ? press.getAttribute("data-state") : null,
     pressed: press ? press.getAttribute("aria-pressed") : null,
+    pressName: press ? press.getAttribute("aria-label") : null,
+    pressTitle: press ? press.getAttribute("title") : null,
     pressBox: box(press),
     iconInk: icon ? getComputedStyle(icon).color : null,
     iconHidden: icon ? icon.getAttribute("aria-hidden") : null,
@@ -315,11 +334,37 @@ try {
       // WHAT THE ROW DRAWS IN THIS STATE - from the table, so a state and its drawing cannot come apart again.
       const want = EXPECT[state.name];
       const inks = read.inks as { ok: string; dim: string };
+      // **THE WORDS ARE THE ACCOUNT WHEN THE MACHINE IS SIGNED IN AND KNOWS ONE** (owner, 2026-01-01), the
+      // facility's name otherwise - so the one state with no credential reads `Remote access` and the three bound
+      // ones read the address this rig wrote on the credential: the desktop row and the phone's row agree.
+      const wantLabel = state.bound ? EMAIL : ROW_LABEL;
       holds(
-        name + ": the row says " + JSON.stringify(ROW_LABEL) + " - one name in every state",
-        read.pressText === ROW_LABEL,
+        name + ": the row says " + JSON.stringify(wantLabel) +
+          (state.bound
+            ? " - the account it is signed in as"
+            : " - the facility, with no account to name"),
+        read.pressText === wantLabel,
         read.pressText,
-        ROW_LABEL,
+        wantLabel,
+      );
+      // **AND THE FACILITY IS STILL NAMED FOR A READER WHO HEARS THE BUTTON AND FOR A HOVER, WITH THE VISIBLE
+      // WORD INSIDE THE NAME** (WCAG 2.5.3, Label in Name): `Remote access` where the row says the facility, and
+      // `Remote access — <address>` where it says the account - so the name is never a word the row does not
+      // show, and a hover shows the WHOLE address even when the row could not fit it.
+      const wantName = state.bound ? ROW_LABEL + " — " + EMAIL : ROW_LABEL;
+      holds(
+        name + ": the button is called " + JSON.stringify(wantName) +
+          " to a screen reader and on hover",
+        read.pressName === wantName && read.pressTitle === wantName,
+        { ariaLabel: read.pressName, title: read.pressTitle },
+        { ariaLabel: wantName, title: wantName },
+      );
+      // AND THE VISIBLE WORD IS INSIDE THE ACCESSIBLE NAME, whether or not the row had the width for all of it.
+      holds(
+        name + ": the visible word is inside the accessible name",
+        String(read.pressName || "").includes(String(read.pressText || "\u0000")),
+        { name: read.pressName, visible: read.pressText },
+        "the visible label is a substring of the accessible name",
       );
       holds(
         name + ": the press is `" + want.act + "`, posting to " + want.action + ", data-state " +

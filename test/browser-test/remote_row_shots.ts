@@ -8,12 +8,13 @@
  * green. Every one of those is a claim about a page, and the house rule is that a page is only tested when it is
  * LOOKED AT - so this rig is the looking, at 390x844, in a real Chrome.
  *
- * **AND SINCE 2026-11-28 THE BUTTON SAYS ONE NAME IN EVERY STATE** (the owner: the row is a THING, not an action).
- * It was `Enable remote access` while off and `Disable remote access` while on, so the state was carried by the
- * WORDS and the ink reinforced them; now it is `Remote access` both times, and the state is the ink (`--ok` green
- * while this machine works, `--dim` grey while it does not) PLUS `aria-pressed`, which is the same fact for a
- * reader that never sees a colour. The claims below were rewritten with it: what used to be "two different labels"
- * is "two inks, two pressed states, ONE name".
+ * **AND SINCE 2026-11-28 THE BUTTON IS A THING, NOT AN ACTION** (the owner): it was `Enable remote access` while
+ * off and `Disable remote access` while on, so the state rode on the WORDS; now the state is the ink (`--ok`
+ * green while this machine works, `--dim` grey while it does not) PLUS `aria-pressed`, which is the same fact
+ * for a reader that never sees a colour, and the words name the account where there is one to name (owner,
+ * 2026-01-01). **THIS RIG'S CREDENTIAL CARRIES NO ADDRESS**, so its words stay `Remote access` - the facility's
+ * name, which is also what `aria-label` and `title` say in every state - and the account-as-label is measured in
+ * `account_row_shots.ts`, whose credential does carry one.
  *
  * WHAT IS REAL: a real loombot's own wiring - `Registry` + `serveRegistry`, the two things `loombot/main.ts`
  * mounts - a real page at `/` with the DOCUMENT AND BUNDLE loombot actually serves, a real account credential on
